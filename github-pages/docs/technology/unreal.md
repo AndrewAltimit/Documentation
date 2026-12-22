@@ -1,17 +1,15 @@
 ---
 layout: docs
 title: Unreal Engine
-description: "Reference for Unreal Engine 5 (through 5.8): the Nanite, Lumen, and MegaLights renderer, the gameplay framework, Blueprints and C++, world building, animation, audio, networking, performance, and the road to Unreal Engine 6."
+description: "How Unreal Engine 5 works, through version 5.9: Nanite, Lumen and MegaLights, the gameplay framework, Blueprints and C++, world streaming, replication and profiling."
 permalink: /docs/technology/unreal.html
 ---
 
-**Unreal Engine** is Epic Games' real-time 3D engine and editor. It is used for games from indie titles to large open worlds, and outside games for film and television virtual production, architectural visualization, automotive design, and simulation. The current generation, **Unreal Engine 5** (UE5), was released in April 2022; the latest version as of September 2026 is **UE 5.8** (June 2026). UE5's defining technologies are **Nanite** virtualized geometry, **Lumen** dynamic global illumination, **Virtual Shadow Maps**, and **World Partition** streaming. Together they remove the manual level-of-detail authoring and lightmap baking that dominated UE4 production. Gameplay is written in C++ and the **Blueprint** visual scripting language. Epic announced **Unreal Engine 6** in May 2026 and targets early access in late 2027.
+Unreal Engine is Epic Games' real-time 3D engine and editor, used for games and, outside games, for film, architecture, automotive design and simulation. The current release is **5.9** (10 December 2026).
 
-This page covers UE5 from the renderer through the gameplay framework, scripting, content tools, networking, and performance.
+Two ideas explain most of version 5. The renderer pays for *pixels* rather than for scene complexity: Nanite, Virtual Shadow Maps, Lumen and MegaLights each spend work only where the screen shows it. That removed the hand-made detail levels and lightmap baking that dominated production before. And gameplay is built on a **fixed framework** of classes (GameMode, PlayerController, Pawn and so on) that already assumes a networked game. Working with the framework is quick; working against it is not.
 
-<div class="notice--info" markdown="1">
-**Scope.** This is an Unreal-specific reference. Engine-agnostic foundations (the game loop, state machines, ECS versus object-oriented design) are in the [Game Development hub](../gamedev/); [Audio Design](../gamedev/audio-design.html), [Multiplayer Networking](../gamedev/multiplayer-networking.html), and [AI in Games](../ai-ml/game-ai.html) cover their topics independently of any engine; and [3D Graphics & Rendering](../graphics/3d-rendering.html) covers the rendering theory behind Nanite and Lumen. This page describes how Unreal implements those ideas.
-</div>
+This page covers how Unreal does things. The engine-independent ideas are in [Game Development](../gamedev/), [Multiplayer Networking](../gamedev/multiplayer-networking.html), [Game AI](../ai-ml/game-ai.html), [Audio Design](../gamedev/audio-design.html) and [3D Rendering](../graphics/3d-rendering.html).
 
 ## Versions and licensing
 
@@ -30,24 +28,27 @@ Epic ships roughly two feature releases a year. Features move through three matu
 | 5.6 | June 2025 | In-editor MetaHuman Creator, faster hardware-ray-traced Lumen for 60 Hz on consoles, Fast Geometry Streaming (Experimental) |
 | 5.7 | November 2025 | Substrate and PCG Production-Ready, Nanite Foliage (Experimental), MegaLights to Beta |
 | 5.8 | June 2026 | MegaLights, Iris replication, Movie Render Graph, Mutable, and Chaos Cloth Production-Ready; Lumen Lite (Beta); Mesh Terrain, Substrate toon shading, and an editor MCP server (Experimental) |
+| 5.9 | December 2026 | Faster Nanite culling, Unreal Animation Framework, WebAssembly and WebGPU browser builds for Blueprint-only projects, Gaussian splats, AI agent tooling and Unreal Canvas (all but the culling Experimental); revised license |
 
-Feature status changes between releases, so always check the release notes and the Experimental/Beta feature lists for the exact version a project targets.
+Epic called 5.8 the last planned major UE5 release, then shipped 5.9 six months later. Feature status changes between releases, so check the release notes and the Experimental/Beta feature lists for the exact version a project targets.
 
 ### Licensing
 
 The engine is free to download and its C++ source is available on GitHub to anyone who links a GitHub account to an Epic account.
 
-| Use | Terms |
+| Use | Terms (license of 10 December 2026) |
 |-----|-------|
-| Games and other interactive products sold to end users | 5% royalty on lifetime gross revenue above US$1 million per product. Revenue through the Epic Games Store is exempt, and since 2025 the rate is 3.5% for games that also launch on the Epic Games Store. |
-| Non-game use (film, visualization, training) by companies with over US$1 million in annual revenue | Per-seat subscription, US$1,850 per seat per year (introduced April 2024) |
-| Students, educators, hobbyists, and companies under US$1 million revenue | Free |
+| Games and other interactive products sold to end users | 5% royalty on lifetime gross revenue above US\$1 million per product, or 3.5% for eligible games that launch on the Epic Games Store no later than on other stores. No seat fees |
+| Other commercial use, such as visualization, live broadcast or digital twins | Free for companies with under US\$10 million in gross revenue over the last 12 months (funding counts); per-seat subscription above that |
+| Rendered film, television, trailers and images | Free at any company size |
+
+The same license lets anyone publish engine source code, including modified forks, provided the license travels with it and the fork is labelled as independent. It is still not open source: a fork cannot be relicensed. The previous limit for seat-free use was US\$1 million, so older guides are out of date. Read the [license itself](https://www.unrealengine.com/eula) before relying on any of this.
 
 Assets are distributed through **Fab**, Epic's unified marketplace, launched in October 2024. It replaced the Unreal Engine Marketplace and absorbed the Sketchfab store, the ArtStation Marketplace, and Quixel's Megascans photogrammetry library.
 
 ### System requirements
 
-For UE 5.8 on Windows, Epic recommends Windows 11, a quad-core 2.5 GHz or faster CPU, 32 GB of RAM, and a DirectX 12 GPU with 8 GB or more of VRAM. Hardware-accelerated Lumen and ray tracing need a GPU with ray-tracing support and Shader Model 6 (NVIDIA RTX 2000 series, AMD RX 6000 series, Intel Arc A-series, or newer). C++ development on Windows uses Visual Studio 2022 17.14 or later (Visual Studio 2026 is supported) or JetBrains Rider. macOS and Linux are supported as editor hosts with their own toolchain requirements. Plan for well over 100 GB of fast SSD space for the engine, derived data cache, and project.
+A comfortable development machine runs Windows 11 with 32 GB of RAM or more and a DirectX 12 GPU with at least 8 GB of memory. Hardware-accelerated Lumen and ray tracing need a GPU with ray-tracing support and Shader Model 6 (NVIDIA RTX 2000 series, AMD RX 6000 series, Intel Arc A-series, or newer). For 5.9, Epic recommends Visual Studio 2026 (2022 version 17.14 is the minimum); JetBrains Rider is a common alternative. macOS and Linux are supported as editor hosts with their own toolchain requirements. Plan for well over 100 GB of fast SSD space for the engine, derived data cache, and project.
 
 Engine versions are installed through the Epic Games Launcher, or built from source for studios that modify the engine.
 
@@ -69,7 +70,87 @@ flowchart LR
 
 ### Nanite virtualized geometry
 
-Nanite renders very dense meshes without hand-made level-of-detail (LOD) models. At import it splits a mesh into clusters of up to 128 triangles and builds a hierarchy in which groups of detailed clusters are replaced by simplified parent clusters. Each frame a GPU compute pass traverses this hierarchy, culls clusters that are off-screen or occluded, and selects detail so that triangles are roughly pixel-sized. Adjacent clusters at different detail levels are stitched without cracks. Small triangles are rasterized in a compute shader, which is faster than the hardware rasterizer for pixel-sized triangles; large ones go through the hardware path. Compressed geometry streams from disk on demand, so memory stays bounded.
+Nanite renders very dense meshes without hand-made level-of-detail (LOD) models. At import it splits a mesh into clusters of up to 128 triangles and builds a hierarchy in which groups of detailed clusters are replaced by simplified parent clusters. Each frame a GPU compute pass traverses this hierarchy, culls clusters that are off-screen or occluded, and selects detail so that the simplification error stays under about a pixel. Clusters are simplified in groups with their outer edge locked, so neighbours at different levels meet without cracks.
+
+<figure class="fig">
+<svg viewBox="0 0 720 256" role="img" aria-label="Five levels of clusters; the selected ones cover the whole mesh once, fine on the left and coarse on the right">
+<defs><marker id="nn-a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="head" d="M0 0L8 4L0 8z"/></marker></defs>
+<text x="8" y="51" class="t2">level 4</text>
+<rect class="box" x="97.5" y="30" width="605" height="32" rx="3"/>
+<text x="400" y="51" class="t2" text-anchor="middle">128 tris</text>
+<text x="8" y="89" class="t2">level 3</text>
+<rect class="box" x="97.5" y="68" width="301" height="32" rx="3"/>
+<text x="248" y="89" class="t2" text-anchor="middle">128 tris</text>
+<rect class="w1" x="401.5" y="68" width="301" height="32" rx="3"/>
+<text x="552" y="89" class="th" text-anchor="middle">128 tris</text>
+<text x="8" y="127" class="t2">level 2</text>
+<rect class="box" x="97.5" y="106" width="149" height="32" rx="3"/>
+<text x="172" y="127" class="t2" text-anchor="middle">128 tris</text>
+<rect class="box" x="249.5" y="106" width="149" height="32" rx="3"/>
+<text x="324" y="127" class="t2" text-anchor="middle">128 tris</text>
+<rect class="box" x="401.5" y="106" width="149" height="32" rx="3"/>
+<text x="476" y="127" class="t2" text-anchor="middle">128 tris</text>
+<rect class="box" x="553.5" y="106" width="149" height="32" rx="3"/>
+<text x="628" y="127" class="t2" text-anchor="middle">128 tris</text>
+<text x="8" y="165" class="t2">level 1</text>
+<rect class="box" x="97.5" y="144" width="73" height="32" rx="3"/>
+
+<rect class="box" x="173.5" y="144" width="73" height="32" rx="3"/>
+
+<rect class="w1" x="249.5" y="144" width="73" height="32" rx="3"/>
+<text x="286" y="165" class="th" text-anchor="middle">128 tris</text>
+<rect class="w1" x="325.5" y="144" width="73" height="32" rx="3"/>
+<text x="362" y="165" class="th" text-anchor="middle">128 tris</text>
+<rect class="box" x="401.5" y="144" width="73" height="32" rx="3"/>
+
+<rect class="box" x="477.5" y="144" width="73" height="32" rx="3"/>
+
+<rect class="box" x="553.5" y="144" width="73" height="32" rx="3"/>
+
+<rect class="box" x="629.5" y="144" width="73" height="32" rx="3"/>
+
+<text x="8" y="203" class="t2">level 0</text>
+<rect class="w1" x="97.5" y="182" width="35" height="32" rx="3"/>
+<text x="115" y="203" class="th" text-anchor="middle">128</text>
+<rect class="w1" x="135.5" y="182" width="35" height="32" rx="3"/>
+<text x="153" y="203" class="th" text-anchor="middle">128</text>
+<rect class="w1" x="173.5" y="182" width="35" height="32" rx="3"/>
+<text x="191" y="203" class="th" text-anchor="middle">128</text>
+<rect class="w1" x="211.5" y="182" width="35" height="32" rx="3"/>
+<text x="229" y="203" class="th" text-anchor="middle">128</text>
+<rect class="box" x="249.5" y="182" width="35" height="32" rx="3"/>
+
+<rect class="box" x="287.5" y="182" width="35" height="32" rx="3"/>
+
+<rect class="box" x="325.5" y="182" width="35" height="32" rx="3"/>
+
+<rect class="box" x="363.5" y="182" width="35" height="32" rx="3"/>
+
+<rect class="box" x="401.5" y="182" width="35" height="32" rx="3"/>
+
+<rect class="box" x="439.5" y="182" width="35" height="32" rx="3"/>
+
+<rect class="box" x="477.5" y="182" width="35" height="32" rx="3"/>
+
+<rect class="box" x="515.5" y="182" width="35" height="32" rx="3"/>
+
+<rect class="box" x="553.5" y="182" width="35" height="32" rx="3"/>
+
+<rect class="box" x="591.5" y="182" width="35" height="32" rx="3"/>
+
+<rect class="box" x="629.5" y="182" width="35" height="32" rx="3"/>
+
+<rect class="box" x="667.5" y="182" width="35" height="32" rx="3"/>
+
+<text x="96" y="244" class="th">near the camera</text>
+<text x="704" y="244" class="th" text-anchor="end">far away</text>
+<path class="edge" d="M218 239H634" marker-end="url(#nn-a)"/>
+<text x="96" y="20" class="t2">whole mesh in one cluster</text>
+</svg>
+<figcaption>A mesh of 16 clusters and its coarser versions, each box spanning the surface it covers. Nanite draws the tinted cut: every part of the surface exactly once, at the coarsest level whose error stays under about a pixel. Here that is 7 clusters (896 triangles) instead of 2,048. In the engine, clusters are grouped before each simplification, so the structure is a graph rather than this simple tree and group borders move from level to level.</figcaption>
+</figure>
+
+Small triangles are rasterized in a compute shader, which is faster than the hardware rasterizer for pixel-sized triangles; large ones go through the hardware path. Compressed geometry streams from disk on demand, so memory stays bounded.
 
 The practical results:
 
@@ -92,7 +173,7 @@ Lumen's cost is significant. Projects targeting mobile or low-end PCs, or with f
 
 ### Shadows and many-light rendering
 
-**Virtual Shadow Maps (VSM)** give each light a very large virtual shadow map (16k × 16k texels) that is allocated and rendered only where visible surfaces need it. This replaces cascaded shadow maps, removing cascade transitions and giving consistent detail for Nanite geometry. VSMs cache pages between frames, so static geometry is not re-rendered every frame.
+**Virtual Shadow Maps (VSM)** give each light a very large virtual shadow map (16,384 × 16,384 texels) divided into 128 × 128 pages of 128 texels each. A page is allocated and rendered only where a visible surface needs it. This replaces cascaded shadow maps, removing cascade transitions and giving consistent detail for Nanite geometry. VSMs cache pages between frames, so static geometry is not re-rendered every frame.
 
 **MegaLights** (Experimental in 5.5, Beta in 5.7, Production-Ready in 5.8) makes the cost of shadowed local lights roughly independent of their number. Instead of evaluating every light at every pixel, it stochastically samples a small number of important lights per pixel, traces shadow rays for them, and denoises the result. This allows hundreds of shadow-casting point, spot, and textured area lights in a scene.
 
@@ -172,39 +253,69 @@ All engine objects derive from `UObject`, which provides reflection, serializati
 
 The engine defines a fixed set of classes that give each gameplay responsibility a home. Where each class exists matters in multiplayer:
 
-```mermaid
-flowchart TB
-    subgraph S["Server only"]
-        GM["GameMode<br/>rules, spawning, match flow"]
-    end
-    subgraph R["Server and all clients (replicated)"]
-        GS["GameState<br/>match-wide state"]
-        PS["PlayerState<br/>per-player data: name, score"]
-        P["Pawn / Character<br/>the body being controlled"]
-    end
-    subgraph O["Server and owning client"]
-        PC["PlayerController<br/>input, camera, UI ownership"]
-    end
-    subgraph L["Local to each machine"]
-        GI["GameInstance<br/>persists across level loads"]
-        HUD["HUD / UMG widgets"]
-    end
-    GM -- creates --> GS
-    GM -- spawns --> PC
-    PC -- possesses --> P
-    PC -- owns --> PS
-    PC -- owns --> HUD
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 346" role="img" aria-label="Matrix of gameplay framework classes against server and two clients, showing which machine holds an instance">
+<text x="270" y="22" class="th" text-anchor="middle">Server</text>
+<text x="450" y="22" class="th" text-anchor="middle">Client A</text>
+<text x="630" y="22" class="th" text-anchor="middle">Client B</text>
+<text x="8" y="50" class="th">GameMode</text>
+<text x="8" y="66" class="t2">rules, spawning</text>
+<rect class="w1" x="190" y="34" width="160" height="36" rx="5"/>
+<text x="270" y="57" class="t2" text-anchor="middle">one</text>
+<text x="450" y="57" class="t2" text-anchor="middle">does not exist</text>
+<text x="630" y="57" class="t2" text-anchor="middle">does not exist</text>
+<text x="8" y="94" class="th">GameState</text>
+<text x="8" y="110" class="t2">score, clock</text>
+<rect class="w1" x="190" y="78" width="160" height="36" rx="5"/>
+<text x="270" y="101" class="t2" text-anchor="middle">one</text>
+<rect class="w3" x="370" y="78" width="160" height="36" rx="5"/>
+<text x="450" y="101" class="t2" text-anchor="middle">copy</text>
+<rect class="w3" x="550" y="78" width="160" height="36" rx="5"/>
+<text x="630" y="101" class="t2" text-anchor="middle">copy</text>
+<text x="8" y="138" class="th">PlayerState</text>
+<text x="8" y="154" class="t2">name, score, per player</text>
+<rect class="w1" x="190" y="122" width="160" height="36" rx="5"/>
+<text x="270" y="145" class="t2" text-anchor="middle">A and B</text>
+<rect class="w3" x="370" y="122" width="160" height="36" rx="5"/>
+<text x="450" y="145" class="t2" text-anchor="middle">A and B</text>
+<rect class="w3" x="550" y="122" width="160" height="36" rx="5"/>
+<text x="630" y="145" class="t2" text-anchor="middle">A and B</text>
+<text x="8" y="182" class="th">Pawn / Character</text>
+<text x="8" y="198" class="t2">the body</text>
+<rect class="w1" x="190" y="166" width="160" height="36" rx="5"/>
+<text x="270" y="189" class="t2" text-anchor="middle">all</text>
+<rect class="w3" x="370" y="166" width="160" height="36" rx="5"/>
+<text x="450" y="189" class="t2" text-anchor="middle">relevant ones</text>
+<rect class="w3" x="550" y="166" width="160" height="36" rx="5"/>
+<text x="630" y="189" class="t2" text-anchor="middle">relevant ones</text>
+<text x="8" y="226" class="th">PlayerController</text>
+<text x="8" y="242" class="t2">input, camera, owner RPCs</text>
+<rect class="w1" x="190" y="210" width="160" height="36" rx="5"/>
+<text x="270" y="233" class="t2" text-anchor="middle">A and B</text>
+<rect class="w3" x="370" y="210" width="160" height="36" rx="5"/>
+<text x="450" y="233" class="t2" text-anchor="middle">A only</text>
+<rect class="w3" x="550" y="210" width="160" height="36" rx="5"/>
+<text x="630" y="233" class="t2" text-anchor="middle">B only</text>
+<text x="8" y="270" class="th">GameInstance</text>
+<text x="8" y="286" class="t2">survives level loads</text>
+<rect class="box" x="190" y="254" width="160" height="36" rx="5"/>
+<text x="270" y="277" class="t2" text-anchor="middle">own</text>
+<rect class="box" x="370" y="254" width="160" height="36" rx="5"/>
+<text x="450" y="277" class="t2" text-anchor="middle">own</text>
+<rect class="box" x="550" y="254" width="160" height="36" rx="5"/>
+<text x="630" y="277" class="t2" text-anchor="middle">own</text>
+<text x="8" y="314" class="th">Widgets, HUD</text>
+<text x="8" y="330" class="t2">user interface</text>
+<text x="270" y="321" class="t2" text-anchor="middle">does not exist</text>
+<rect class="box" x="370" y="298" width="160" height="36" rx="5"/>
+<text x="450" y="321" class="t2" text-anchor="middle">A only</text>
+<rect class="box" x="550" y="298" width="160" height="36" rx="5"/>
+<text x="630" y="321" class="t2" text-anchor="middle">B only</text>
+</svg>
+<figcaption>Where each framework object lives in a two-player dedicated-server game. The first column is authoritative, the green cells are replicated copies, and the plain cells are local to one machine. A common cause of “accessed none” errors in multiplayer Blueprints is asking for an object on a machine that never had it.</figcaption>
+</figure>
 
-| Class | Responsibility | Exists on |
-|-------|----------------|-----------|
-| GameMode | Rules of the match: spawning, scoring, win conditions | Server only |
-| GameState | Match-wide state that clients need (time remaining, team scores) | Server and all clients |
-| PlayerController | A player's will: input handling, camera, possession | Server and owning client |
-| PlayerState | Per-player state visible to everyone (name, score, team) | Server and all clients |
-| Pawn / Character | The possessed body in the world; Character adds a capsule, skeletal mesh, and movement | Server and relevant clients |
-| GameInstance | State that survives level changes (settings, session info) | Each machine |
-| Subsystems | Auto-instanced singletons scoped to the engine, editor, game instance, world, or local player | Depends on scope |
+The division follows one question: who needs to know? Rules live in the GameMode, which clients never see. Results that everyone needs (time left, team scores) go in the GameState, and per-player results in a PlayerState. The PlayerController is the player's will and survives death; the Pawn is a body it possesses and can lose. A **Character** is a Pawn with a capsule, a skeletal mesh and predicted movement.
 
 **Subsystems** (`UGameInstanceSubsystem`, `UWorldSubsystem`, and so on) are the recommended place for global services such as save management, analytics, or quest tracking, instead of global variables or bloated GameInstance classes.
 
@@ -226,7 +337,7 @@ The constructor runs for the class default object as well as for each instance, 
 
 ### Input
 
-**Enhanced Input** is the input system in UE5; the legacy action and axis mappings are deprecated. Input Actions describe what the player can do (Jump, Move, Look), Input Mapping Contexts bind keys and controller buttons to those actions, and contexts can be added or removed at runtime (for example, a vehicle context while driving). Modifiers and triggers handle dead zones, axis swizzling, hold, tap, and chorded inputs. UE 5.8 unifies Enhanced Input with Common UI's input handling.
+**Enhanced Input** is the input system in UE5; the legacy action and axis mappings are deprecated. Input Actions describe what the player can do (Jump, Move, Look), Input Mapping Contexts bind keys and controller buttons to those actions, and contexts can be added or removed at runtime (for example, a vehicle context while driving). Modifiers and triggers handle dead zones, axis swizzling, hold, tap, and chorded inputs. 
 
 ### Gameplay Ability System
 
@@ -239,7 +350,7 @@ The **Gameplay Ability System (GAS)** is a framework for abilities, attributes, 
 | | Blueprints | C++ | Verse |
 |---|-----------|-----|-------|
 | Form | Visual node graphs | Native code compiled with the engine | Text language with functional-logic semantics |
-| Where | All of Unreal Engine | All of Unreal Engine | Unreal Editor for Fortnite today; planned for UE6 |
+| Where | All of Unreal Engine | All of Unreal Engine | Unreal Editor for Fortnite; planned for UE6 |
 | Strengths | Fast iteration, accessible to designers, tight editor integration | Performance, full engine access, source control and code review, complex systems | Transactional semantics, concurrency primitives, designed for large shared codebases |
 | Weaknesses | VM overhead per node; binary assets are hard to diff and merge; large graphs become unreadable | Slower iteration (compiles, restarts); steeper learning curve | Not available for standalone UE5 projects |
 
@@ -376,17 +487,82 @@ A common performance and memory mistake is casting to large Blueprint classes ev
 
 **World Partition** replaces UE4's manual sublevel streaming with a single persistent world divided into a grid. At runtime the engine loads cells near streaming sources (usually the player) and unloads distant ones.
 
-```mermaid
-flowchart LR
-    W["One persistent world<br/>(actors saved as<br/>One File Per Actor)"] --> G["Runtime grid<br/>of cells"]
-    G -->|near streaming source| Load["Cells loaded:<br/>full actors"]
-    G -->|far away| H["Cells unloaded:<br/>HLOD proxies drawn"]
-    DL["Data Layers"] -.->|toggle sets of actors| G
-```
+<figure class="fig">
+<svg viewBox="0 0 720 326" role="img" aria-label="Grid of cells with those touching a circle around the player loaded">
+<rect class="box" x="12" y="12" width="58" height="58"/>
+<rect class="box" x="70" y="12" width="58" height="58"/>
+<rect class="box" x="128" y="12" width="58" height="58"/>
+<rect class="w1" x="186" y="12" width="58" height="58"/>
+<rect class="w1" x="244" y="12" width="58" height="58"/>
+<rect class="w1" x="302" y="12" width="58" height="58"/>
+<rect class="box" x="360" y="12" width="58" height="58"/>
+<rect class="box" x="418" y="12" width="58" height="58"/>
+<rect class="box" x="476" y="12" width="58" height="58"/>
+<rect class="box" x="534" y="12" width="58" height="58"/>
+<rect class="box" x="592" y="12" width="58" height="58"/>
+<rect class="box" x="650" y="12" width="58" height="58"/>
+<rect class="box" x="12" y="70" width="58" height="58"/>
+<rect class="box" x="70" y="70" width="58" height="58"/>
+<rect class="w1" x="128" y="70" width="58" height="58"/>
+<rect class="w1" x="186" y="70" width="58" height="58"/>
+<rect class="w1" x="244" y="70" width="58" height="58"/>
+<rect class="w1" x="302" y="70" width="58" height="58"/>
+<rect class="w1" x="360" y="70" width="58" height="58"/>
+<rect class="box" x="418" y="70" width="58" height="58"/>
+<rect class="box" x="476" y="70" width="58" height="58"/>
+<rect class="box" x="534" y="70" width="58" height="58"/>
+<rect class="box" x="592" y="70" width="58" height="58"/>
+<rect class="box" x="650" y="70" width="58" height="58"/>
+<rect class="box" x="12" y="128" width="58" height="58"/>
+<rect class="box" x="70" y="128" width="58" height="58"/>
+<rect class="w1" x="128" y="128" width="58" height="58"/>
+<rect class="w1" x="186" y="128" width="58" height="58"/>
+<rect class="w1" x="244" y="128" width="58" height="58"/>
+<rect class="w1" x="302" y="128" width="58" height="58"/>
+<rect class="w1" x="360" y="128" width="58" height="58"/>
+<rect class="box" x="418" y="128" width="58" height="58"/>
+<rect class="box" x="476" y="128" width="58" height="58"/>
+<rect class="box" x="534" y="128" width="58" height="58"/>
+<rect class="box" x="592" y="128" width="58" height="58"/>
+<rect class="box" x="650" y="128" width="58" height="58"/>
+<rect class="box" x="12" y="186" width="58" height="58"/>
+<rect class="box" x="70" y="186" width="58" height="58"/>
+<rect class="w1" x="128" y="186" width="58" height="58"/>
+<rect class="w1" x="186" y="186" width="58" height="58"/>
+<rect class="w1" x="244" y="186" width="58" height="58"/>
+<rect class="w1" x="302" y="186" width="58" height="58"/>
+<rect class="w1" x="360" y="186" width="58" height="58"/>
+<rect class="box" x="418" y="186" width="58" height="58"/>
+<rect class="box" x="476" y="186" width="58" height="58"/>
+<rect class="box" x="534" y="186" width="58" height="58"/>
+<rect class="box" x="592" y="186" width="58" height="58"/>
+<rect class="box" x="650" y="186" width="58" height="58"/>
+<rect class="box" x="12" y="244" width="58" height="58"/>
+<rect class="box" x="70" y="244" width="58" height="58"/>
+<rect class="w1" x="128" y="244" width="58" height="58"/>
+<rect class="w1" x="186" y="244" width="58" height="58"/>
+<rect class="w1" x="244" y="244" width="58" height="58"/>
+<rect class="w1" x="302" y="244" width="58" height="58"/>
+<rect class="box" x="360" y="244" width="58" height="58"/>
+<rect class="box" x="418" y="244" width="58" height="58"/>
+<rect class="box" x="476" y="244" width="58" height="58"/>
+<rect class="box" x="534" y="244" width="58" height="58"/>
+<rect class="box" x="592" y="244" width="58" height="58"/>
+<rect class="box" x="650" y="244" width="58" height="58"/>
+<circle class="s2" cx="264.3" cy="162.8" r="116"/>
+<circle class="f2" cx="264.3" cy="162.8" r="7"/>
+<text x="276.3" y="167.8" class="th">player</text>
+<text x="568.8" y="104.8" class="th" text-anchor="middle">HLOD proxies only</text>
+<text x="220.3" y="100.8" class="th">loaded: full actors</text>
+<text x="568.8" y="220.8" class="t2" text-anchor="middle">one cell = 128 m</text>
+<text x="12" y="322" class="t2">range 256 m</text>
+</svg>
+<figcaption>A runtime grid with 128 m cells and a 256 m loading range (example settings), to scale. Cells that touch the circle around the player are loaded: 22 of 60 here. Smaller cells waste less memory at the rim but stream more often.</figcaption>
+</figure>
 
 - **One File Per Actor (OFPA)** saves each actor in its own file, so several people can edit the same area and source control conflicts are per actor, not per level.
 - **Data Layers** group actors that can be loaded or unloaded together, in the editor or at runtime (for example, a quest-dependent version of a village).
-- **Hierarchical LODs (HLODs)** are generated proxy meshes that stand in for unloaded cells at a distance.
+- **Hierarchical LODs (HLODs)** are generated proxy meshes that stand in for unloaded cells at a distance, so the horizon never goes empty.
 - **Level Instances** and **Packed Level Actors** let a group of actors be authored once and placed many times.
 
 Large open worlds must also manage **traversal stutter**, frame-time spikes caused by loading and initializing actors as the player moves; see [Performance and profiling](#performance-and-profiling).
@@ -488,7 +664,7 @@ Unreal uses an **authoritative server** model. The server owns the game state, a
 - **Relevancy and priority** limit what each client receives, and **dormancy** stops checking actors that rarely change.
 - **Character Movement Component** and the newer **Mover** plugin provide client-side movement prediction with server correction.
 
-**Iris** is the new replication system, designed for higher player and object counts with less CPU cost per connection. It is Production-Ready in 5.8 and integrates with the Scene Graph. The engine-agnostic techniques behind all of this (prediction, reconciliation, lag compensation, interest management) are covered in [Multiplayer Networking](../gamedev/multiplayer-networking.html).
+**Iris** is the newer replication system, designed for higher player and object counts with less CPU cost per connection. The 5.8 release notes call it production-ready, while the 5.9 manual still marks it Experimental. It is opt-in: the older system remains the default. The engine-agnostic techniques behind all of this (prediction, reconciliation, lag compensation, interest management) are covered in [Multiplayer Networking](../gamedev/multiplayer-networking.html).
 
 ## Performance and profiling
 
@@ -510,7 +686,7 @@ Profile on target hardware in packaged (Test or Shipping) builds; editor timings
 
 ## Platforms and industries
 
-Unreal targets Windows, macOS, Linux, iOS, Android, PlayStation 5, Xbox Series X|S, Nintendo platforms, and XR headsets through OpenXR. Mobile and standalone VR typically use the forward renderer without Nanite and Lumen; the **Mobile Forward** renderer is being brought to feature parity with the desktop forward renderer for PC VR.
+Unreal targets Windows, macOS, Linux, iOS, Android, PlayStation 5, Xbox Series X|S, Nintendo platforms, and XR headsets through OpenXR. Experimental browser builds arrived in 5.9, for Blueprint-only projects and without Nanite, Virtual Shadow Maps or hardware ray tracing. Mobile and standalone VR typically use the forward renderer without Nanite and Lumen; the **Mobile Forward** renderer is being brought to feature parity with the desktop forward renderer for PC VR.
 
 | Industry | Unreal features used |
 |----------|---------------------|
@@ -521,32 +697,29 @@ Unreal targets Windows, macOS, Linux, iOS, Android, PlayStation 5, Xbox Series X
 
 ### AI tooling in the editor
 
-UE 5.8 adds an experimental **Unreal MCP** plugin, a Model Context Protocol server that lets agentic AI tools inspect a project and create assets or systems in the editor. The **Neural Network Engine (NNE)** runs trained models (for example, ML deformers for muscle and cloth deformation) at runtime, and **Learning Agents** trains game agents with reinforcement and imitation learning.
+The experimental **Unreal MCP** plugin (5.8, much extended in 5.9) is a Model Context Protocol server through which AI agents can inspect a project, build levels and profile performance. **Unreal Canvas** (5.9, Experimental) is a shared workspace for generating images and meshes. The **Neural Network Engine (NNE)** runs trained models (for example, ML deformers for muscle and cloth deformation) at runtime, and **Learning Agents** trains game agents with reinforcement and imitation learning.
 
 ## Unreal Engine 6
 
-Epic announced **Unreal Engine 6** on May 24, 2026, with *Rocket League* as the first announced title to move to it. Details given at the State of Unreal 2026:
+Epic revealed **Unreal Engine 6** in May 2026 with *Rocket League* as its first title. Details from State of Unreal in June 2026:
 
 - UE6 merges Unreal Engine and Unreal Editor for Fortnite into one toolchain.
 - **Verse** and the **Scene Graph** are intended to eventually replace Blueprints and Actors; early UE6 versions retain both.
-- Early access is targeted for "late 2027-ish", with a full release roughly 12 to 18 months after that.
+- Early access is targeted for the end of 2027, with a full release 12 to 18 months later.
 
 UE5 remains the engine for projects shipping before then. Designing gameplay around components, data assets, and clean C++ interfaces, rather than large monolithic Blueprints, is the most practical way to prepare a UE5 codebase for the transition.
 
 ## Resources
 
-- [Unreal Engine documentation](https://dev.epicgames.com/documentation/en-us/unreal-engine) — reference, release notes, and feature status lists for each version
-- [Epic Developer Community](https://dev.epicgames.com/community/) — tutorials, courses, and learning paths
-- [Unreal Engine public roadmap](https://portal.productboard.com/epicgames/) — planned and in-progress features
-- *Nanite: A Deep Dive* (Brian Karis, SIGGRAPH 2021 Advances in Real-Time Rendering course) — the design of Nanite in detail
+- [Unreal Engine documentation](https://dev.epicgames.com/documentation/en-us/unreal-engine): reference, release notes, and feature status lists for each version
+- [Epic Developer Community](https://dev.epicgames.com/community/): tutorials, courses, and learning paths
+- [Unreal Engine public roadmap](https://portal.productboard.com/epicgames/): planned and in-progress features
+- *Nanite: A Deep Dive* (Brian Karis, SIGGRAPH 2021 Advances in Real-Time Rendering course): the design of Nanite in detail
 
 ## See also
 
-- [Game Development hub](../gamedev/) — engine-agnostic foundations: the game loop, ECS versus object-oriented design, state machines
-- [Multiplayer Networking](../gamedev/multiplayer-networking.html) — prediction, reconciliation, and lag compensation behind Unreal's replication
-- [Audio Design](../gamedev/audio-design.html) — the theory behind MetaSounds: mixing, attenuation, occlusion, adaptive music
-- [AI in Games](../ai-ml/game-ai.html) — pathfinding, behavior trees, and decision-making that Unreal's Behavior Trees, State Tree, and Smart Objects implement
-- [3D Graphics & Rendering](../graphics/3d-rendering.html) — the rendering pipeline, global illumination, and virtual shadow maps in general terms
-- [Shaders](../graphics/shaders.html) — how material graphs become GPU programs
-- [Virtual Reality](../vr-ar/) — VR and AR development
-- [Performance Optimization](../optimization/) — profiling and optimization techniques
+- [Game Development](../gamedev/): the loop, state machines and ECS without the Unreal vocabulary
+- [Multiplayer Networking](../gamedev/multiplayer-networking.html): the prediction and rewind behind Character Movement
+- [3D Rendering](../graphics/3d-rendering.html): the theory behind Nanite, Lumen and shadow maps
+- [Shader Programming](../graphics/shaders.html): what a material graph compiles to
+- [GPU Optimization](../optimization/gpu-optimization.html): reading a GPU profile
