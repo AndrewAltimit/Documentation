@@ -23,6 +23,7 @@ Three generations have open weights. Facts below were checked in December 2026.
 | Jan 2026 | FLUX.2 [klein] 4B, 9B | 4B, 9B | 4B Apache-2.0; 9B non-commercial | 4 steps; undistilled base versions too |
 | Jul 2026 | FLUX 3 | not stated | API only | Images, video and audio in one model |
 | Oct 2026 | **FLUX 3 Image Klein** | 5.6B | Open, free below US\$5M revenue | Bounding boxes, up to 10 references, 4K output |
+| Dec 2026 | FLUX 3.1 Image, Video | not stated | API only | Update of the FLUX 3 image and video models |
 
 BFL has said an open FLUX 3 [dev] will follow, but it had not been released when this page was checked.
 
@@ -302,10 +303,10 @@ Replacing T5 and CLIP with a vision-language model is what makes long structured
 
 ### FLUX 3 Image Klein
 
-The newest open model is also one of the smallest: a 5.6B transformer with Qwen3-VL-4B as text encoder and the FLUX.2 VAE. It exists in two forms, a **distilled** checkpoint for 4 to 16 steps without guidance and a **base** checkpoint (50 steps, CFG 3.5) for fine-tuning. Two habits differ from earlier models:
+The newest open model is also one of the smallest: a 5.6B transformer with Qwen3-VL-4B as text encoder and the FLUX.2 VAE. It exists in two forms, a **distilled** checkpoint for 16 steps without guidance and a **base** checkpoint (50 steps, CFG 3.5) for fine-tuning. Two habits differ from earlier models:
 
-- **It expects full captions.** A short prompt gives a generic picture, so a separate 9B prompt upsampler expands it first. The upsampler is on by default in ComfyUI and diffusers. Turn it off if you write complete scene descriptions yourself.
-- **It understands boxes.** Elements can be placed, and edits confined, with bounding boxes on a 0-1000 grid.
+- **It expects full captions.** A short prompt gives a generic picture, so BFL supplies a separate 9B prompt upsampler that expands it first. BFL's reference command-line tool runs it by default. In diffusers it is a separate model: you run it and pass its output as the prompt. It can be skipped if you write complete scene descriptions yourself.
+- **It understands boxes.** Elements can be placed, moved or removed with bounding boxes on a 0-1000 grid. Boxes guide position and scale; they are not a hard mask, and an edit can still change pixels outside them.
 
 BFL's own evaluation puts it ahead of FLUX.2 [klein] 9B by 91 Elo in text-to-image and 70 in editing. It needs ComfyUI 0.41 or later.
 
@@ -359,7 +360,7 @@ At 1024×1024, $L = 64 \times 64 = 4096$, so $\mu = 1.15$ and $s = 3.16$, close 
   <text x="340" y="282" text-anchor="middle">sampling step</text>
   <text class="t2" x="60" y="26">noise level &#963;</text>
 </svg>
-<figcaption>The 28-step schedule FLUX.1 [dev] uses at three square sizes, computed from its published rule. At 1024 px, 22 of the 28 steps are spent above σ = 0.5; without the shift it would be 15.</figcaption>
+<figcaption>The 28-step schedule FLUX.1 [dev] uses at three square sizes, computed from its published rule. At 1024 px, 22 of the 28 steps are spent above σ = 0.5; without the shift it would be 14.</figcaption>
 </figure>
 
 ComfyUI and diffusers call the endpoints `base_shift` (0.5) and `max_shift` (1.15). **They are values of $\mu$, not of $s$**, which is why a "shift" of 1.15 in a FLUX workflow and 3.0 in an SD3 workflow mean nearly the same thing. Without a `ModelSamplingFlux` node ComfyUI uses $\mu = 1.15$ at every size, which is right at 1 MP and too much at 512 px. FLUX.2 uses the same map with a rule that also depends on the step count, and schnell uses no shift.
@@ -420,7 +421,7 @@ flowchart TD
 | FLUX.1 Kontext [dev] | "Change X, keep the rest" | 20-30 | 2.5 |
 | FLUX.2 [dev] | Multi-reference editing at up to 4 MP | 28-50 | 4 |
 | FLUX.2 [klein] 4B / 9B | Interactive use | 4 | none |
-| FLUX 3 Image Klein | First choice for new local work | 4-16 | none |
+| FLUX 3 Image Klein | First choice for new local work | 16 | none |
 
 The high values for Fill, Canny and Depth are BFL's own reference settings. These models were distilled over a different guidance range, so 3.5 is too weak for them.
 
@@ -540,7 +541,7 @@ A summary as of December 2026, not legal advice. Read the text that ships with t
 | License | Applies to | Running it in a business | Selling the images |
 |---------|-----------|--------------------------|--------------------|
 | Apache-2.0 | FLUX.1 [schnell], FLUX.2 [klein] 4B, FLUX.2 VAE | Yes | Yes |
-| FLUX Kommunity License v1.0 | FLUX 3 Image Klein | Free if annual revenue including affiliates is below US\$5M | Yes, below the same threshold |
+| FLUX Kommunity License v1.0 | FLUX 3 Image Klein | To generate images, free if annual revenue including affiliates is below US\$5M | Yes, below the same threshold |
 | FLUX non-commercial licenses | All FLUX.1 and FLUX.2 [dev] models, FLUX.2 [klein] 9B | Only with a paid license | Yes: BFL claims no rights in outputs and allows commercial use of them |
 
 Points that are easy to miss:
@@ -552,7 +553,7 @@ Points that are easy to miss:
 ## Ecosystem
 
 - **LoRAs.** FLUX.1 [dev] has by far the largest collection. ai-toolkit, SimpleTuner and kohya's `sd-scripts` train them; see [LoRA Training](lora-training.html).
-- **Structure.** For FLUX.1 use BFL's Canny and Depth models or the community union [ControlNet](controlnet.html). FLUX.2 and FLUX 3 can take a pose or depth image as a reference.
+- **Structure.** For FLUX.1 use BFL's Canny and Depth models or the community union [ControlNet](controlnet.html). FLUX.2 can take a pose or depth image as a reference. FLUX 3 Image Klein places elements with boxes, but its card warns that reference images do not lock structure.
 - **Editing.** Kontext and later models replace many jobs that needed masks; see [Inpainting and Editing](inpainting-editing.html).
 
 ## Migrating from SDXL

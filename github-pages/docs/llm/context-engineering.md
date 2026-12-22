@@ -212,7 +212,7 @@ If an instruction must change mid-session, append a message that says so and lea
 
 ## Structured output
 
-If a program reads the reply, do not ask politely for JSON. Use the provider's schema feature. It compiles the schema into a grammar and, at each step, removes the tokens that would break it.
+If a program reads the reply, do not ask politely for JSON. Use the provider's schema feature. The usual implementation compiles the schema into a grammar and, at each step, removes the tokens that would break it.
 
 <figure class="fig fig--wide">
 <svg viewBox="0 0 720 240" role="img" aria-label="Next-token probabilities before and after invalid tokens are removed and the rest renormalised">
@@ -249,7 +249,7 @@ If a program reads the reply, do not ask politely for JSON. Use the provider's s
 <figcaption>The first token of a reply that must be a JSON object (illustrative probabilities). The grammar removes every token that cannot start an object and rescales the rest: 0.19 / 0.22 = 0.86. This model wanted to say something else first, which is why the format should also be described in the prompt.</figcaption>
 </figure>
 
-This guarantees shape and nothing else. An invoice total can be a valid number and the wrong number. Four habits cover most problems:
+At best this guarantees shape and nothing else. An invoice total can be a valid number and the wrong number. Four habits cover most problems:
 
 - **Give the model a way out.** A required `invoice_date: string` on a document with no date forces an invention. Make it nullable and say when to use null.
 - **Order the fields as you want them thought.** Where output follows schema order, `evidence` before `verdict` lets the verdict depend on the evidence. The reverse order produces a justification. This is also why strict formats can [lower accuracy on reasoning tasks](https://arxiv.org/abs/2408.02442) when there is no room to reason first.
@@ -355,7 +355,7 @@ There are four ways to shrink it, from least to most lossy:
 
 **Compaction loses what the summary does not mention**, and the model cannot know that anything is missing. A summary prompt should ask by name for the things that hurt to lose: the user's original request and constraints in their own words, decisions with reasons, approaches that failed, files changed, exact identifiers, and the next step. "Summarise the conversation" gives you a narrative and loses the port number.
 
-**Clearing also has a price**, because it rewrites the prefix. In the figure, clearing removes 84K tokens and leaves 30K after the cut to be written again. With reads at 0.1 and writes at 1.25, that call costs $1.25 \times 30 + 0.1 \times 12 = 38.7$ thousand token-equivalents where the untouched prefix would have cost $0.1 \times 126 = 12.6$. Each later call saves $0.1 \times 84 = 8.4$, so clearing pays back after about three calls. With reads at 0.05 it takes about eight. Clear rarely and in large steps. A sliding window that drops one message per turn is the worst case: it invalidates the cache on every call.
+**Clearing also has a price**, because it rewrites the prefix. In the figure, clearing removes 84K tokens and leaves 30K after the cut to be written again. With reads at 0.1 and writes at 1.25, that call costs $1.25 \times 30 + 0.1 \times 12 = 38.7$ thousand token-equivalents where the untouched prefix would have cost $0.1 \times 126 = 12.6$. Each later call saves $0.1 \times 84 = 8.4$, so clearing pays back after about three calls. With reads at 0.05 it takes about eight. Clear rarely and in large steps. On models that check returned reasoning against its history, use the provider's own context editing or compaction, because a client that rewrites old messages can have the request rejected. A sliding window that drops one message per turn is the worst case: it invalidates the cache on every call.
 
 Cost is only half of the argument. A shorter context is usually also a more accurate one, which can justify compaction before it pays for itself.
 

@@ -24,7 +24,7 @@ export default function (lab) {
   const o = lab.canvas({ parent: left, aspect: 0.95, maxHeight: 420, label: 'Orbits computed by the three integrators over the last few revolutions' });
   const g = lab.canvas({ parent: right, aspect: 0.95, maxHeight: 420, label: 'Relative energy error against number of orbits, logarithmic axes' });
   let runs, orbits, exact;
-  const steps = lab.slider({ label: 'Force evaluations per orbit', min: 40, max: 400, step: 20, value: 100, onInput: () => reset() });
+  const steps = lab.slider({ label: 'Steps per orbit', min: 40, max: 400, step: 20, value: 100, onInput: () => reset() });
   const ecc = lab.slider({ label: 'Eccentricity', min: 0, max: 0.8, step: 0.05, value: 0.4, format: (v) => v.toFixed(2), onInput: () => reset() });
   const speed = lab.slider({ label: 'Orbits per second', min: 0, max: 2, step: 0.1, value: 0.7, format: (v) => (10 ** v).toFixed(0) });
   const fair = lab.toggle({ label: 'Equal cost: RK4 takes steps 4 times longer', value: false, onChange: () => reset() });

@@ -273,7 +273,7 @@ $$
 | System | $a$ (au) | $P$ (yr) | Total mass |
 |---|---|---|---|
 | Sirius A and B | 19.8 | 50.1 | $3.1\,M_\odot$ |
-| Star S2 and Sagittarius A* | about 1,020 | 16.05 | about $4.2\times10^6\,M_\odot$ |
+| Star S2 and Sagittarius A* | about 1,030 | 16.05 | about $4.2\times10^6\,M_\odot$ |
 
 The second row is the simplest evidence for a supermassive black hole: four million Suns inside an orbit that S2 completes in 16 years, with nothing visible at the focus. The same logic now finds dark companions wholesale. A December 2026 analysis of Gaia DR4 lists 26 high-confidence binaries in which an ordinary-looking star orbits an unseen black hole. Only three of those were known before.
 

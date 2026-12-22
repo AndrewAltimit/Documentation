@@ -216,7 +216,7 @@ Access modes state how a volume may be mounted. They are properties of the stora
 Two traps catch most people:
 
 1. **RWO is per node, not per Pod.** Two Pods scheduled on the same node can both mount an RWO volume read-write. For a guaranteed single writer (for example, to rule out two database primaries during a rollout) use **ReadWriteOncePod**; the scheduler will not place a second Pod that uses the claim.
-2. **Block storage cannot be RWX.** A block device attaches to one node at a time, so an RWX claim against an EBS or Persistent Disk class stays `Pending`. Shared read-write access needs a file-based backend, with the consistency and latency costs of a network filesystem.
+2. **Block storage cannot be RWX.** A block device attaches to one node at a time, so an RWX claim against an EBS or Persistent Disk class stays `Pending`. Shared read-write access needs a file-based backend, with the consistency and latency costs of a network filesystem. (The exception is multi-attach disks such as EBS io2, which some drivers offer as RWX with `volumeMode: Block`; the application must then coordinate the writers itself.)
 
 The `volumeMode` field is separate: `Filesystem` (default) mounts a formatted filesystem, while `Block` presents a raw block device to the container, which some databases and storage systems prefer.
 
@@ -332,7 +332,7 @@ spec:
           storage: 50Gi
 ```
 
-The mount path matters. From PostgreSQL 18, the official image stores data in a version-specific `PGDATA` (`/var/lib/postgresql/18/docker`) and declares its volume at `/var/lib/postgresql`; for 17 and earlier the volume must be mounted at `/var/lib/postgresql/data`. Mounting at the wrong path writes the database to the container's anonymous volume, and the data is lost when the Pod is replaced.
+The mount path matters. From PostgreSQL 18, the official image stores data in a version-specific `PGDATA` (`/var/lib/postgresql/18/docker`) and declares its volume at `/var/lib/postgresql`; for 17 and earlier the volume must be mounted at `/var/lib/postgresql/data`. Mount 17 or earlier at the parent directory and the database goes to an anonymous volume, which is lost when the Pod is replaced. The 18 image refuses to start if it finds a volume at the old path. The image also sets up no replication: this manifest alone gives three independent servers, which is one reason to use an [operator](#operators-over-hand-built-statefulsets).
 
 ### Stable Identity
 
@@ -462,7 +462,7 @@ spec:
 
 Each Pod is then resolvable as `<pod>.<service>.<namespace>.svc.<cluster-domain>`:
 
-```
+```text
 postgres-0.postgres-headless.default.svc.cluster.local
 postgres-1.postgres-headless.default.svc.cluster.local
 postgres-2.postgres-headless.default.svc.cluster.local
@@ -519,7 +519,7 @@ Snapshots are fast and convenient, but two properties disqualify them as the onl
 | Layer | Tooling | Protects against |
 |-------|---------|------------------|
 | Volume snapshots | CSI `VolumeSnapshot`, scheduled by Velero or the storage platform | Accidental deletion, fast rollback before risky changes |
-| Engine-level backups | Continuous WAL archiving plus base backups (pgBackRest, Barman, CloudNativePG's backup plugin), `mongodump`, Kafka tiered storage | Logical corruption, point-in-time recovery, restore to another version |
+| Engine-level backups | Continuous WAL archiving plus base backups (pgBackRest, Barman, CloudNativePG's backup plugin), `mongodump` | Logical corruption, point-in-time recovery, restore to another version |
 | Off-site copies | Object storage replicated to another region **and** account, with object lock (immutability) | Regional loss, account compromise, ransomware |
 | Cluster state | Velero or GitOps repositories for manifests, plus the layers above for data | Losing the whole cluster; rebuilding namespaces elsewhere |
 
@@ -630,7 +630,7 @@ A pure cache is the one stateful-looking workload that is correctly run as a sta
 | Snapshots as the only backup | Snapshot lost with the source; crash-consistent only | Engine-level backups, off-site, immutable |
 | Expecting StatefulSet deletion to remove data | Orphaned PVCs and cloud disks keep costing money | Clean up deliberately, or set `persistentVolumeClaimRetentionPolicy` |
 | Editing `volumeClaimTemplates` to resize | Update rejected (field is immutable) | Patch each PVC; re-create the StatefulSet with `--cascade=orphan` |
-| Wrong mount path for the database image | Data written to an ephemeral anonymous volume | Mount where the image declares its volume (Postgres 18+: `/var/lib/postgresql`) |
+| Wrong mount path for the database image | Data written to an ephemeral anonymous volume, or the container refuses to start | Mount where the image declares its volume (Postgres 18+: `/var/lib/postgresql`) |
 | Rollout stuck on an un-Ready ordinal | Update halts indefinitely | Revert the template, then delete the Pods from the bad revision |
 
 ## See Also

@@ -435,7 +435,7 @@ Flow matching draws a straight line from data to noise, $x_t = (1-t)\,x_0 + t\,\
 
 $$\mathcal{L}_{\text{FM}} = \mathbb{E}_{t,\,x_0,\,\varepsilon}\left[\left\lVert v_\theta(x_t, t) - (\varepsilon - x_0)\right\rVert^2\right].$$
 
-Again squared error, again a mean: where many lines cross, the network predicts their average direction, so the sampling paths themselves are curved, though less so than in diffusion. Fewer sampling steps are needed. Stable Diffusion 3 and FLUX are trained this way.
+Again squared error, again a mean: where many lines cross, the network predicts their average direction, so the sampling paths themselves are curved, and a straight training line does not by itself mean fewer sampling steps ([the lab on Generative Models](generative-models.html#lab-flow-paths) shows this). What it buys is a simple loss with a target of uniform scale. Stable Diffusion 3 and FLUX are trained this way.
 
 ### Masked and Contrastive Pretraining
 

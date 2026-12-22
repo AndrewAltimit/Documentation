@@ -11,7 +11,7 @@ Three questions organize this page. Can a network represent the function you wan
 
 Start by training one. Everything in this lab, including the backward pass, is written out in about a hundred lines of plain JavaScript.
 
-{% include lab.html id="neural-network" title="Train a small network" caption="The left picture is the network's output, with a line drawn along the boundary; the small squares show what each hidden unit responds to. Things to try: set the activation to none and see that extra units do not help. On the circle, two tanh units cannot close a loop around the inner class but three can. The two spirals need more: with two layers of 8 they come apart cleanly. Then push the learning rate all the way to the right and watch the loss jump." %}
+{% include lab.html id="neural-network" title="Train a small network" caption="The left picture is the network's output, with a line drawn along the boundary; the small squares show what each hidden unit responds to. Things to try: set the activation to none and see that extra units do not help. On the circle, two tanh units cannot close a loop around the inner class but three can. The two spirals need more: with two layers of 8 they come apart cleanly. Then go back to the circle with three units, let it settle, push the learning rate all the way to the right and watch the loss jump." %}
 
 Click through the hidden units and the idea of a layer becomes concrete: each unit in the first layer is a soft straight cut, and the output combines the cuts. With a second layer, units combine cuts into curved shapes, and the output combines the shapes.
 
@@ -132,7 +132,7 @@ Some functions are far cheaper to build deep than wide. The standard example is 
 <path class="axis" d="M50 46V166H235"/>
 <path class="s1" d="M50 166L142.5 46L235 166"/>
 <text x="50" y="26" class="th">One layer</text>
-<text x="142" y="204" class="t2" text-anchor="middle">2 units deep, 2 pieces</text>
+<text x="142" y="204" class="t2" text-anchor="middle">folded: 2 units, 2 pieces</text>
 <text x="142" y="222" class="t2" text-anchor="middle">one-layer version: 2 units</text>
 <path class="grid" d="M275 166L460 166"/>
 <text x="268" y="170" class="t2" text-anchor="end">0</text>
@@ -143,7 +143,7 @@ Some functions are far cheaper to build deep than wide. The standard example is 
 <path class="axis" d="M275 46V166H460"/>
 <path class="s1" d="M275 166L321.2 46L367.5 166L413.8 46L460 166"/>
 <text x="275" y="26" class="th">Two layers</text>
-<text x="367" y="204" class="t2" text-anchor="middle">4 units deep, 4 pieces</text>
+<text x="367" y="204" class="t2" text-anchor="middle">folded: 4 units, 4 pieces</text>
 <text x="367" y="222" class="t2" text-anchor="middle">one-layer version: 4 units</text>
 <path class="grid" d="M500 166L685 166"/>
 <text x="493" y="170" class="t2" text-anchor="end">0</text>
@@ -154,7 +154,7 @@ Some functions are far cheaper to build deep than wide. The standard example is 
 <path class="axis" d="M500 46V166H685"/>
 <path class="s1" d="M500 166L505.8 46L511.6 166L517.3 46L523.1 166L528.9 46L534.7 166L540.5 46L546.2 166L552 46L557.8 166L563.6 46L569.4 166L575.2 46L580.9 166L586.7 46L592.5 166L598.3 46L604.1 166L609.8 46L615.6 166L621.4 46L627.2 166L633 46L638.8 166L644.5 46L650.3 166L656.1 46L661.9 166L667.7 46L673.4 166L679.2 46L685 166"/>
 <text x="500" y="26" class="th">Five layers</text>
-<text x="592" y="204" class="t2" text-anchor="middle">10 units deep, 32 pieces</text>
+<text x="592" y="204" class="t2" text-anchor="middle">folded: 10 units, 32 pieces</text>
 <text x="592" y="222" class="t2" text-anchor="middle">one-layer version: 32 units</text>
 </svg>
 <figcaption>The tent map needs two ReLU units: 2·relu(x) − 4·relu(x − ½) on [0, 1]. Feeding its output into another copy folds the interval again. Each extra layer costs two units and doubles the number of linear pieces; a one-hidden-layer network has to pay for every piece separately.</figcaption>

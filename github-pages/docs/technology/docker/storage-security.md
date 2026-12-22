@@ -86,7 +86,7 @@ Anything that must persist, be shared, or be written heavily belongs in a **moun
 | **Image mount** | Layers of another image, read-only | Lives with the container | Bringing debug tools or shared assets into a container | Requires the containerd image store |
 | **Named pipe** | Windows named pipe | Host-defined | Windows containers talking to the Engine API | Windows only |
 
-> **Prefer `--mount` in scripts.** Its options are named, and a bind source that does not exist is an error. The short `-v` form silently creates an empty, root-owned host directory when a path is wrong, and a new empty volume when a name is misspelled.
+> **Prefer `--mount` in scripts.** Its options are named, and a bind source that does not exist is an error. The short `-v` form silently creates an empty, root-owned host directory when a path is wrong. Neither form catches a misspelled volume name: both create a new, empty volume.
 {: .tip }
 
 ### Volumes
@@ -120,6 +120,8 @@ In Compose, declare volumes at the top level and reference them by name:
 services:
   db:
     image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: example
     volumes:
       - pgdata:/var/lib/postgresql
 volumes:
@@ -254,7 +256,7 @@ docker run -d --name api \
 |---------|--------------|
 | `--user` / `USER` | Runs PID 1 as an unprivileged UID. |
 | `--read-only` | Makes the root filesystem immutable; add tmpfs mounts for paths that need writes. |
-| `--cap-drop ALL` / `--cap-add` | Removes Linux capabilities; add back only what is needed (for example `NET_BIND_SERVICE` to bind ports below 1024). |
+| `--cap-drop ALL` / `--cap-add` | Removes Linux capabilities; add back only what is needed (for example `CHOWN`, `SETUID` and `SETGID` for an image that starts as root and then switches user). Ports below 1024 need no capability: since Engine 20.10 Docker lets any user in a container bind them, except with `--network host`. |
 | `--security-opt no-new-privileges=true` | Prevents gaining privileges through setuid/setgid binaries or file capabilities. |
 | seccomp | Filters syscalls. The default profile blocks around 44 of the 300-plus system calls (for example `kexec_load`, `reboot`, `io_uring_setup` and kernel-module loading); supply a tighter custom profile with `--security-opt seccomp=profile.json`. Never use `seccomp=unconfined` in production. |
 | AppArmor / SELinux | Mandatory access control. Keep the `docker-default` AppArmor profile or the SELinux `container_t` type enabled. |
@@ -387,7 +389,7 @@ RUN --mount=type=secret,id=pip_token,env=PIP_TOKEN \
 ```
 
 ```bash
-docker build --secret id=pip_token,src=./pip_token.txt -t my-app .
+docker build --secret id=pip_token,env=PIP_TOKEN -t my-app .   # from the shell's environment
 ```
 
 Runtime secrets with Compose:

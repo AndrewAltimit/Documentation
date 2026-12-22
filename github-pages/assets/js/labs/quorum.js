@@ -58,7 +58,7 @@ export default function (lab) {
     const far = Math.max(x.end, x.tw, ...x.reps.map((q) => (q.ack <= TIMEOUT ? q.ack : 0))) * 1.06 + 1;
     const X = (t) => left + (Math.min(t, far) / far) * (right - left), rh = rowH(), bottom = top + rh * N;
     // phases
-    const mark = (t, text, y) => { ctx.strokeStyle = c.ink2; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(X(t), y + 4); ctx.lineTo(X(t), bottom); ctx.stroke(); ctx.setLineDash([]); s.font(12); const flip = X(t) + ctx.measureText(text).width + 5 > s.w; s.text(text, X(t) + (flip ? -5 : 5), y, { size: 12, color: c.ink2, align: flip ? 'right' : 'left' }); };
+    const mark = (t, text, y) => { ctx.strokeStyle = c.ink2; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(X(t), y + 4); ctx.lineTo(X(t), bottom); ctx.stroke(); ctx.setLineDash([]); s.font(12); const flip = X(t) + ctx.measureText(text).width + 5 > s.w; const tw = ctx.measureText(text).width; ctx.fillStyle = c.bg; ctx.fillRect(X(t) + (flip ? -7 - tw : 3), y - 11, tw + 4, 14); s.text(text, X(t) + (flip ? -5 : 5), y, { size: 12, color: c.ink2, align: flip ? 'right' : 'left' }); };
     mark(x.tw, x.ok ? 'write acknowledged' : 'write timed out', 12);
     mark(x.end, x.readOk ? 'read returns' : 'read timed out', 30);
     x.reps.forEach((q, i) => {
@@ -72,7 +72,10 @@ export default function (lab) {
         ctx.lineWidth = 3; ctx.strokeStyle = c.c1; ctx.beginPath(); ctx.moveTo(left, y1); ctx.lineTo(X(q.land), y1); ctx.stroke();
         ctx.lineWidth = 7; ctx.globalAlpha = 0.3; ctx.strokeStyle = c.c3; ctx.beginPath(); ctx.moveTo(X(q.land), y1); ctx.lineTo(ends, y1); ctx.stroke(); ctx.globalAlpha = 1;
         s.dot(X(q.land), y1, 5, c.c1);
-        if (q.land < far * 0.86) s.text('v2 stored', X(q.land) + 8, y1 - 7, { size: 12, color: c.ink2 });
+        if (q.land < far * 0.86) {
+          s.font(12); ctx.fillStyle = c.bg; ctx.fillRect(X(q.land) + 6, y1 - 18, ctx.measureText('v2 stored').width + 4, 14);
+          s.text('v2 stored', X(q.land) + 8, y1 - 7, { size: 12, color: c.ink2 });
+        }
       } else s.text(q.up ? 'never received the write: holds v1' : 'unreachable', left + 4, y1 - 5, { size: 12, color: c.ink2 });
       if (q.up && q.at <= far) {
         const col = q.fresh ? c.c3 : c.c2, off = !used;

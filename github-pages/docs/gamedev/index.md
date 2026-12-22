@@ -71,7 +71,7 @@ An engine supplies the loop, renderer, audio, physics, input, asset pipeline and
 
 | Engine | Languages | Strengths | Terms (December 2026) |
 |--------|-----------|-----------|-----------|
-| [**Unreal Engine 5**](../technology/unreal.html) | C++, Blueprints | High-end 3D, large streamed worlds, console tooling, built-in replication | 5% royalty on a product's lifetime gross revenue above US\$1 million; 3.5% for eligible games that also launch on the Epic Games Store |
+| [**Unreal Engine 5**](../technology/unreal.html) | C++, Blueprints | High-end 3D, large streamed worlds, console tooling, built-in replication | 5% royalty on a product's lifetime gross revenue above US\$1 million; 3.5% for eligible games that also launch on the Epic Games Store. Sales made through that store are royalty-free |
 | **Unity 6** | C# | Mobile and cross-platform reach, 2D and 3D, large asset ecosystem, ECS for data-oriented code | Free Personal tier up to US\$200,000 a year in revenue and funding; Pro from US\$2,310 per seat per year. No royalty; the 2023 per-install fee was cancelled in 2024 |
 | **Godot 4** | GDScript, C#, C++ | Light, fast iteration, strong 2D, readable source | MIT license, no fees |
 | **Bevy, O3DE, Defold, GameMaker** | Rust; C++; Lua; GML | Bevy is ECS-first and pre-1.0; O3DE targets open-source 3D; Defold and GameMaker suit 2D | Varies |

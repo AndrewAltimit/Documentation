@@ -371,7 +371,7 @@ The Higgs field is an $SU(2)_L$ doublet $\phi$ with hypercharge $\tfrac{1}{2}$ a
 $$V(\phi) = -\mu^2\,\phi^\dagger\phi + \lambda\left(\phi^\dagger\phi\right)^2, \qquad \mu^2 > 0,\ \lambda > 0.$$
 
 <figure class="fig fig--wide">
-<svg viewBox="0 0 720 330" role="img" aria-label="Computed Higgs potential against field value: maximum at zero, minima at plus and minus 246 GeV of depth 105 GeV to the fourth power">
+<svg viewBox="0 0 720 330" role="img" aria-label="Computed Higgs potential against field value: maximum at zero, minima at plus and minus 246 GeV of depth 104 GeV to the fourth power">
   <path class="grid" d="M56 218.5L700 218.5"/>
   <text class="t2" x="49" y="222.5" text-anchor="end">−1</text>
   <path class="grid" d="M56 143.1L700 143.1"/>
@@ -460,7 +460,7 @@ $$m_W = \frac{gv}{2}, \qquad m_Z = \frac{\sqrt{g^2 + g'^2}\,v}{2} = \frac{m_W}{\
 
 The tree-level relation $\rho \equiv m_W^2/(m_Z^2\cos^2\theta_W) = 1$ is a consequence of the Higgs being a doublet (a "custodial" symmetry of the potential); measured deviations are small and accounted for by loops of the top quark and Higgs. With $m_h = 125.13$ GeV the quartic coupling is $\lambda = m_h^2/2v^2 \approx 0.13$.
 
-**Check the numbers.** With $v = 246.2$ GeV and $g \approx 0.652$, $m_W = gv/2 \approx 80.27$ GeV. With $\sin^2\theta_W = 0.2312$, $m_Z = 80.27/\sqrt{0.7688} \approx 91.5$ GeV. The measured masses are 80.36 and 91.19 GeV. The 0.4% miss in $m_Z$ is real: it comes from the loop corrections that the tree-level formula leaves out, dominated by the top quark.
+**Check the numbers.** With $v = 246.2$ GeV and $g \approx 0.652$, $m_W = gv/2 \approx 80.26$ GeV. With $\sin^2\theta_W = 0.2312$, $m_Z = 80.26/\sqrt{0.7688} \approx 91.5$ GeV. The measured masses are 80.36 and 91.19 GeV. The 0.4% miss in $m_Z$ is real: it comes from the loop corrections that the tree-level formula leaves out, dominated by the top quark.
 
 **Fermion masses** come from gauge-invariant **Yukawa couplings**. For one generation,
 
@@ -655,9 +655,9 @@ Every condition requires quarks and leptons together, with the colour factor 3; 
 <figcaption>$W$ mass measurements in the May 2026 combination of the LHC-TeV working group, which the 2026 PDG review adopts. Including CDF drops the compatibility of the set to 0.06%. Without it the rest agree at 97%, so the average leaves CDF out. The disagreement itself has not been explained.</figcaption>
 </figure>
 
-**Higgs properties.** Couplings to $W$ and $Z$ are measured to 5-6% and those to the third generation to 6-21%, all consistent with the Standard Model. There is evidence, short of a discovery, for the decay to muons. The self-coupling, which determines the shape of the potential, is still nearly unconstrained: the joint ATLAS and CMS Run 2 analysis allows $-0.71 < \kappa_\lambda < 6.1$ at 95% confidence, where 1 is the Standard Model. The LHC ended Run 3 and entered Long Shutdown 3 on 29 June 2026. The High-Luminosity LHC, due to start in June 2030, should sharpen this by about a factor of ten.
+**Higgs properties.** Couplings to $W$ and $Z$ are measured to 5-6% and those to the third generation to 6-21%, all consistent with the Standard Model. There is evidence, short of a discovery, for the decay to muons. The self-coupling, which determines the shape of the potential, is still nearly unconstrained: the joint ATLAS and CMS Run 2 analysis allows $-0.71 < \kappa_\lambda < 6.1$ at 95% confidence, where 1 is the Standard Model. The LHC ended Run 3 and entered Long Shutdown 3 on 29 June 2026. The High-Luminosity LHC, due to start in June 2030, is projected to measure it to about 30%.
 
-**Flavour.** The lepton-universality anomalies in $R_K$ and $R_{K^*}$ disappeared in LHCb's 2022 reanalysis. With the 2026 Belle II and BaBar results, $R(D^*)$ in $b\to c\tau\nu$ decays has moved to within about $2\sigma$ of the prediction. The first row of the CKM matrix sums to $0.9984 \pm 0.0007$, a $2.3\sigma$ shortfall from unitarity.
+**Flavour.** The lepton-universality anomalies in $R_K$ and $R_{K^*}$ disappeared in LHCb's 2022 reanalysis. In $b\to c\tau\nu$ decays, the August 2026 average of $R(D)$ and $R(D^*)$ is still $3.7\sigma$ from the prediction, or about $2\sigma$ if a preliminary BaBar result is included. The first row of the CKM matrix sums to $0.9984 \pm 0.0007$, a $2.3\sigma$ shortfall from unitarity.
 
 **Neutrino mass.** KATRIN bounds the effective electron-neutrino mass below 0.45 eV (90% CL, 2025); it finished taking data in October 2025 and the full data set is still being analysed. Cosmology gives a stronger but model-dependent limit: DESI with the CMB finds $\sum m_\nu < 0.064$ eV (95%) if dark energy is a cosmological constant, just above the oscillation minimum of about 0.059 eV, and 0.16 eV if dark energy may evolve. JUNO, running since August 2025, has already improved the solar oscillation parameters and is aimed at the mass ordering.
 

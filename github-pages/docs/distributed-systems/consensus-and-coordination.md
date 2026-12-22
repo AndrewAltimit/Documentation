@@ -25,7 +25,7 @@ The CAP theorem (conjectured by Brewer in 2000, proved by Gilbert and Lynch in 2
 
 Real networks do partition, so P is not optional. The theorem therefore comes down to one choice, which only applies *while a partition is in progress*.
 
-A **CP** system (etcd, ZooKeeper, Spanner, CockroachDB) refuses requests it cannot prove are consistent, so the minority side of a partition stops accepting writes and often stops serving linearizable reads too. An **AP** system (Cassandra, Riak, DynamoDB with eventually consistent reads) keeps answering on both sides and reconciles divergent writes afterwards, so some reads will be stale.
+A **CP** system (etcd, ZooKeeper, Spanner, CockroachDB) refuses requests it cannot prove are consistent, so the minority side of a partition stops accepting writes and often stops serving linearizable reads too. An **AP** system (Cassandra, Riak, DynamoDB global tables in their default mode) keeps answering on both sides and reconciles divergent writes afterwards, so some reads will be stale.
 
 "Pick two of three" is a common misreading. CAP forces a choice only during a partition, and only for the two narrow definitions of C and A above. Most real systems are neither fully CP nor fully AP. Many offer per-operation choices, and many satisfy neither definition exactly (Kleppmann, *A Critique of the CAP Theorem*, 2015). PACELC is the more useful way to describe them.
 
@@ -39,11 +39,11 @@ The "else" half matters more day to day. Stronger consistency means coordinating
 
 | System | During a partition | Normal operation | PACELC |
 |--------|--------------------|------------------|--------|
-| Spanner, CockroachDB | Consistent; minority stalls | Consistent; pays quorum and commit-wait latency | PC/EC |
+| Spanner, CockroachDB | Consistent; minority stalls | Consistent; pays quorum latency (and commit wait, in Spanner) | PC/EC |
 | etcd, ZooKeeper, Consul | PC | EC | PC/EC |
 | MongoDB (majority write/read concerns) | PC | EC | PC/EC; weaker concerns move it toward PA/EL |
 | Cassandra, ScyllaDB (`ONE`/`LOCAL_ONE`) | PA | EL | PA/EL; `QUORUM` moves it toward EC |
-| DynamoDB (default eventually consistent reads) | PA | EL | PA/EL; strongly consistent reads are opt-in |
+| DynamoDB global tables (default mode) | PA | EL | PA/EL; the multi-Region strong consistency mode is PC/EC |
 
 Describe a data store by both halves. "It's AP" tells you what happens during a rare partition. "It's EL" tells you the trade-off you pay on every request.
 
@@ -76,7 +76,7 @@ Consistency is a spectrum. Stronger guarantees need more coordination and cost m
 | **Causal** | Operations related by happens-before are seen in that order everywhere; concurrent operations may appear in different orders | Yes, if each client stays with its replica | Comment threads, collaborative editing |
 | **Eventual** | If writes stop, replicas converge; intermediate reads may be stale | Yes | Caches, DNS, shopping carts, feeds |
 
-Consistency models describe **single operations on single objects**. Isolation levels (serializable, snapshot isolation, and so on) describe **multi-object transactions**. The two meet in **strict serializability**: transactions that are serializable *and* respect real-time order. Spanner, CockroachDB, FoundationDB, and Cassandra 6's Accord transactions aim for this. For how these claims are tested, see [Testing Distributed Systems](testing-distributed-systems.html).
+Consistency models describe **single operations on single objects**. Isolation levels (serializable, snapshot isolation, and so on) describe **multi-object transactions**. The two meet in **strict serializability**: transactions that are serializable *and* respect real-time order. Spanner, FoundationDB, and Cassandra 6's Accord transactions aim for this. CockroachDB promises slightly less: serializable transactions with no stale reads, while two transactions that touch different keys may be ordered against real time. For how these claims are tested, see [Testing Distributed Systems](testing-distributed-systems.html).
 
 ### Linearizability
 
@@ -270,10 +270,13 @@ Every node is a follower, a candidate, or the leader. Time is divided into **ter
 ```mermaid
 stateDiagram-v2
     [*] --> Follower
-    Follower --> Candidate: election timeout,<br/>no heartbeat
-    Candidate --> Leader: votes from a majority
-    Candidate --> Follower: sees current leader<br/>or higher term
-    Candidate --> Candidate: split vote,<br/>timeout, new term
+    Follower --> Candidate: no heartbeat<br/>in time
+    Candidate --> Leader: votes from<br/>a majority
+    Candidate --> Follower: sees leader<br/>or higher term
+    note right of Candidate
+        split vote: times out,
+        starts a new term
+    end note
     Leader --> Follower: sees higher term
 ```
 
@@ -663,7 +666,7 @@ flowchart TD
     Q3 -->|"large, sharded"| Sharded["Raft/Paxos per shard<br/>Spanner, CockroachDB, TiKV"]
     Q2 -->|no| Q4{"Concurrent offline or<br/>multi-region writes?"}
     Q4 -->|yes| CRDT["CRDTs, causal consistency"]
-    Q4 -->|no| Tunable["Tunable quorums<br/>Cassandra, DynamoDB"]
+    Q4 -->|no| Tunable["Tunable quorums<br/>Cassandra, ScyllaDB"]
 ```
 
 ## See also

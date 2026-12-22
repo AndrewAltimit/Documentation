@@ -317,8 +317,8 @@ class LSMTree:
 
     def get(self, key):
         for table in [self.memtable, *self.immutables, *self.sstables_newest_first()]:
-            if table is not self.memtable and not table.bloom.might_contain(key):
-                continue                        # skip without I/O
+            if table.on_disk and not table.bloom.might_contain(key):
+                continue                        # skip an SSTable without I/O
             value = table.get(key)
             if value is not None:
                 return None if value is TOMBSTONE else value

@@ -47,7 +47,7 @@ SOC metrics measure speed, signal quality, and coverage:
 | Metric | Definition | What it tells you |
 |--------|------------|-------------------|
 | **MTTD** (mean time to detect) | Compromise → detection | How long attackers operate unseen (**dwell time**) |
-| **MTTR** (mean time to respond) | Detection → containment | How fast the SOC acts once it knows |
+| **MTTC** (mean time to contain) | Detection → containment | How fast the SOC stops the damage once it knows; for time to full resolution (MTTR), see [Incident Response](incident-response.html#mttd-and-mttr-measuring-response-performance) |
 | **Precision** | Real alerts / all alerts | Detection quality; low precision burns out analysts |
 | **Alerts per analyst per shift** | Workload | Capacity and tuning pressure |
 | **ATT&CK coverage** | Techniques with a tested detection / techniques in scope | Where detection is missing |
@@ -63,12 +63,12 @@ from statistics import median, quantiles
 def soc_scorecard(incidents, alerts, analyst_shifts):
     """Weekly scorecard. Timestamps are datetimes; incidents are confirmed intrusions."""
     dwell   = [(i.detected_at  - i.compromised_at).total_seconds() / 3600 for i in incidents]
-    respond = [(i.contained_at - i.detected_at).total_seconds()   / 3600 for i in incidents]
+    contain = [(i.contained_at - i.detected_at).total_seconds()   / 3600 for i in incidents]
     benign  = sum(1 for a in alerts if a.disposition == "benign")
     return {
         "dwell_hours_p50":   median(dwell) if dwell else None,
         "dwell_hours_p90":   quantiles(dwell, n=10)[-1] if len(dwell) >= 2 else None,
-        "respond_hours_p50": median(respond) if respond else None,
+        "contain_hours_p50": median(contain) if contain else None,
         "precision": round(1 - benign / len(alerts), 3) if alerts else None,
         "alerts_per_analyst_shift": round(len(alerts) / max(analyst_shifts, 1), 1),
     }
@@ -109,7 +109,7 @@ The market has largely folded standalone SIEM, endpoint, and response tooling in
 
 SIEM detections are searches over the normalized data, written in the platform's language (SPL in Splunk, KQL in Microsoft Sentinel, YARA-L in Google SecOps) or in **Sigma**, a portable YAML format that converts to many of them. A canonical example is brute-force login detection, here in SPL:
 
-```
+```text
 index=auth action=failure
 | stats count by src, user
 | where count > 5
@@ -117,7 +117,7 @@ index=auth action=failure
 
 An attacker who throttles evades that fixed threshold: four attempts, wait, four more. A sliding window over a longer period closes the gap:
 
-```
+```text
 index=auth action=failure
 | bin _time span=1h
 | stats count by _time, src, user
@@ -127,7 +127,7 @@ index=auth action=failure
 
 Password spraying, one password tried against many accounts, never trips either rule, because each user sees one failure. It needs the opposite grouping, distinct *users* per source:
 
-```
+```text
 index=auth action=failure
 | bin _time span=1h
 | stats dc(user) as users, count by _time, src

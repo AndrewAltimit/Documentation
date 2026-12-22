@@ -205,7 +205,7 @@ A **Job** runs Pods until a specified number complete successfully, retrying fai
 | `backoffLimitPerIndex` | Retry budget per index in Indexed Jobs, so one bad shard cannot consume the whole budget (stable since v1.33) | unset |
 | `podFailurePolicy` | Rules on exit codes and Pod conditions: `FailJob`, `FailIndex`, `Ignore`, or `Count` (stable since v1.31) | unset |
 | `successPolicy` | Declare success early, for example when index 0 (a leader) succeeds (stable since v1.33) | all completions |
-| `podReplacementPolicy` | `Failed`: start a replacement only once the old Pod has fully terminated, avoiding two copies at once (stable since v1.34) | `TerminatingOrFailed` |
+| `podReplacementPolicy` | `Failed`: start a replacement only once the old Pod has fully terminated, avoiding two copies at once (stable since v1.34) | `TerminatingOrFailed`; `Failed` if `podFailurePolicy` is set |
 | `activeDeadlineSeconds` | Wall-clock limit for the whole Job | none |
 | `ttlSecondsAfterFinished` | Delete the finished Job and its Pods after this many seconds | none (kept forever) |
 | `suspend` | Pause the Job (no new Pods); used by batch queueing systems such as Kueue | false |

@@ -375,7 +375,7 @@ Three design choices make the layer respect the symmetries exactly rather than a
 
 *Ab initio* molecular dynamics is limited by the cost of a DFT calculation at every timestep. A **machine-learned interatomic potential (MLIP)** is trained on DFT energies and forces and learns a surrogate $E_\theta(\{\mathbf{r}_i\})$. It can then run MD at a small fraction of the cost while keeping near-DFT accuracy. MLIPs are now a standard tool in materials and molecular simulation.
 
-{% include lab.html id="learned-potential" title="Teaching a model a chemical bond" caption="A Gaussian-process potential, the method behind GAP, trained on four energies near the minimum. The reference motion swings into regions with no data, and the learned trajectory drifts off it. Press the button to label the least certain point, as an active-learning loop does, and watch both panels. Then reset and train on forces as well: the energy error drops fourfold for the same four configurations, and two more labels make the trajectories coincide, where energies alone need about six. Finally raise the vibrational energy: a hotter run leaves the trained region again, and the model that was fine is not." %}
+{% include lab.html id="learned-potential" title="Teaching a model a chemical bond" caption="A Gaussian-process potential, the method behind GAP, trained on four energies near the minimum. The reference motion swings into regions with no data, and the learned trajectory drifts off it. Press the button to label the least certain point, as an active-learning loop does, and watch both panels. Then reset and train on forces as well: the energy error drops fourfold for the same four configurations, and two more labels make the trajectories coincide, where energies alone need five. Finally raise the vibrational energy: a hotter run leaves the trained region again, and the model that was fine is not." %}
 
 ### The Behler–Parrinello decomposition
 
@@ -441,7 +441,7 @@ The model is trained on a weighted loss over energies and forces, $L = w_E \lver
 
 **Foundation MLIPs** are the major development since 2023. Trained on datasets such as the Materials Project trajectories, Meta's OMat24 (inorganic materials) and OMol25 (molecules), and the Open Catalyst sets, one model covers about 89 elements and gives qualitatively correct dynamics for systems it never saw. The [Matbench Discovery](https://matbench-discovery.materialsproject.org/) leaderboard (57 models as of December 2026) ranks them on crystal stability, relaxed geometries and phonon-limited thermal conductivity. The last is a useful check, because it depends on curvatures of the energy that a low force error does not guarantee. The recommended workflow is now to **start from a foundation model and fine-tune** on a few hundred system-specific DFT calculations, instead of training from scratch.
 
-Both MACE and Meta's FAIRChem expose their models as [ASE](https://wiki.fysik.dtu.dk/ase/) calculators:
+Both MACE and Meta's FAIRChem expose their models as [ASE](https://ase-lib.org/) calculators:
 
 ```python
 from ase.build import bulk

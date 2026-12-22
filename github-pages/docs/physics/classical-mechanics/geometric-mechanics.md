@@ -144,7 +144,7 @@ $$
 \oint_{\gamma_t} \sum_i p_i\, dq^i = \text{const}
 $$
 
-for any closed loop $\gamma_t$ transported by the flow. This is the **Poincaré–Cartan invariant**. It is the origin of action variables $I = \frac{1}{2\pi}\oint p\, dq$ and of adiabatic invariance.
+for any closed loop $\gamma_t$ transported by the flow. This is **Poincaré's integral invariant**. (The Poincaré–Cartan form $p\,dq - H\,dt$ extends it to loops whose points are taken at different times.) It is the origin of action variables $I = \frac{1}{2\pi}\oint p\, dq$ and of adiabatic invariance.
 
 ### Symplectic rigidity: non-squeezing
 
@@ -323,7 +323,7 @@ Several extensions handle systems that ordinary symplectic mechanics does not:
 | Configuration manifold $Q$ | coordinates $q^i$ | Possible positions |
 | Tangent bundle $TQ$ | $(q^i, \dot q^i)$ | Domain of the Lagrangian |
 | Cotangent bundle $T^*Q$ | $(q^i, p_i)$ | Hamiltonian phase space |
-| Tautological 1-form $\theta$ | $\sum_i p_i\, dq^i$ | Action integrand; Poincaré–Cartan invariant |
+| Tautological 1-form $\theta$ | $\sum_i p_i\, dq^i$ | Action integrand; Poincaré's integral invariant |
 | Symplectic form $\omega$ | $-d\theta = \sum_i dq^i \wedge dp_i$ | Turns $dH$ into $X_H$; defines Poisson brackets and area |
 | Hamiltonian vector field $X_H$ | $\iota_{X_H}\omega = dH$ | The dynamics |
 | Poisson bracket | $\{f, g\} = \omega(X_f, X_g)$ | Evolution $\dot f = \{f, H\}$; classical limit of commutators |

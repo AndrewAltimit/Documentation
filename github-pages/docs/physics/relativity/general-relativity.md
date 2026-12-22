@@ -292,7 +292,7 @@ Light emitted at radius $r_e$ and received by a static observer at $r_o$ is shif
 
 $$1 + z = \frac{\nu_e}{\nu_o} = \sqrt{\frac{1 - r_s/r_o}{1 - r_s/r_e}}$$
 
-which is a redshift ($z > 0$) when the emitter is deeper in the well. In the weak-field limit $z \approx (\Phi_o - \Phi_e)/c^2$. At Earth's surface a height difference of $1$ m changes clock rates by about $1.1\times10^{-16}$ , which optical clocks now measure. In 2022 a group at JILA resolved the redshift across a single millimetre-tall cloud of strontium atoms.
+which is a redshift ($z > 0$) when the emitter is deeper in the well. In the weak-field limit $z \approx (\Phi_o - \Phi_e)/c^2$. At Earth's surface a height difference of $1$ m changes clock rates by about $1.1\times10^{-16}$, which optical clocks now measure. In 2022 a group at JILA resolved the redshift across a single millimetre-tall cloud of strontium atoms.
 
 ### Worked example: GPS {#gps}
 

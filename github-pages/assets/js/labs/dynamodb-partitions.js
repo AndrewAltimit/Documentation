@@ -39,7 +39,7 @@ export default function (lab) {
     p.hline(LIMIT, { color: c.ink, label: '1,000 WCU per partition' });
     const pc = Math.round((100 * accepted) / load.value);
     ok(`${Math.round(accepted).toLocaleString('en-US')} /s (${pc}%)`);
-    bad(`${Math.round(load.value - accepted).toLocaleString('en-US')} /s`);
+    bad(`${Math.max(0, Math.round(load.value - accepted)).toLocaleString('en-US')} /s`);
     cost(String(f));
   });
 }

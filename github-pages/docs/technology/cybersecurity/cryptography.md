@@ -17,7 +17,7 @@ Real systems combine a small set of primitives, each of which does one job. The 
 | Cryptographic hash | Collision/preimage resistance | SHA-256/384, SHA-3, BLAKE2/BLAKE3 | MD5, SHA-1 |
 | Message authentication code | Integrity + authenticity (shared key) | HMAC-SHA-256, KMAC, Poly1305 (inside AEAD) | `hash(key + message)` (length extension) |
 | Password hashing | Slow, memory-hard verification | Argon2id, scrypt, bcrypt | Any fast hash, even salted |
-| Key derivation | Stretch/split a secret into keys | HKDF | Ad hoc hashing |
+| Key derivation | Derive several keys from one strong secret | HKDF | Ad hoc hashing |
 | Key exchange / KEM | Establish a shared secret | X25519; hybrid X25519MLKEM768 | Static RSA key transport; finite-field DH under 2048 bits |
 | Digital signature | Authenticity anyone can verify | Ed25519, ECDSA P-256, RSA-PSS; ML-DSA for PQ | RSA PKCS#1 v1.5 for new designs; DSA |
 | Random number generation | Unpredictable keys and nonces | OS CSPRNG (`getrandom`, `secrets`, `os.urandom`) | `random`, `Math.random`, time-seeded PRNGs |
@@ -270,7 +270,7 @@ TLS 1.2 needed two round trips before application data could flow. TLS 1.3 needs
   <path class="edge dash" d="M10 442h26"/>
   <text class="t2" x="42" y="446">transport setup</text>
   <path class="s2" d="M160 442h26"/>
-  <text class="t2" x="192" y="446">handshake in clear</text>
+  <text class="t2" x="192" y="446">handshake, mostly clear</text>
   <path class="s1" d="M330 442h26"/>
   <text class="t2" x="362" y="446">handshake, mostly encrypted</text>
   <path class="s3" d="M556 442h26"/>
@@ -314,10 +314,10 @@ A TLS 1.2 cipher suite bundled four choices into one name; TLS 1.3 names only th
   <text class="tm" x="82.3" y="27" text-anchor="middle">TLS</text>
   <rect class="w1" x="106.6" y="6" width="53" height="32" rx="3"/>
   <text class="tm" x="133.1" y="27" text-anchor="middle">ECDHE</text>
-  <text class="t2" x="133.1" y="56" text-anchor="middle">exchange</text>
+  <text class="t2" x="127" y="56" text-anchor="middle">exchange</text>
   <rect class="w4" x="165.6" y="6" width="36.6" height="32" rx="3"/>
   <text class="tm" x="183.9" y="27" text-anchor="middle">RSA</text>
-  <text class="t2" x="183.9" y="56" text-anchor="middle">signature</text>
+  <text class="t2" x="189" y="56" text-anchor="middle">signature</text>
   <rect class="box" x="208.2" y="6" width="44.8" height="32" rx="3"/>
   <text class="tm" x="230.6" y="27" text-anchor="middle">WITH</text>
   <rect class="w3" x="259" y="6" width="102.2" height="32" rx="3"/>
@@ -373,7 +373,7 @@ flowchart TD
 
 - **Chain of trust.** Roots stay offline; intermediates do the signing so a compromised intermediate can be revoked without distrusting the root. The server must send the leaf *and* its intermediates — sending only the leaf is a common misconfiguration that breaks clients without a cached intermediate.
 - **Validation levels.** Domain Validation (DV) proves control of the domain; Organization (OV) and Extended Validation (EV) add identity checks. The encryption is identical, browsers no longer display EV specially, and the vast majority of certificates are DV.
-- **Certificate Transparency (CT, RFC 6962).** Every publicly trusted certificate must be logged in public, append-only Merkle-tree logs; Chrome and Safari reject certificates without signed log receipts (SCTs). CT does not stop mis-issuance but makes it detectable: domain owners can monitor the logs (e.g. via crt.sh) for certificates they did not request.
+- **Certificate Transparency (CT, RFC 6962).** Every publicly trusted certificate must be logged in public, append-only Merkle-tree logs; Chrome, Safari and Firefox reject certificates without signed log receipts (SCTs). CT does not stop mis-issuance but makes it detectable: domain owners can monitor the logs (e.g. via crt.sh) for certificates they did not request.
 - **CAA records** (RFC 8659) in DNS restrict which CAs may issue for a domain.
 
 ### Automated Issuance and Shrinking Lifetimes
@@ -569,7 +569,7 @@ $$
 g^{s} = g^{r + c x} = g^{r} \cdot \left(g^{x}\right)^{c} = t \cdot y^{c} \pmod{p}.
 $$
 
-The random $r$ masks $x$ in the response, so an honest verifier learns nothing about $x$: it could have produced the same transcript alone, by picking $s$ and $c$ first and computing $t = g^s y^{-c}$. A prover who does not know $x$ can answer at most one challenge per commitment and is caught with overwhelming probability. The random $r$ must never repeat, because two responses with the same $r$ give $x = (s_1 - s_2)/(c_1 - c_2) \bmod q$. The same kind of calculation recovers a private key from reused ECDSA nonces. Replacing the verifier's challenge with a hash of the commitment and a message, $c = H(t, m)$ (the **Fiat–Shamir transform**), turns the protocol into a non-interactive proof. That is the Schnorr signature, on which EdDSA and Bitcoin's Taproot signatures build.
+The random $r$ masks $x$ in the response, so an honest verifier learns nothing about $x$: it could have produced the same transcript alone, by picking $s$ and $c$ first and computing $t = g^s y^{-c}$. A prover who does not know $x$ can answer at most one challenge per commitment and is caught with overwhelming probability. The random $r$ must never repeat, because two responses with the same $r$ give $x = (s_1 - s_2)/(c_1 - c_2) \bmod q$. The same kind of calculation recovers a private key from reused ECDSA nonces. Replacing the verifier's challenge with a hash of the commitment, the public key and a message, $c = H(t, y, m)$ (the **Fiat–Shamir transform**), turns the protocol into a non-interactive proof. That is the Schnorr signature, on which EdDSA and Bitcoin's Taproot signatures build.
 
 General-purpose **zk-SNARKs** (Groth16, PLONK) and **zk-STARKs** extend this to proving arbitrary computations with small proofs and fast verification. They are deployed in privacy-preserving cryptocurrencies, Ethereum "zk-rollups" that batch thousands of transactions behind one succinct proof, and anonymous credentials and age-verification schemes for digital-identity wallets. The formal definitions (completeness, soundness, zero-knowledge) are in [Advanced Cryptography](../../advanced/cryptography/#zero-knowledge-proofs).
 
@@ -652,7 +652,7 @@ $$
   <circle class="fa" cx="227.526" cy="197.05" r="6"/>
   <text class="ti" x="86" y="116.757">P</text>
   <text class="ti" x="188.8" y="121.272">Q</text>
-  <text class="ti" x="237.526" y="211.05">P + Q</text>
+  <text class="ti" x="238" y="190">P + Q</text>
   <text class="t2" x="170" y="336" text-anchor="middle">over the real numbers</text>
   <path class="axis" d="M405 17.4V315H702.6"/>
   <circle class="f1" cx="405" cy="284" r="2.6"/>
@@ -896,7 +896,7 @@ Deployed cryptography rarely fails because an algorithm is broken; it fails in h
 | Failure | Example | Mitigation |
 |---------|---------|------------|
 | Nonce/IV reuse | AES-GCM nonce repeated under one key; ECDSA nonce reuse (PS3) | Library-managed nonces, GCM-SIV, deterministic ECDSA or Ed25519 |
-| Unauthenticated encryption | CBC padding oracles (POODLE, Lucky 13) | AEAD only |
+| Ciphertext or padding not authenticated | CBC padding oracles (POODLE, Lucky 13) | AEAD only |
 | Weak randomness | Debian OpenSSL bug (2008) left 32,768 possible keys | OS CSPRNG; never seed from time or PIDs |
 | Timing side channels | Early-exit MAC comparison; table-based AES | Constant-time comparison (`hmac.compare_digest`) and implementations |
 | Poor key management | Keys in source code, never rotated | KMS/HSM, envelope encryption, rotation, secret scanning |

@@ -389,7 +389,7 @@ A convolutional layer answers both problems with one idea: use a small filter an
 
 ### The convolution operation
 
-{% include lab.html id="convolution" title="Slide a kernel over an image" caption="Drag the window on either picture and follow the arithmetic below, or press Play to watch the output being filled in. The Sobel kernel gives zero wherever left and right match, so flat regions vanish and only vertical edges remain. Then type your own weights. In a CNN nobody chooses these numbers: training does." %}
+{% include lab.html id="convolution" title="Slide a kernel over an image" caption="Drag the window on either picture and follow the arithmetic below, or press Play to watch the output being filled in. The Sobel kernel gives zero wherever left and right match, so flat regions and horizontal edges vanish, while vertical edges, and more weakly slanted ones, remain. Then type your own weights. In a CNN nobody chooses these numbers: training does." %}
 
 Deep-learning libraries compute cross-correlation (no flipping of the kernel) and call it convolution. Each output channel $c'$ sums over the window and over all $C$ input channels:
 

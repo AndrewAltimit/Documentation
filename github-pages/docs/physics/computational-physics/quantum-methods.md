@@ -388,7 +388,7 @@ For strongly correlated lattice models (Hubbard, Heisenberg, and related models)
 | **Quantum Monte Carlo** | Stochastic sampling (SSE, AFQMC, determinant QMC) | Large systems where there is no sign problem; see [Quantum Monte Carlo](monte-carlo-and-md.html#quantum-monte-carlo) |
 | **Neural quantum states** | Neural-network wavefunction optimized with VMC | Frustrated 2D models; see [Machine Learning for Physics](ml-for-physics.html#other-directions) |
 
-Quantum computers are a potential long-term route to simulating strongly correlated quantum systems. The algorithms (Trotterized time evolution, phase estimation, variational methods) are covered on the [quantum computing](../quantum-mechanics/qm-computing.html) page.
+Quantum computers are a potential long-term route to simulating strongly correlated quantum systems. The algorithms (Trotterized time evolution, phase estimation, variational methods) are covered in [Qubits to Hardware](../../technology/quantumcomputing.html#modern-quantum-algorithms-beyond-the-classics).
 
 ## See also
 

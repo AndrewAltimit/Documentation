@@ -263,7 +263,7 @@ Starting points by family. When the model card or template disagrees, follow it:
 |---------|------|--------------|------------|------------|---------------|
 | Text encoder | in the checkpoint | CLIP-L and T5-XXL | Qwen3-VL-4B | Qwen2.5-VL | Qwen3-4B |
 | `cfg` | 5-7 | 1.0, guidance 3.5 | 1.0 | 2.5-4 | 1.0 |
-| Steps | 25-35 | 20-30 | 4-16 | 20-50 | 8-9 |
+| Steps | 25-35 | 20-30 | 16 | 20-50 | 8-9 |
 | Negative prompt | Yes | No effect | No effect | Yes | No effect |
 
 Flow-matching models also have a **shift**, set by the `ModelSampling*` nodes, which spends more steps at high noise for large images. [Stable Diffusion 3](sd3-guide.html#timestep-sampling-and-shift) explains it.

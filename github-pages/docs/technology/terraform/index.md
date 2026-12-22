@@ -150,7 +150,7 @@ tofu version
 | AWS CloudFormation and CDK | AWS-native templates; the CDK compiles code to them. AWS keeps the state | You use only AWS. See [AWS Infrastructure as Code](../aws/iac.html) |
 | Crossplane | Kubernetes controllers reconcile cloud resources continuously, with no separate plan step | You already run everything through the Kubernetes API |
 
-CDK for Terraform (CDKTF), which generated Terraform JSON from general-purpose languages, was archived on 10 December 2025. Do not start new work with it.
+CDK for Terraform (CDKTF), which generated Terraform JSON from general-purpose languages, was archived on 10 December 2025. Do not start new work with it; a community fork, CDK Terrain, carries on the code.
 
 ## See also
 

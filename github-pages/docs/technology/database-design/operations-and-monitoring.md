@@ -647,8 +647,6 @@ Test the application against the new version first; planner changes occasionally
 
 When a database incident hits — timeouts, broken replication, a nearly full disk — a repeatable order of work beats improvisation.
 
-
-
 1. **Assess.** Is the database up and accepting connections? Check connection counts, the oldest transaction, lock waits, replication lag, and disk space.
 
    ```sql

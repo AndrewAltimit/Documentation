@@ -247,13 +247,13 @@ The bosonic string has a tachyon and no spacetime fermions. Both problems are fi
 
 In superconformal gauge the RNS action is
 
-$$S = \frac{1}{4\pi\alpha'} \int d^2\sigma \left(\partial_{\alpha}X^{\mu}\partial^{\alpha}X_{\mu} - i\,\bar\psi^{\mu}\rho^{\alpha}\partial_{\alpha}\psi_{\mu}\right),$$
+$$S = -\frac{1}{4\pi\alpha'} \int d^2\sigma \left(\partial_{\alpha}X^{\mu}\partial^{\alpha}X_{\mu} + \bar\psi^{\mu}\rho^{\alpha}\partial_{\alpha}\psi_{\mu}\right),$$
 
 with two-dimensional Dirac matrices $\{\rho^{\alpha},\rho^{\beta}\}=2\eta^{\alpha\beta}$. It is invariant under
 
-$$\delta X^{\mu} = \bar\epsilon\,\psi^{\mu}, \qquad \delta\psi^{\mu} = -i\,\rho^{\alpha}\partial_{\alpha}X^{\mu}\,\epsilon.$$
+$$\delta X^{\mu} = \bar\epsilon\,\psi^{\mu}, \qquad \delta\psi^{\mu} = \rho^{\alpha}\partial_{\alpha}X^{\mu}\,\epsilon.$$
 
-Besides $T(z)$, the theory has a fermionic **supercurrent**
+Besides $T(z)$, the theory has a fermionic **supercurrent**, written here with $\psi^\mu$ rescaled to be dimensionless, $\psi^\mu(z)\psi^\nu(0) \sim \eta^{\mu\nu}/z$:
 
 $$G(z) = i\sqrt{\frac{2}{\alpha'}}\,\psi^{\mu}\partial X_{\mu} = \sum_r \frac{G_r}{z^{r+3/2}},$$
 

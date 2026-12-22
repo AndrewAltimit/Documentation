@@ -558,7 +558,7 @@ A **metastable failure** is an overload that outlives its cause. A trigger (a lo
 <figcaption>What a ten-second spike to 200 requests per second leaves behind (the lab above, 12 runs per point). Without a spike every one of these policies serves nearly everything up to 90 requests per second. The retry policy decides how much of that range is safe after a disturbance, and the unsafe part looks perfectly healthy until one arrives.</figcaption>
 </figure>
 
-Retries are not required. On 20 October 2025 in AWS's us-east-1 region, the EC2 subsystem that holds leases on physical hosts lost access to DynamoDB for about two and a half hours. When DynamoDB returned, so many leases had expired that renewals timed out before they finished and were queued again. AWS's [summary](https://aws.amazon.com/message/101925/) calls the state "congestive collapse". It lasted from 2:25 to 5:28 AM and ended only when engineers throttled incoming work and restarted hosts to clear their queues.
+Retries are not required. On 20 October 2025 in AWS's us-east-1 region, the EC2 subsystem that holds leases on physical hosts lost access to DynamoDB for about two and a half hours. When DynamoDB returned, so many leases had expired that renewals timed out before they finished and were queued again. AWS's [summary](https://aws.amazon.com/message/101925/) calls the state "congestive collapse". It lasted from 2:25 to 5:28 AM PDT and ended only when engineers throttled incoming work and restarted hosts to clear their queues.
 
 That is the general shape of the remedy: **reduce load far below normal until the backlog is gone, then restore it gradually.** Restoring the original load is not enough, and adding capacity helps only if the new capacity exceeds the amplified load.
 

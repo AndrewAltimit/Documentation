@@ -215,7 +215,7 @@ Orientation needs three independent numbers. The classical choice in physics is 
   <text x="578" y="190">line of nodes</text>
   <text x="560" y="212">3. spin by ψ about e₃</text>
 </svg>
-<figcaption>The <i>z-x-z</i> Euler angles. The space axes (dark) span the horizontal disc, the body axes (blue) the tilted one, and the two planes cut along the line of nodes. For a top, φ is precession, θ the tilt and ψ the spin.</figcaption>
+<figcaption>The <i>z-x-z</i> Euler angles. The space axes (grey) span the horizontal disc, the body axes (blue) the tilted one, and the two planes cut along the line of nodes. For a top, φ is precession, θ the tilt and ψ the spin.</figcaption>
 </figure>
 
 1. Rotate by $\phi$ about the space $z$-axis (**precession**).
@@ -372,7 +372,7 @@ When all three moments differ ($I_1 < I_2 < I_3$), Euler's equations are fully n
 
 ### The Tennis-Racket (Intermediate Axis) Theorem
 
-A tennis racket, book, or phone tossed with spin about its intermediate axis makes a half-turn flip about another axis on each cycle. The result was known to Poinsot (1834) and appears in standard textbooks. It is also called the **Dzhanibekov effect** after the cosmonaut who filmed a wing nut flipping periodically in orbit in 1985.
+A tennis racket, book, or phone tossed with spin about its intermediate axis makes a half-turn flip about another axis on each cycle. The result was known to Poinsot (1834) and appears in standard textbooks. It is also called the **Dzhanibekov effect** after the cosmonaut who noticed a wing nut flipping periodically in orbit in 1985.
 
 The geometric reason is in the lab at the top of the page. With $|\vec L|$ fixed, the kinetic energy is lowest at the axis of largest moment, highest at the axis of smallest moment, and has a *saddle* at the intermediate axis. Lines of constant energy circle a peak or a valley but cross at a saddle. Start near a peak or valley and the tip of $\vec{L}$ stays close. Start near the saddle and it is carried along the ridge line to the opposite end of the axis, which is the flip, and then back.
 

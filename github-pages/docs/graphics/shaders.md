@@ -562,7 +562,7 @@ $$F_{\text{Schlick}}(\mathbf{v}, \mathbf{h}) = F_0 + (1 - F_0) \left( 1 - \mathb
 
 $F_0$ is the reflectance at normal incidence. It is about 0.04 for common dielectrics (index of refraction about 1.5) and equals the base color for metals. The **metallic** parameter interpolates $F_0$ between those two values and fades out the diffuse term, because metals have no diffuse reflection.
 
-{% include lab.html id="brdf" title="Cook-Torrance BRDF" caption="Drag on the sphere to move the light. Raise the roughness and the highlight spreads and dims, because the same energy covers a wider lobe. Set metalness to 0 to see the diffuse term return and the specular colour go neutral. The plot is the lobe at the centre of the sphere: with the light far to one side and high roughness, its peak lies beyond the mirror angle." %}
+{% include lab.html id="brdf" title="Cook-Torrance BRDF" caption="Drag on the sphere to move the light. Raise the roughness and the highlight spreads and dims, because the same energy covers a wider lobe. Set metalness to 0 to see the diffuse term return and the specular colour go neutral. The plot is the lobe at the centre of the sphere: with the light far to one side and high roughness, its peak lies beyond the mirror angle. The energy readout is for the current light angle, so it differs from the head-on figures in the text below unless the light is straight on." %}
 
 ### The Metallic-Roughness Workflow
 
@@ -651,7 +651,7 @@ vec3 ambient  = (diffIBL + specIBL) * ao;
 
 A **normal map** stores a perturbed normal for each texel, so a flat triangle picks up light as if it had fine surface detail. It costs no extra geometry. The normals are stored in **tangent space**, relative to the surface, which is why normal maps look mostly blue: the unperturbed normal $(0, 0, 1)$ encodes to $(0.5, 0.5, 1.0)$.
 
-The shader rotates the sampled normal into world space with the **TBN** matrix (tangent, bitangent, normal). The bitangent is reconstructed from the normal, the tangent, and a handedness sign stored in `tangent.w`, following the **MikkTSpace** convention that Blender, Substance, Unreal, Unity, and glTF all use. Baking tools and the renderer must use the same tangent basis, or seams and lighting errors appear.
+The shader rotates the sampled normal into world space with the **TBN** matrix (tangent, bitangent, normal). The bitangent is reconstructed from the normal, the tangent, and a handedness sign stored in `tangent.w`, following the **MikkTSpace** convention that Blender, Substance, Unreal, Unity, and glTF all use. Baking tools and the renderer must use the same tangent basis, or seams and lighting errors appear. The code below re-orthogonalizes per pixel, which is common and close; an exact match to a MikkTSpace bake uses the interpolated normal and tangent without normalizing them, and normalizes only the final result.
 
 ```glsl
 vec3 n = normalize(vNormal);

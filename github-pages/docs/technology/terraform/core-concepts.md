@@ -154,7 +154,7 @@ On `apply`, Terraform walks the graph and runs any operation whose prerequisites
 
 What to take from it:
 
-- **Changes cascade through unknown values.** A new subnet means a new `subnet_id`, which forces a new instance, which has a new private IP, which updates the DNS record. One edited line became four operations.
+- **Changes cascade through unknown values.** A new subnet means a new `subnet_id`, which forces a new instance, which has a new private IP, which updates the DNS record. One edited line became five operations.
 - **The default replacement order has a gap.** Destroy first, then create, leaves nothing running in between. `create_before_destroy` closes the gap, and the old object is removed only after everything that pointed at it has moved over.
 - **A correct plan can still fail to apply.** Terraform orders operations by references in your configuration, but the cloud has rules of its own. AWS refuses to delete a security group that is attached to a running instance, so replacing the group with the default order stalls until it times out. The AWS provider documentation recommends `create_before_destroy` on security groups for this reason.
 - **`create_before_destroy` spreads.** Every dependency of a resource that has it inherits it, because otherwise the order would be circular. The setting is also remembered in state. If you delete such a resource's block in the same change that replaces one of its dependencies, apply stops with `Error: Cycle`. Split that into two changes.

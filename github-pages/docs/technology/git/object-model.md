@@ -120,7 +120,7 @@ A tree is a binary list of entries, each encoded as `<mode> SP <name> NUL <raw O
 $ git cat-file -p 'HEAD^{tree}'
 100644 blob 0805455a24b6c68fbc38d0fa5d121f735984285d	README.md
 100644 blob ce013625030ba8dba906f756967f9e9ca394464a	greeting.txt
-040000 tree 37a4b05693857e190d1ecbe45b4451bc36078274	src
+040000 tree 417851adf15bb424f22bae1866a6c3f1a6c0739c	src
 ```
 
 Git records only a handful of modes; it does not store full Unix permissions, ownership or timestamps.

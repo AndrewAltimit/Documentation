@@ -522,10 +522,9 @@ Prometheus evaluates **alerting rules** every `evaluation_interval`. An alert wh
 ```mermaid
 stateDiagram-v2
     [*] --> Inactive
-    Inactive --> Pending: expression returns results
-    Pending --> Inactive: condition clears before "for"
+    Inactive --> Pending: expression<br/>returns results
+    Pending --> Inactive: clears<br/>before "for"
     Pending --> Firing: condition held for "for"
-    Firing --> Firing: still true
     Firing --> Resolved: condition clears (after keep_firing_for)
     Resolved --> Inactive
 ```

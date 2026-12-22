@@ -539,7 +539,7 @@ type PageInfo {
 }
 ```
 
-The client requests `posts(first: 20, after: $endCursor)` and keeps feeding back `pageInfo.endCursor` until `hasNextPage` is false. Cursors must stay **opaque** to clients, so the server can change the encoding later. Relay's companion convention, **global object identification** (a `Node` interface plus `node(id: ID!)` on `Query`), lets a client refetch any object by its globally unique ID. Normalized caches and federation both rely on it.
+The client requests `posts(first: 20, after: $endCursor)` and keeps feeding back `pageInfo.endCursor` until `hasNextPage` is false. Cursors must stay **opaque** to clients, so the server can change the encoding later. Relay's companion convention, **global object identification** (a `Node` interface plus `node(id: ID!)` on `Query`), lets a client refetch any object by its globally unique ID. Relay's normalized cache relies on it.
 
 ## Caching and Trusted Documents
 

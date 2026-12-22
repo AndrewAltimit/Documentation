@@ -262,7 +262,7 @@ The kubelet monitors node resources against **eviction thresholds**. On Linux th
 2. **pod priority** (from its `PriorityClass`);
 3. usage **relative to request**: the further over, the sooner evicted.
 
-QoS class is not itself an input. BestEffort pods (whose requests are zero, so any usage exceeds them) and Burstable pods running above their requests go first, and within that group it is priority and then the size of the overrun that counts. A Burstable pod 2 GiB over its request is evicted before a BestEffort pod using 500 MiB. Guaranteed pods and Burstable pods below their requests are evicted only as a last resort. Setting memory requests equal to actual steady-state usage is therefore the most effective protection. Evicted pods end in phase `Failed` with reason `Evicted`; their controller creates replacements elsewhere.
+QoS class is not itself an input. BestEffort pods (whose requests are zero, so any usage exceeds them) and Burstable pods running above their requests go first, and within that group it is priority and then the size of the overrun that counts. At equal priority, a Burstable pod 2 GiB over its request is evicted before a BestEffort pod using 500 MiB. Guaranteed pods and Burstable pods below their requests are evicted only as a last resort. Setting memory requests equal to actual steady-state usage is therefore the most effective protection. Evicted pods end in phase `Failed` with reason `Evicted`; their controller creates replacements elsewhere.
 
 Node-pressure eviction is distinct from **API-initiated eviction** (used by `kubectl drain` and the cluster autoscaler), which respects PodDisruptionBudgets, and from **preemption**, where the scheduler removes lower-priority pods to make room for a higher-priority pending pod.
 
@@ -434,7 +434,7 @@ behavior:
 
 The **stabilization window** is what prevents flapping: when scaling down, the controller uses the highest recommendation seen during the window, so a brief dip does not remove pods that will be needed again a minute later. Override the block per HPA, for example with a longer window and a `Percent: 10` policy for services with slow warm-up.
 
-{% include lab.html id="k8s-hpa" title="Autoscaling under load" caption="The real replica formula with default scale-up limits, on a workload that needs 0.5 CPU per pod at 100%. Lengthen the pod start-up time and watch the backlog of overload grow while the HPA has already asked for enough pods. On repeated spikes, set the window to 0 s and count the scaling actions. A lower CPU target buys headroom, at a price in pod-minutes." %}
+{% include lab.html id="k8s-hpa" title="Autoscaling under load" caption="The real replica formula with default scale-up limits, on a workload that needs 0.5 CPU per pod at 100%. Lengthen the pod start-up time and watch more load being turned away while the HPA has already asked for enough pods. On repeated spikes, set the window to 0 s and count the scaling actions. A lower CPU target buys headroom, at a price in pod-minutes." %}
 
 The step load shows where reaction time goes. With the defaults the HPA asks for the full replica count within about 90 seconds, in jumps limited by the scale-up policy and by discounting pods that are not Ready yet. Until those pods are Ready, the existing ones carry the load. Headroom in the target covers that gap; no HPA setting can.
 

@@ -110,6 +110,7 @@ services:
 ```
 
 - **Limits vs. reservations.** A *limit* is enforced by the kernel through cgroups: CPU above it is throttled, and memory above it gets the container OOM-killed. A *reservation* is used by the Swarm scheduler to place the task only on a node with that much unreserved capacity. Set memory limits on every service; a service without one can exhaust the host. The two limits fail differently: memory kills, CPU stalls.
+
 <figure class="fig">
 <svg viewBox="0 0 720 242" role="img" aria-label="CPU bandwidth control. Eight busy threads under a limit of 2 CPUs spend the 200 ms quota in the first 25 ms of each 100 ms period and are then stopped for 75 ms.">
   <defs><marker id="pa1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
@@ -225,7 +226,7 @@ networks:
     internal: true
 ```
 
-On a single host, drop the `driver: overlay` lines and the same file creates bridge networks. [Networking](docker-networking.html#network-security) covers the underlying mechanics and firewall integration.
+On a single host, drop the `driver` and `driver_opts` lines and the same file creates bridge networks. [Networking](docker-networking.html#network-security) covers the underlying mechanics and firewall integration.
 
 ### Logging
 

@@ -52,7 +52,7 @@ Arrows point from a dependency to the target that uses it. A change to `utils` r
 ### How a target is built
 
 ```mermaid
-flowchart LR
+flowchart TB
     P["Parse BUILD files<br/>(only packages needed)"] --> G["Add targets to graph"]
     G --> H["Hash rule definition<br/>+ source files<br/>+ dependency outputs"]
     H --> C{"Output with this hash<br/>in local / remote cache?"}

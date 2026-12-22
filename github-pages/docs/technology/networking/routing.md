@@ -442,7 +442,7 @@ BGP is also used as an IGP. Large data centres build Clos (leaf–spine) fabrics
 
 ## Routing Security
 
-BGP was designed for a small community of trusted operators: by default a router believes whatever its neighbours announce. Any AS can originate any prefix, and a more-specific announcement wins by longest-prefix match. Besides the 2008 YouTube hijack [described above](#longest-prefix-match), notable incidents include the June 2019 route leak through a small ISP that briefly diverted traffic for large parts of the internet. The October 2021 Facebook outage was the opposite failure: a maintenance change withdrew the routes to Facebook's own DNS servers.
+BGP was designed for a small community of trusted operators: by default a router believes whatever its neighbours announce. Any AS can originate any prefix, and a more-specific announcement wins by longest-prefix match. Besides the 2008 YouTube hijack [described above](#longest-prefix-match), notable incidents include the June 2019 route leak through a small ISP that briefly diverted traffic for large parts of the internet. The October 2021 Facebook outage was the opposite failure: a maintenance command disconnected Facebook's backbone, and its DNS sites, seeing no data centres, withdrew their own routes as designed.
 
 The defences are layered:
 

@@ -7,7 +7,7 @@ permalink: /docs/ai-ml/production-pipelines.html
 
 A workflow that makes one good image by hand is a prototype. A production pipeline takes a list of jobs, runs them unattended, survives failures, and files every output with enough information to make it again. This page builds one for ComfyUI: a client of about 80 lines, the reasons behind its less obvious parts, and what changes when you add more GPUs. It assumes you can build a workflow in the [ComfyUI Guide](comfyui-guide.html), which also has a minimal one-shot client if that is all you need.
 
-Endpoint behavior described here was checked against the ComfyUI source in December 2026 (version 0.50).
+Endpoint behavior described here was checked against the ComfyUI source in December 2026 (development version 0.50).
 
 ```mermaid
 flowchart LR

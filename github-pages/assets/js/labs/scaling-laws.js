@@ -59,7 +59,7 @@ export default function (lab) {
     MODELS.forEach(([name, n, d2]) => {
       const x = p.X(n), y = p.Y(d2), left = /8B|32B|Chin/.test(name);
       g.dot(x, y, 4, c.ink2);
-      g.text(name, x + (left ? -8 : 8), y + (/8B|Olmo/.test(name) ? 4 : /405B/.test(name) ? -8 : 13), { size: 12, color: c.ink2, align: left ? 'right' : 'left' });
+      g.text(name, x + (left ? -8 : /405B/.test(name) ? 0 : 8), y + (/8B|Olmo/.test(name) ? 4 : /405B/.test(name) ? -8 : 13), { size: 12, color: c.ink2, align: left ? 'right' : /405B/.test(name) ? 'center' : 'left' });
     });
     p.points([[best, tokens(c0, best, t)]], { color: c.c3, r: 6 });
     if (D > 0) p.points([[N, D]], { color: c.c2, r: 7 });

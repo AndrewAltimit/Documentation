@@ -114,7 +114,7 @@ docker start <container>
 docker restart <container>
 docker kill <container>       # SIGKILL immediately (or -s <signal>)
 docker rm <container>         # remove an exited container
-docker rm -f <container>      # stop and remove
+docker rm -f <container>      # SIGKILL, then remove
 docker container prune        # remove all exited containers
 ```
 
@@ -270,7 +270,7 @@ docker volume prune              # unused anonymous volumes
 docker volume prune -a           # unused named volumes too (destroys data)
 
 # Named volume (Docker-managed) vs bind mount (host path)
-docker run -v pgdata:/var/lib/postgresql postgres:19
+docker run -e POSTGRES_PASSWORD=dev -v pgdata:/var/lib/postgresql postgres:19
 docker run -v "$PWD":/app -w /app node:26 npm test
 docker run --mount type=bind,src="$PWD",dst=/app,readonly node:26 ls /app
 docker run --mount type=tmpfs,dst=/tmp <image>
@@ -331,7 +331,7 @@ Images, stopped containers and build cache accumulate quickly. `docker system df
 
 ```bash
 docker system df -v                          # detailed usage
-docker container prune --filter "until=24h"  # only containers stopped over a day ago
+docker container prune --filter "until=24h"  # only stopped containers created over a day ago
 docker image prune -a --filter "until=168h"  # unused images older than a week
 ```
 

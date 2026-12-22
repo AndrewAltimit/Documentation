@@ -564,7 +564,7 @@ import numpy as np
 def ising_metropolis(L=64, T=2.269, sweeps=2000, J=1.0, seed=None):
     """Checkerboard Metropolis for the 2D Ising model (k_B = 1, periodic, L even)."""
     rng = np.random.default_rng(seed)
-    s = rng.choice(np.array([-1, 1]), size=(L, L))
+    s = np.ones((L, L), dtype=int)   # ordered: a random start can freeze into stripes below T_c
     ii, jj = np.indices((L, L))
     sublattices = [(ii + jj) % 2 == 0, (ii + jj) % 2 == 1]
     mag = np.empty(sweeps)

@@ -200,7 +200,7 @@ Check the file with `nft -c -f rules.nft`, load it with `nft -f`; the whole file
 Changing a remote firewall can lock you out. Schedule the undo first:
 
 ```bash
-sudo nft list ruleset > /root/before.nft
+sudo sh -c 'nft list ruleset > /root/before.nft'
 sudo systemd-run --on-active=2min /bin/sh -c 'nft flush ruleset; nft -f /root/before.nft'
 sudo nft -f /etc/nftables.conf      # still connected? then stop the timer unit it printed
 ```

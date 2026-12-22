@@ -1,7 +1,7 @@
 // Five Raft servers exchanging real RequestVote and AppendEntries messages (Ongaro and
 // Ousterhout, 2014, Figure 2), plus the no-op entry a new leader commits (section 8).
 // Not included: PreVote, CheckQuorum, membership changes and snapshots.
-// Times are the paper's: 150-300 ms election timeout; 50 ms heartbeats; 16-24 ms one-way delay.
+// Election timeouts are the paper's 150-300 ms. Heartbeats every 50 ms and a 16-24 ms one-way delay are chosen to suit.
 const HEARTBEAT = 50;
 
 export class Raft {
@@ -76,7 +76,7 @@ export class Raft {
       if (m.prev && s.log[m.prev - 1]?.term !== m.prevTerm) { this.send(s, m.from, { type: 'appended', ok: false, prev: m.prev }); return; }
       m.entries.forEach((e, i) => {
         const at = m.prev + i;
-        if (s.log[at] && s.log[at].term !== e.term) { this.note(`S${s.id + 1} dropped its conflicting entries from index ${at + 1}`); s.log.length = at; }
+        if (s.log[at] && s.log[at].term !== e.term) { this.note(`S${s.id + 1} dropped conflicts from index ${at + 1}`); s.log.length = at; }
         if (!s.log[at]) s.log.push(e);
       });
       const last = m.prev + m.entries.length;
@@ -210,7 +210,7 @@ export default function (lab) {
       });
     });
     const y1 = y0 + 5 * rowH + 12;
-    l.text('Solid: known committed. Dashed: may still be lost.', 0, y1, { size: 12, color: c.ink2 });
+    l.text('Solid: known committed here. Dashed: not yet known.', 0, y1, { size: 12, color: c.ink2 });
     raft.events.slice(-5).forEach(([t, text], i, all) => {
       const col = i === all.length - 1 ? c.ink : c.ink2;
       l.text(`${t} ms`, 0, y1 + 27 + i * 20, { size: 12, color: c.ink2 }); l.text(text, 62, y1 + 27 + i * 20, { size: 12.5, color: col });

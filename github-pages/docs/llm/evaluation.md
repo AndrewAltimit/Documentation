@@ -281,7 +281,7 @@ An [agent](agents.html) takes many steps, changes its surroundings, and can succ
 <figcaption>The same agent looks excellent or unusable depending on the question. At p = 0.7, eight attempts nearly always contain a success (99.99%), and are all successful only 5.8% of the time.</figcaption>
 </figure>
 
-*pass@k* (at least one success) fits a coding assistant whose user picks the best of several attempts, or whose tests can. *pass^k* (all succeed) fits an agent that acts unsupervised for customers. The benchmark that introduced pass^k, τ-bench (2024), found GPT-4o below 50% on single attempts, and below 25% for eight successes out of eight in its retail domain. The curves assume every task has the same $p$. Real task sets mix easy and hard, so measure pass^k by repeating runs instead of raising the average to a power.
+*pass@k* (at least one success) fits a coding assistant whose user picks the best of several attempts, or whose tests can. *pass^k* (all succeed) fits an agent that acts unsupervised for customers. The benchmark that introduced pass^k, τ-bench (2024), found GPT-4o below 50% on single attempts across its domains. In retail alone it passed over 60% of single attempts, but below 25% for eight successes out of eight. The curves assume every task has the same $p$. Real task sets mix easy and hard, so measure pass^k by repeating runs instead of raising the average to a power.
 
 **Report cost next to success.** A system that succeeds 3 points more often for five times the tokens is a different product. Plot success against cost or time per task.
 

@@ -49,7 +49,7 @@ export default function (lab) {
 
     g.clear();
     const X = Math.max(20, Math.min(Math.ceil(Math.max(k, 1) * 1.25), 400));
-    const q = g.plot({ x: [0, X], y: [0, 1], xlabel: 'answers released', ylabel: 'belief that you are in the data', yfmt: (v) => `${Math.round(100 * v)}%` });
+    const q = g.plot({ x: [0, X], y: [0, 1], xlabel: 'answers released', ylabel: 'belief you are in it (shaded: ε-DP limit)', yfmt: (v) => `${Math.round(100 * v)}%` });
     const hi = [], lo = [];
     for (let i = 0; i <= 200; i++) { const x = (X * i) / 200; hi.push([x, logistic(x * e)]); lo.push([x, logistic(-x * e)]); }
     const { ctx } = g;
@@ -64,7 +64,6 @@ export default function (lab) {
     q.line(path, { color: c.c3, width: 2.6 });
     q.points([path[path.length - 1]], { color: c.c3, r: 5 });
     if (max <= X) q.vline(max, { label: 'budget spent' });
-    g.text('shaded: what ε-DP allows', q.box.x + q.box.w - 6, q.Y(0.27), { color: c.ink2, size: 12, align: 'right' });
 
     o1(`± ${b.toFixed(b < 10 ? 2 : 1)}`);
     o2(k >= max ? `${k}, further queries refused` : `${k}`);

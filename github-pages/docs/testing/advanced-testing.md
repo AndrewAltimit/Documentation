@@ -784,7 +784,7 @@ Report **percentiles**, not averages: the mean hides the slow requests that user
 
 **Coordinated omission** (the name is Gil Tene's) is the classic measurement bug. A *closed-loop* generator has a fixed number of virtual users, each of which waits for a response before sending again. When the system stalls, the generator politely stops sending, so the requests that real users would have made during the stall are never recorded as slow. An *open-loop* generator schedules requests at a fixed arrival rate regardless of responses, and measures each one from the moment it was due.
 
-{% include lab.html id="coordinated-omission" title="One freeze, two verdicts" caption="Both generators test the same server through the same three-second freeze. The closed loop records one slow request per connection and reports a p99 of 2 ms. The open loop records hundreds. Raise the number of connections and the closed loop slowly becomes honest; then make the freeze shorter and see how easily it disappears again." %}
+{% include lab.html id="coordinated-omission" title="One freeze, two verdicts" caption="Both generators test the same server through the same three-second freeze. The closed loop records one slow request per connection and reports a p99 of 2 ms. The open loop records hundreds. Raise the number of connections and the closed loop slowly becomes honest. Then go back to four connections and shorten the freeze to half a second: the closed loop still says 2 ms, the open loop about 260 ms." %}
 
 Closed loops are right when the real clients are a fixed pool of workers. For traffic from independent users, use an open one.
 

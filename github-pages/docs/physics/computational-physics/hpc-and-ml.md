@@ -273,7 +273,7 @@ Larger subdomains amortize communication better, which is why weak scaling (fixe
 <figcaption>Halo cells received per cell updated, for a 1024³ grid and a one-cell halo. Slabs run out at 1,024 ranks, where each owns a single layer and receives two. Blocks keep the ratio below 0.1 up to about 5,000 ranks and reach 0.59 at a million.</figcaption>
 </figure>
 
- The time for a single message of $m$ bytes follows the **latency-bandwidth ($\alpha$-$\beta$) model**:
+The time for a single message of $m$ bytes follows the **latency-bandwidth ($\alpha$-$\beta$) model**:
 
 $$
 T_{\mathrm{msg}}(m) = \alpha + \beta m

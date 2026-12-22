@@ -65,7 +65,7 @@ Consequences for design:
 - **Gateway VPC endpoints for S3 and DynamoDB are free** and remove NAT processing charges for that traffic. Interface endpoints (PrivateLink) for other services cost an hourly fee plus a small per-GB charge, which is usually still cheaper than NAT for heavy traffic.
 - **Cross-AZ traffic** is the price of high availability. Keep chatty service-to-service calls AZ-local where possible (topology-aware routing in Kubernetes, AZ-affinity in service discovery) while still deploying across AZs.
 - **CloudFront** absorbs egress: transfer from AWS origins to CloudFront is free, and CloudFront's own egress is cheaper than EC2 egress and includes a monthly free allowance.
-- **Public IPv4 addresses** cost 0.005 USD per hour each (about 3.60 USD a month), including idle Elastic IPs.
+- **Public IPv4 addresses** cost 0.005 USD per hour each (about 3.65 USD a month), including idle Elastic IPs.
 
 ## The Cost Management Loop
 
@@ -222,7 +222,7 @@ A commitment is billed every hour, used or not. Suppose the discount is 28%. Cov
 > **Commit up to the level that is in use at least (1 − discount) of the hours.** At a 28% discount that is close to the overnight floor. At 66% it is well up the side of the daily peak, and leaving some of the commitment idle at night is still the cheapest choice.
 {: .key }
 
-{% include lab.html id="commitment-sizing" title="Size a commitment" caption="It opens slightly above average usage, with idle commitment every night. Move the covered usage to the green dot, then raise the discount and watch the dot climb the side of the peak. Push the commitment past the peak and the bill rises above plain On-Demand." %}
+{% include lab.html id="commitment-sizing" title="Size a commitment" caption="It opens slightly above average usage, with idle commitment every night. Move the covered usage to the green dot, then raise the discount and watch the dot climb the side of the peak. Push the commitment past about $18 an hour, well short of the peak, and the bill is already above plain On-Demand." %}
 
 With the opening load (a 10 USD/h base and a weekday peak 2.5 times as high) and a 28% discount, the best commitment covers about 10.4 USD/h and saves 19.9%. Covering the average, 14.1 USD/h, saves only 13.8%. The console asks for the *discounted* figure, so covering 10.4 USD/h of usage means entering 10.4 × 0.72 = 7.5 USD/h.
 
@@ -340,7 +340,7 @@ A tag policy's `enforced_for` only blocks *non-compliant* values on the listed r
 
 | Surprise | Cause | Prevention |
 |----------|-------|------------|
-| Large NAT gateway bill | S3, DynamoDB, or ECR traffic from private subnets routed through NAT | Gateway endpoints for S3 and DynamoDB; interface endpoints for ECR |
+| Large NAT gateway bill | S3, DynamoDB, or ECR traffic from private subnets routed through NAT | Gateway endpoints for S3 and DynamoDB (ECR image layers are served from S3, so they use it too); interface endpoints for the ECR API if the subnet has no NAT |
 | Cross-AZ transfer charges | Replication, chatty microservices, or load balancer cross-zone traffic | AZ-local routing; review `DataTransfer-Regional-Bytes` usage types |
 | Bill continues after "deleting" a project | Snapshots, unattached EBS volumes, Elastic IPs, idle load balancers, log groups | Account-level cleanup, tags on everything, AWS Resource Explorer to search by tag |
 | Runaway Lambda or Step Functions cost | Recursive triggers or retry storms | Per-service budgets, anomaly detection, reserved concurrency caps |

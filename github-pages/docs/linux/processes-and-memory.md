@@ -497,7 +497,7 @@ The TLB covers a fixed number of pages. With 3,072 second-level entries and 4 Ki
 <text class="th" x="586.5" y="178.9">2 MiB</text>
 <text class="th" x="586.5" y="194.9">pages</text>
 </svg>
-<figcaption>A pointer chase that touches one cache line per page, so the data stays small while the number of translations grows. Best of 75 runs on a Zen 4 core, Linux 6.18, inside a virtual machine (where a page walk costs more than on bare metal). The steps fall where the two TLB levels run out.</figcaption>
+<figcaption>A pointer chase that touches one cache line per page, so the data stays small while the number of translations grows. Best of 75 runs on a Zen 4 core, Linux 6.18, inside a virtual machine (where a page walk costs more than on bare metal). The orange curve leaves the blue one where each TLB level runs out. The rises they share, near 512 pages and near 16K, are the L1 and L2 data caches filling.</figcaption>
 </figure>
 
 A **huge page** of 2 MiB covers 512 times as much with one entry. Linux offers them in two ways:

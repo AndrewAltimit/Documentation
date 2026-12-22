@@ -95,7 +95,7 @@ export default function (lab) {
     g.clear();
     const p = g.plot({ x: [0, 6], y: [0, 112], xlabel: 'guidance scale w', ylabel: 'percent', yticks: [0, 25, 50, 75, 100] });
     p.vline(1, { label: 'w = 1: no guidance' });
-    const rows = [['hit', c.c4, 'samples on real data', now.hit], ['cover', c.c5, 'real data covered', now.cover]];
+    const rows = [['hit', c.c3, 'samples on real data', now.hit], ['cover', c.c5, 'real data covered', now.cover]];
     rows.forEach(([key, col, , v]) => { p.line(curve.map(([x, m]) => [x, 100 * m[key]]), { color: col }); p.points([[w.value, 100 * v]], { color: col, r: 5.5 }); });
     // Name the upper curve above both lines and the lower one beneath them.
     const v3 = rows.map(([key]) => curve[6][1][key]), v4 = rows.map(([key]) => curve[7][1][key]), top = v4[0] > v4[1] ? 0 : 1;

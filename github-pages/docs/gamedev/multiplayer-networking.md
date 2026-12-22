@@ -158,15 +158,15 @@ If a client waited a round trip on every key press, a 100 ms ping would mean 100
 sequenceDiagram
     participant C as Client
     participant S as Server
-    C->>C: Apply input #41 locally (predict)
-    C->>S: Input #41
-    C->>C: Apply input #42 locally (predict)
-    C->>S: Input #42
-    S->>S: Simulate #41
-    S-->>C: State after #41 (ack = 41)
-    C->>C: Compare with predicted state at #41
-    Note over C: On mismatch: reset to server state,<br/>then replay #42 and any later inputs
-    C->>C: Apply input #43 locally (predict)
+    C->>C: Apply input 41 locally (predict)
+    C->>S: Input 41
+    C->>C: Apply input 42 locally (predict)
+    C->>S: Input 42
+    S->>S: Simulate 41
+    S-->>C: State after 41 (ack = 41)
+    C->>C: Compare with predicted state at 41
+    Note over C: On mismatch: reset to server state,<br/>then replay 42 and any later inputs
+    C->>C: Apply input 43 locally (predict)
 ```
 
 ### Reconciliation

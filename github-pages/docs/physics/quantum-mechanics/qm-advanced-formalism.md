@@ -454,7 +454,7 @@ Wigner negativity is used as a marker of non-classicality. Gaussian states and G
 
 {% include lab.html id="wigner" title="Wigner functions and loss" caption="The opening state is a superposition of two coherent states. The two blobs would also be there for a coin toss between them; the striped region in the middle, where W goes negative, is the superposition. Lose 10 percent of the photons and more than half the stripe contrast is gone, while the blobs have barely moved. Make the separation smaller and the fringes survive longer. The coherent state, by contrast, stays pure at any loss." %}
 
-The lab shows decoherence in its sharpest form. A cat state with peaks at $\pm x_0$ keeps its fringes only by the factor $e^{-x_0^2(1-\eta)}$ when a fraction $1-\eta$ of the photons is lost. With $x_0 = 3$, losing a tenth of the light leaves 41% of the fringe contrast, and losing half leaves 1%. The exponent is twice the average number of lost photons, so a single photon is already enough to tell the environment which branch it came from.
+The lab shows decoherence in its sharpest form. A cat state with peaks at $\pm x_0$ keeps its fringes only by the factor $e^{-x_0^2(1-\eta)}$ when a fraction $1-\eta$ of the photons is lost. With $x_0 = 3$, losing a tenth of the light leaves 41% of the fringe contrast, and losing half leaves 1%. The exponent is twice the average number of lost photons, so once about one photon has been lost, the environment can tell the two branches apart.
 
 ## Relativistic Quantum Mechanics
 

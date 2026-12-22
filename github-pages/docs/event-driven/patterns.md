@@ -117,7 +117,7 @@ class Account:
     version: int = 0          # number of events applied; used for concurrency checks
 
     def apply(self, event: dict) -> None:
-        """Fold one event into state. Pure: no validation, no I/O."""
+        """Fold one event into state. Deterministic: no validation, no I/O, no clock."""
         match event["type"]:
             case "AccountOpened": self.balance = event["balance"]
             case "Deposited":     self.balance += event["amount"]
@@ -341,7 +341,7 @@ order_saga = [
 - **Compensations must be idempotent and must eventually succeed.** A compensation that fails leaves the system inconsistent, so retry it (as above) and alert on repeated failures.
 - **Guard against the lack of isolation.** Other transactions can see intermediate states. Use **semantic locks**, such as an order status of `PENDING`, so that readers know the data isn't final. Use **commutative updates** or **re-reading values** where two sagas can interleave.
 - **Order steps around the pivot.** Some actions can't be compensated: an email can't be unsent and a shipped parcel can't be un-shipped. Put *compensatable* steps first, then the **pivot** step (the point of no return), then only *retriable* steps that are guaranteed to succeed eventually. The diagrams above charge before reserving to show a compensation at work; the order in the next figure is better.
-- **Give every step a timeout.** A participant that never replies must eventually be treated as failed, which triggers compensation.
+- **Give every step a timeout.** A participant that never replies must eventually be treated as failed, which triggers compensation. Its step may still have happened, so compensate that step too; the sketch above undoes only the steps that returned.
 
 <figure class="fig">
 <svg viewBox="0 0 720 276" role="img" aria-label="Saga steps before the pivot have compensations and steps after it are retried until they succeed">
@@ -414,7 +414,7 @@ COMMIT;
 
 A separate **relay** moves outbox rows to the broker. It works in one of two ways:
 
-- **Polling publisher.** A loop claims unsent rows, publishes them, and marks them sent. In PostgreSQL, `SELECT ... ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED` lets several relay workers share the table without blocking each other. This approach is simple and portable, but adds query load and latency equal to the polling interval.
+- **Polling publisher.** A loop claims unsent rows, publishes them, and marks them sent. In PostgreSQL, `SELECT ... WHERE sent_at IS NULL ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED` lets several relay workers share the table without blocking each other. This approach is simple and portable, but adds query load and latency equal to the polling interval.
 - **Change data capture (CDC).** A tool such as **Debezium** tails the database's replication log (the PostgreSQL WAL through logical decoding, or the MySQL binlog) and streams new outbox rows to Kafka with low latency and no polling. Debezium's *Outbox Event Router* transform routes each row to a topic based on `aggregate_type` and uses `aggregate_id` as the message key, which preserves per-entity order. PostgreSQL users can also skip the table and write the event straight into the WAL with `pg_logical_emit_message`, which CDC then picks up.
 
 ```mermaid
@@ -432,7 +432,7 @@ sequenceDiagram
     C->>C: INSERT inbox(message_id), dedupe, apply effect
 ```
 
-The relay guarantees **at-least-once** delivery. It republishes anything it isn't sure it sent, so the same event can reach the broker more than once. The outbox ensures events are not *lost*. It does **not** prevent *duplicates*; the inbox and idempotent consumers handle that. Two operational details: publish in `id` order per aggregate so that consumers see events in order, and delete or partition old outbox rows so the table doesn't grow without limit.
+The relay guarantees **at-least-once** delivery. It republishes anything it isn't sure it sent, so the same event can reach the broker more than once. The outbox ensures events are not *lost*. It does **not** prevent *duplicates*; the inbox and idempotent consumers handle that. Two operational details. First, if order matters, keep each aggregate's events in sequence: a random UUID `id` carries no order, so store the aggregate's version number, and give each aggregate to one polling worker, because `SKIP LOCKED` can hand two of its events to two workers. Second, delete or partition old outbox rows so the table doesn't grow without limit.
 
 ### The inbox
 

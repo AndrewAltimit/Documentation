@@ -94,15 +94,14 @@ sequenceDiagram
     S-->>C: 9fceb02 refs/heads/main
     C->>S: fetch: want 9fceb02, have a1b2c3, have d4e5f6, ...
     S-->>C: acknowledgments: ACK d4e5f6, ready
-    C->>S: fetch: want 9fceb02, have d4e5f6, done
-    S-->>C: packfile over side-band (data, progress, errors)
+    S-->>C: same response: packfile over side-band
     Note over C: index-pack verifies the pack,<br/>then refs/remotes/origin/main is updated
 ```
 
 Key details:
 
 - **Haves are sent in batches**, newest first. The default `consecutive` negotiation walks back one commit at a time; `fetch.negotiationAlgorithm=skipping` jumps exponentially further back, converging faster on long divergent histories at the cost of a possibly larger pack.
-- **The server replies `ready`** when it has found a common base for every want. The client then sends `done` and receives the pack.
+- **The server replies `ready`** when it has found a common base for every want, and the pack follows in the same response. The client sends `done` only to end the negotiation itself, as in a clone, where it has nothing to offer.
 - **Side-band multiplexing** carries the pack on channel 1, progress messages on channel 2 and fatal errors on channel 3 over the same stream.
 - **Reachability bitmaps** (below) let the server compute "objects reachable from the wants but not from the haves" as a bitmap subtraction instead of walking the graph, which is what makes clones of very large repositories fast to start.
 - **Pack reuse**: when bitmaps are available, the server can send whole runs of an existing packfile verbatim instead of re-deltifying objects.

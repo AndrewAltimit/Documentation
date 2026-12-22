@@ -440,7 +440,7 @@ To release on a console, and on some storefronts, a build must pass the platform
 | Sony (PlayStation) | **TRC**: Technical Requirements Checklist | Submitted through Sony's partner portal |
 | Microsoft (Xbox, including PC via Microsoft Store) | **XR**: Xbox Requirements (successor to the older TCR) | Covers areas such as Game Saves behavior, suspend/resume, and user handling |
 | Nintendo (Switch, Switch 2) | **Lotcheck** against Nintendo's guidelines | |
-| Valve (Steam Deck, Steam Machine, Steam Frame) | **Compatibility** review | A rating, not a release gate: Verified, Playable, Unsupported or Unknown. In March 2026 Valve announced separate Verified programs for the newer devices: 30 FPS at 1080p for Steam Machine (Deck Verified games qualify automatically), and 90 FPS in VR or 30 FPS at 720p for 2D games running on Steam Frame itself. |
+| Valve (Steam Deck, Steam Machine, Steam Frame) | **Compatibility** review | A rating, not a release gate: Verified, Playable, Unsupported or Unknown. The newer devices have separate Verified programs: 30 FPS at 1080p for Steam Machine (Deck Verified games qualify automatically), and for games running on Steam Frame itself, 72 FPS at 1728 × 1728 per eye in VR (90 FPS when announced in March 2026) or 30 FPS at 720p in 2D. |
 
 Certification does not judge whether a game is good; it enforces consistent behavior across the platform. Typical requirement areas:
 

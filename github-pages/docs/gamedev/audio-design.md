@@ -130,7 +130,7 @@ AK::SoundEngine::SetPosition(carId, pos);
 AK::SoundEngine::RenderAudio();   // submit this frame's commands to the audio thread
 ```
 
-In FMOD Studio the equivalent is to create an `FMOD::Studio::EventInstance`, then call `setParameterByName`, `set3DAttributes` on each instance, and `setListenerAttributes` on the system, and call `Studio::System::update()` once per frame. Neither API blocks the game thread. The rule is the same in both: update listener and emitter transforms every frame, and set velocities as well, or Doppler will be wrong. Then flush once per frame.
+In FMOD Studio the equivalent is to create an `FMOD::Studio::EventInstance`, then call `setParameterByName`, `set3DAttributes` on each instance, and `setListenerAttributes` on the system, and call `Studio::System::update()` once per frame. Neither API blocks the game thread. The rule is the same in both: update listener and emitter transforms every frame, then flush once per frame. FMOD's 3D attributes also carry a velocity, which its built-in Doppler needs. Wwise positions have no velocity: there, compute the shift in the game and drive pitch with a game parameter.
 
 ### Engine-native audio
 
@@ -286,6 +286,7 @@ The score is cut into segments, and a state machine moves between them. Transiti
 
 ```mermaid
 stateDiagram-v2
+    direction LR
     [*] --> Explore
     Explore --> Tension: enemy aware (next bar)
     Tension --> Explore: lost aggro (fade 4 bars)

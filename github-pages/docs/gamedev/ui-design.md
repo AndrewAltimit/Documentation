@@ -101,10 +101,10 @@ A game rarely shows one screen at a time. It shows the HUD, then a pause menu ov
 stateDiagram-v2
     [*] --> MainMenu
     MainMenu --> Gameplay: Start
-    Gameplay --> Pause: Menu button
+    Gameplay --> Pause: Menu
     Pause --> Gameplay: Resume
     Pause --> Options: Options
-    Options --> Confirm: Back with unsaved changes
+    Options --> Confirm: Back, unsaved
     Confirm --> Options: Cancel
     Confirm --> Pause: Discard
     Options --> Pause: Back

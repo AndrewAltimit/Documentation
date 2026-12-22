@@ -404,7 +404,7 @@ $$
 
 Half the power lies above $\omega_c$ and half below.
 
-**Worked example: a synchrotron light source.** A 6 GeV electron ($\gamma=11\,700$) in a 0.85 T bending magnet, the values at the ESRF in Grenoble, has $\rho=23.5$ m. The orbital motion is in the megahertz range, but $\hbar\omega_c=20$ keV, a hard X-ray. The cone, $1/\gamma=85$ µrad, is 4 mm wide after 50 m.
+**Worked example: a synchrotron light source.** A 6 GeV electron ($\gamma=11\,700$) in a 0.85 T bending magnet, the values at the ESRF in Grenoble, has $\rho=23.5$ m. The orbital motion is in the megahertz range, but $\hbar\omega_c=20$ keV, a hard X-ray. The cone, of half-angle $1/\gamma=85$ µrad, reaches only 4 mm above and below the orbit plane after 50 m.
 
 **Undulators** do better. A row of alternating magnets with period $\lambda_u$ makes the electron wiggle gently, so that the light from successive bends overlaps and interferes. On axis it emits at
 

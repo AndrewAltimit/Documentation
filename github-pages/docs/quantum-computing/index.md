@@ -70,7 +70,7 @@ The short list matters because it contains two important things: the simulation 
   <text class="th" x="200" y="132.4" text-anchor="middle">needed to factor RSA-2048</text>
   <text class="th" x="150" y="273.5" text-anchor="middle">built (gate model)</text>
 </svg>
-<figcaption>Two trends closing a gap. The orange steps are published estimates of the noisy physical qubits needed to factor RSA-2048, all at a 0.1% gate error rate; they have fallen by four orders of magnitude through better codes and arithmetic, with the hardware assumptions unchanged except that the 2026 point needs long-range qLDPC connections. The blue dots are processors that exist. Qubit count is only one axis: every estimate also needs the machine to run error correction continuously for days or weeks.</figcaption>
+<figcaption>Two trends closing a gap. The orange steps are published estimates of the noisy physical qubits needed to factor RSA-2048, all at a 0.1% gate error rate; they have fallen by four orders of magnitude through better codes and arithmetic, with the hardware assumptions unchanged except that the 2026 point needs long-range qLDPC connections. The blue dots are processors that exist. Qubit count is only one axis: every estimate also needs the machine to run error correction continuously, for hours to weeks.</figcaption>
 </figure>
 
 ## What it is good for
@@ -78,7 +78,7 @@ The short list matters because it contains two important things: the simulation 
 | Problem | Speedup over the best classical method | How firmly established | What it needs |
 |---|---|---|---|
 | Simulating quantum dynamics (chemistry, materials, particle physics) | Exponential in general | Believed; the problem is as hard as anything a quantum computer can do | Hundreds of logical qubits for industrial chemistry; smaller physics problems are within reach first |
-| Factoring and discrete logarithms (RSA, Diffie–Hellman, elliptic curves) | Super-polynomial | Quantum algorithm proven; classical hardness assumed | About 1,200–1,400 logical qubits, error-corrected for hours to days |
+| Factoring and discrete logarithms (RSA, Diffie–Hellman, elliptic curves) | Super-polynomial | Quantum algorithm proven; classical hardness assumed | About 1,200–1,400 logical qubits, error-corrected for minutes to days |
 | Unstructured search, Monte Carlo averages | Quadratic | Proven, and proven optimal for search | So many operations that the gain is [lost to slow clocks](../technology/quantumcomputing.html#grovers-algorithm-searching-the-unsearchable) for the foreseeable future |
 | Optimization, machine learning on classical data | None demonstrated | Heuristic; several claimed speedups were later matched classically | Unknown |
 | Sorting, databases, web serving, graphics | None | Lower bounds, or input too large to load | — |

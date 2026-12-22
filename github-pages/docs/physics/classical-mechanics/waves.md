@@ -687,7 +687,7 @@ A packet of width $\Delta x$ needs wavenumbers spread over $\Delta k$ with $\sig
 Everything above assumes small amplitudes, so that the restoring force is linear. At larger amplitudes new behavior appears.
 
 <figure class="fig">
-<svg viewBox="0 0 720 330" role="img" aria-label="Left: a smooth pulse steepening until its front is vertical. Right: a stack of snapshots in which a tall fast soliton overtakes a short slow one and both emerge unchanged">
+<svg viewBox="0 0 720 334" role="img" aria-label="Left: a smooth pulse steepening until its front is vertical. Right: a stack of snapshots in which a tall fast soliton overtakes a short slow one and both emerge unchanged">
   <text x="40" y="22" class="th">steepening (Burgers)</text>
   <path class="axis" d="M40 290L330 290"/>
   <path class="axis" d="M40 40L40 290"/>

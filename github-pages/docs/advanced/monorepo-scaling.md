@@ -19,7 +19,7 @@ The scaling problem in a monorepo is **work amplification**. If every change reb
 The first three layers compose into a single pipeline, shown below. Every one of them depends on the build graph being accurate.
 
 ```mermaid
-flowchart LR
+flowchart TB
     D["Diff<br/>base..head"] --> A["Affected analysis<br/>(reverse closure)"]
     A --> K["Compute cache keys"]
     K --> Q{"Remote cache<br/>hit?"}

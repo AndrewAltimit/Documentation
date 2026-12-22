@@ -184,7 +184,7 @@ The S3 gateway endpoint saves USD 450 a month for a single route-table entry. An
 ### Connecting networks
 
 ```mermaid
-flowchart TD
+flowchart LR
     Q{What needs to connect?}
     Q -->|Two VPCs, few pairs| PEER["VPC peering<br/>non-transitive, no bandwidth charge within an AZ"]
     Q -->|Many VPCs and on-premises| TGW["Transit Gateway<br/>hub-and-spoke routing, route domains"]

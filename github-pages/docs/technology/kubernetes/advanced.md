@@ -895,7 +895,7 @@ Features that recently became stable and change how common problems are solved:
 | Capability | Stable since | What it changes |
 |------------|:------------:|-----------------|
 | Native sidecar containers | v1.33 | Sidecars start before and stop after the main containers |
-| kube-proxy nftables mode | v1.33 | Faster, more scalable Service implementation; `ipvs` goes away in v1.40 |
+| kube-proxy nftables mode | v1.33 | Faster, more scalable Service implementation; `ipvs` is off by default from v1.40 |
 | Dynamic Resource Allocation | v1.34 | Attribute-based requests for GPUs and other devices |
 | VolumeAttributesClass | v1.34 | Change a live volume's IOPS and throughput through the API |
 | In-place Pod resize | v1.35 | Change CPU and memory without recreating the Pod |

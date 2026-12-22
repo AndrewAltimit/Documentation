@@ -100,7 +100,7 @@ which is minimized near $h \sim \epsilon^{1/3} \approx 10^{-5}$, giving an error
   <text x="532.6" y="161.9" text-anchor="end">central</text>
   <text x="617.7" y="214.2" text-anchor="start">five-point</text>
   <text class="t2" x="108.5" y="75.9" text-anchor="start">round-off dominates</text>
-  <text class="t2" x="571.6" y="41.3" text-anchor="middle">truncation dominates</text>
+  <text class="t2" x="571.6" y="58" text-anchor="middle">truncation dominates</text>
 </svg>
 <figcaption>Measured errors of three finite-difference formulas in double precision (root mean square over neighbouring steps). On the right the error falls with the slope of the formula’s order. On the left every formula follows the same rising round-off line. The best attainable error is where they cross, and a higher-order formula reaches it at a larger step.</figcaption>
 </figure>

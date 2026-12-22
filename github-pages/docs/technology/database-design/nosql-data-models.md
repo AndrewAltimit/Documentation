@@ -190,7 +190,7 @@ The price is rigidity. A new access pattern usually means a new GSI and perhaps 
 A wide-column store looks like a table and behaves like a large collection of sorted lists. The **partition key** is hashed to find the replicas. Inside the partition, rows are stored sorted by the **clustering columns**. Writes append to a [log-structured merge tree](storage-internals.html), which is why these systems absorb writes so well.
 
 <figure class="fig">
-<svg viewBox="0 0 720 306" role="img" aria-label="A query for sensor 42 on 22 December after 12:00 hashes the partition key to one of four partitions. In that partition rows are sorted by time, newest first, and only the first three rows are read.">
+<svg viewBox="0 0 720 306" role="img" aria-label="A query for sensor 42 on 22 December after 12:02 hashes the partition key to one of four partitions. In that partition rows are sorted by time, newest first, and only the first three rows are read.">
   <defs><marker id="wc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
   <rect class="hot" x="8" y="40" width="222" height="116" rx="6"/><text class="tm" x="20" y="64">WHERE sensor_id = 42</text><text class="tm" x="20" y="86">&#160;&#160;AND day = '2026-12-22'</text><text class="tm" x="20" y="124">&#160;&#160;AND ts > '12:02'</text>
   <text class="t2" x="20" y="104">↑ which partition</text><text class="t2" x="20" y="144">↑ which slice of it</text>
@@ -323,12 +323,17 @@ CREATE TABLE metrics (
     tsdb.orderby   = 'time DESC'
 );
 
-CREATE MATERIALIZED VIEW metrics_hourly   -- kept up to date incrementally
+CREATE MATERIALIZED VIEW metrics_hourly
 WITH (timescaledb.continuous) AS
 SELECT time_bucket('1 hour', time) AS hour, device_id,
        avg(temperature) AS avg_temp, max(temperature) AS max_temp
 FROM metrics
 GROUP BY hour, device_id;
+
+-- Refresh it every hour; only buckets whose data changed are recomputed
+SELECT add_continuous_aggregate_policy('metrics_hourly',
+    start_offset => INTERVAL '3 hours', end_offset => INTERVAL '1 hour',
+    schedule_interval => INTERVAL '1 hour');
 
 SELECT add_retention_policy('metrics', INTERVAL '30 days');
 ```
@@ -356,7 +361,8 @@ CREATE TABLE doc_chunks (
 );
 CREATE INDEX ON doc_chunks USING hnsw (embedding vector_cosine_ops);
 
--- pgvector 0.8+: keep searching if the filter discards hits
+-- Keep searching if the filter discards hits. Needed on pgvector 0.8;
+-- iterative scans are on by default for HNSW since 1.0 (December 2026)
 SET hnsw.iterative_scan = strict_order;
 SELECT id, body
 FROM doc_chunks
@@ -367,7 +373,7 @@ LIMIT 10;
 
 Three modelling points decide whether this works:
 
-- **Filters and approximate indexes interact badly.** The index returns its nearest 40 candidates (the default `hnsw.ef_search`) and *then* the filter runs. If tenant 7 owns 1% of the rows, on average 0.4 of the 40 survive. Iterative scans, partial indexes or partitioning by tenant fix it.
+- **Filters and approximate indexes interact badly.** Without iterative scans, the index returns its nearest 40 candidates (the default `hnsw.ef_search`) and *then* the filter runs. If tenant 7 owns 1% of the rows, on average 0.4 of the 40 survive. Iterative scans, partial indexes or partitioning by tenant fix it.
 - **Vectors from different models cannot be compared.** Record the model, and plan for re-embedding everything when you change it.
 - **Size it.** A 1,024-dimension single-precision vector takes 4 KB, so ten million of them take 41 GB before the index, and HNSW wants to be in memory. Half-precision or binary quantization cuts this by 2 or 32 times.
 

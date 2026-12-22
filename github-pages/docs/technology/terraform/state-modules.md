@@ -183,7 +183,7 @@ moved {
 }
 ```
 
-The plan reports the object as moved, not replaced. Since 1.8, `moved` also works between *different* resource types where the provider supports it, for example from `aws_s3_bucket_object` to `aws_s3_object`.
+The plan reports the object as moved, not replaced. Since 1.8, `moved` also works between *different* resource types where the provider supports it, for example from `aws_security_group_rule` to `aws_vpc_security_group_ingress_rule`.
 
 Module authors should leave `moved` blocks in place for at least one major version so that every caller's state is upgraded; removing them early turns the move back into a destroy-and-create for anyone who skipped a version.
 

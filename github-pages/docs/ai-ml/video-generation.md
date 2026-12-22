@@ -438,7 +438,7 @@ This list ages in weeks. The Elo column is from the [Artificial Analysis](https:
 |---|---|---|---|---|
 | **MiniMax H3** (Aug 2026) | 33B, of which 13B can be cached away for inference | 768p, 24 fps, 4-15 s, stereo sound | Community licence that **excludes the US, EU, UK and South Korea**, outputs included | 1161 |
 | **LTX-2.5** (Aug 2026) | 22B video and audio | Up to 4K with upscaling, sound | Free below \$10M annual revenue, then paid | 933 |
-| **MAGI-2 Preview** (Nov 2026) | 114B mixture of experts, 6B active | 1080p via a refiner, 10 s, sound | Apache 2.0; reference setup is 8 data-centre GPUs | not listed |
+| **MAGI-2 Preview** (Nov 2026) | 114B mixture of experts, 6B active | 1080p via a refiner, 10 s, sound | Apache 2.0; reference setup is 8 data-centre GPUs | not listed; the hosted MAGI-2 scores 1148 |
 | **HunyuanVideo 1.5** (Nov 2025) | 8.3B | 720p, 24 fps, 5-10 s, silent; upscaler to 1080p | Community licence; excludes the EU, UK and South Korea | not listed |
 | **Wan 2.2** (Jul 2025) | 2 × 14B, or 5B | 720p, 5 s, silent; speech and character-animation variants | Apache 2.0 | not listed |
 
@@ -446,9 +446,11 @@ Three points the table does not show:
 
 - **"Open" is mostly a licence question.** The strongest downloadable model may not be used in the United States or the European Union without a separate agreement, and derivatives such as Hyperflow H3 inherit that. For unrestricted commercial work, Wan 2.2 remains the usual base, with the largest stock of LoRAs and control models.
 - **Wan stopped being open.** Versions 2.5, 2.6, 2.7 and 3.0 are hosted only. Pages offering "Wan 3.0 weights" are not from Alibaba. Side projects are still released under Apache 2.0, most recently Wan2.2-Animate-2 in August 2026.
-- **The gap is real but uneven.** H3 is within about 100 points of the best closed model. The next open family is some 230 points behind H3.
+- **The gap is real but uneven.** H3 is within about 100 points of the best closed model. The next open family rated on this board, LTX-2.5, is some 230 points behind H3.
 
 ### Hosted
+
+A selection from the top of the board. PixVerse V7 (1208) ranks between the first two rows.
 
 | Model | Clip length | Notes |
 |---|---|---|
@@ -457,9 +459,9 @@ Three points the table does not show:
 | Seedance 2.5 (ByteDance) | up to 30 s | 1151; accepts many image, video and audio references |
 | Kling 4.0 (Kuaishou) | 3-30 s | 1142; stereo sound with lip sync |
 | Gemini Omni Flash 1.2 (Google) | 3-15 s | 1148; edits by conversation over several turns |
-| FLUX 3 (Black Forest Labs) | up to 20 s | 1134; open-weight version promised, not released |
+| FLUX 3 (Black Forest Labs) | up to 20 s | 1134, and 1149 for FLUX 3 Max; open-weight version promised, not released |
 
-List prices for a minute of finished video on that board run from about \$2.40 to \$34, with little relation to rank. Budget for the takes you discard as well: at one usable clip in four, multiply by four.
+List prices for a minute of finished video on that board run from about \$2.10 to \$34, with little relation to rank. Budget for the takes you discard as well: at one usable clip in four, multiply by four.
 
 > **Hosted models disappear.** OpenAI announced the end of Sora in March 2026 and shut down the Sora 2 API on 24 September. The Veo 3.1 previews left the Gemini API on 22 October. Keep prompts, seeds, references and lossless outputs on your own storage, and put a thin adapter between your pipeline and any one vendor.
 {: .warning }

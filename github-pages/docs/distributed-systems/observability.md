@@ -331,7 +331,7 @@ $$
 <text class="t2" x="172.225" y="207.2">14.4: gone in 50 h</text>
 <text class="t2" x="255.475" y="165.4">6: gone in 5 days</text>
 <text class="t2" x="397" y="68.5">1: lasts exactly 30 days</text>
-<text class="t2" x="210.5" y="45">dots: when each alert fires (2%, 5%, 10% spent)</text>
+<text class="t2" x="210.5" y="32">dots: when each alert fires (2%, 5%, 10% spent)</text>
 </svg>
 <figcaption>Burn rate is the slope. The three alerts fire at almost the same height on this chart but on very different slopes, which is what decides whether to wake someone or open a ticket.</figcaption>
 </figure>

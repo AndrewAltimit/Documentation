@@ -405,7 +405,7 @@ Replacing the platform's `malloc` needs no code change and often helps allocatio
 
 | Allocator | Notes |
 |-----------|-------------------------|
-| **mimalloc** (Microsoft) | Compact and fast. Version 3 is recommended (3.7.2, November 2026); versions 1 and 2 are legacy lines. CPython's free-threaded build uses mimalloc |
+| **mimalloc** (Microsoft) | Compact and fast. Version 3 is recommended (3.7.2, December 2026); versions 1 and 2 are legacy lines. CPython's free-threaded build uses mimalloc |
 | **jemalloc** | Good fragmentation control and detailed statistics. Meta resumed its development in 2026 after a pause: 5.3.1 in April, 5.4.0 in September. FreeBSD's default |
 | **tcmalloc** (Google) | Per-CPU caches and a backend that packs allocations into huge pages. The gperftools version is a separate, older project |
 | glibc `malloc` | The usual Linux default. Many threads create many arenas and can inflate memory use; `MALLOC_ARENA_MAX` limits them |

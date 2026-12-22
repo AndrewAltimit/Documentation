@@ -20,7 +20,7 @@ Here is the whole method once, with measurements. A loop advances a million game
 
 That is about 80 times faster with the same algorithm. The order matters. Giving the *original* loop 8 threads brings it to 2.3 ms, a gain of 2.5, because eight cores then wait for the same memory.
 
-<small>One million entities, GCC 14, Ryzen 9 7950X3D, best of 3,000 runs on a machine with other work running; the last figure varied between 0.03 and 0.12 ms.</small>
+<small>One million entities, GCC 14, Ryzen 9 7950X3D, best of 3,000 runs on a machine with other work running; the last figure varied between 0.03 and 0.12 ms. The memory page plots a separate run, with 5.5 and 0.20 ms for the first and third rows.</small>
 
 ## Profiling Tools
 

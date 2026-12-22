@@ -140,7 +140,7 @@ Released by PurpleSmartAI in early 2024 for cartoon, anime and animal-character 
 |----------|-------|
 | Training data | ~2.6M images ranked by an aesthetic model, balanced across four source styles |
 | Captions | Tags on every image; detailed natural-language captions on about half |
-| CLIP skip | **2**, required |
+| CLIP skip | **2**, required; for SDXL this is already the default in ComfyUI and diffusers |
 | Sampler | Euler a, 25 steps, around CFG 7 |
 | Negative prompt | Usually unnecessary |
 

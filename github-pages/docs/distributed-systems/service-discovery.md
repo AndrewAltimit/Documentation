@@ -99,7 +99,7 @@ flowchart LR
 
 - **Services and EndpointSlices.** A `Service` selects pods by label. The EndpointSlice controller records each matching pod's IP, port, readiness, and zone in **EndpointSlice** objects. The older `Endpoints` API was deprecated in Kubernetes 1.33 (April 2025). Newer features such as dual-stack networking and traffic distribution exist only in EndpointSlices, so any tooling that reads endpoints should use them.
 - **DNS.** CoreDNS answers `payments.<namespace>.svc.cluster.local` with the Service's stable `ClusterIP`. It also serves SRV records for named ports.
-- **Dataplane.** kube-proxy or an eBPF dataplane such as Cilium translates the virtual `ClusterIP` to a ready pod IP on each node. kube-proxy still defaults to iptables on Linux as of Kubernetes 1.38. The nftables mode, stable since 1.33, is the recommended replacement; IPVS mode was deprecated in 1.35 and is due to be off by default in 1.40.
+- **Dataplane.** kube-proxy or an eBPF dataplane such as Cilium translates the virtual `ClusterIP` to a ready pod IP on each node. kube-proxy still defaults to iptables on Linux as of Kubernetes 1.38. The nftables mode, stable since 1.33, is the recommended replacement; IPVS mode was deprecated in 1.35 and is [planned for removal in 1.40](https://kubernetes.io/blog/2026/11/16/ipvs-removal/).
 - **Headless Services** (`clusterIP: None`) skip the virtual IP. DNS returns the pod IPs directly, for client-side load balancing (for example with gRPC) or for stateful sets whose members need stable individual names.
 - **Topology-aware routing.** Setting `spec.trafficDistribution` on a Service prefers nearby endpoints. `PreferSameZone` (the new name of `PreferClose`) and `PreferSameNode` have been stable since Kubernetes 1.35, and both fall back to more distant endpoints when no local one is ready. Keeping traffic in-zone reduces both latency and cross-zone data-transfer cost.
 
@@ -422,7 +422,7 @@ Two choices remove most of the queueing, and unlike "always pick the least loade
 |--------|---------------|----------|
 | Round robin | Rotates through the instances | Uniform instances and request costs |
 | Weighted round robin | Rotation proportional to weights, which may come from server-reported load | Mixed instance sizes; gradual traffic shifts |
-| Least request / power of two choices (P2C) | Picks two instances at random and sends to the one with fewer outstanding requests | Variable request costs; Envoy's and Linkerd's usual choice |
+| Least request / power of two choices (P2C) | Picks two instances at random and sends to the one with fewer outstanding requests | Variable request costs; Istio's default. Linkerd picks between two by recent latency instead; plain Envoy defaults to round robin |
 | Ring hash / Maglev | [Consistent hashing](replication-strategies.html#which-nodes-hold-a-key) on a request key | Cache affinity and sticky sessions with minimal reshuffling when instances change |
 | Zone-aware / locality | Prefers the caller's zone, spills over when it is unhealthy or overloaded | Lower latency and cross-zone cost |
 

@@ -298,6 +298,8 @@ In Compose, the equivalent is a one-shot service plus `depends_on` conditions:
 services:
   db:
     image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: example
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s

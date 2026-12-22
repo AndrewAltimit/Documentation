@@ -14,7 +14,7 @@ Download an image model and you may get one file or five, with names like `flux3
 | Denoiser (U-Net / DiT) | Generates the image in latent space; the "model" | Yes | 1.7-66 GB | [Families](#base-models-and-families) |
 | Text encoder | Converts the prompt into conditioning vectors | Usually | 0.25-67 GB | [Text encoders](#text-encoders) |
 | VAE | Encodes pixels to latents and decodes latents to pixels | Usually | 0.2-2.3 GB | [VAE](#vae-variational-autoencoder) |
-| LoRA / LyCORIS | Small learned weight delta: style, character, concept | No | 5-500 MB | [LoRA](#lora-and-lycoris) |
+| LoRA / LyCORIS | Small learned weight delta: style, character, concept | No | 5 MB-1 GB | [LoRA](#lora-and-lycoris) |
 | ControlNet / control LoRA | Conditions on structure (pose, depth, edges) | No | 0.3-3.5 GB | [ControlNet](#controlnet-and-structural-control) |
 | Image adapter / edit model | Uses reference images for style, identity, or edits | No | 0.1-20 GB | [Image prompting](#image-prompting-and-editing) |
 | Embedding (textual inversion) | New "word" vectors for a CLIP text encoder | No | 4-200 KB | [Embeddings](#embeddings-textual-inversion) |
@@ -53,7 +53,7 @@ The denoiser defines the **family**, and the family fixes the text encoder, the 
 | Z-Image | 6B single-stream DiT | Qwen3-4B | FLUX.1 | 16 |
 | FLUX.2 [dev] | 32B DiT | Mistral Small 3 (24B) | FLUX.2 | 32 |
 | FLUX.2 [klein] 4B / 9B | 4B / 9B DiT | Qwen3-4B / Qwen3-8B | FLUX.2 | 32 |
-| Krea 2 | 12B DiT | Qwen3-VL-4B | Qwen-Image | 16 |
+| Krea 2 | 12.9B DiT | Qwen3-VL-4B | Qwen-Image | 16 |
 | Qwen-Image-2.1 | 7B single-stream DiT | Qwen3-VL-8B | Qwen-Image-2.1 | 64, at 1/16 size |
 | FLUX 3 Image Klein | 5.6B | Qwen3-VL-4B | FLUX.2 | 32 |
 

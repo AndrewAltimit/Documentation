@@ -15,7 +15,7 @@ When fusion ends, gravity is left facing quantum mechanics. This page derives th
 | Support | Electron degeneracy | Nuclear repulsion and neutron degeneracy | None |
 | $GM/Rc^2$ | $10^{-4}$ | 0.2 | 0.5 |
 
-The last row is the energy released per unit rest mass by dropping matter onto the object. It explains why these are the brightest engines known: hydrogen fusion yields 0.007.
+The last row is roughly the energy released per unit rest mass when matter falls onto the object. (A black hole has no surface to hit, so there the release comes from the accretion disc: 6% without spin, up to 42% at maximal spin.) It explains why these are the brightest engines known: hydrogen fusion yields 0.007.
 
 ## Degeneracy pressure
 

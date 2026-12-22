@@ -168,7 +168,7 @@ jobs:
 ```
 {% endraw %}
 
-The security of this scheme depends entirely on the **trust policy's conditions**. A role that trusts any token from `token.actions.githubusercontent.com` with a broad `sub` wildcard can be assumed by any repository on GitHub. Always pin `sub` to the specific repository and, for production roles, the specific environment or branch.
+The security of this scheme depends entirely on the **trust policy's conditions**. A role that trusts any token from `token.actions.githubusercontent.com` with a broad `sub` wildcard can be assumed by any repository on GitHub. Always pin `sub` to the specific repository and, for production roles, the specific environment or branch. Repositories created, renamed or transferred since 15 July 2026 send a `sub` that also carries numeric owner and repository IDs, so copy the exact value; [AWS Security](../aws/security.html) shows both forms.
 
 GitLab provides the same mechanism through `id_tokens:`. It replaces the deprecated `CI_JOB_JWT` variables:
 

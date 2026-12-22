@@ -71,7 +71,7 @@ sequenceDiagram
     A->>R: xrLocateViews(predicted time)
     R-->>A: predicted eye poses + FOV
     A->>G: record and submit stereo frame
-    G-->>R: xrEndFrame (layers: projection, quad, ...)
+    A->>R: xrEndFrame (layers: projection, quad, ...)
     S->>R: latest head pose (~1 ms before scan-out)
     R->>G: reproject / timewarp to latest pose, lens distortion
     G->>D: scan-out
@@ -288,7 +288,7 @@ Design principles: provide a *ray* for far interaction and *direct touch/poke* f
 
 ### Hand and body tracking
 
-OpenXR and WebXR report **26 hand joints** (palm, wrist, and four or five joints per finger including tips) with position, orientation and radius. Gesture recognition is usually done in the app or SDK from joint poses (pinch strength from thumb–index tip distance). Full-body avatars on consumer headsets are mostly *inferred*: upper body from head and hand poses via inverse kinematics, legs synthesised by learned models (Meta's Movement SDK generates legs on Quest 3) rather than directly tracked.
+OpenXR reports **26 hand joints** (palm, wrist, and four or five joints per finger including tips); WebXR reports the same set without the palm, 25 in all. Both give position, orientation and radius for each joint. Gesture recognition is usually done in the app or SDK from joint poses (pinch strength from thumb–index tip distance). Full-body avatars on consumer headsets are mostly *inferred*: upper body from head and hand poses via inverse kinematics, legs synthesised by learned models (Meta's Movement SDK generates legs on Quest 3) rather than directly tracked.
 
 ## Locomotion and Comfort
 

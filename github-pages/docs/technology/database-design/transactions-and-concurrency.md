@@ -290,7 +290,7 @@ COMMIT;                                                          -- both succeed
 The two transactions update *different* rows, so there is no write-write conflict for snapshot isolation to detect. Three fixes, in order of generality:
 
 1. Run at `SERIALIZABLE` (on PostgreSQL, one of the two commits fails with `40001`).
-2. **Materialize the conflict**: lock the rows the decision depends on, e.g. `SELECT ... FROM doctors WHERE shift_id = 1 FOR UPDATE`, so the second transaction waits and then sees the first one's result.
+2. **Materialize the conflict**: lock the rows the decision depends on, e.g. `SELECT ... FROM doctors WHERE shift_id = 1 FOR UPDATE`, so the second transaction waits. At Read Committed it then sees the first one's result; at PostgreSQL's Repeatable Read it fails with `40001` and must be retried.
 3. Encode the invariant as a constraint the database enforces (possible for some invariants, such as uniqueness or exclusion constraints, but not for "at least one").
 
 ## Practical Locking Patterns

@@ -56,7 +56,7 @@ This page is the entry point to the mathematical treatment of relativity. It giv
   <circle class="f2" cx="477.0" cy="206.1" r="5"/>
   <text class="t2" x="487" y="222">S2 at Sgr A*</text>
   <circle class="f2" cx="661.9" cy="125.8" r="5"/>
-  <text class="t2" x="654" y="145" text-anchor="end">Sgr A* ring</text>
+  <text class="t2" x="654" y="103" text-anchor="end">Sgr A* ring</text>
   <circle class="f2" cx="661.9" cy="183.0" r="5"/>
   <text class="t2" x="650" y="187" text-anchor="end">M87* ring</text>
   <circle class="f3" cx="661.9" cy="38.7" r="5"/>
@@ -132,7 +132,7 @@ General relativity has passed every precision test to date. The open questions c
 | Gravitational-wave astronomy | LIGO, Virgo and KAGRA ended their fourth observing run (O4) in November 2025. The catalogue released in May 2026 (GWTC-5.0, data to January 2025) lists 390 signals. GW250114, the loudest published event, confirmed the area theorem and at least two ringdown tones. Pulsar-timing arrays report 2–4σ evidence for a nanohertz background, probably from supermassive black-hole pairs. LISA, adopted by ESA in 2024, is planned for launch in 2035. |
 | Weak-field tests | The LARES 2 satellite measured the Earth's frame dragging to about one part in a thousand (2026). |
 | Black-hole imaging | The Event Horizon Telescope has imaged M87\* and Sagittarius A\*, including polarization, which in M87\* changed direction between 2017 and 2021. |
-| Cosmology | Local measurements of the Hubble constant (73.5 ± 0.8 km/s/Mpc in a 2026 combination) disagree with the value inferred from the microwave background (67.4 ± 0.5) by more than 6σ. DESI's 2025 galaxy maps, combined with other data, preferred evolving dark energy at 2.8–4.2σ depending on the supernova sample; a recalibrated supernova sample published since reduces this to a weak preference. |
+| Cosmology | Local measurements of the Hubble constant (73.5 ± 0.8 km/s/Mpc in a 2026 combination) disagree with the value inferred from the microwave background (67.4 ± 0.5) by more than 6σ. DESI's 2025 galaxy maps, combined with other data, preferred evolving dark energy at 2.8–4.2σ depending on the supernova sample; a recalibrated supernova sample published since lowers the top value to 3.2σ, which its authors call a weak preference. |
 | Quantum gravity | No experimental signature. Theory centres on holography and the black-hole information problem; tabletop experiments to test whether gravity can entangle two masses are proposed but not yet done. |
 
 ## See also

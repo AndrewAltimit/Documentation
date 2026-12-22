@@ -74,7 +74,7 @@ The base model decides almost everything downstream: how good the pictures can b
   <path class="f8" d="M460.0 8.5L467.0 21.5H453.0z"/>
   <text class="t2" x="472" y="20">non-commercial or research</text>
 </svg>
-<figcaption>Open-weight releases by date and denoiser size (logarithmic scale). Size peaked in 2025 and the 2026 releases are mostly smaller, with 5 to 10 billion parameters. The licence shapes tell the other half of the story: many of the strongest 2026 models can be downloaded but not freely used in a product.</figcaption>
+<figcaption>Selected open-weight releases by date and denoiser size (logarithmic scale). Size peaked in 2025 and the 2026 releases are mostly smaller, with 5 to 10 billion parameters. The licence shapes tell the other half of the story: many of the strongest 2026 models can be downloaded but not freely used in a product.</figcaption>
 </figure>
 
 Three things have happened since 2024:
@@ -95,6 +95,8 @@ Parameter counts are for the denoiser alone. The rating is the [Artificial Analy
 | MiniMax-H3-Image | Nov 2026 | 33.1B | Qwen3-VL (67 GB) | 6 | Community; excludes the EU, UK, South Korea and US | 1063 |
 | Qwen-Image-2.1 | Sep 2026 | 7B | Qwen3-VL-8B | 40; Turbo 8 | Qwen Research | 1046 |
 | FLUX 3 Image Klein | Oct 2026 | 5.6B | Qwen3-VL-4B | 16; Base 50 | FLUX Kommunity; free commercial use below US\$5M revenue | 1037 |
+| Fibo 2.0 Dev | Oct 2026 | 8B | 4B vision-language model | 50 | CC BY-NC 4.0; commercial by agreement | 1036 |
+| Ideogram 4.6 Dev | Dec 2026 | 9.3B | Qwen3-VL-8B | 12 | Ideogram 4.6 agreement; free business use below US\$1M revenue | n/a |
 | Ideogram 4 | Jun 2026 | 9.3B | Qwen3-VL-8B | up to 48 | Non-commercial | 1024 |
 | FLUX.2 [dev] | Nov 2025 | 32B | Mistral Small 3 (24B) | 28 to 50 | FLUX Non-Commercial | 1000 |
 | Cosmos3-Super-Text2Image | May 2026 | 64B | Built in | also a 4-step version | OpenMDW-1.1 | 986 |
@@ -102,7 +104,7 @@ Parameter counts are for the denoiser alone. The rating is the [Artificial Analy
 | Z-Image Turbo / Z-Image | Nov 2025 / Jan 2026 | 6B | Qwen3-4B | 8 / 28 to 50 | Apache-2.0 | 934 (Turbo) |
 | FLUX.2 [klein] 9B | Jan 2026 | 9B | Qwen3-8B | 4; Base 50 | FLUX Non-Commercial | 928 |
 | FLUX.2 [klein] 4B | Jan 2026 | 4B | Qwen3-4B | 4; Base 50 | Apache-2.0 | 835 |
-| Krea 2 Turbo / Raw | Jun 2026 | 12B | Qwen3-VL-4B | 8 / more | Krea 2 Community; limits on larger companies | n/a |
+| Krea 2 Turbo / Raw | Jun 2026 | 12.9B | Qwen3-VL-4B | 8 / more | Krea 2 Community; limits on larger companies | n/a |
 | ERNIE-Image / Turbo | Apr 2026 | 8B | Ministral 3 3B | 50 / 8 | Apache-2.0 | n/a |
 
 ### Established
@@ -156,7 +158,7 @@ SD 1.5 and SDXL belong to one design generation and nearly everything since to a
 
 **Krea 2** separates the roles explicitly: train LoRAs on Raw, then apply them to the 8-step Turbo. The licence requires content filtering in deployments and sets terms by company size; read it before commercial use.
 
-**Ideogram 4** and **Ming-Image** target graphic design: posters, interfaces, exact lettering. Both work best from structured prompts that state each element and its position. Ideogram ships two transformers, one conditional and one unconditional, for its guidance; Ming has a companion model that splits a design into transparent layers.
+**Ideogram 4** and **Ming-Image** target graphic design: posters, interfaces, exact lettering. Both work best from structured prompts that state each element and its position. Ideogram 4 ships two transformers, one conditional and one unconditional, for its guidance. Ideogram 4.6 Dev (9 December 2026) adds editing, needs 12 steps without guidance and allows small businesses to use it. Ming has a companion model that splits a design into transparent layers.
 
 **HiDream-O1-Image** has neither a VAE nor a separate text encoder. One 8B transformer processes pixels and text together. **ERNIE-Image** (Baidu) is a conventional 8B model with permissive terms.
 
@@ -195,7 +197,7 @@ flowchart TD
 |---|---|---|
 | Permissive licence, good all round | Z-Image Turbo | FLUX.2 [klein] 4B, ERNIE-Image |
 | Best quality on one consumer GPU | FLUX 3 Image Klein | Qwen-Image-2.1 (research) |
-| Posters, signs, interfaces | Ming-Image-0.2-Design | Ideogram 4 (non-commercial), Qwen-Image-2512 |
+| Posters, signs, interfaces | Ming-Image-0.2-Design | Ideogram 4.6 Dev (revenue limit), Qwen-Image-2512 |
 | Editing with reference images | FLUX 3 Image Klein, Qwen-Image-2.1 | FLUX.2 [klein], Qwen-Image-Edit-2511 |
 | Transparent images | Qwen-Image-2.1 | Ming-Image |
 | Anime, tags, characters | Illustrious or NoobAI | Pony V6 |
@@ -213,7 +215,7 @@ The same picture, asked for in the way each family was trained to hear it:
 |---|---|
 | SD 1.5 | `portrait of a girl, red hair, blue eyes, smile, outdoors, soft light, masterpiece` |
 | Pony V6 | `score_9, score_8_up, score_7_up, 1girl, red hair, blue eyes, smile, outdoors` |
-| Illustrious, NoobAI | `1girl, red hair, blue eyes, smile, outdoors, masterpiece, best quality` |
+| Illustrious, NoobAI | `masterpiece, best quality, 1girl, red hair, blue eyes, smile, outdoors` |
 | SDXL, photographic | `Portrait of a smiling young woman with red hair and blue eyes, outdoors in soft evening light` |
 | Language-model encoders | `A close portrait of a young woman with wavy red hair and blue eyes, smiling at the camera. She stands in a meadow in the last hour of daylight, lit from behind, with the background out of focus. 85mm photograph.` |
 

@@ -194,7 +194,7 @@ deny contains msg if {
 ```bash
 terraform plan -out=tfplan
 terraform show -json tfplan > plan.json
-conftest test plan.json --policy policy/
+conftest test plan.json --policy policy/ --namespace terraform.plan   # the default namespace is main
 ```
 
 Guardrails that exist outside Terraform, such as AWS Service Control Policies, Azure Policy, and GCP organization policies, remain the final line of defense. Policy checks in CI can be bypassed by anyone who can run Terraform some other way.
@@ -209,7 +209,7 @@ Guardrails that exist outside Terraform, such as AWS Service Control Policies, A
 | TFLint | Provider-aware lint rules: invalid instance types, deprecated syntax, naming | `tflint --recursive` |
 | Checkov | Hundreds of misconfiguration and compliance rules (CIS, PCI, HIPAA mappings) | `checkov -d .` |
 | Trivy | Misconfiguration scanning; the successor to tfsec, which Aqua Security has moved into Trivy | `trivy config .` |
-| Infracost | Monthly cost of the change, as a PR comment | `infracost diff --path .` |
+| Infracost | Monthly cost estimate; its CI integrations comment the difference on the PR | `infracost scan .` |
 
 ### Secrets and state
 

@@ -209,7 +209,6 @@ aws s3api put-bucket-lifecycle-configuration \
   <text class="t2" x="380" y="292" text-anchor="middle">days since upload</text>
   <text class="t2" x="70" y="20">cumulative storage cost of 1 TB</text>
   <path class="edge dash" d="M121.0 50V250"/>
-  <text class="t2" x="126.959" y="62"></text>
   <path class="edge dash" d="M222.9 50V250"/>
   <text class="t2" x="228.877" y="62">to Glacier Flexible</text>
   <text class="t2" x="126.959" y="62">to Std-IA</text>
@@ -351,7 +350,7 @@ gp3 decouples performance from size: you provision IOPS (up to 500 per GiB) and 
 
 io2 earns its price through latency, durability and very high IOPS, not through capacity. Every instance type also has its own **EBS bandwidth and IOPS cap**, which is often the real bottleneck: check it before paying for a faster volume.
 
-**Adaptive volumes** (gp3a and io2a, new in 2026) bill for the data stored on the volume instead of its provisioned size, and stop billing for deleted blocks once the file system issues TRIM. The storage rate matches gp3 and io2 up to 500 GB of data and is lower beyond that. gp3a has no included performance: its minimum of 1,000 IOPS and 125 MiB/s adds USD 10 a month, so against an unmodified gp3 volume it pays only once more than about 125 GB of the volume is empty.
+**Adaptive volumes** (gp3a and io2a, new in 2026) bill for the data stored on the volume instead of its provisioned size, and stop billing for deleted blocks once the file system issues TRIM. The storage rate matches gp3 and io2 up to 500 GB of data and is lower beyond that. gp3a has no included performance: its minimum of 1,000 IOPS and 125 MiB/s adds USD 10 a month, so it cannot beat gp3 until more than about 125 GB of the volume is empty. Matching gp3's included 3,000 IOPS costs USD 20 and moves that point to about 250 GB.
 
 **Multi-AZ volumes** keep a synchronous copy of a gp3 or io2 volume in a second AZ. Storage and IOPS cost twice as much and each write waits for the inter-AZ round trip. They give highly available storage to software that cannot replicate itself.
 
@@ -439,7 +438,7 @@ FSx runs full-featured third-party file systems as a managed service when EFS's 
 | Need | Service |
 |------|---------|
 | One-time or scheduled online transfer between on-premises storage, other clouds, and S3/EFS/FSx | **DataSync** |
-| On-premises applications reading and writing cloud storage through a local cache | **Storage Gateway** (S3 File Gateway, FSx File Gateway, Volume Gateway, Tape Gateway) |
+| On-premises applications reading and writing cloud storage through a local cache | **Storage Gateway** (S3 File Gateway, Volume Gateway, Tape Gateway; FSx File Gateway has been closed to new customers since October 2024) |
 | SFTP/FTPS/AS2 endpoints in front of S3 or EFS | **Transfer Family** |
 | Physical transfer of very large data sets | **AWS Data Transfer Terminal** (bring your own disks to an AWS site). Snowball Edge is closed to new customers |
 | Centralized backup policies across services and accounts | **AWS Backup** |

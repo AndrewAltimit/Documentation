@@ -115,7 +115,7 @@ ComfyUI is not the only interface. As of December 2026:
 | SwarmUI | Prompt form on top of a ComfyUI backend | Active |
 | InvokeAI | Canvas and layers | Active; version 7 |
 | SD.Next | Tabs, many backends | Active |
-| Forge Classic / Neo | Tabs in the style of Automatic1111 | Active fork; the original Forge has not changed since July 2025 |
+| Forge Classic / Neo | Tabs in the style of Automatic1111 | Active fork; the original Forge has not changed since June 2025 |
 | Automatic1111 | Tabs and extensions | Last release February 2025; keep it for existing setups only |
 
 ## Prompting in one paragraph

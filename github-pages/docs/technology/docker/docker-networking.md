@@ -94,7 +94,7 @@ Use a user-defined network for anything beyond a throwaway `docker run`. Compose
 
 ```bash
 docker network create app-net
-docker run -d --name db  --network app-net postgres:19
+docker run -d --name db  --network app-net -e POSTGRES_PASSWORD=dev postgres:19
 docker run -d --name web --network app-net nginx
 docker exec web getent hosts db     # resolves via the embedded DNS
 ```
@@ -373,6 +373,8 @@ services:
     networks: [frontend, backend]
   db:
     image: postgres:19
+    environment:
+      POSTGRES_PASSWORD: dev
     networks:
       backend:
         aliases: [primary-db]
@@ -417,7 +419,7 @@ An internal network in practice:
 ```bash
 docker network create --internal backend
 docker network create frontend
-docker run -d --name db  --network backend postgres:19
+docker run -d --name db  --network backend -e POSTGRES_PASSWORD=dev postgres:19
 docker run -d --name api --network frontend my-api
 docker network connect backend api      # api is the only path to db
 ```

@@ -441,10 +441,10 @@ Check `idx_scan` on every replica before dropping an index, because a replica se
 ### The pipeline
 
 1. **Parse:** check syntax and build a parse tree.
-2. **Analyse:** resolve table and column names against the catalog, assign types, check privileges.
+2. **Analyse:** resolve table and column names against the catalog, assign types.
 3. **Rewrite:** replace views with their definitions and apply row-level-security policies.
 4. **Plan:** generate alternative physical plans (access paths for each table, join orders, join algorithms), estimate the cost of each using table statistics, and keep the cheapest.
-5. **Execute:** run the chosen plan. Most executors use the *iterator* (Volcano) model: each operator pulls rows from its children one at a time, so rows stream up the tree without materialising intermediate results unless an operator (a sort, a hash build) needs them all.
+5. **Execute:** check table and column privileges, then run the chosen plan. Most executors use the *iterator* (Volcano) model: each operator pulls rows from its children one at a time, so rows stream up the tree without materialising intermediate results unless an operator (a sort, a hash build) needs them all.
 
 Prepared statements can skip steps 1–4 on re-execution. PostgreSQL decides per statement whether to reuse a *generic* plan or re-plan with the actual parameter values (`plan_cache_mode`).
 

@@ -424,8 +424,8 @@ Upscalers are described by their ratio per axis, which understates the saving. "
 Upscaling is now the default in AAA titles. As of December 2026:
 
 - **NVIDIA DLSS.** DLSS 4 (January 2025) replaced the convolutional network with a transformer and added Multi Frame Generation on RTX 50-series GPUs. DLSS 4.5 (January 2026) brought a second-generation transformer and dynamic frame generation. **DLSS 5** (2026) is a different kind of tool: a neural pass, limited to RTX 50-series at launch, that alters the lighting and material appearance of the rendered frame under artist-set limits. It is generative shading, not reconstruction.
-- **AMD FSR.** FSR 4 (2025) is ML-based. The "Redstone" update (December 2025) added ML frame generation and **Ray Regeneration**, a denoiser. FSR 4 upscaling was limited to RDNA 4 until FSR 4.1 reached RDNA 3 desktop cards in mid-2026. FSR 3.1 remains the vendor-neutral, non-ML option.
-- **Intel XeSS 2** added frame generation and a low-latency mode. Sony's **PSSR** is the ML upscaler on PS5 Pro.
+- **AMD FSR.** FSR 4 (2025) is ML-based. The "Redstone" update (December 2025) added ML frame generation and **Ray Regeneration**, a denoiser. FSR 4 upscaling was limited to RDNA 4 until FSR 4.1 reached RDNA 3 desktop cards in mid-2026 and RDNA 2 cards later that year. FSR 3.1 remains the vendor-neutral, non-ML option.
+- **Intel XeSS 2** added frame generation and a low-latency mode; XeSS 3 (2026) added multi-frame generation on Intel hardware. Sony's **PSSR** is the ML upscaler on PS5 Pro, with an upgraded model since March 2026.
 
 **Frame generation** raises the displayed frame rate but not responsiveness. Generated frames are interpolated between real ones, so input latency follows the *rendered* frame rate plus the interpolation delay. Vendors pair it with latency-reduction systems (Reflex, Anti-Lag), and it works best when the base frame rate is already about 60 FPS.
 
@@ -437,7 +437,7 @@ The lit scene is stored as **high-dynamic-range** linear radiance, usually in a 
 - **Depth of field** and **motion blur:** simulated with the depth buffer and velocity buffer.
 - **Ambient occlusion:** SSAO, HBAO+, or GTAO. Ray-traced AO where available.
 - **Exposure:** automatic eye adaptation from a luminance histogram.
-- **Tone mapping:** compresses HDR radiance into the display's range. **Color grading** through a 3D LUT follows, usually applied in a log or wide-gamut space before tone mapping.
+- **Tone mapping:** compresses HDR radiance into the display's range. **Color grading** through a 3D LUT happens alongside it, usually in a log or wide-gamut space just before the tone curve.
 
 Common tone-mapping operators:
 

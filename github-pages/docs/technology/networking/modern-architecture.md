@@ -652,16 +652,14 @@ The longer-term goal is a **quantum internet** that distributes entanglement end
 
 The ITU's **IMT-2030** framework (Recommendation ITU-R M.2160, 2023) sets out what 6G is for; 3GPP writes the specifications. The Release 21 schedule was agreed in June 2026:
 
-```mermaid
-timeline
-    title 6G standardization (3GPP)
-    2023 : ITU-R IMT-2030 framework approved
-    2025 : Release 20 studies begin
-    2027 : 6G work items approved (March)
-    2028 : Release 21 architecture freeze (June) : Protocol freeze (December)
-    2029 : Machine-readable interfaces frozen (March)
-    2030 : Expected first commercial service
-```
+| Year | 6G milestone |
+|---|---|
+| 2023 | ITU-R approves the IMT-2030 framework |
+| 2025 | 3GPP Release 20 studies begin |
+| 2027 | 6G work items approved (March) |
+| 2028 | Release 21 architecture freeze (June), protocol freeze (December) |
+| 2029 | Machine-readable interfaces frozen (March) |
+| 2030 | First commercial service expected |
 
 IMT-2030 extends 5G's three usage scenarios to six, adding **integrated sensing and communication**, **AI and communication**, and **ubiquitous connectivity** to enhanced versions of the 5G trio. The main technical threads are:
 

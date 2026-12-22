@@ -38,7 +38,7 @@ The engine is free to download and its C++ source is available on GitHub to anyo
 
 | Use | Terms (license of 10 December 2026) |
 |-----|-------|
-| Games and other interactive products sold to end users | 5% royalty on lifetime gross revenue above US\$1 million per product, or 3.5% for eligible games that launch on the Epic Games Store no later than on other stores. No seat fees |
+| Games and other interactive products sold to end users | 5% royalty on lifetime gross revenue above US\$1 million per product, or 3.5% for eligible games that launch on the Epic Games Store no later than on other stores. Sales made through the Epic Games Store itself are royalty-free. No seat fees |
 | Other commercial use, such as visualization, live broadcast or digital twins | Free for companies with under US\$10 million in gross revenue over the last 12 months (funding counts); per-seat subscription above that |
 | Rendered film, television, trailers and images | Free at any company size |
 
@@ -443,7 +443,7 @@ void APickup::HandleOverlap(UPrimitiveComponent*, AActor* OtherActor,
 }
 ```
 
-A designer can then create a Blueprint subclass of `APickup`, assign a mesh, set `Value`, and bind `OnPickedUp` to play a sound or update the UI, without touching C++.
+A designer can then create a Blueprint subclass of `APickup`, assign a mesh, set `Value`, and bind `OnPickedUp` to award the item, without touching C++. The event fires only on the server, just before the actor is destroyed, so a sound or UI change that clients should notice needs replicated state (such as a score in `PlayerState`) or an RPC on an actor that survives, such as the collector.
 
 ### Blueprint types
 

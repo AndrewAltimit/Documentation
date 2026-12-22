@@ -130,7 +130,8 @@ At one loop the four-point amplitude receives the "fish" diagram in the $s$, $t$
 </svg>
 <figcaption>The four-point amplitude of $\phi^4$ theory to one loop. The three loops differ only in which pair of external momenta flows through them, so they give the same function evaluated at $s$, $t$ and $u$.</figcaption>
 </figure>
- With Feynman parameters and the master integral above,
+
+With Feynman parameters and the master integral above,
 
 $$\frac{(-i\lambda)^2}{2}\int\frac{d^d\ell}{(2\pi)^d}\,\frac{i}{\ell^2 - m^2}\,\frac{i}{(\ell + p)^2 - m^2} = \frac{i\lambda^2}{32\pi^2}\int_0^1 dx\left[\frac{2}{\epsilon} - \gamma_E + \ln 4\pi - \ln\frac{m^2 - x(1-x)p^2}{\mu^2}\right].$$
 
@@ -451,7 +452,7 @@ Near a fixed point, an operator with scaling dimension $\Delta_i$ has a coupling
   <text class="t2" x="378" y="384" text-anchor="middle">mass parameter r = m²/Λ²</text>
   <text class="t2" x="12" y="18">coupling λ/8π²</text>
 </svg>
-<figcaption>One-loop momentum-shell flow of $\phi^4$ theory in $d = 4-\epsilon$ at $\epsilon = 1$, with couplings in units of the cutoff and arrows pointing to longer distances. Starting on the critical line, every coupling ends at the Wilson-Fisher point. Starting slightly off it, the flow lingers there and then departs in the one relevant direction. That is why a single tuning (the temperature) reaches criticality, and why the behaviour near it is universal.</figcaption>
+<figcaption>One-loop momentum-shell flow of $\phi^4$ theory in $d = 4-\epsilon$ at $\epsilon = 1$, with couplings in units of the cutoff and arrows pointing to longer distances. Starting on the critical line, every coupling ends at the Wilson-Fisher point (at $\lambda/8\pi^2 = 0.49$ here; the leading-order formula below gives 0.67). Starting slightly off it, the flow lingers there and then departs in the one relevant direction. That is why a single tuning (the temperature) reaches criticality, and why the behaviour near it is universal.</figcaption>
 </figure>
 
 **The Wilson-Fisher fixed point.** Below four dimensions $\lambda$ has positive mass dimension, and the dimensionless coupling obeys $\beta = -\epsilon\lambda + 3\lambda^2/16\pi^2$. The beta function is negative for small $\lambda$ and positive for large $\lambda$, so in the infrared the coupling is driven from both sides to the fixed point $\lambda_\ast = 16\pi^2\epsilon/3$. Expanding around it gives critical exponents as series in $\epsilon$, for example $\nu = \tfrac12 + \tfrac{\epsilon}{12} + O(\epsilon^2)$ for the Ising class. The $\epsilon$-expansion is now known to high order. Setting $\epsilon = 1$ and resumming gives $\nu \approx 0.630$ for the 3D Ising model, which agrees with Monte Carlo and with the numerical conformal bootstrap. The bootstrap gives the most precise values ($\nu = 0.62997$, $\eta = 0.0363$).

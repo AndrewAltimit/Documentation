@@ -406,7 +406,7 @@ A fine-tuned model can be no better than its data, and a claimed improvement is 
 
 ### Data
 
-- **Quality over quantity.** For SFT, a few thousand carefully curated, diverse examples often beat hundreds of thousands of noisy ones (the LIMA result). Every example teaches format and behaviour, including any mistakes it contains.
+- **Quality over quantity.** For SFT, a small, carefully curated and diverse set can beat a much larger noisy one: LIMA (2023) used 1,000 examples. Every example teaches format and behaviour, including any mistakes it contains.
 - **Coverage.** Include the range of inputs expected in production: edge cases, multi-turn exchanges, tool calls, and requests the model should decline.
 - **Match the chat template.** Train and serve with the same template and special tokens, and mask the loss to assistant turns.
 - **Synthetic data.** Most post-training data is now generated or filtered by stronger models. It needs decontamination, deduplication, and verification of correctness (for example, executing generated code).

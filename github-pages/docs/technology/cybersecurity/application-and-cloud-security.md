@@ -93,7 +93,7 @@ The [OWASP Top 10](https://top10.owasp.org/2025/) is the standard awareness docu
 
 | Rank | 2025 category | Core problem |
 |------|---------------|--------------|
-| A01 | **Broken Access Control** | Users act outside their intended permissions; now also absorbs SSRF (CWE-918) and CSRF (CWE-352) |
+| A01 | **Broken Access Control** | Users act outside their intended permissions; includes CSRF (CWE-352) and now also absorbs SSRF (CWE-918) |
 | A02 | **Security Misconfiguration** | Default credentials, verbose errors, unnecessary features, permissive cloud settings |
 | A03 | **Software Supply Chain Failures** | Compromised or vulnerable dependencies, build systems, and distribution channels |
 | A04 | **Cryptographic Failures** | Sensitive data exposed through weak, missing, or misused cryptography |

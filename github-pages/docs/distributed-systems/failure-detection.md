@@ -247,7 +247,7 @@ Growth is slow at first, very fast in the middle, and slows again as almost ever
 
 {% include lab.html id="gossip" title="How a rumour spreads" caption="Each round every node contacts random peers. Compare push with pull: push races ahead at first and then wastes messages on nodes that already know, pull is slow to start and quick to finish, and push-pull gets both. Raise the loss to 50% and the spread still succeeds, only later. Click any node to start a rumour there." %}
 
-The two terms in $\log_2 N + \ln N$ are visible in the lab. The first is the doubling phase. The second is the tail, in which every remaining node has to wait until somebody happens to pick it, and that costs about as many rounds again. For $N = 1024$ the formula gives 16.9 rounds and a simulation averages 18.
+The two terms in $\log_2 N + \ln N$ are visible in the lab. The first is the doubling phase. The second is the tail, in which every remaining node has to wait until somebody happens to pick it, and that costs most of the same again. For $N = 1024$ the formula gives $10 + 6.9 = 16.9$ rounds and a simulation averages 18.
 
 ### Gossip Styles
 

@@ -163,7 +163,7 @@ InnoDB classifies each DDL operation by algorithm, which you can request explici
 | `ALGORITHM=` | What happens | Examples |
 |---|---|---|
 | `INSTANT` | Metadata only | Add a column (any position since 8.0.29), drop a column (8.0.29+), rename a column, set or drop a default, extend an `ENUM` |
-| `INPLACE` | Rebuilds in place; concurrent DML allowed for most operations, with brief exclusive metadata locks at start and end | Add a secondary index, extend a `VARCHAR` within the same length-byte size, make a column `NOT NULL` |
+| `INPLACE` | Done inside InnoDB without the server copying the table, though some operations still rebuild it; concurrent DML allowed for most operations, with brief exclusive metadata locks at start and end | Add a secondary index, extend a `VARCHAR` within the same length-byte size, make a column `NOT NULL` |
 | `COPY` | Copies the whole table; writes blocked throughout | Changing a column's data type, most charset conversions |
 
 ```sql

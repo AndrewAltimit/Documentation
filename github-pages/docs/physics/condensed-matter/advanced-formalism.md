@@ -810,7 +810,7 @@ and fermion signs can spoil the mapping). The transverse-field Ising chain maps
 onto the 2D classical Ising model with $z=1$. Finite temperature acts as a finite
 size $L_\tau = \hbar\beta$ in the imaginary-time direction, so
 
-$$\xi_\tau \lesssim \hbar\beta \;\Longrightarrow\; T \gtrsim \frac{\hbar}{\xi_\tau}
+$$\xi_\tau \gtrsim \hbar\beta \;\Longrightarrow\; T \gtrsim \frac{\hbar}{\xi_\tau}
 \sim |g - g_c|^{\nu z},$$
 
 and the curves $T \sim |g - g_c|^{\nu z}$ trace the edges of the quantum critical

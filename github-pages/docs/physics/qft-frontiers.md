@@ -443,9 +443,9 @@ $$\partial_\mu j^\mu_5 = \frac{e^2}{16\pi^2}\,\epsilon^{\mu\nu\rho\sigma}F_{\mu\
 
 The anomaly predicts the neutral-pion decay rate:
 
-$$\Gamma(\pi^0 \to \gamma\gamma) = \left(\frac{N_c}{3}\right)^2\frac{\alpha^2 m_\pi^3}{64\pi^3 f_\pi^2} \approx 7.7\ \text{eV},$$
+$$\Gamma(\pi^0 \to \gamma\gamma) = \left(\frac{N_c}{3}\right)^2\frac{\alpha^2 m_\pi^3}{64\pi^3 f_\pi^2} \approx 7.75\ \text{eV},$$
 
-with $f_\pi \approx 92$ MeV, in agreement with the PrimEx measurement (about 7.8 eV). The factor $N_c^2$ makes this one of the classic confirmations that quarks come in three colors.
+with $f_\pi \approx 92.3$ MeV, in agreement with the PrimEx measurement (about 7.8 eV). The factor $N_c^2$ makes this one of the classic confirmations that quarks come in three colors.
 
 ### Gauge anomaly cancellation
 

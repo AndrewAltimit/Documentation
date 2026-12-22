@@ -66,7 +66,7 @@ The drive and decay settle to an excited-state probability of $\Omega^2/(\Gamma^
 
 | Page | What it lets you do | Needs |
 |------|-------|------------|
-| [The Physics of Qubits](qm-computing.html) | Read a circuit as rotations of state vectors; see where Shor and Grover get their speedup and why error correction is possible | Two-level systems, tensor products |
+| [The Physics of Qubits](qm-computing.html) | Say what a qubit physically is, how a control pulse becomes a gate, where errors come from and why they can be corrected | Two-level systems, tensor products |
 | [Advanced Formalism](qm-advanced-formalism.html) | Handle mixed states, noise channels, path integrals, coherent and squeezed states, the Dirac equation | Operators, harmonic oscillator |
 | [Computational Methods](qm-computational-methods.html) | Choose between exact diagonalization, tensor networks and Monte Carlo for a given Hamiltonian | Linear algebra; density matrices for open systems |
 | [Research Frontiers](qm-research-frontiers.html) | Follow current work on many-body entanglement, Berry phases, topological matter and foundations | Second half of Advanced Formalism |
@@ -75,7 +75,7 @@ The drive and decay settle to an excited-state probability of $\Omega^2/(\Gamma^
 
 | If you want to... | Start with | Then read |
 |-------------------|------------|-----------|
-| Understand how quantum computers work | [The Physics of Qubits](qm-computing.html) | [Density matrices](qm-advanced-formalism.html#density-matrices-and-mixed-states) |
+| Understand how quantum computers work | [The Physics of Qubits](qm-computing.html) | [Qubits to Hardware](../../technology/quantumcomputing.html) for circuits, algorithms and machines |
 | Describe noise and open systems | [Density matrices](qm-advanced-formalism.html#density-matrices-and-mixed-states) | [Lindblad dynamics](qm-advanced-formalism.html#open-quantum-systems-and-the-lindblad-equation), then [its numerics](qm-computational-methods.html#open-systems-and-lindblad-dynamics) |
 | Simulate a many-body Hamiltonian | [Choosing a method](qm-computational-methods.html#choosing-a-method) | [Tensor networks](qm-research-frontiers.html#tensor-networks) |
 | Connect to relativistic physics | [Relativistic quantum mechanics](qm-advanced-formalism.html#relativistic-quantum-mechanics) | [Quantum Field Theory](../quantum-field-theory.html) |

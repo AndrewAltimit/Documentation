@@ -534,7 +534,7 @@ $$
   <path class="s3" d="M70 188.7L414.4 269.3"/>
   <text x="309.535" y="95.4099">seawater, 4 S/m</text>
   <text x="447.313" y="228.733">aluminium</text>
-  <text x="435.182" y="272.404">copper</text>
+  <text x="452" y="291">copper</text>
   <text x="84.0616" y="232.13">iron, μᵣ = 200</text>
   <circle class="f2" cx="118.2" cy="175.2" r="4.5"/>
   <circle class="f2" cx="621.1" cy="292.8" r="4.5"/>
@@ -648,7 +648,7 @@ $$
 Z_0 = \frac{1}{2\pi}\sqrt{\frac{\mu}{\varepsilon}}\,\ln\frac{b}{a}
 $$
 
-With polyethylene ($\varepsilon_r=2.25$) and $b/a=3.6$ this gives 52 Ω, and signals travel at $c/1.5$, or 20 cm per nanosecond.
+With polyethylene ($\varepsilon_r=2.25$) and $b/a=3.6$ this gives 51 Ω, and signals travel at $c/1.5$, or 20 cm per nanosecond.
 
 A load $Z_L$ demands its own ratio of voltage to current. If that differs from $Z_0$, a reflected wave must make up the difference:
 

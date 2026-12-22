@@ -269,7 +269,7 @@ Each Dockerfile instruction that changes files (`RUN`, `COPY`, `ADD`, and `WORKD
 Four consequences:
 
 - **Sharing.** Layers are identified by digest. Ten containers from one image, or ten images on one base, store each common layer once on disk and share its pages in memory.
-- **Copy-up.** The first write to a file from a lower layer copies the entire file. In a test, appending one byte to a 500 MB file grew the container by 524 MB; the second append was free. Changing only the mode with `chmod` costs the same copy. Databases and logs belong in a [volume](storage-security.html#volumes).
+- **Copy-up.** The first write to a file from a lower layer copies the entire file. In a test, appending one byte to a 500 MiB file grew the container by 524 MB; the second append was free. Changing only the mode with `chmod` costs the same copy. Databases and logs belong in a [volume](storage-security.html#volumes).
 - **Deletion does not shrink images.** Creating a 100 MiB file in one `RUN` and deleting it in the next gives a 105 MB layer plus a 4 kB whiteout. Doing both in one `RUN` gives 4 kB in total. Anyone with the image can also read the "deleted" file, which matters if it was a password.
 - **Persistence stops at `docker rm`.** The writable layer survives stop and start, and goes with the container.
 

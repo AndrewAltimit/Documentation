@@ -248,7 +248,7 @@ CCSD(T) fails when the reference is poor. For stretched bonds, biradicals, and m
 </svg>
 <figcaption>Breaking the triple bond of N₂ in the 6-31G basis (1s electrons frozen), computed with PySCF against full CI (black). At equilibrium, 1.1 Å, CCSD(T) is within 0.05 eV of exact and restricted Hartree–Fock already misses 6 eV. Past 1.7 Å the single determinant is the wrong starting point: Hartree–Fock dissociates 23 eV too high, and the perturbative triples send CCSD(T) far below the exact energy. NEVPT2 on a six-electron, six-orbital active space stays 0.5 to 0.6 eV above full CI at every distance, so the shape of its curve is right.</figcaption>
 </figure>
- The program reports a normal, converged result all the way down that false slope, so check for the problem yourself. Two quick diagnostics from a CCSD calculation are the $T_1$ diagnostic, $T_1 = \lVert \mathbf{t}_1 \rVert / \sqrt{N_{\mathrm{el}}}$ (values above about 0.02 for closed-shell organic molecules warn of multireference character), and unusually large $\hat{T}_2$ amplitudes.
+The program reports a normal, converged result all the way down that false slope, so check for the problem yourself. Two quick diagnostics from a CCSD calculation are the $T_1$ diagnostic, $T_1 = \lVert \mathbf{t}_1 \rVert / \sqrt{N_{\mathrm{el}}}$ (values above about 0.02 for closed-shell organic molecules warn of multireference character), and unusually large $\hat{T}_2$ amplitudes.
 
 ```python
 import numpy as np
@@ -423,7 +423,7 @@ usually from triple- and quadruple-zeta results.
 <figcaption>Valence correlation energy of water (1s frozen), computed with PySCF. Plotted against 1/X³ the points fall on nearly straight lines from the triple-zeta basis on, and the intercepts (squares, from the Q and 5 points) are the basis-set limits. Read it both ways: double zeta recovers 69% of the CCSD(T) limit, while the choice between CCSD and CCSD(T) moves the answer by only 3%. A better method in a small basis is wasted.</figcaption>
 </figure>
 
- The HF energy converges much faster and is extrapolated separately or taken from the largest basis. **Explicitly correlated F12 methods** add terms depending directly on $r_{12}$ to the wavefunction; CCSD(T)-F12 in a triple-zeta basis typically matches conventional CCSD(T) in a basis two cardinal numbers larger. Anions, Rydberg states, and weak interactions need **diffuse (augmented) functions**, and core-correlation effects need core-valence sets (cc-pCV$X$Z).
+The HF energy converges much faster and is extrapolated separately or taken from the largest basis. **Explicitly correlated F12 methods** add terms depending directly on $r_{12}$ to the wavefunction; CCSD(T)-F12 in a triple-zeta basis typically matches conventional CCSD(T) in a basis two cardinal numbers larger. Anions, Rydberg states, and weak interactions need **diffuse (augmented) functions**, and core-correlation effects need core-valence sets (cc-pCV$X$Z).
 
 ### Local correlation
 

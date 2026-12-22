@@ -121,8 +121,8 @@ stateDiagram-v2
     Investigate --> Chase: saw player
     Chase --> Attack: in range
     Attack --> Chase: out of range
-    Chase --> Search: lost sight
-    Search --> Chase: saw player
+    Chase --> Search: lost
+    Search --> Chase: seen
     Search --> Patrol: timeout
 ```
 

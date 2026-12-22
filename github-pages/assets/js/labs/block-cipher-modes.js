@@ -146,6 +146,7 @@ export default function (lab) {
       if (v === 'tamper' && k === 0) { ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = '#1d2433'; ctx.strokeRect(x0 + box.x * z, 26 + box.y * z, box.w * z, box.h * z); ctx.setLineDash([]); }
     });
     rep(`${repeated.toFixed(1)}%`);
-    verdict(TEXT[v][mode.value]);
+    const hidden = v === 'ct' && mode.value === 'ecb' && noise.value > 40; // the eye loses the shape; the repeats remain
+    verdict(hidden ? 'shape hidden by noise, but blocks still repeat' : TEXT[v][mode.value]);
   });
 }

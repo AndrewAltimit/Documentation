@@ -151,7 +151,7 @@ DWPose, the usual estimator, finds body, hand and face keypoints. A pose constra
 
 Canny finds places where brightness changes sharply, thins them to one pixel, and then applies **two** thresholds. Anything above the high one is an edge. Anything between them counts only if it touches an edge already accepted. This keeps faint stretches of a real outline and drops isolated noise. The thresholds are the main control you have over the map, and the map decides the picture.
 
-{% include lab.html id="canny-edges" title="What Canny hands to the ControlNet" caption="A real Canny detector on a synthetic photo, on the same threshold scale as OpenCV. At 100 and 200 the house is clean, but the faint corner between its two walls is lost. Lower the thresholds to 50 and 130: the corner returns, together with a thousand pixels of grass that a ControlNet would try to honour. Then blur by 2 px and use 15 and 35: the corner stays and half of the grass goes." %}
+{% include lab.html id="canny-edges" title="What Canny hands to the ControlNet" caption="A real Canny detector on a synthetic photo, on the same threshold scale as OpenCV. At 100 and 200 the house is clean, but the faint corner between its two walls is lost. Lower the thresholds to 50 and 130: the corner returns, together with about 1,700 pixels of grass that a ControlNet would try to honour. Then blur by 2 px and use 15 and 35: the corner stays and more than half of the grass goes." %}
 
 SoftEdge gives thick, graded boundaries that tolerate painterly input. Lineart extracts clean strokes. MLSD keeps only straight segments.
 

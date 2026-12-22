@@ -38,7 +38,7 @@ A serializer turns an object graph into a byte stream. The choice trades readabi
 ### Choosing a format
 
 - **Long post-launch support.** Use a tagged format (Protocol Buffers, MessagePack with explicit keys, or custom binary with field IDs). New code can read old data and old code can skip unknown fields, which is the basis of painless migration.
-- **Very large saves** (open worlds, simulation games). A zero-copy format lets the loader memory-map the file and touch only what it needs. Add compression: LZ4 for speed, Zstandard for a better ratio at similar decode speed.
+- **Very large saves** (open worlds, simulation games). A zero-copy format lets the loader memory-map the file and touch only what it needs. Compressing the whole file would defeat that, so compress independent chunks (one per region, say) and unpack them on demand: LZ4 decodes fastest, Zstandard gives a better ratio and still decodes quickly.
 - **Development and tooling.** JSON is invaluable for diffing saves, hand-editing test cases, and attaching saves to bug reports. A common arrangement is JSON in debug builds and a binary encoding in release builds, generated from the same schema.
 - **Untrusted input.** Treat every save as hostile input, especially if saves are shared, cloud-synced, or feed leaderboards. Never use a serializer that can instantiate arbitrary types from the stream: .NET `BinaryFormatter` (obsolete; its implementation was removed in .NET 9), Python `pickle`, Java native serialization, Godot `get_var(allow_objects = true)`, or loading a player-supplied Godot `.tres`/`.res` resource (resources can embed scripts). Use a data-only format and validate ranges and references on load.
 

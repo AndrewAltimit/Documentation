@@ -578,7 +578,7 @@ The result can be a **metastable failure**: the system stays overloaded even aft
 
 A **closed-loop** load generator has a fixed pool of virtual users, each waiting for a response before sending the next request. When the system slows down, the generator slows down with it, which hides the overload being studied. An **open-loop** generator sends requests at a fixed arrival rate regardless of responses, as independent internet users do.
 
-Closed-loop generators also suffer from **coordinated omission**, a term introduced by Gil Tene: when the system stalls, the generator stops sending during exactly the window when latency is worst, so those latencies are never recorded and the reported percentiles look far better than reality. Open-loop tools such as `wrk2`, `vegeta`, and k6's arrival-rate executors avoid this.
+Closed-loop generators also suffer from **coordinated omission**, a term introduced by Gil Tene: when the system stalls, the generator stops sending during exactly the window when latency is worst, so those latencies are never recorded and the reported percentiles look far better than reality. Open-loop tools such as `wrk2`, `vegeta`, and k6's arrival-rate executors avoid this. The [coordinated omission lab](../testing/advanced-testing.html#lab-coordinated-omission) lets you vary the length of the stall.
 
 <figure class="fig">
 <svg viewBox="0 0 720 284" role="img" aria-label="Latency percentiles reported by an open-loop and a closed-loop load generator for the same one-second stall">

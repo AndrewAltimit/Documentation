@@ -297,7 +297,7 @@ The work can be cut along several axes at once.
 | Context | A segment of a long sequence | Keys and values between segments | Pays off for very long sequences |
 | Expert | A subset of the experts | All-to-all token exchange in each MoE layer | Uneven routing |
 
-Llama 3.1 405B used 16,384 GPUs as 8 (tensor) × 16 (pipeline) × 128 (data), then changed to 16 × 16 × 8 for long-context training with segments of the sequence split across GPUs.
+Llama 3.1 405B used 16,384 GPUs as 8 (tensor) × 16 (pipeline) × 128 (data), then changed to 8 (tensor) × 16 (context) × 16 (pipeline) × 8 (data) for long-context training, where the context dimension splits each sequence across GPUs.
 
 **Utilization.** An H100 is rated at 989 TFLOP/s in 16-bit precision. The fraction that ends up in useful model arithmetic is the *model FLOPs utilization* (MFU). Around 40% is good at scale: Llama 3 reported 38 to 43%, and Olmo 3 41 to 43%. Memory traffic, communication and waiting take up the rest.
 
@@ -496,9 +496,9 @@ These are the costs of the final run and not of the model. DeepSeek states that 
 <circle class="f3" cx="635.1" cy="122.6" r="5"/>
 <text x="642.061" y="134.614" class="t2">Olmo 3 32B</text>
 <circle class="w2" cx="611.2" cy="44.6" r="5"/>
-<text x="604.218" y="36.5834" class="t2" text-anchor="end">Grok 4</text>
+<text x="619" y="50" class="t2">Grok 4</text>
 <circle class="f2" cx="587.1" cy="48.1" r="5"/>
-<text x="579.119" y="48.0829" class="t2" text-anchor="end">GPT-4.5</text>
+<text x="596" y="65" class="t2" text-anchor="end">GPT-4.5</text>
 <circle class="f3" cx="575.6" cy="108.6" r="5"/>
 <text x="568.647" y="122.605" class="t2" text-anchor="end">DeepSeek-V3</text>
 <circle class="f3" cx="548.1" cy="77.4" r="5"/>
@@ -508,7 +508,7 @@ These are the costs of the final run and not of the model. DeepSeek states that 
 <circle class="f2" cx="459.2" cy="85.0" r="5"/>
 <text x="452.229" y="78.0072" class="t2" text-anchor="end">GPT-4</text>
 <circle class="f2" cx="397.1" cy="112.0" r="5"/>
-<text x="390.119" y="106.008" class="t2" text-anchor="end">PaLM</text>
+<text x="405" y="117" class="t2">PaLM</text>
 <circle class="f2" cx="396.1" cy="130.9" r="5"/>
 <text x="403.145" y="143.864" class="t2">Chinchilla</text>
 <circle class="f2" cx="275.7" cy="138.6" r="5"/>
@@ -529,7 +529,7 @@ These are the costs of the final run and not of the model. DeepSeek states that 
 <text x="552" y="276" class="t2">pale: speculative estimate</text>
 <text x="312" y="206" class="t2">dashed: 5× per year</text>
 </svg>
-<figcaption>Training compute of selected language models, from the <a href="https://epoch.ai/data/ai-models">Epoch AI models database</a> (CC BY, downloaded 22 December 2026). Values for closed models are estimates. Since 2025 the open models shown have used roughly 25 to 900 times less compute than the largest closed run.</figcaption>
+<figcaption>Training compute of selected language models, from the <a href="https://epoch.ai/data/ai-models">Epoch AI models database</a> (CC BY, downloaded 22 December 2026). Values for closed models are estimates. Since 2025 the open models shown have used roughly 45 to 900 times less compute than the largest closed run.</figcaption>
 </figure>
 
 Epoch's [trend data](https://epoch.ai/trends) (November 2026) puts growth in frontier training compute at about 5 times per year since 2020 (90% interval 4 to 6) and growth in cost at about 3.5 times per year. The gap between the two is cheaper computation. The largest run in its database at the time of writing is GPT-6 Astra, estimated at $9.4 \times 10^{26}$ FLOP.

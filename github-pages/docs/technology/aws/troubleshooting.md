@@ -311,7 +311,7 @@ The same settings are available as `AWS_RETRY_MODE` and `AWS_MAX_ATTEMPTS` envir
   <text class="t2" x="384" y="326" text-anchor="middle">seconds</text>
   <text class="t2" x="716" y="270" text-anchor="end">limit: 10 calls per 0.1 s</text>
 </svg>
-<figcaption>Seventy clients are throttled together by an API that serves 10 calls per 0.1 s. Without jitter they return together too: each wave serves ten and rejects the rest, while the API sits idle in between. Random delays use the same capacity continuously. Simulated with base 0.5 s and cap 20 s.</figcaption>
+<figcaption>Seventy clients are throttled together by an API that serves 10 calls per 0.1 s. Without jitter they return together too: each wave serves ten and rejects the rest, while the API sits idle in between. Random delays use the same capacity continuously. Simulated with base 0.5 s and cap 20 s. The jittered panel is one random run; in repeated runs the last client usually gets through after 1.3 to 2.5 s.</figcaption>
 </figure>
 
 ```python
@@ -366,7 +366,7 @@ aws lambda update-function-configuration --function-name my-function --memory-si
 
 ### Timeouts and concurrency
 
-- **Lambda timeout** (maximum 900 seconds): the log shows `Task timed out after N seconds`. Common causes are a downstream call without its own timeout, a VPC function trying to reach the internet without a NAT gateway or VPC endpoint, or a database connection pool exhausted by many concurrent invocations (use RDS Proxy).
+- **Lambda timeout** (maximum 1,800 seconds): the log shows `Task timed out after N seconds`. Common causes are a downstream call without its own timeout, a VPC function trying to reach the internet without a NAT gateway or VPC endpoint, or a database connection pool exhausted by many concurrent invocations (use RDS Proxy).
 - **API Gateway 504**: the REST API integration timeout defaults to 29 seconds (Regional and private REST APIs can request a higher limit); HTTP APIs allow up to 30 seconds. Long work belongs in an asynchronous pattern (queue plus status endpoint).
 - **Lambda throttling (`429`, `TooManyRequestsException`)**: the account's Regional concurrency quota or a function's reserved concurrency is exhausted. Check the `Throttles` and `ConcurrentExecutions` metrics.
 

@@ -409,14 +409,14 @@ When the leader of a single-leader system fails, a follower has to be promoted. 
 ```mermaid
 stateDiagram-v2
     [*] --> Healthy
-    Healthy --> Suspected: heartbeats missed
-    Suspected --> Healthy: leader responds
+    Healthy --> Suspected: goes<br/>silent
+    Suspected --> Healthy: replies
     Suspected --> Fencing: timeout confirmed
     Fencing --> Promoting: old leader fenced<br/>(lease revoked, epoch bumped)
     Promoting --> Rerouting: most up-to-date<br/>follower promoted
     Rerouting --> Healthy: clients and followers<br/>follow new leader
-    Healthy --> Rejoining: old leader returns
-    Rejoining --> Healthy: resynced as follower
+    Healthy --> Rejoining: old leader<br/>returns
+    Rejoining --> Healthy: resynced<br/>as follower
 ```
 
 1. **Detect the failure.** No failure detector is perfect in an asynchronous network (see [Failure Detection](failure-detection.html)), so systems use heartbeat timeouts, typically tens of seconds. A short timeout mistakes a GC pause or network blip for a crash. A long one extends the outage.

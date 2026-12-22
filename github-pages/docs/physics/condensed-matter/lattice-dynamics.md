@@ -454,7 +454,7 @@ High $T_c$ therefore needs strong coupling and high frequencies, which points to
 |---|---|---|---|
 | H₃S | 203 K | about 150 GPa | 2015, reproduced |
 | LaH₁₀ | about 250 K | 150 to 170 GPa | 2019, reproduced |
-| LaSc₂H₂₄ | onset 271 to 298 K | 195 to 266 GPa | [2025 preprint](https://arxiv.org/abs/2510.01273); another group [could not reproduce it](https://www.alphaxiv.org/abs/2605.29985) (May 2026 preprint) |
+| La-Sc-H | onset near 270 K | about 190 to 270 GPa | December 2026, three groups; no Meissner measurement yet, and [one earlier attempt](https://arxiv.org/abs/2605.29985) failed ([evidence](emergent-phases.html#room-temperature-claims)) |
 
 Caution is warranted. Two earlier room-temperature claims, for carbonaceous sulfur hydride (2020) and nitrogen-doped lutetium hydride (2023), were retracted.
 

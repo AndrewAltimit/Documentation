@@ -535,7 +535,7 @@ shrinks toward zero and the system is an insulator.
   $\beta(g) = d - 2 - a/g + \ldots$ The $-a/g$ term ($a > 0$ in the orthogonal
   class) is exactly the weak-localization correction computed above.
 - **Strong insulator ($g \ll 1$).** Conductance is set by tunneling through the
-  sample, $g \sim e^{-L/\xi}$, so $\beta(g) = \ln g + \text{const} \to -\infty$.
+  sample, $g \sim e^{-2L/\xi}$, so $\beta(g) = \ln g + \text{const} \to -\infty$.
 
 Assuming $\beta$ is continuous and monotonic between these limits gives the
 standard scaling diagram:

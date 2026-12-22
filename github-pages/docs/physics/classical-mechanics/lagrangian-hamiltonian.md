@@ -614,7 +614,7 @@ Surfaces of constant $S$ in configuration space move like wavefronts, and partic
   <circle class="f2" cx="360" cy="188.7" r="5"/>
   <text x="372" y="44.5" class="t2">envelope: no path goes beyond it</text>
 </svg>
-<figcaption>Projectiles thrown from one point at the same speed in every direction (dark) and the curves on which the characteristic function <i>W</i> is constant (blue). The curves behave like wavefronts and the paths like rays: they meet at right angles everywhere. The dashed envelope is a caustic, where the wavefronts develop cusps.</figcaption>
+<figcaption>Projectiles thrown from one point at the same speed in every direction (grey) and the curves on which the characteristic function <i>W</i> is constant (blue). The curves behave like wavefronts and the paths like rays: they meet at right angles everywhere. The dashed envelope is a caustic, where the wavefronts develop cusps.</figcaption>
 </figure>
 
 Hamilton developed this optical-mechanical analogy in the 1830s; Schrödinger used it in 1926 to guess a wave equation whose short-wavelength limit is classical mechanics.

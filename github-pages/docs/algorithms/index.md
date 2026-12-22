@@ -69,7 +69,7 @@ Asymptotics describe what happens eventually. Below the crossover the "worse" al
   <text class="th" x="568" y="156.659">merge sort</text>
   <text class="th" x="568" y="186.529">std::sort</text>
 </svg>
-<figcaption>Measured time per item for sorting random 32-bit integers (GCC 14, -O2, same machine as below). Insertion sort is the fastest or near it up to about 32 items, crosses this plain merge sort between 256 and 512, and is 90 times slower at 65,536.</figcaption>
+<figcaption>Measured time per item for sorting random 32-bit integers (GCC 14, -O2, same machine as below). Insertion sort is the fastest or near it up to about 32 items, crosses this plain merge sort between 256 and 512, and is 90 times slower at 65,536, off the top of this chart.</figcaption>
 </figure>
 
 This is why library sorts are hybrids: they divide with an $n \log n$ method and hand short ranges to insertion sort. The lesson goes both ways. If $n$ is known to stay below a few dozen, choose the simple method. If $n$ comes from users, the curve on the left of the chart is irrelevant.

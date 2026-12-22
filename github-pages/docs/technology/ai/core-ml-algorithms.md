@@ -1630,7 +1630,7 @@ A **voting ensemble** (majority vote, or averaged probabilities for soft voting)
 
 ## Tabular foundation models
 
-Since 2025, pretrained **tabular foundation models** have become a practical alternative, first on small datasets. **TabPFN** (Hollmann et al., *Nature*, 2025) is a transformer pretrained on millions of synthetic datasets drawn from a prior over data-generating processes. It does not train on your data in the usual sense: `fit` stores the training set, and `predict` runs the training rows and test rows through the network together, performing in-context learning in a single forward pass. On datasets of up to about ten thousand rows, the published results showed it matching or beating tuned gradient-boosting ensembles with no hyperparameter search. Later releases (TabPFN-2.5, 3, and 3.5, the current default) extend the supported dataset size.
+Since 2025, pretrained **tabular foundation models** have become a practical alternative, first on small datasets. **TabPFN** (Hollmann et al., *Nature*, 2025) is a transformer pretrained on millions of synthetic datasets drawn from a prior over data-generating processes. It does not train on your data in the usual sense: `fit` stores the training set, and `predict` runs the training rows and test rows through the network together, performing in-context learning in a single forward pass. On datasets of up to about ten thousand rows, the published results showed it matching or beating tuned gradient-boosting ensembles with no hyperparameter search.
 
 Later releases raised the size limit: TabPFN-3.5, the default in the open package as of December 2026, accepts up to a million rows. TabPFN-4, released that month, is claimed to handle ten million but is offered only as a hosted service so far.
 

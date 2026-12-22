@@ -306,7 +306,7 @@ TD($\lambda$) blends all lengths at once instead of picking one. The same trade-
 
 $$Q(s_t, a_t) \leftarrow Q(s_t, a_t) + \alpha\left[ r_{t+1} + \gamma \max_{a'} Q(s_{t+1}, a') - Q(s_t, a_t) \right].$$
 
-**SARSA** is the *on-policy* counterpart. It bootstraps on the action $a_{t+1}$ it actually takes next, so it learns the value of the exploring policy it follows. 
+**SARSA** is the *on-policy* counterpart. It bootstraps on the action $a_{t+1}$ it actually takes next, so it learns the value of the exploring policy it follows.
 
 <figure class="fig fig--wide">
 <svg viewBox="0 0 720 238" role="img" aria-label="Cliff walking: Q-learning runs along the cliff edge, SARSA takes the top row; SARSA earns more reward during learning">
@@ -426,10 +426,10 @@ flowchart TD
     MF --> VB["Value-based<br/>learn Q, act greedily"]
     MF --> PG["Policy-based<br/>optimize pi directly"]
     VB --> DQN["DQN, Double DQN,<br/>Rainbow"]
-    PG --> REI["REINFORCE"]
+    PG --> REI["No critic:<br/>REINFORCE, RLOO, GRPO"]
     VB --> AC["Actor-critic<br/>(both)"]
     PG --> AC
-    AC --> ON["On-policy:<br/>A2C, TRPO, PPO, GRPO"]
+    AC --> ON["On-policy:<br/>A2C, TRPO, PPO"]
     AC --> OFF["Off-policy:<br/>DDPG, TD3, SAC"]
     MB --> PLAN["Planning with known rules:<br/>MCTS, AlphaZero"]
     MB --> LM["Learned models:<br/>Dyna, MBPO, MuZero, Dreamer"]

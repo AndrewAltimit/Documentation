@@ -279,7 +279,8 @@ The loss depends mostly on which random timestep was drawn. When an image carrie
 </svg>
 <figcaption>A model of why the loss curve is unreadable. Left: lowest achievable noise-prediction loss at each SDXL timestep, for synthetic Gaussian images with a natural $1/f^2$ spectrum. Right: a simulated run whose error really does shrink. Dots are raw batches, the jagged line is their moving average, and the smooth line is the average over all timesteps, which a fixed validation set estimates.</figcaption>
 </figure>
- Use loss to catch outright failures, such as NaN values, sudden spikes, or a steady climb that means the learning rate is too high. Do not use it to decide when the LoRA is done. Some trainers offer a **validation loss** at fixed timesteps and seeds on held-out images, which is much more stable and worth enabling if available.
+
+Use loss to catch outright failures, such as NaN values, sudden spikes, or a steady climb that means the learning rate is too high. Do not use it to decide when the LoRA is done. Some trainers offer a **validation loss** at fixed timesteps and seeds on held-out images, which is much more stable and worth enabling if available.
 
 ### Judge by samples
 

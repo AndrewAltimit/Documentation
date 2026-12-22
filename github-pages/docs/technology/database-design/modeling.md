@@ -647,7 +647,7 @@ CREATE TABLE users_audit (
     user_id     bigint      NOT NULL,
     operation   text        NOT NULL,           -- INSERT | UPDATE | DELETE
     changed_at  timestamptz NOT NULL DEFAULT now(),
-    changed_by  text        DEFAULT current_setting('app.user', true),
+    changed_by  text        DEFAULT current_setting('app.user_name', true),  -- the app runs SET app.user_name = '...'
     old_row     jsonb,
     new_row     jsonb
 );
@@ -744,7 +744,7 @@ Dimensional models typically live in columnar warehouses or lakehouse tables (Pa
 | **Floating point for money** | `0.1 + 0.2 <> 0.3` rounding drift | `numeric(p,s)` or integer minor units |
 | **Timestamps without time zone** for events | Ambiguous across DST and regions | `timestamptz` (stored as UTC) |
 | **Nullable everything** | Three-valued logic surprises; unclear required fields | `NOT NULL` by default, explicit defaults |
-| **Soft delete without partial unique index** | Re-creating a "deleted" email fails the `UNIQUE` check | `UNIQUE (email) WHERE deleted_at IS NULL`, or archive tables |
+| **Soft delete without partial unique index** | Re-creating a "deleted" email fails the `UNIQUE` check | `CREATE UNIQUE INDEX ON users (email) WHERE deleted_at IS NULL`, or archive tables |
 | **One giant `status` text column with no `CHECK`** | Typos become new states | `CHECK (status IN (...))`, an enum type, or a lookup table with FK |
 
 The intelligent-key fix, concretely:

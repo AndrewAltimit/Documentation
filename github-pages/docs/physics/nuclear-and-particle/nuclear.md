@@ -524,9 +524,9 @@ A tokamak meets it with $n \sim 10^{20}$ m⁻³ and $\tau_E$ of a few seconds. I
 <path class="s1" d="M62.0 263.1L65.1 257.1L68.2 251.2L71.4 245.4L74.5 239.7L77.6 234.1L80.7 228.6L83.9 223.2L87.0 217.9L90.1 212.6L93.2 207.5L96.4 202.5L99.5 197.5L102.6 192.6L105.7 187.9L108.9 183.1L112.0 178.5L115.1 174.0L118.2 169.5L121.3 165.1L124.5 160.8L127.6 156.5L130.7 152.3L133.8 148.2L137.0 144.2L140.1 140.2L143.2 136.3L146.3 132.4L149.5 128.6L152.6 124.9L155.7 121.3L158.8 117.7L162.0 114.2L165.1 110.8L168.2 107.4L171.3 104.1L174.4 100.9L177.6 97.8L180.7 94.7L183.8 91.7L186.9 88.8L190.1 86.0L193.2 83.2L196.3 80.6L199.4 78.0L202.6 75.5L205.7 73.1L208.8 70.7L211.9 68.5L215.1 66.4L218.2 64.3L221.3 62.3L224.4 60.4L227.6 58.6L230.7 56.9L233.8 55.3L236.9 53.8L240.0 52.3L243.2 50.9L246.3 49.6L249.4 48.4L252.5 47.2L255.7 46.1L258.8 45.1L261.9 44.2L265.0 43.3L268.2 42.5L271.3 41.8L274.4 41.1L277.5 40.5L280.7 39.9L283.8 39.4L286.9 39.0L290.0 38.6L293.1 38.2L296.3 37.9L299.4 37.7L302.5 37.5L305.6 37.3L308.8 37.2L311.9 37.2L315.0 37.1L318.1 37.1L321.3 37.2L324.4 37.3L327.5 37.4L330.6 37.6L333.8 37.8L336.9 38.0L340.0 38.2"/>
 <text class="th" x="153.16" y="109.35" text-anchor="end">D-T</text>
 <path class="s2" d="M80.7 299.1L83.9 294.2L87.0 289.4L90.1 284.6L93.2 280.0L96.4 275.4L99.5 270.9L102.6 266.5L105.7 262.2L108.9 258.0L112.0 253.9L115.1 249.8L118.2 245.8L121.3 241.9L124.5 238.1L127.6 234.3L130.7 230.6L133.8 227.0L137.0 223.5L140.1 220.0L143.2 216.6L146.3 213.3L149.5 210.0L152.6 206.8L155.7 203.6L158.8 200.5L162.0 197.5L165.1 194.6L168.2 191.6L171.3 188.8L174.4 186.0L177.6 183.3L180.7 180.6L183.8 177.9L186.9 175.3L190.1 172.8L193.2 170.3L196.3 167.9L199.4 165.5L202.6 163.2L205.7 160.9L208.8 158.6L211.9 156.4L215.1 154.2L218.2 152.1L221.3 150.0L224.4 148.0L227.6 145.9L230.7 144.0L233.8 142.0L236.9 140.1L240.0 138.3L243.2 136.4L246.3 134.6L249.4 132.9L252.5 131.1L255.7 129.4L258.8 127.8L261.9 126.1L265.0 124.5L268.2 122.9L271.3 121.4L274.4 119.8L277.5 118.3L280.7 116.8L283.8 115.4L286.9 113.9L290.0 112.5L293.1 111.1L296.3 109.8L299.4 108.4L302.5 107.1L305.6 105.8L308.8 104.5L311.9 103.2L315.0 102.0L318.1 100.8L321.3 99.6L324.4 98.4L327.5 97.2L330.6 96.1L333.8 94.9L336.9 93.8L340.0 92.7"/>
-<text class="th" x="153.69" y="235.96" text-anchor="start">D-D</text>
+<text class="th" x="128" y="215" text-anchor="end">D-D</text>
 <path class="s3" d="M143.2 294.6L146.3 288.4L149.5 282.4L152.6 276.5L155.7 270.7L158.8 265.1L162.0 259.5L165.1 254.0L168.2 248.6L171.3 243.3L174.4 238.0L177.6 232.9L180.7 227.9L183.8 222.9L186.9 218.1L190.1 213.3L193.2 208.6L196.3 204.0L199.4 199.4L202.6 195.0L205.7 190.6L208.8 186.3L211.9 182.0L215.1 177.8L218.2 173.7L221.3 169.7L224.4 165.7L227.6 161.8L230.7 158.0L233.8 154.2L236.9 150.5L240.0 146.8L243.2 143.2L246.3 139.7L249.4 136.2L252.5 132.8L255.7 129.4L258.8 126.1L261.9 122.9L265.0 119.7L268.2 116.6L271.3 113.5L274.4 110.5L277.5 107.6L280.7 104.8L283.8 102.1L286.9 99.4L290.0 96.8L293.1 94.3L296.3 91.9L299.4 89.5L302.5 87.3L305.6 85.2L308.8 83.2L311.9 81.3L315.0 79.5L318.1 77.8L321.3 76.2L324.4 74.7L327.5 73.3L330.6 72.1L333.8 70.9L336.9 69.8L340.0 68.8"/>
-<text class="th" x="278.69" y="85.261" text-anchor="end">D-³He</text>
+<text class="th" x="202" y="216" text-anchor="start">D-³He</text>
 <path class="grid" d="M430.0 279.6L706.0 279.6"/>
 <text class="t2" x="423" y="283.62" text-anchor="end">10¹⁹</text>
 <path class="grid" d="M430.0 211.7L706.0 211.7"/>
@@ -555,14 +555,14 @@ A tokamak meets it with $n \sim 10^{20}$ m⁻³ and $\tau_E$ of a few seconds. I
 <circle class="f1" cx="629.7" cy="166.0" r="4"/>
 <circle class="f1" cx="658.1" cy="163.6" r="4"/>
 <circle class="f1" cx="655.4" cy="150.7" r="4"/>
-<text class="t2" x="663.42" y="142.67" text-anchor="middle">TFTR 1995</text>
+<text class="t2" x="664" y="155" text-anchor="start">TFTR</text>
 <circle class="f1" cx="573.7" cy="188.4" r="4"/>
 <text class="t2" x="565.71" y="192.4" text-anchor="end">JET 2021</text>
 <circle class="s6" cx="609.5" cy="84.7" r="4"/>
 <circle class="s6" cx="609.5" cy="89.9" r="4"/>
 <text class="t2" x="609.54" y="74.15" text-anchor="middle">ITER, SPARC</text>
 </svg>
-<figcaption>Left: thermal reactivities from the Bosch-Hale fits. D-T is about 100 times faster than D-D at 10 to 20 keV. Right: the D-T triple product needed for <em>Q</em> = 1 and for ignition, computed for a clean plasma with bremsstrahlung as the only radiation, and achieved peak values tabulated by Wurzel and Hsu (2025). Open circles are design goals. The two unlabelled points beside TFTR are JET (1997) and JT-60U (1996). Points at very high ion temperature came from beam-heated plasmas, so position relative to the line is not the measured <em>Q</em>.</figcaption>
+<figcaption>Left: thermal reactivities from the Bosch-Hale fits. D-T is about 100 times faster than D-D at 10 to 20 keV. Right: the D-T triple product needed for <em>Q</em> = 1 and for ignition, computed for a clean plasma with bremsstrahlung as the only radiation, and achieved peak values tabulated by Wurzel and Hsu (2025). Open circles are design goals. The two unlabelled points beside TFTR (1995) are JET (1997) and JT-60U (1996). Points at very high ion temperature came from beam-heated plasmas, so position relative to the line is not the measured <em>Q</em>.</figcaption>
 </figure>
 
 ### Where fusion stands, December 2026
@@ -578,7 +578,7 @@ The gain $Q$ is fusion energy out divided by heating energy put in. It says noth
 | NIF, 2026 | 7.9 MJ in June and 2.2 MJ in October, the 11th and 12th ignition shots |
 | Wendelstein 7-X, May 2025 | Record triple product for long pulses, held for 43 s; unpublished JET data are comparable |
 | ITER | Six of nine vacuum vessel sectors installed by July 2026; plan is research operation in 2034 and D-T in 2039, with a goal of $Q = 10$ at 500 MW |
-| SPARC | About 75% complete in May 2026; the company aims for first plasma in 2027, then $Q > 1$ |
+| SPARC | About 75% complete in April 2026; the company aims for first plasma in 2027, then $Q > 1$ |
 
 NIF's gain counts laser light on target. The laser draws about 300 MJ from the grid per shot, so overall the facility is far from break-even. A power plant would need a much higher gain, a more efficient driver and several shots per second.
 

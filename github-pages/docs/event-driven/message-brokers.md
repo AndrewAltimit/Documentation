@@ -400,7 +400,7 @@ RabbitMQ is the most widely deployed traditional message broker. Where Kafka is 
 | Release | Date | Highlights |
 |---------|------|------------|
 | **4.0** | 2024 | **Classic queue mirroring removed**: quorum queues and streams are the only replicated types. AMQP 1.0 became a core protocol. Quorum queues default to a delivery limit of 20. |
-| **4.1** | April 2025 | Quorum queue performance and feature-parity improvements; AMQP 1.0 over WebSocket. |
+| **4.1** | April 2025 | Higher quorum queue throughput; first AMQP 1.0 filter expressions, which let a consumer read a subset of a stream. |
 | **4.2** | October 2025 | Broker-side SQL filter expressions for streams. **Khepri**, a Raft-based metadata store, becomes the default for new clusters. |
 | **4.3** | April 2026 | Khepri is the only metadata store; Mnesia and its partition-handling strategies are gone. Quorum queues gain 32 strict priorities, delayed retries and their own consumer timeouts. |
 | **4.4** | October 2026 | Current feature series. Quorum queues support messages scheduled for later delivery without a plugin, and can spread members across availability zones. |

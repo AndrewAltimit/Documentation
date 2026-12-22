@@ -33,7 +33,8 @@ export default function (lab) {
     p.line((v) => at0(v).precision, { color: c.c1, width: 2.6 });
     p.vline(f);
     s.dot(p.X(f), p.Y(now.precision), 6, c.c1);
-    s.text(pct(now.precision), p.X(f) + (f > 1e-3 ? -10 : 10), Math.max(p.Y(now.precision) - 10, p.box.y + 28), { weight: 650, size: 15, align: f > 1e-3 ? 'right' : 'left' });
+    const under = now.precision > 0.5 && f > 1e-6, lft = under || f > 1e-3; // under a high curve, above a low one
+    s.text(pct(now.precision), p.X(f) + (lft ? -10 : 10), under ? p.Y(now.precision) + 24 : Math.max(p.Y(now.precision) - 10, p.box.y + 28), { weight: 650, size: 15, align: lft ? 'right' : 'left' });
 
     const ctx = g.clear();
     const q = g.plot({ x, y: [1, 1e7], log: 'xy', xlabel: 'false-positive rate of one signal', ylabel: 'alerts per day', xfmt, yfmt: big });

@@ -341,7 +341,7 @@ Hardening reduces what *can* go wrong; runtime controls limit what a running con
 |---------|-------------------|-------|
 | **Linux capabilities** | Splits root's powers into ~40 units | Drop `ALL`; add back only what is needed (e.g. `NET_BIND_SERVICE`) |
 | **seccomp** | Which system calls the process may make | Docker's default profile blocks several dozen rarely needed, dangerous syscalls (e.g. `kexec_load`, `init_module`, `open_by_handle_at`); Kubernetes applies it only when `RuntimeDefault` is set |
-| **AppArmor** | File paths, capabilities, and network access, by profile | Path-based MAC; default on Debian/Ubuntu and SUSE. Configured via `securityContext.appArmorProfile` (GA since Kubernetes 1.30) |
+| **AppArmor** | File paths, capabilities, and network access, by profile | Path-based MAC; default on Debian/Ubuntu and SUSE. Configured via `securityContext.appArmorProfile` (added in Kubernetes 1.30, GA since 1.31) |
 | **SELinux** | Access between labeled processes and files | Label-based MAC; default on RHEL/Fedora and the basis of OpenShift container isolation |
 | **User namespaces** | Maps container UID 0 to an unprivileged host UID | `hostUsers: false` in the pod spec; stable since Kubernetes 1.36. A process that escapes is not root on the host |
 | **Read-only root filesystem** | Writes to the image | Prevents dropping tools or modifying binaries; mount `emptyDir` for scratch space |
@@ -461,7 +461,7 @@ The main options:
 | Engine | Policy language | Characteristics |
 |--------|-----------------|-----------------|
 | **ValidatingAdmissionPolicy** | CEL, evaluated in the API server | Built in (GA since Kubernetes 1.30); no webhook to operate or fail. The mutating counterpart, MutatingAdmissionPolicy, is GA since 1.36 |
-| **Kyverno** | Kubernetes-native resources; CEL-based `ValidatingPolicy`, `MutatingPolicy`, `GeneratingPolicy`, and `ImageValidatingPolicy` | Validates, mutates, generates resources, and verifies image signatures. Version 1.19 (August 2026) is the last to run the older `ClusterPolicy`; **1.20 leaves such resources in place but no longer enforces them**, so migrate before upgrading |
+| **Kyverno** | Kubernetes-native resources; CEL-based `ValidatingPolicy`, `MutatingPolicy`, `GeneratingPolicy`, and `ImageValidatingPolicy` | Validates, mutates, generates resources, and verifies image signatures. Version 1.19 (August 2026) is the last to run the older `ClusterPolicy`; **1.20 (November 2026) leaves such resources in place but no longer enforces them**, so migrate before upgrading |
 | **OPA Gatekeeper** | Rego (Open Policy Agent) | General-purpose engine also used for API authorization and Terraform checks; policies as `ConstraintTemplate`s plus `Constraint`s |
 | **Sigstore policy-controller** | Image policy resources | Admits only images with valid signatures or attestations from specified identities |
 

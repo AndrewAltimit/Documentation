@@ -204,7 +204,7 @@ helm lint ./charts/web
 helm list -A                                          # releases in all namespaces
 helm history web -n shop                              # revisions
 helm rollback web 3 -n shop                           # back to revision 3
-helm get values web -n shop                           # values in effect
+helm get values web -n shop                           # values you supplied (add -a for all)
 helm uninstall web -n shop
 
 # Charts from an OCI registry (no 'helm repo add' needed)
@@ -309,7 +309,6 @@ A sidecar listed as an ordinary container has two problems: nothing guarantees t
   <rect class="w3" x="300" y="104" width="352" height="34" rx="4"/>
   <text class="t2" x="476" y="126" text-anchor="middle">ready, shipping logs</text>
   <text class="th" x="8" y="172">container: app</text>
-  <text class="t2" x="8" y="188"></text>
   <rect class="w1" x="304" y="156" width="256" height="34" rx="4"/>
   <text class="t2" x="432" y="178" text-anchor="middle">app running</text>
   <path class="axis" d="M150 206H700"/>
@@ -683,7 +682,7 @@ Changes that need action before upgrading into the current releases:
 | Version | Check |
 |---------|-------|
 | v1.35 | The kubelet refuses to start on **cgroup v1** hosts unless `failCgroupV1: false` is set. It is also the last release to support **containerd 1.x**, which reached end of life in September 2026 |
-| v1.35 | kube-proxy's **`ipvs` mode** is deprecated, with removal planned for v1.40. Move to `nftables` |
+| v1.35 | kube-proxy's **`ipvs` mode** is deprecated: disabled by default from v1.40, removed in v1.43. Move to `nftables` |
 | v1.37 | `metrics.k8s.io/v1` is stable; the unused `v1alpha1` is gone in v1.38 |
 | v1.38 | **IP addresses with leading zeros** or in `::ffff:` form are rejected in new or changed values. Search manifests and Helm values first |
 | v1.38 | Feature gates of long-stable features were removed. Delete them from `--feature-gates` or the component will not start |

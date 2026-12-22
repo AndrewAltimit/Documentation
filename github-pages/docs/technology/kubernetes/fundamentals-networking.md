@@ -24,7 +24,7 @@ Kubernetes defines this contract but does not implement it. A **CNI (Container N
 | **Flannel** | VXLAN or host routing | No | Minimal; often paired with a separate policy engine |
 | **Cloud VPC CNIs** (AWS VPC CNI, Azure CNI, GKE Dataplane V2) | Pod IPs taken from the cloud network | Varies; often via an eBPF engine or an add-on | Pods are first-class addresses in the VPC |
 
-Pod IPs are routable but **ephemeral**: a restart, reschedule or scale event gives a Pod a new address. Nothing should depend on a Pod IP. The Service object exists to provide a stable address in front of a changing set of Pods.
+Pod IPs are routable but **ephemeral**: every replacement Pod gets a new address (only a container restart inside the same Pod keeps it). Nothing should depend on a Pod IP. The Service object exists to provide a stable address in front of a changing set of Pods.
 
 An external request typically passes through these stages, each covered below:
 

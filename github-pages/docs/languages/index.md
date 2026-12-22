@@ -193,7 +193,7 @@ Performance differences between languages are often explained by "compiled again
   <text class="t2" x="603.2" y="256" text-anchor="middle">96 B</text>
   <path class="axis" d="M652.8 236v5"/>
 </svg>
-<figcaption>One element of an array of points, each holding two 64-bit floats, drawn to scale. Only the blue parts are data. Sizes: C, Rust, Go and Zig 16 bytes; Java 27 on a 64-bit JVM 28 (4-byte compressed reference, 8-byte compact header); CPython 3.13 104 (measured with <code>sys.getsizeof</code> on a class with <code>__slots__</code>).</figcaption>
+<figcaption>One element of an array of points, each holding two 64-bit floats, drawn to scale. Only the blue parts are data. Sizes: C, Rust, Go and Zig 16 bytes; Java 27 on a 64-bit JVM 28 bytes (4-byte compressed reference, 8-byte compact header); CPython 3.13 104 bytes (measured with <code>sys.getsizeof</code> on a class with <code>__slots__</code>).</figcaption>
 </figure>
 
 A million points are 16 MB in C, 28 MB in Java and up to 104 MB in Python. Only the first is read by the hardware as one continuous stream; the others follow a pointer to reach each point, and every pointer is a chance to miss the cache. This also explains the standard remedies: store columns and not objects (NumPy, Arrow, two `double[]` arrays in Java), or use value types where the language has them (C# structs, Go structs, and Java's value classes, which are in preview for JDK 28). [Memory optimisation](../optimization/memory-optimization.html#cache-locality-and-data-layout) goes further.
@@ -228,8 +228,8 @@ Be wary of benchmark tables. They compare one author's program against another's
 | Python | 3.15 (October 2026) | Lazy imports; a faster experimental JIT; stable ABI for free-threaded extensions |
 | TypeScript | 7.0 (July 2026) | The compiler is now a native Go program, about ten times faster |
 | OCaml | 5.5 (June 2026) | Modular explicits |
-| Zig | 0.17 | I/O has been passed in as an interface since 0.16; still before 1.0 |
-| C++ | C++23 | C++26 was finished by the committee in March 2026, then failed its ISO ballot in October over contracts. Revised text is in progress; compilers already implement parts of it |
+| Zig | 0.17 (October 2026) | I/O has been passed in as an interface since 0.16; still before 1.0 |
+| C++ | C++23 | C++26 was finished by the committee in March 2026, then failed its ISO ballot in October over contracts. The committee approved revised text in November; compilers already implement parts of it |
 
 ## See also
 

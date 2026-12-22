@@ -400,7 +400,7 @@ If a person picks the best of several attempts, "at least one succeeds" is the r
 
 **Start small and real.** Twenty to fifty tasks taken from actual failures are enough to see large effects. Record cost, turns and time with the success rate, because a change that adds two points and doubles the cost may not be an improvement. Read transcripts, successes included: agents pass for wrong reasons, such as editing the test.
 
-**Read public numbers with care.** A benchmark score belongs to a model together with its scaffold, tools and budget. METR's [time horizon](https://metr.org/time-horizons/), the length of task (in human expert time) that a model completes half the time, is easy to interpret, but its authors warn that measurements above 16 hours are unreliable with the current tasks, and the page has not been actively updated since September 2026. Half the time is also not a level at which to leave an agent unattended.
+**Read public numbers with care.** A benchmark score belongs to a model together with its scaffold, tools and budget. METR's [time horizon](https://metr.org/time-horizons/), the length of task (in human expert time) that a model completes half the time, is easy to interpret, but its authors warn that measurements above 16 hours are unreliable with that task suite. A [November 2026 update](https://metr.org/blog/2026-11-20-q4-2026-capability-update/) adds longer tasks and puts two frontier models near 40 hours, with [intervals from about half a day to over a thousand hours](evaluation.html). Half the time is also not a level at which to leave an agent unattended.
 
 ## Before you let it run alone
 

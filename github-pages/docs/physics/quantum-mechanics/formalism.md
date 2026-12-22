@@ -351,7 +351,7 @@ For any normalizable trial state, the energy expectation value bounds the true g
 
 $$E_0 \leq \frac{\langle\psi_{\text{trial}}|\hat H|\psi_{\text{trial}}\rangle}{\langle\psi_{\text{trial}}|\psi_{\text{trial}}\rangle}.$$
 
-Minimizing over a parameterized family gives the best estimate within that family. The same principle drives Hartree–Fock, variational Monte Carlo, neural-network wave functions, and the variational quantum eigensolver (see [Computational Methods](qm-computational-methods.html) and [Quantum Computing](qm-computing.html)).
+Minimizing over a parameterized family gives the best estimate within that family. The same principle drives Hartree–Fock, variational Monte Carlo, neural-network wave functions, and the variational quantum eigensolver (see [Computational Methods](qm-computational-methods.html) and [Near-Term Algorithms](../../technology/quantumcomputing.html#algorithms-for-todays-quantum-computers)).
 
 ### WKB approximation
 

@@ -223,14 +223,15 @@ For a rectangular barrier of height $V_0$ and width $a$, the exact transmission 
 
 $$T = \left[1 + \frac{V_0^2\,\sinh^2(\kappa a)}{4E\left(V_0 - E\right)}\right]^{-1} \;\approx\; \frac{16E\left(V_0-E\right)}{V_0^2}\,e^{-2\kappa a} \quad (\kappa a \gg 1), \qquad \kappa = \frac{\sqrt{2m\left(V_0-E\right)}}{\hbar}.$$
 
-For a smooth barrier the WKB approximation gives $T \approx \exp\left(-2\int \kappa(x)\,dx\right)$ over the classically forbidden region. 
+For a smooth barrier the WKB approximation gives $T \approx \exp\left(-2\int \kappa(x)\,dx\right)$ over the classically forbidden region.
+
 **Worked example.** For an electron with $E = 0.3$ eV and a barrier 0.4 eV high and 0.6 nm wide, $\kappa = \sqrt{0.1/0.0381} = 1.62\ \text{nm}^{-1}$ and $\kappa a = 0.97$. The exact formula gives $T = 0.37$, and the approximate one gives 0.43, since $\kappa a$ is not large. Double the width and $T$ falls to 0.060. For an STM gap in vacuum, with a work function near 4.5 eV, $\kappa \approx 11\ \text{nm}^{-1}$ and each extra 0.1 nm costs a factor $e^{2.2} \approx 9$ in current.
 
 The exponential dependence on $a\sqrt{m(V_0 - E)}$ is why tunneling is routine for electrons across angstrom gaps and negligible for macroscopic objects.
 
 | Phenomenon | What tunnels | Consequence |
 |------------|--------------|-------------|
-| Alpha decay (Gamow; Gurney and Condon, 1928) | Alpha particle through the Coulomb barrier | Half-lives from under a microsecond to $10^{10}$ years; the Geiger–Nuttall law |
+| Alpha decay (Gamow; Gurney and Condon, 1928) | Alpha particle through the Coulomb barrier | Half-lives from under a microsecond to more than $10^{19}$ years; the Geiger–Nuttall law |
 | Stellar fusion | Protons through their mutual repulsion | The Sun burns at $1.5\times10^7\ \text{K}$, far below the classical threshold |
 | Scanning tunnelling microscope (Binnig and Rohrer, 1981) | Electrons across a tip–surface vacuum gap | Current changes about tenfold per $0.1\ \text{nm}$, giving atomic resolution |
 | Flash memory | Electrons through an oxide (Fowler–Nordheim tunnelling) | Charge written to and erased from a floating gate or charge-trap layer |
@@ -267,7 +268,7 @@ Quantum particles of the same species are strictly indistinguishable, so exchang
 
 $$\psi(x_2, x_1) = \pm\,\psi(x_1, x_2).$$
 
-The **spin–statistics theorem** of relativistic quantum field theory fixes the sign: integer-spin **bosons** take $+$, half-integer-spin **fermions** take $-$. For fermions the antisymmetry forces $\psi = 0$ when two particles share a state: the **Pauli exclusion principle**. It builds the periodic table, keeps solid matter from collapsing and supports white dwarfs and neutron stars. Bosons tend to bunch into the same state, giving laser light, superfluidity and Bose–Einstein condensation (first achieved in dilute atomic gases in 1995).
+The **spin–statistics theorem** of relativistic quantum field theory fixes the sign: integer-spin **bosons** take $+$, half-integer-spin **fermions** take $-$. For fermions the antisymmetry forces $\psi = 0$ when two particles share a state: the **Pauli exclusion principle**. It builds the periodic table, keeps solid matter from collapsing, supports white dwarfs and helps to support neutron stars. Bosons tend to bunch into the same state, giving laser light, superfluidity and Bose–Einstein condensation (first achieved in dilute atomic gases in 1995).
 
 <figure class="fig">
 <svg viewBox="0 0 720 262" role="img" aria-label="Joint probability density of two particles in a box for distinguishable particles, bosons and fermions. Bosons concentrate on the diagonal where the positions coincide; fermions vanish there.">

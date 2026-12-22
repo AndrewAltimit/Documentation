@@ -205,10 +205,10 @@ stateDiagram-v2
 **runc** is the reference OCI runtime, extracted from Docker in 2015 and written in Go. It is the default in Docker, containerd and most Kubernetes distributions. It is a command-line tool with no daemon: given a bundle, it creates namespaces, configures cgroups, applies capabilities, seccomp and LSM policy, pivots into the root filesystem and executes the process.
 
 ```bash
-runc list                    # containers known to this runc state directory
-runc exec demo sh            # run another process inside a container
-runc kill demo TERM
-runc delete demo
+sudo runc list               # containers known to this runc state directory
+sudo runc exec demo sh       # run another process inside a container
+sudo runc kill demo KILL     # the demo is a shell as PID 1, which ignores TERM
+sudo runc delete demo
 ```
 
 The current release series is 1.6 (November 2026). Each minor series is supported for about a year: at 1.6.0 the 1.3 series went out of support, 1.5 gets security and significant fixes, and 1.4 only high-severity ones until April 2027. runc has a history of container-escape vulnerabilities in the narrow window when it prepares the container's filesystem, from CVE-2019-5736 (overwriting the host runc binary) to CVE-2024-21626 ("Leaky Vessels", a leaked file descriptor) and a group of mount-race issues disclosed in November 2025 (CVE-2025-31133, CVE-2025-52565 and CVE-2025-52881). Keeping runc patched is a routine but important part of host maintenance.
@@ -235,7 +235,7 @@ The current release series is 1.6 (November 2026). Each minor series is supporte
 
 For each container (or each Kubernetes pod), containerd starts a **shim** that becomes the container's parent. The shim interface is also the main extension point: alternative runtimes such as Kata, gVisor and the Wasm shims plug in as containerd shims (for example `io.containerd.kata.v2` or `io.containerd.wasmtime.v1`).
 
-containerd 2.0 (November 2024) removed long-deprecated APIs and introduced a new configuration format (version 3). The project now designates long-term-support releases: as of December 2026, 2.3 is the LTS line (supported until April 2028) and 2.4 the latest feature release. The 1.7 line reached end of life on 30 September 2026.
+containerd 2.0 (November 2024) removed long-deprecated APIs and introduced a new configuration format (version 3). The project now designates long-term-support releases: as of December 2026, 2.3 is the newest LTS line (supported until April 2028), 2.0 has extended support until March 2027, and 2.4 is the latest feature release. The 1.7 line reached end of life on 30 September 2026.
 
 ```bash
 nerdctl run -d --name web -p 8080:80 nginx   # Docker-compatible CLI for containerd

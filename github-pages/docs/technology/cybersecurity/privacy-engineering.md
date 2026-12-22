@@ -111,6 +111,8 @@ Common minimization moves:
 "Storage limitation" (Article 5(1)(e)) requires data to be kept "no longer than is necessary." Implement it as a **retention schedule**, a per-category TTL with automated, logged deletion:
 
 ```python
+from datetime import timedelta
+
 # Retention schedule: category -> max age, enforced by a scheduled job
 RETENTION = {
     "session_logs":      timedelta(days=30),
@@ -292,7 +294,7 @@ Masking and tokenization protect *records*. They do nothing against **inference 
 
 ### The Definition
 
-A randomized mechanism $M$ is **ε-differentially private** if, for any two datasets $D$ and $D'$ that differ in a single individual's record, and for every possible output $S$:
+A randomized mechanism $M$ is **ε-differentially private** if, for any two datasets $D$ and $D'$ that differ in a single individual's record, and for every set $S$ of possible outputs:
 
 $$
 \Pr[M(D) \in S] \le e^{\varepsilon} \cdot \Pr[M(D') \in S]
@@ -418,7 +420,7 @@ def send_marketing_email(subject_id, ledger):
     ...
 ```
 
-The CCPA/CPRA model inverts the default: most processing is permitted, but consumers have a **right to opt out** of the "sale" or "sharing" of personal information, surfaced through a "Do Not Sell or Share My Personal Information" link and honored automatically via the **Global Privacy Control (GPC)** browser signal. As of 2026 twelve states require businesses to honor GPC or an equivalent signal: California, Colorado, Connecticut, Delaware, Maryland, Minnesota, Montana, Nebraska, New Hampshire, New Jersey, Oregon and Texas. California enforces it. Opt-out failures cost Sephora \$1.2M (2022), Healthline \$1.55M (2025) and Disney \$2.75M (February 2026). The largest CCPA settlement so far, \$12.75M with General Motors (announced May 2026, subject to court approval), was the state's first over **data minimization**: driving data collected for a car service was sold to data brokers. California's **AB 566** requires browsers to offer a built-in opt-out signal from **January 1, 2027**, which will turn GPC from an extension that few install into an ordinary setting.
+The CCPA/CPRA model inverts the default: most processing is permitted, but consumers have a **right to opt out** of the "sale" or "sharing" of personal information, surfaced through a "Do Not Sell or Share My Personal Information" link and honored automatically via the **Global Privacy Control (GPC)** browser signal. As of 2026 about a dozen states require businesses to honor GPC or an equivalent signal, among them California, Colorado, Connecticut, Delaware, Minnesota, Montana, Nebraska, New Hampshire, New Jersey, Oregon and Texas. California enforces it. Opt-out failures cost Sephora \$1.2M (2022), Healthline \$1.55M (2025) and Disney \$2.75M (February 2026). The largest CCPA settlement so far, \$12.75M with General Motors (announced May 2026, subject to court approval), was the state's first over **data minimization**: driving data collected for a car service was sold to data brokers. California's **AB 566** requires browsers to offer a built-in opt-out signal from **January 1, 2027**, which will turn GPC from an extension that few install into an ordinary setting.
 
 A CMP should handle both the GDPR opt-in world and the CCPA opt-out world from one consent ledger.
 

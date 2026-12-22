@@ -402,7 +402,7 @@ gitGraph
     commit id: "feature C"
     commit id: "fix-42"
     checkout release/1.0
-    cherry-pick id: "fix-42"
+    cherry-pick id: "fix-42" tag: "v1.0.1"
     checkout main
     commit id: "feature D"
 ```

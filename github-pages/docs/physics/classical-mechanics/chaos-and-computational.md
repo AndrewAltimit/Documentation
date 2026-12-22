@@ -16,7 +16,7 @@ Laplace's demon expressed the eighteenth-century view that exact knowledge of th
 Two ingredients are needed:
 
 - **Nonlinearity.** In a finite-dimensional linear system, the difference between two solutions is itself a solution of the same linear equation, so errors can grow at most at the rate of the fastest normal mode, and there is no mechanism for folding a growing error back into a bounded region. Linear systems cannot be chaotic.
-- **Enough dimensions.** For a continuous-time autonomous flow, the Poincaré–Bendixson theorem rules out chaos in a two-dimensional phase space: bounded trajectories must approach a fixed point or a periodic orbit. Chaos needs a phase space of at least three dimensions. A periodically driven one-degree-of-freedom oscillator qualifies, because the drive phase acts as a third coordinate. Discrete-time maps have no such restriction: the one-dimensional logistic map is chaotic.
+- **Enough dimensions.** For a continuous-time autonomous flow, the Poincaré–Bendixson theorem rules out chaos in a two-dimensional phase space: a bounded trajectory must approach a fixed point, a periodic orbit, or a loop of fixed points joined by trajectories. Chaos needs a phase space of at least three dimensions. A periodically driven one-degree-of-freedom oscillator qualifies, because the drive phase acts as a third coordinate. Discrete-time maps have no such restriction: the one-dimensional logistic map is chaotic.
 
 ### Sensitive dependence and the predictability horizon
 
@@ -62,7 +62,7 @@ $$
 |---|---|
 | $\lambda_1 > 0$ | Chaotic: nearby trajectories diverge exponentially |
 | $\lambda_1 = 0$ | Marginal: periodic or quasi-periodic motion (separation grows at most polynomially) |
-| $\lambda_1 < 0$ | Stable: perturbations decay onto a fixed point or limit cycle |
+| $\lambda_1 < 0$ | Stable: perturbations decay onto a fixed point or, in a map or a periodically driven system, a periodic orbit |
 
 An $n$-dimensional system has a full **Lyapunov spectrum** $\lambda_1 \geq \lambda_2 \geq \cdots \geq \lambda_n$, one exponent per independent direction in which a small ball of initial conditions is stretched or squeezed. Phase-space volume evolves as $e^{(\sum_i \lambda_i)t}$, which constrains the spectrum:
 

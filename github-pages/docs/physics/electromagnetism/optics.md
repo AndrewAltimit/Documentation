@@ -187,13 +187,13 @@ The lens formulas replace $\sin\theta$ by $\theta$. The next term, $\theta^3/6$,
 | Distortion | Straight lines bow, though focus stays sharp | Symmetry about the stop; correct in software |
 | Chromatic | Colours focus at different depths or sizes | Two or more glasses; mirrors |
 
-**Worked example: an achromat.** Dispersion is summarised by the Abbe number $V=(n_d-1)/(n_F-n_C)$, large for weak dispersion. A thin lens has a focal shift of about $f/V$ between blue and red: 1.6 mm for 100 mm of N-BK7 crown ($V=64.2$). Two lenses in contact cancel it if
+**Worked example: an achromat.** Dispersion is summarised by the Abbe number $V=(n_d-1)/(n_F-n_C)$, large for weak dispersion. A thin lens has a focal shift of about $f/V$ between blue and red: 1.6 mm for 100 mm of N-BK7 crown ($V=64.17$). Two lenses in contact cancel it if
 
 $$
 \frac{1}{f_1V_1}+\frac{1}{f_2V_2} = 0
 $$
 
-Pairing N-BK7 with N-F2 flint ($V=36.4$) for a total of 100 mm needs a $+43.2$ mm crown and a $-76.1$ mm flint. The flint undoes all of the colour spread but only part of the focusing.
+Pairing N-BK7 with N-F2 flint ($V=36.43$) for a total of 100 mm needs a $+43.2$ mm crown and a $-76.1$ mm flint. The flint undoes all of the colour spread but only part of the focusing.
 
 ## Interference
 

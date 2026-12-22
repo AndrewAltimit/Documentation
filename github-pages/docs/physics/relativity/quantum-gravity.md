@@ -81,7 +81,7 @@ This page explains why the frameworks conflict, what quantum gravity predicts an
 
 | Quantity | Definition | Value |
 |---|---|---|
-| Planck mass / energy | $M_P = \sqrt{\hbar c/G}$ | $1.22 \times 10^{19}$ GeV $\;(2.18 \times 10^{-8}$ kg$)$ |
+| Planck mass / energy | $M_P = \sqrt{\hbar c/G}$ | $1.22 \times 10^{19}$ GeV ($2.18 \times 10^{-8}$ kg) |
 | Reduced Planck mass | $\bar M_P = M_P/\sqrt{8\pi}$ | $2.44 \times 10^{18}$ GeV |
 | Planck length | $\ell_P = \sqrt{\hbar G/c^3}$ | $1.62 \times 10^{-35}$ m |
 | Planck time | $t_P = \ell_P / c$ | $5.39 \times 10^{-44}$ s |

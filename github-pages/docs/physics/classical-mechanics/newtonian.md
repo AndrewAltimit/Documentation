@@ -69,7 +69,7 @@ These are not interactions. They have no source and no reaction partner, and the
   <path class="s2" d="M544.2 229.8L509.1 215.3"/>
   <path class="f2" d="M501.7 212.2L508.8 219.4L511.7 212.2Z"/>
   <text x="495.7" y="215.2" class="t2" text-anchor="end">Coriolis</text>
-  <text x="517.9" y="276.2" class="ti" text-anchor="end">v</text>
+  <text x="534" y="281" class="ti">v</text>
 </svg>
 <figcaption>A frictionless puck crosses a disc that turns one radian while the puck covers one radius. Dots mark equal times. Nothing pushes the puck. To explain the curve, the rider must add two fictitious forces: the centrifugal force outward and the Coriolis force at right angles to the measured velocity.</figcaption>
 </figure>

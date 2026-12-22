@@ -246,7 +246,7 @@ aws cloudformation create-stack --stack-name scratch \
 <figcaption>A standard change set compares the two templates and never looks at the account, so it misses the first row completely: the emergency value of 300 stays live and nobody is told. The third row is the clean way out of drift: put the live value in the template and the next deployment only clears the flag.</figcaption>
 </figure>
 
- If the deployment fails, resources roll back to their actual pre-deployment state rather than to the last template. Properties that AWS manages on your behalf, such as an Auto Scaling group's desired capacity under a scaling policy, are recognised and left alone. Properties that can only change by replacement are not reconciled, and a few dozen resource types fall back to the two-way comparison.
+If the deployment fails, resources roll back to their actual pre-deployment state rather than to the last template. Properties that AWS manages on your behalf, such as an Auto Scaling group's desired capacity under a scaling policy, are recognised and left alone. Properties that can only change by replacement are not reconciled, and a few dozen resource types fall back to the two-way comparison.
 
 ```bash
 aws cloudformation create-change-set \

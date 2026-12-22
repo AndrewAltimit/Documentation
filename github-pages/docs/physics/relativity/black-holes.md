@@ -389,7 +389,7 @@ A **Penrose (conformal) diagram** compactifies spacetime by a conformal rescalin
 <figcaption>Light travels at $45^\circ$ in all three diagrams. Left: a stationary observer (solid) and a light ray passing through the origin (dashed). Middle: the eternal Schwarzschild solution, with the computed path of a body falling from rest; the straight diagonals are the horizons. Right: a hole formed by collapse. The star's interior replaces the white hole and the second exterior, and the horizon starts at the centre of the star before the surface has crossed it.</figcaption>
 </figure>
 
-The Schwarzschild diagram makes three facts visible:
+The diagrams make four facts visible:
 
 - The **event horizon** is the boundary of the causal past of $\mathscr{I}^+$. Once inside region II, every future-directed ($\le 45^\circ$ from vertical) path ends on the singularity.
 - The **singularity is spacelike** (horizontal): it is a moment of time, not a location.
@@ -468,7 +468,7 @@ The sharpest form is an entanglement argument:
 2. **Unitarity.** For the final radiation to be pure, late Hawking quanta must be entangled with the *earlier* radiation.
 3. **Monogamy of entanglement.** A system cannot be maximally entangled with two others at once.
 
-Page (1993) showed that unitarity requires the entanglement entropy of the radiation to follow the **Page curve**: rising while the hole is young, peaking at the **Page time** (roughly when the hole has lost half its initial Bekenstein–Hawking entropy), then falling to zero. Hawking's calculation instead gives a monotonically increasing entropy.
+Page (1993) showed that unitarity requires the entanglement entropy of the radiation to follow the [**Page curve**](../qft-frontiers.html#the-page-curve): rising while the hole is young, peaking at the **Page time** (roughly when the hole has lost half its initial Bekenstein–Hawking entropy), then falling to zero. Hawking's calculation instead gives a monotonically increasing entropy.
 
 <figure class="fig">
 <svg viewBox="0 0 720 330" role="img" aria-label="Page curve: entropy of the radiation rises, peaks at the Page time, then falls to zero, following the smaller of the Hawking result and the black hole entropy">

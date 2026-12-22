@@ -65,7 +65,7 @@ sequenceDiagram
     Note over P: extract context:<br/>start span B, parent = A, trace = T
     P-->>F: 200 OK
     F-->>C: 200 OK
-    Note over F,P: A and B share trace T, so the backend joins them
+    Note over F,P: A and B share trace T,<br/>so the backend joins them
 ```
 
 ### W3C Trace Context

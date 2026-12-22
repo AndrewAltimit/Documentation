@@ -41,7 +41,7 @@ A transmitter sends **symbols**, each a choice of amplitude and phase for the ca
 
 {% include lab.html id="modulation" title="QAM against the Shannon limit" caption="Raise the SNR and watch the clouds shrink inside their squares. Then hold it at 19 dB and step through the modulations. On the right, each dot marks the SNR at which that scheme, without coding, makes one bit error in 1,000. The dots run parallel to the Shannon limit but several decibels to its right; error-correcting codes recover most of that gap. The third curve shows what a perfect code could carry over the chosen constellation." %}
 
-| Scheme | Bits per symbol | SNR for an uncoded error rate of $10^{-3}$ | First widely used in |
+| Scheme | Bits per symbol | SNR for an uncoded error rate of $10^{-3}$ | Used in, for example |
 |--------|-----------------|------|-------|
 | QPSK | 2 | 9.8 dB | 802.11a, 3G |
 | 16-QAM | 4 | 16.5 dB | 802.11a, 3G |
@@ -375,7 +375,7 @@ A cellular operator owns its spectrum, so one scheduler can plan every microseco
 
 A radio cannot hear a collision while it transmits, because its own signal is far stronger than anything arriving. Wi-Fi therefore tries to avoid collisions and infers the ones that happen, with **carrier-sense multiple access with collision avoidance** (CSMA/CA):
 
-1. **Listen.** The channel must stay idle for a fixed interval (34 µs for ordinary traffic at 5 GHz).
+1. **Listen.** The channel must stay idle for a fixed interval (34 µs in the basic scheme at 5 GHz; best-effort traffic on current equipment waits 43 µs).
 2. **Back off.** Pick a random whole number from 0 to 15 and count down one per 9 µs slot, pausing whenever someone else transmits.
 3. **Send, and wait for the ACK.** The receiver confirms every unicast transmission. If no ACK arrives, assume a collision, double the range of the random number (up to 1,023) and try again.
 
@@ -424,7 +424,7 @@ Years are the first certification or IEEE approval. Maximum rates assume eight s
 
 **Multi-link operation** (MLO) is the change in Wi-Fi 7 that matters most day to day. One association spans several bands, and frames go out on whichever link is free, which cuts the long tail of delay. **Wider channels** are less of a gift than they look: the 6 GHz band in the United States holds 59 channels of 20 MHz but only three non-overlapping ones of 320 MHz. In an apartment block, a narrower channel that no neighbour uses beats a wide one that several share.
 
-**Wi-Fi 8** aims at the bad moments instead of the peak. Its design targets are at least 25% better throughput at a given poor SNR, 25% lower 95th-percentile latency and 25% less packet loss when roaming between access points, mostly through neighbouring access points that coordinate. The working group approved draft 2.0 in September 2026, and the IEEE schedule predicts final approval in May 2028.
+**Wi-Fi 8** aims at the bad moments instead of the peak. Its design targets are at least 25% better throughput at a given poor SNR, 25% lower 95th-percentile latency and 25% less packet loss when roaming between access points, mostly through neighbouring access points that coordinate. Draft 2.0 went to a working-group ballot in July 2026, and the IEEE schedule predicts final approval in May 2028.
 
 ## Wi-Fi security: WPA2 and WPA3 {#wi-fi-security-wpa2-and-wpa3}
 
@@ -455,7 +455,7 @@ sequenceDiagram
     Note over C,AP: Traffic encrypted with the PTK
 ```
 
-The weakness is in message 2. An eavesdropper who records the nonces and the integrity code can test passphrases at home: derive the key for each guess, compute the code, compare. No further contact with the network is needed, so the only defence is a long random passphrase. A separate flaw, **KRACK** (2017), replayed message 3 to make clients reinstall a key they had already used and reset its packet counter. That was an implementation-level state error and has been patched.
+The weakness is in message 2. An eavesdropper who records the nonces and the integrity code can test passphrases at home: derive the key for each guess, compute the code, compare. No further contact with the network is needed, so the only defence is a long random passphrase. A separate flaw, **KRACK** (2017), replayed message 3 to make clients reinstall a key they had already used and reset its packet counter. The weakness was in the Wi-Fi standard itself, so nearly every correct implementation had it; software updates that refuse to reinstall a key in use closed it.
 
 **WPA2-Enterprise** avoids the shared passphrase. Each user authenticates through 802.1X against a RADIUS server, gets an individual PMK, and can be revoked alone.
 
@@ -660,7 +660,7 @@ In Wi-Fi the *client* decides when to change access points, which is why a lapto
 ## Satellite and non-terrestrial networks
 
 - **Dedicated terminals.** Starlink, Eutelsat OneWeb and Amazon Leo (called Project Kuiper until November 2025) fly in low Earth orbit at roughly 500-1,200 km. Light covers 550 km up and down in under 4 ms, and practical round trips are a few tens of milliseconds. A geostationary satellite at 35,786 km cannot do better than about 480 ms for a round trip, and typically takes around 600 ms.
-- **Direct to phone.** 3GPP Release 17 added **non-terrestrial networks** (NTN), which handle the Doppler shift and delay of a satellite moving at 7.5 km/s. T-Mobile's T-Satellite, using Starlink satellites, opened in the United States in July 2025 with text messaging and has since added data for selected apps on ordinary phones. A satellite cell covers a huge area with little capacity, so these services fill gaps in coverage and do not replace towers.
+- **Direct to phone.** 3GPP Release 17 added **non-terrestrial networks** (NTN), which handle the Doppler shift and delay of a satellite moving at 7.5 km/s. T-Mobile's T-Satellite takes another route: Starlink satellites imitate an ordinary LTE cell, so existing phones work unchanged. It opened in the United States in July 2025 with text messaging and has since added data for selected apps. A satellite cell covers a huge area with little capacity, so these services fill gaps in coverage and do not replace towers.
 
 Long delay combined with non-congestion loss is hard on loss-based [congestion control](transport-and-protocols.html#congestion-control).
 

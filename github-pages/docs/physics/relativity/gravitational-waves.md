@@ -581,7 +581,7 @@ Each loud event tests GR in the strong-field, dynamical regime. The GWTC-5.0 ana
 - **Waveform consistency.** The inspiral and post-merger portions of a signal independently predict consistent remnant masses and spins; post-Newtonian coefficients agree with GR, and nothing is left in the data after subtracting the best-fit waveforms.
 - **Propagation.** GW170817 bounds the speed of gravity; the absence of dispersion bounds the graviton mass at the level of $10^{-23}\ \text{eV}/c^2$.
 - **Polarizations.** No strong evidence for anything beyond the two tensor modes.
-- **Ringdown.** GW250114 constrains the frequencies of two modes to within about 30% of the Kerr values, a direct check of the no-hair theorem, and its final horizon area exceeds the sum of the initial areas, as [Hawking's area theorem](black-holes.html#the-four-laws) requires.
+- **Ringdown.** GW250114 fixes the main tone to within a few percent of the Kerr frequency and the first overtone to within about 30%, a direct check of the no-hair theorem, and its final horizon area exceeds the sum of the initial areas, as [Hawking's area theorem](black-holes.html#the-four-laws) requires.
 
 No deviation from GR has been found.
 

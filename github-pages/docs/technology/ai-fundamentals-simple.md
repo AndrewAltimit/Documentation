@@ -152,8 +152,8 @@ A **neural network** is a model built by stacking many copies of one small calcu
 <rect class="box" x="10" y="42" width="104" height="40" rx="5"/>
 <text x="62" y="59" class="t2" text-anchor="middle">pointy ears</text>
 <text x="62" y="75" class="th" text-anchor="middle">0.9</text>
-<path class="edge" d="M114 62L206 124" marker-end="url(#nn)"/>
-<text x="150" y="77.7" class="tm" text-anchor="middle">+1.2</text>
+<path class="edge" d="M114 62L209 109" marker-end="url(#nn)"/>
+<text x="170" y="75" class="tm" text-anchor="middle">+1.2</text>
 <rect class="box" x="10" y="104" width="104" height="40" rx="5"/>
 <text x="62" y="121" class="t2" text-anchor="middle">whiskers</text>
 <text x="62" y="137" class="th" text-anchor="middle">0.8</text>
@@ -162,8 +162,8 @@ A **neural network** is a model built by stacking many copies of one small calcu
 <rect class="box" x="10" y="166" width="104" height="40" rx="5"/>
 <text x="62" y="183" class="t2" text-anchor="middle">barks</text>
 <text x="62" y="199" class="th" text-anchor="middle">0.1</text>
-<path class="edge" d="M114 186L206 124" marker-end="url(#nn)"/>
-<text x="150" y="152" class="tm" text-anchor="middle">-2.0</text>
+<path class="edge" d="M114 186L209 139" marker-end="url(#nn)"/>
+<text x="170" y="181" class="tm" text-anchor="middle">−2.0</text>
 <circle class="hot" cx="236" cy="124" r="30"/>
 <text x="236" y="121" text-anchor="middle">add</text>
 <text x="236" y="137" class="th" text-anchor="middle">1.60</text>

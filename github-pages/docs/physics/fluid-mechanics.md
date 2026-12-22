@@ -302,7 +302,7 @@ Conformal maps then transport solutions between geometries; the **Joukowski map*
 | Doublet | $\dfrac{\kappa}{z}$ | Coalesced source–sink pair |
 | Cylinder in a stream | $U\left(z + \dfrac{a^2}{z}\right)$ | Uniform stream + doublet; $\lvert z\rvert = a$ is a streamline |
 
-Adding a vortex to the cylinder flow produces a net force perpendicular to the stream, given by the **Kutta-Joukowski theorem**: lift per unit span $L' = \rho U\Gamma$. For a sharp-edged airfoil, the circulation is fixed by the **Kutta condition** (the flow leaves the trailing edge smoothly rather than wrapping around it), which yields thin-airfoil theory's lift coefficient $C_L = 2\pi\alpha$ for small angle of attack $\alpha$ (in radians).
+Adding a vortex to the cylinder flow produces a net force perpendicular to the stream, given by the **Kutta-Joukowski theorem**: lift per unit span $L' = \rho U\Gamma$, upward when the stream runs to the right and $\Gamma$ is counted clockwise (the opposite sense to the table). For a sharp-edged airfoil, the circulation is fixed by the **Kutta condition** (the flow leaves the trailing edge smoothly rather than wrapping around it), which yields thin-airfoil theory's lift coefficient $C_L = 2\pi\alpha$ for small angle of attack $\alpha$ (in radians).
 
 <figure class="fig fig--wide">
 <svg viewBox="0 0 720 290" role="img" aria-label="Streamlines of potential flow past a cylinder with and without circulation">

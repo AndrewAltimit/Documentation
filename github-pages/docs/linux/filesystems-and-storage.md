@@ -305,7 +305,7 @@ When reading `iostat -x`, look at `r_await` and `w_await` (average latency inclu
 - **`RWF_DONTCACHE`** (Linux 6.14) is a middle way for `preadv2` and `pwritev2`. It uses the page cache for the transfer and drops the pages afterwards, with no alignment rules. It suits backups and scans that would otherwise push useful data out.
 - **`posix_fadvise`** gives hints: `POSIX_FADV_SEQUENTIAL` enlarges readahead, `POSIX_FADV_RANDOM` turns it off, and `POSIX_FADV_DONTNEED` drops clean pages.
 - **`mmap`** maps the cache into the address space, so reads become memory accesses. The price is that an I/O error arrives as `SIGBUS`, and any access may block for a disk read with no way to do it asynchronously.
-- **Atomic writes** (`RWF_ATOMIC`, Linux 6.13) guarantee that a block larger than a sector is written entirely or not at all, if the device supports it, with direct I/O. ext4 depends on the hardware; since 6.16 XFS can fall back to copy-on-write. The use is to replace the double writes that databases perform against torn pages.
+- **Atomic writes** (`RWF_ATOMIC`, Linux 6.11 for block devices, 6.13 for ext4 and XFS) guarantee that a block larger than a sector is written entirely or not at all, if the device supports it, with direct I/O. ext4 depends on the hardware; since 6.16 XFS can fall back to copy-on-write. The use is to replace the double writes that databases perform against torn pages.
 
 ## io_uring
 

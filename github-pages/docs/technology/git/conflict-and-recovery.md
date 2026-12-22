@@ -26,7 +26,7 @@ flowchart LR
         c2 --> d1((D1)) --> d2((D2))
     end
     main --> c3
-    reflog -. "still references" .-> d2
+    reflog -.-> d2
 ```
 
 In the diagram, `main` was reset from `D2` back to `C2` and then moved on to `C3`. `D1` and `D2` are no longer on any branch, but the reflog still references `D2`, so they are safe until that reflog entry expires.
@@ -467,7 +467,7 @@ git branch feature <sha>
 git fsck --no-reflogs --dangling | grep commit
 ```
 
-If the branch was pushed, `git branch feature origin/feature` works as long as `origin/feature` has not been pruned by `git fetch --prune`; its reflog (`git reflog show origin/feature`) may still have the hash even if it has.
+If the branch was pushed, `git branch feature origin/feature` works as long as `origin/feature` has not been pruned by `git fetch --prune`. Pruning deletes that ref's reflog too; after it, look in another clone that has not pruned, or on the host, whose pull request page may still list the commits.
 
 ## Repairing a corrupted repository
 
@@ -498,8 +498,8 @@ If a remote holds everything you have committed, a fresh clone is the most relia
 
 ```bash
 cd broken-repo
-git diff HEAD > ../uncommitted.patch 2>/dev/null || true   # may fail if HEAD is unreadable
-git ls-files --others --exclude-standard -z | xargs -0 tar czf ../untracked.tgz
+git diff --binary HEAD > ../uncommitted.patch || true   # may fail if HEAD is unreadable
+git ls-files --others --exclude-standard -z | tar czf ../untracked.tgz --null -T -
 
 cd ..
 git clone <remote-url> repo-fresh

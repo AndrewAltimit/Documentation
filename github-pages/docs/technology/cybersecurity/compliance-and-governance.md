@@ -52,7 +52,7 @@ The EU General Data Protection Regulation (applicable since May 2018; mirrored i
 | Jurisdiction | Law | Notes |
 |--------------|-----|-------|
 | EU / UK | GDPR / UK GDPR | The template for most later laws |
-| United States | No comprehensive federal law | Twenty-one state laws, counting Florida's narrower one; Oklahoma (effective January 2027) and Alabama (May 2027) joined in 2026. Also sector laws: HIPAA (health), GLBA (finance), COPPA (children) |
+| United States | No comprehensive federal law | Twenty-four state laws, counting Florida's narrower one; Oklahoma and Louisiana (effective January 2027), Alabama (May 2027) and Vermont (January 2028) joined in 2026. Also sector laws: HIPAA (health), GLBA (finance), COPPA (children) |
 | China | PIPL (2021) | Consent-centric; data localization and security assessments for cross-border transfers |
 | India | DPDP Act (2023) | Rules notified November 2025; the main duties on notice, consent, security and breach reporting apply from May 2027 |
 | Brazil | LGPD (2020) | Closely modeled on GDPR |
@@ -351,8 +351,8 @@ Single-point estimates hide the real uncertainty. The **FAIR** model (Factor Ana
   <circle class="f1" cx="450.6" cy="138.4" r="5"/>
   <text x="459.569" y="132.363" class="th">0.3%</text>
   <path class="axis" d="M70 20V250H630"/>
-  <text x="146.703" y="49.8056">before: one event in 10 years</text>
-  <text x="146.703" y="100.536">after: one event in 50 years</text>
+  <text x="100" y="53">before: one event in 10 years</text>
+  <text x="100" y="103">after: one event in 50 years</text>
   <text x="350" y="288" class="t2" text-anchor="middle">annual loss, US dollars (log scale)</text>
   <text x="74" y="14" class="t2">chance of losing more than this in a year</text>
 </svg>

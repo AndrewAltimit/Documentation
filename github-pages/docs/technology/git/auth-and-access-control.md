@@ -60,7 +60,8 @@ Two numbers decide how bad a leak is: how long the credential works, and how muc
   <text class="t2" x="158" y="89">Classic personal access token</text>
   <path class="edge" d="M660 84H708" marker-end="url(#auA)"/>
   <rect class="w4" x="150" y="118" width="430" height="24" rx="3"/>
-  <text class="t2" x="158" y="135">Fine-grained personal access token: the expiry you set</text>
+  <text class="t2" x="158" y="135">Fine-grained token: 1 year by default in organisations</text>
+  <path class="edge dash" d="M580 130H708" marker-end="url(#auA)"/>
   <rect class="w3" x="150" y="148" width="5" height="24" rx="2"/>
   <text class="t2" x="163" y="165">App installation token: 1 hour</text>
   <rect class="w4" x="150" y="194" width="510" height="24" rx="3"/>
@@ -69,7 +70,7 @@ Two numbers decide how bad a leak is: how long the credential works, and how muc
   <rect class="w3" x="150" y="224" width="150.537" height="24" rx="3"/>
   <text class="t2" x="308.537" y="241">GITHUB_TOKEN: ends with the job, 24 hours at most</text>
 </svg>
-<figcaption>GitHub credentials as of December 2026. Prefer the bottom left. The installation token is one hour, a sliver at this scale; keys have no expiry of their own, so they need a calendar.</figcaption>
+<figcaption>GitHub credentials as of December 2026. Prefer the bottom left. A fine-grained token may be created without an expiry (dashed), but organisations refuse it unless they relax their 366-day limit. The installation token is one hour, a sliver at this scale; keys have no expiry of their own, so they need a calendar.</figcaption>
 </figure>
 
 | Consumer | Recommended credential | Why |
@@ -475,7 +476,7 @@ Assume every credential will eventually leak and plan for fast revocation, routi
 | GPG signing key | Publishing the revocation certificate | Signatures verify as `R` (revoked key) |
 | SSH signing key | Removing it from the account and `allowed_signers`, or marking it revoked (`gpg.ssh.revocationFile`) | Signatures no longer verify |
 
-**Rotation.** Prefer credentials that expire on their own (fine-grained tokens, App and job tokens). For long-lived keys, rotate without downtime by adding the new key, switching the consumer, then removing the old one.
+**Rotation.** Prefer credentials that expire on their own (App and job tokens, fine-grained tokens with an expiry set). For long-lived keys, rotate without downtime by adding the new key, switching the consumer, then removing the old one.
 
 **Audit.** Forge audit logs record key and token creation, SSO events, permission changes and pushes, including force-pushes; stream them to a SIEM. Signatures provide a separate, cryptographic record of authorship. Reflogs of a local or mirror clone help reconstruct what a force-push replaced.
 
@@ -499,7 +500,7 @@ credentials.json
 ```
 
 - Keep secrets in environment variables, a secrets manager (Vault, a cloud secrets service) or the CI system's secret store; see [Cybersecurity](../cybersecurity/).
-- Scan staged changes before each commit. With the pre-commit framework, add the `gitleaks` hook; as a plain hook (gitleaks 8.19 and later replaced `protect --staged` with `git --pre-commit --staged`):
+- Scan staged changes before each commit. With the pre-commit framework, add the `gitleaks` hook; as a plain hook (gitleaks 8.19 and later replaced `protect --staged` with `git --pre-commit --staged`). Gitleaks now receives only security fixes; its successor, Betterleaks, takes the same options:
 
 ```bash
 #!/bin/sh

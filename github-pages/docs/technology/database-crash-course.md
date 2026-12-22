@@ -56,6 +56,7 @@ erDiagram
     ORDER {
         bigint id PK
         bigint customer_id FK
+        text status
         numeric total
         timestamptz created_at
     }
@@ -99,6 +100,7 @@ CREATE TABLE customers (
 CREATE TABLE orders (
     id          bigint        GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     customer_id bigint        NOT NULL REFERENCES customers (id) ON DELETE RESTRICT,
+    status      text          NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid')),
     total       numeric(10,2) NOT NULL CHECK (total >= 0),
     created_at  timestamptz   NOT NULL DEFAULT now()
 );
@@ -667,7 +669,7 @@ If anything fails before `COMMIT` (a crash, a constraint violation, a deadlock),
 
 ### Isolation levels
 
-Full isolation (every transaction behaving as if it ran alone) is costs concurrency, so SQL defines weaker **isolation levels** that permit specific anomalies in exchange for throughput:
+Full isolation (every transaction behaving as if it ran alone) costs concurrency, so SQL defines weaker **isolation levels** that permit specific anomalies in exchange for throughput:
 
 | Level | Dirty read | Non-repeatable read | Phantom read | Notes |
 |-------|:----------:|:-------------------:|:------------:|-------|

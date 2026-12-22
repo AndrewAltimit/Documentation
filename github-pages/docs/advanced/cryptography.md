@@ -730,7 +730,7 @@ The additional-signatures track exists to diversify away from lattices and to fi
 
 - **ML-KEM** (Kyber) is an IND-CPA Module-LWE encryption scheme compiled into an IND-CCA2 KEM with the Fujisaki–Okamoto transform. ML-KEM-768 (category 3) has a 1184-byte encapsulation key and a 1088-byte ciphertext, and runs faster than X25519 on common hardware.
 - **ML-DSA** (Dilithium) is a Fiat–Shamir-with-aborts signature over Module-LWE/SIS: the signer rejects and retries any signature whose distribution would leak the key. ML-DSA-65 has a 1952-byte public key and 3309-byte signatures.
-- **FN-DSA** (Falcon) is a hash-and-sign scheme over NTRU lattices using a trapdoor and discrete Gaussian sampling. It has the smallest lattice signatures (about 666 bytes at level 1) but the original design uses floating-point arithmetic, which is difficult to make constant-time and identical across platforms. In September 2026 NIST said that the draft standard will require fixed-point arithmetic for signing instead.
+- **FN-DSA** (Falcon) is a hash-and-sign scheme over NTRU lattices using a trapdoor and discrete Gaussian sampling. It has the smallest lattice signatures (about 666 bytes at level 1) but the original design uses floating-point arithmetic, which is difficult to make constant-time and identical across platforms. In September 2026 NIST said that it plans a draft standard with fixed-point arithmetic for key generation and signing instead.
 
 ### Code-based: HQC and Classic McEliece
 
@@ -754,7 +754,7 @@ Stateful schemes are recommended by NSA's CNSA 2.0 for firmware and software sig
 
 Isogeny cryptography works with maps between supersingular elliptic curves. SIDH/SIKE offered the smallest keys of any KEM candidate, but in 2022 Castryck and Decru recovered SIKE keys in polynomial time by exploiting the auxiliary torsion-point images that SIDH publishes, using a 1997 theorem of Kani on abelian surfaces. SIKE was withdrawn.
 
-The break does not apply to schemes that do not reveal torsion points. **SQIsign** has the smallest combined public-key-plus-signature size of any post-quantum signature (148-byte signatures at category 1) and reached round 3 of the additional-signatures process in 2026, though signing remains comparatively slow. The SIKE episode is the main reason NIST standardizes several schemes built on unrelated assumptions.
+The break does not apply to schemes that do not reveal torsion points. **SQIsign** has the smallest combined public-key-plus-signature size of any post-quantum signature (148-byte signatures at category 1) and reached round 3 of the additional-signatures process in 2026, though signing remains comparatively slow. The SIKE episode shows why it helps to standardize several schemes built on unrelated assumptions.
 
 ### Comparison
 
@@ -871,7 +871,7 @@ Policy sets the outer dates: IR 8547 as above, Executive Order 14412 for US fede
 
 - **Do one-way functions exist?** Still open. Liu and Pass (2020) showed OWFs exist if and only if a time-bounded version of Kolmogorov complexity is mildly hard on average, tying cryptography to meta-complexity.
 - **Confidence in post-quantum assumptions.** Lattice and code assumptions have a shorter cryptanalytic history than factoring. In April 2024 a claimed polynomial-time quantum algorithm for LWE (Chen) was withdrawn within about ten days after a bug was found. In July 2026 a real attack roughly halved the lattice block size needed to recover a HAWK key, and the scheme was withdrawn. That attack was found largely by an AI model and confirmed by the HAWK team; it exploits structure specific to HAWK and does not carry over to ML-KEM, ML-DSA or FN-DSA.
-- **Indistinguishability obfuscation.** Jain, Lin, and Sahai (2021) built iO from well-founded assumptions (LPN over fields, a PRG in $\mathrm{NC}^0$, and bilinear-map assumptions). iO implies a large part of cryptography, but the construction is far from practical and not post-quantum.
+- **Indistinguishability obfuscation.** Jain, Lin, and Sahai (2021) built iO from well-founded assumptions (LWE, LPN over prime fields, a PRG in $\mathrm{NC}^0$, and a bilinear-map assumption); their 2022 follow-up removed LWE. iO implies a large part of cryptography, but the construction is far from practical and not post-quantum.
 - **Fully homomorphic encryption.** Since Gentry (2009), FHE schemes built on LWE and Ring-LWE (BGV, BFV, CKKS for approximate arithmetic, TFHE for fast bootstrapping) have gone from theoretical to usable for specific workloads. Bootstrapping cost and hardware acceleration are active areas.
 - **Closing the ROM gap.** Efficient standard-model constructions matching ROM schemes, tight QROM proofs for deployed schemes, and sound Fiat–Shamir instantiations for succinct arguments after the 2025 attacks.
 - **Post-quantum signatures that fit.** ML-DSA and SLH-DSA signatures are too large for some protocols (certificate chains, DNSSEC, constrained devices); that is the main motivation for the additional-signatures process.

@@ -73,7 +73,8 @@ export default function (lab) {
       const y = 28 + i * h0, share = count.get(id) / KEYS;
       b.text(`S${id}`, 0, y + h0 / 2, { base: 'middle' });
       g.fillStyle = col(id); g.fillRect(x0, y + 2, Math.max(share * scale, 1), h0 - 5);
-      b.text(pc(share), x0 + share * scale + 6, y + h0 / 2, { base: 'middle', size: 12, color: c.ink2 });
+      const end = x0 + share * scale, line = x0 + scale / n;     // keep the figure clear of the fair-share line
+      b.text(pc(share), (end < line && end + 44 > line ? line : end) + 6, y + h0 / 2, { base: 'middle', size: 12, color: c.ink2 });
     });
     const yEnd = 28 + n * h0, fair = x0 + scale / n;
     g.strokeStyle = c.ink; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(fair, 26); g.lineTo(fair, yEnd + 4); g.stroke(); g.setLineDash([]);

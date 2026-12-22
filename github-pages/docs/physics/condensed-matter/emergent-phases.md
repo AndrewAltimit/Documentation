@@ -100,7 +100,7 @@ mixed state therefore requires defects that **pin** the vortices. That is why us
   <text class="t2" x="356" y="281" text-anchor="middle">1</text>
   <path class="axis" d="M56 262L356 262"/>
   <path class="axis" d="M56 36L56 262"/>
-  <text class="t2" x="206" y="303" text-anchor="middle">temperature T / T꜀</text>
+  <text class="t2" x="206" y="303" text-anchor="middle">temperature T / T<tspan dy="3">c</tspan></text>
   <text class="t2" x="22" y="24">field H</text>
   <path class="w1" d="M56 52.7L61.1 52.8L66.2 53L71.3 53.3L76.3 53.7L81.4 54.2L86.5 54.9L91.6 55.7L96.7 56.6L101.8 57.6L106.8 58.8L111.9 60L117 61.4L122.1 62.9L127.2 64.5L132.3 66.3L137.4 68.1L142.4 70.1L147.5 72.2L152.6 74.4L157.7 76.8L162.8 79.3L167.9 81.8L172.9 84.5L178 87.4L183.1 90.3L188.2 93.4L193.3 96.6L198.4 99.9L203.5 103.3L208.5 106.8L213.6 110.5L218.7 114.3L223.8 118.2L228.9 122.2L234 126.4L239.1 130.6L244.1 135L249.2 139.5L254.3 144.2L259.4 148.9L264.5 153.8L269.6 158.8L274.6 163.9L279.7 169.1L284.8 174.5L289.9 179.9L295 185.5L300.1 191.2L305.2 197.1L310.2 203L315.3 209.1L320.4 215.3L325.5 221.6L330.6 228L335.7 234.6L340.7 241.3L345.8 248.1L350.9 255L356 262L356 262L350.9 260.5L345.8 258.9L340.7 257.4L335.7 256L330.6 254.5L325.5 253.1L320.4 251.7L315.3 250.4L310.2 249L305.2 247.7L300.1 246.4L295 245.2L289.9 243.9L284.8 242.7L279.7 241.6L274.6 240.4L269.6 239.3L264.5 238.2L259.4 237.1L254.3 236.1L249.2 235.1L244.1 234.1L239.1 233.1L234 232.2L228.9 231.3L223.8 230.4L218.7 229.5L213.6 228.7L208.5 227.9L203.5 227.1L198.4 226.3L193.3 225.6L188.2 224.9L183.1 224.2L178 223.6L172.9 223L167.9 222.4L162.8 221.8L157.7 221.3L152.6 220.7L147.5 220.2L142.4 219.8L137.4 219.3L132.3 218.9L127.2 218.6L122.1 218.2L117 217.9L111.9 217.6L106.8 217.3L101.8 217L96.7 216.8L91.6 216.6L86.5 216.4L81.4 216.3L76.3 216.2L71.3 216.1L66.2 216L61.1 216L56 216Z"/>
   <path class="w2" d="M56 216L61.1 216L66.2 216L71.3 216.1L76.3 216.2L81.4 216.3L86.5 216.4L91.6 216.6L96.7 216.8L101.8 217L106.8 217.3L111.9 217.6L117 217.9L122.1 218.2L127.2 218.6L132.3 218.9L137.4 219.3L142.4 219.8L147.5 220.2L152.6 220.7L157.7 221.3L162.8 221.8L167.9 222.4L172.9 223L178 223.6L183.1 224.2L188.2 224.9L193.3 225.6L198.4 226.3L203.5 227.1L208.5 227.9L213.6 228.7L218.7 229.5L223.8 230.4L228.9 231.3L234 232.2L239.1 233.1L244.1 234.1L249.2 235.1L254.3 236.1L259.4 237.1L264.5 238.2L269.6 239.3L274.6 240.4L279.7 241.6L284.8 242.7L289.9 243.9L295 245.2L300.1 246.4L305.2 247.7L310.2 249L315.3 250.4L320.4 251.7L325.5 253.1L330.6 254.5L335.7 256L340.7 257.4L345.8 258.9L350.9 260.5L356 262L56 262Z"/>
@@ -185,12 +185,12 @@ results:
   <text class="t2" x="320.9" y="279" text-anchor="middle">1</text>
   <path class="axis" d="M60 260L360 260"/>
   <path class="axis" d="M60 34L60 260"/>
-  <text class="t2" x="210" y="301" text-anchor="middle">T / T꜀</text>
+  <text class="t2" x="210" y="301" text-anchor="middle">T / T<tspan dy="3">c</tspan></text>
   <text class="t2" x="16" y="22">Δ(T) / Δ(0)</text>
   <path class="s1" d="M67.8 58.2L99.1 58.2L114.8 58.3L122.6 58.3L130.4 58.5L138.3 58.8L146.1 59.3L153.9 59.9L161.7 60.9L169.6 62.1L177.4 63.6L185.2 65.5L193 67.7L200.9 70.4L208.7 73.4L216.5 77L224.3 81L232.2 85.7L240 90.9L247.8 96.8L255.7 103.4L263.5 111L271.3 119.5L279.1 129.2L287 140.5L294.8 153.8L296.2 156.4L297.5 159.1L298.9 161.9L300.3 164.8L301.6 167.8L303 170.9L304.4 174.2L305.8 177.7L307.1 181.4L308.5 185.2L309.9 189.3L311.3 193.8L312.6 198.5L314 203.8L315.4 209.6L316.8 216.3L318.1 224.2L319.5 234.6L320.9 260L360 260"/>
   <path class="s2 dash" d="M221.7 43.6L228.5 51L235.2 58.8L241.9 66.8L246.9 73.1L252 79.6L257 86.3L262.1 93.3L265.4 98.1L268.8 103.1L272.1 108.3L275.5 113.6L278.9 119.1L282.2 124.9L285.6 130.9L288.9 137.2L290.6 140.5L292.3 143.8L294 147.3L295.7 150.9L297.3 154.6L299 158.4L300.7 162.4L302.4 166.5L304.1 170.9L305.7 175.5L307.4 180.3L309.1 185.4L310.8 191L312.5 197L314.1 203.6L315.8 211.2L317.5 220.2L319.2 231.8L320.9 260"/>
   <text x="91.3" y="82.4">numerical solution</text>
-  <text class="t2" x="169.6" y="49.1" text-anchor="end">1.74 √(1 − T/T꜀)</text>
+  <text class="t2" x="169.6" y="49.1" text-anchor="end">1.74 √(1 − T/T<tspan dy="3">c</tspan><tspan dy="-3">)</tspan></text>
   <path class="grid" d="M440 260L740 260"/>
   <text class="t2" x="432" y="264.5" text-anchor="end">0</text>
   <path class="grid" d="M440 203.5L740 203.5"/>
@@ -230,7 +230,7 @@ results:
   <path class="edge" d="M590 149.8L634.4 149.8"/>
   <path class="head" d="M640 149.8L632.7 153.1L632.7 146.6Z"/>
 </svg>
-<figcaption>Two weak-coupling BCS predictions with no adjustable parameters once T꜀ is known. The gap opens with a square-root onset and is nearly flat below T꜀/2. The states removed from inside the gap pile up at its edges, which is what tunneling spectra show.</figcaption>
+<figcaption>Two weak-coupling BCS predictions with no adjustable parameters once T<sub>c</sub> is known. The gap opens with a square-root onset and is nearly flat below T<sub>c</sub>/2. The states removed from inside the gap pile up at its edges, which is what tunneling spectra show.</figcaption>
 </figure>
 
 For aluminium, $T_c = 1.2$ K gives $\Delta(0) = 0.18$ meV, so a photon needs a frequency
@@ -337,7 +337,7 @@ electronic (often spin-fluctuation) rather than phonon attraction.
   <text class="t2" x="727.4" y="90.6">La-Sc-H, 250 GPa</text>
   <path class="edge" d="M676.3 54.4L688.3 66.4"/>
   <path class="edge" d="M676.3 66.4L688.3 54.4"/>
-  <text class="t2" x="596.3" y="65.4">C-S-H 2020</text>
+  <text class="t2" x="596.3" y="75">C-S-H 2020</text>
   <path class="edge" d="M693 47.2L705 59.2"/>
   <path class="edge" d="M693 59.2L705 47.2"/>
   <text class="t2" x="711" y="49.2">Lu-N-H 2023</text>
@@ -1258,7 +1258,7 @@ unconventional superconductivity.
   <text class="th" x="634.9" y="194.7" text-anchor="middle">Fermi liquid</text>
   <text class="ti" x="223.4" y="130.5">T*</text>
 </svg>
-<figcaption>Hole-doped cuprates, schematic. The dome uses the empirical parabola T꜀ = 95 K × [1 − 82.6 (p − 0.16)²]; the antiferromagnetic boundary and the pseudogap line T* are drawn at typical values. T* is a crossover seen at slightly different temperatures by different probes, and whether it ends at a critical point under the dome is disputed, so the line stops at the dome.</figcaption>
+<figcaption>Hole-doped cuprates, schematic. The dome uses the empirical parabola T<sub>c</sub> = 95 K × [1 − 82.6 (p − 0.16)²]; the antiferromagnetic boundary and the pseudogap line T* are drawn at typical values. T* is a crossover seen at slightly different temperatures by different probes, and whether it ends at a critical point under the dome is disputed, so the line stops at the dome.</figcaption>
 </figure>
 
 The cuprates consist of CuO₂ planes separated by charge-reservoir layers. The

@@ -214,7 +214,7 @@ At constant pressure $\Delta H$ is the heat a calorimeter measures. At constant 
 
 | $\Delta H$ | $\Delta S$ | Spontaneous | Example |
 |------------|------------|-------------|---------|
-| $< 0$ | $> 0$ | Always | Combustion of octane |
+| $< 0$ | $> 0$ | Always | Combustion of octane to CO₂ and steam |
 | $< 0$ | $< 0$ | Below $T = \Delta H/\Delta S$ | Freezing of water |
 | $> 0$ | $> 0$ | Above $T = \Delta H/\Delta S$ | Melting of ice |
 | $> 0$ | $< 0$ | Never | |
@@ -374,7 +374,7 @@ A Carnot engine is also infinitely slow, so its power is zero. If heat must cros
 - **Refrigeration.** The vapour-compression cycle evaporates a refrigerant at low pressure and condenses it at high pressure. The Kigali Amendment is phasing down high-warming HFCs in favour of fluids such as propane (R-290) and CO₂ (R-744).
 - **Chemistry.** Equilibrium constants follow from $\Delta G^\circ = -RT\ln K$. At 298 K, every 5.7 kJ/mol changes $K$ by a factor of ten.
 - **Materials.** Alloy phase diagrams are computed by minimizing fitted Gibbs energies, a method called CALPHAD.
-- **Atmosphere.** Rising air expands adiabatically and cools at $g/c_P = 9.8$ K per kilometre when dry, and more slowly once vapour condenses.
+- **Atmosphere.** Rising air expands adiabatically and cools at $g/c_P = 9.8$ K per kilometre when dry (with $c_P$ per kilogram, 1005 J/(kg·K)), and more slowly once vapour condenses.
 - **Computing.** Erasing a bit costs at least $k_BT\ln 2$ of heat, [Landauer's bound](thermodynamics-advanced.html#thermodynamics-of-information).
 
 ## Further reading

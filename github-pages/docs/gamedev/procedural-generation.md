@@ -185,7 +185,7 @@ $$
 |----------|-------|--------|------------------------|--------|
 | Corners or points per sample | $2^n$ values | $2^n$ gradients | $n+1$ gradients | $3^n$ cells searched |
 | Look | Blobby, grid-aligned | Good, slight axis bias | Isotropic | Cellular, crystalline |
-| Gradient continuity | Depends on fade | Continuous with quintic fade | Continuous everywhere | Discontinuous at cell edges |
+| Gradient continuity | Depends on fade | Continuous; the quintic fade makes the second derivative continuous too | Continuous everywhere | Discontinuous at cell edges |
 | Typical use | Cheap effects | General 2D and 3D terrain | 3D/4D, animated noise, normals | Stone, cracks, regions |
 
 ## Fractal Noise and Terrain
@@ -529,7 +529,7 @@ def wfc_step(grid, rng):
     return CONTINUE
 ```
 
-{% include lab.html id="wave-function-collapse" title="Wave function collapse on pipe tiles" caption="Numbers count the tiles still possible in each cell. Press Play, or click a cell to collapse it yourself. With all 16 tiles a contradiction cannot happen, because some tile fits every combination of neighbours. With straights and corners only it can: choosing cells at random averaged 25 failed attempts per map in a test of 40 maps, against almost none when choosing by entropy. The finished map also shows what local rules cannot promise: the pipes fit perfectly and still form many separate networks." %}
+{% include lab.html id="wave-function-collapse" title="Wave function collapse on pipe tiles" caption="Numbers count the tiles still possible in each cell. Press Play, or click a cell to collapse it yourself. With all 16 tiles a contradiction cannot happen, because some tile fits every combination of neighbours. With straights and corners only it can: choosing cells at random averaged about 30 failed attempts per map in a test of 400 maps, against almost none when choosing by entropy. The finished map also shows what local rules cannot promise: the pipes fit perfectly and still form many separate networks." %}
 
 WFC is used in *Townscaper*, *Bad North*, and *Caves of Qud*, and suits tile-based content with strong local rules: towns, dungeon rooms, pipe and circuit layouts, and texture synthesis. Its limitations:
 

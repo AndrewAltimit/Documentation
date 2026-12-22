@@ -298,7 +298,7 @@ Temporal upscalers rebuild a sharp image from a smaller render, motion vectors a
 | Technology | Runs on | Notes |
 |------------|----------|-------|
 | DLSS 4.5 Super Resolution (NVIDIA) | All GeForce RTX GPUs | Second-generation transformer model; slower on RTX 20 and 30, which lack FP8 |
-| FSR 4.1 (AMD) | Radeon RX 9000; RX 7000 since June 2026 and desktop RX 6000 since October 2026 | Machine-learned. The older cards use an INT8 model. FSR 3.1 remains for all other GPUs |
+| FSR 4.1 (AMD) | Radeon RX 9000; RX 7000 since July 2026 and RX 6000 since October 2026 | Machine-learned. The older cards use an INT8 model. FSR 3.1 remains for all other GPUs |
 | XeSS 3 (Intel) | Best on Arc; fallback path on other GPUs | Multi-frame generation on Intel hardware only |
 | PSSR (Sony) | PS5 Pro | Upgraded model released in March 2026 |
 | MetalFX (Apple) | Apple silicon | Upscaling, denoising and frame interpolation |

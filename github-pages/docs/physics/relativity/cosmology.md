@@ -30,7 +30,7 @@ $$ds^2 = -dt^2 + a(t)^2\left[\frac{dr^2}{1-kr^2} + r^2\left(d\theta^2 + \sin^2\t
 
 - $t$ is **cosmic time**, the proper time of **comoving** observers (those at fixed $r,\theta,\phi$, who see an isotropic CMB).
 - $a(t)$ is the dimensionless **scale factor**: all proper distances between comoving points scale in proportion to $a$.
-- $k \in \{-1, 0, +1\}$ sets the spatial geometry (with $r$ dimensionless, $a$ carries the curvature radius):
+- $k \in \{-1, 0, +1\}$ sets the spatial geometry (in this form $r$ is dimensionless and $a$ carries the curvature radius; with $a(t_0) = 1$, as on the rest of this page, $r$ is a length and $k$ stands for $k/R_0^2$, where $R_0$ is today's curvature radius):
 
 | $k$ | Geometry | Spatial volume | Triangle angles sum to | Fate if matter-only |
 |-----|----------|----------------|------------------------|---------------------|
@@ -396,7 +396,7 @@ The universe cools as $T \propto 1/a$ for radiation. Running the expansion backw
   <circle class="f2" cx="563.1" cy="269.2" r="5"/>
   <text x="552.1" y="278.2" text-anchor="end">atoms form, CMB released</text>
   <circle class="f2" cx="619.7" cy="301.6" r="5"/>
-  <text x="608.7" y="310.6" text-anchor="end">earliest galaxies seen</text>
+  <text x="608.7" y="306" text-anchor="end">earliest galaxies seen</text>
   <circle class="fa" cx="652.9" cy="322.4" r="5"/>
   <text class="th" x="641.9" y="326.4" text-anchor="end">today, 2.7 K</text>
   <text x="365" y="370" text-anchor="middle">time since the Big Bang (s)</text>

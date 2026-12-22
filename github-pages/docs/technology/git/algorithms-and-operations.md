@@ -429,10 +429,9 @@ Each replayed commit has a new parent and therefore a new hash, which is why reb
 stateDiagram-v2
     [*] --> Planning: git rebase upstream
     Planning --> Replaying: todo list written, HEAD detached
-    Replaying --> Replaying: pick applies cleanly
-    Replaying --> Stopped: conflict / edit / break
-    Stopped --> Replaying: git rebase --continue or --skip
-    Stopped --> Aborted: git rebase --abort
+    Replaying --> Stopped: conflict or edit
+    Stopped --> Replaying: --continue or --skip
+    Stopped --> Aborted: --abort
     Replaying --> Done: todo list empty
     Done --> [*]: branch ref updated
     Aborted --> [*]: back to the original tip
@@ -810,7 +809,7 @@ git hook list pre-commit          # hooks configured for an event, including .gi
 git hook run pre-commit           # run them by hand
 ```
 
-Each hook can be disabled with `hook.<name>.enabled=false`; since Git 2.98, `hook.<event>.enabled=false` silences an event entirely, including the script in `.git/hooks`. `hook.jobs` runs hooks concurrently, but only if every configured hook for that event sets `hook.<name>.parallel=true`.
+Each hook can be disabled with `hook.<name>.enabled=false`; since Git 2.98, `hook.<event>.enabled=false` silences an event entirely, including the script in `.git/hooks`. `hook.jobs` runs hooks concurrently, but only if every configured hook for that event sets `hook.<name>.parallel=true`. Hooks that share the index or the message file, among them `pre-commit` and `commit-msg`, always run one at a time.
 
 ### Example `pre-commit` hook
 
