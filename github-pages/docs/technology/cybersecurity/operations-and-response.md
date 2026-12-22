@@ -3,12 +3,7 @@ layout: docs
 title: "Cybersecurity: Foundations, Operations & Research"
 description: "The formal foundations of security — security games, reductions, and universal composability — and the research frontiers reshaping it: secure multi-party computation, differential privacy, blockchain, the quantum threat, and AI."
 permalink: /docs/technology/cybersecurity/operations-and-response.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-<p class="breadcrumb"><a href="./">Cybersecurity</a> › Foundations, Operations &amp; Research</p>
 
 # Foundations, Operations & Research
 
@@ -243,12 +238,6 @@ AI is reshaping both attack and defense, and the two are locked in an escalating
 
 The defensive trajectory bends toward **Zero Trust** — assuming compromise and verifying continuously rather than trusting the perimeter — which pairs naturally with continuous ML-driven monitoring. Its full treatment lives in [Attacks & Network Defense → Zero Trust](attacks-and-defense.html#zero-trust-never-trust-always-verify).
 
----
-
-<div class="page-nav">
-  <span class="page-nav-prev"><a href="attacks-and-defense.html">← Attacks &amp; Network Defense</a></span>
-  <span class="page-nav-next"><a href="./">Back to Cybersecurity Hub →</a></span>
-</div>
 
 ## See Also
 

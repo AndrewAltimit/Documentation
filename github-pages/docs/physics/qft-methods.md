@@ -3,13 +3,9 @@ layout: docs
 title: "QFT: Path Integrals & Methods"
 permalink: /docs/physics/qft-methods.html
 description: "The calculational toolkit of quantum field theory: path integrals, generating functionals, Wick's theorem, LSZ reduction, Feynman rules, a worked QED cross section, loop techniques, gauge fixing and effective field theory in practice."
-toc: true
-toc_sticky: true
 ---
 
 ## Path Integrals & Methods
-
-[Quantum Field Theory](quantum-field-theory.html) &raquo; Path Integrals &amp; Methods
 
 This page covers the methods used to compute with quantum fields. The **path integral** writes the theory as a weighted sum over field configurations. **Generating functionals** turn that sum into a source of correlation functions. **Wick's theorem** and the **LSZ reduction formula** turn correlation functions into scattering amplitudes, and the **Feynman rules** are the shorthand that organizes the expansion. Further sections cover loop-integral techniques, the functional identities that constrain every calculation, gauge fixing, and effective field theory as a practical tool. The free-field inputs (mode expansions and propagators) are derived on the [canonical quantization](qft-quantization.html) page, and dealing with divergent loops is the subject of [renormalization](renormalization.html). Conventions are $\hbar = c = 1$ and a mostly-minus metric, except where $\hbar$ is restored to show the classical limit.
 

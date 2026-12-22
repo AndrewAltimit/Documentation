@@ -3,14 +3,7 @@ layout: docs
 title: CI/CD
 description: "Continuous integration, delivery, and deployment: what they are, how a modern pipeline is structured, and where to go for platforms, rollout strategies, and pipeline security."
 permalink: /docs/technology/ci-cd/
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; padding: 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.25rem;">CI/CD</h1>
-  <p style="font-size: 1.1rem; margin-top: 0.5rem; opacity: 0.9;">Continuous integration and deployment: from code to production</p>
-</div>
 
 **CI/CD** is the practice of building, testing, and releasing software through an automated pipeline that runs on every change. Instead of batching weeks of work into a risky manual release, each commit is integrated into the main line, verified by machines within minutes, and promoted toward production by the same repeatable process. This hub defines the terms, shows the shape of a modern pipeline, and links to the detailed pages on platforms, deployment strategies, and pipeline security.
 

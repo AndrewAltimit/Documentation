@@ -2,11 +2,7 @@
 layout: docs
 title: "AI: Fine-Tuning & Transfer Learning"
 permalink: /docs/technology/ai/fine-tuning.html
-toc: true
-toc_sticky: true
 ---
-
-[AI & Machine Learning](./) › Fine-Tuning & Transfer Learning
 
 **Fine-tuning** continues training a pretrained model on new data so that it performs a specific task, adopts a behaviour, or works in a new domain. This page covers the full range of methods: why transfer learning works, full and partial fine-tuning, parameter-efficient methods (LoRA, QLoRA, adapters, and soft prompts), and the LLM **post-training** stack of supervised fine-tuning, preference optimization (RLHF, DPO, and related methods), and reinforcement learning from verifiable rewards (GRPO and its variants). It also covers catastrophic forgetting, data, evaluation, and current tooling. The code examples use the Hugging Face PEFT and TRL libraries as of 2026.
 

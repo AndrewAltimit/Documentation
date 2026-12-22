@@ -3,13 +3,7 @@ layout: docs
 title: "AI/ML: Inpainting & Image Editing"
 description: "How diffusion models edit existing images: denoise strength, masks, inpainting and outpainting, differential diffusion, instruction-based editors (FLUX Kontext, Qwen-Image-Edit, FLUX.2), compositing, and ControlNet-guided edits."
 permalink: /docs/ai-ml/inpainting-editing.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-[AI/ML Documentation](./) &raquo; Inpainting &amp; Image Editing
 
 Image editing with diffusion models changes an image you already have instead of generating one from noise. This page covers the two families of editing in use as of 2026: **mask-based editing** (img2img, inpainting, outpainting, differential diffusion), which works by partially re-noising an image and denoising it again, and **instruction-based editing** (FLUX.1 Kontext, Qwen-Image-Edit, FLUX.2), where a model trained on before/after pairs applies a plain-language instruction such as "make the jacket red". It also covers mask preparation, compositing, and pairing edits with ControlNet.
 

@@ -3,14 +3,7 @@ layout: docs
 title: Statistical Mechanics
 description: "Hub for statistical mechanics: microstates and macrostates, the fundamental postulate, the statistical ensembles, and how the partition function generates thermodynamics."
 permalink: /docs/physics/statistical-mechanics/
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Statistical Mechanics</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Bridging the Microscopic and Macroscopic Worlds</p>
-</div>
 
 **Statistical mechanics** derives the macroscopic behaviour of matter — temperature, pressure, heat capacity, phase transitions — from the laws obeyed by its microscopic constituents. It does so without solving the equations of motion for $10^{23}$ particles: instead it assigns probabilities to microscopic states and computes averages. This page sets out the foundations (microstates, the fundamental postulate, entropy, the ensembles and the partition function). The two sub-pages build on them.
 

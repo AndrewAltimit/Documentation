@@ -2,22 +2,9 @@
 layout: docs
 title: "Testing: Advanced Strategies"
 permalink: /docs/testing/advanced-testing.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Testing Hub](./) &raquo; Advanced Strategies
 
 Once a codebase has solid example-based [unit and integration tests](unit-and-integration.html), the remaining bugs are harder to reach: they live in inputs nobody thought to write down, in the boundary between two services that each pass their own tests, in tail latency at saturation, in failure modes that never occur in CI, or in the tests themselves. This page covers the techniques aimed at those bugs — **contract testing**, **property-based testing**, **fuzzing**, **mutation testing**, **end-to-end and snapshot testing**, **load and performance testing**, **chaos engineering**, **testing in production**, and **AI-assisted test generation** — with what each catches, how it works, and current tooling.
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## Where These Techniques Fit
 

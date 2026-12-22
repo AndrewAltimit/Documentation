@@ -3,14 +3,9 @@ layout: docs
 title: "Quantum Mechanics: Bell's Theorem & Experimental Tests"
 description: "The EPR argument, local hidden variables, the CHSH inequality and Tsirelson's bound, the loopholes, the loophole-free experiments from 2015 onward, and device-independent applications."
 permalink: /docs/physics/quantum-mechanics/bell-inequalities-and-tests.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 ## Bell's Theorem & Experimental Tests
-
-[Quantum Mechanics](./) &raquo; Bell's Theorem &amp; Experimental Tests
 
 **Bell's theorem** states that no theory in which measurement outcomes are determined by local variables can reproduce all the predictions of quantum mechanics. It turned the 1935 Einstein–Podolsky–Rosen (EPR) debate about the completeness of quantum mechanics into a quantitative, testable inequality. This page derives the CHSH form of the inequality, computes the quantum violation and its upper limit (Tsirelson's bound), describes the loopholes that kept the question technically open for decades, summarizes the experiments that closed them from 2015 onward, and covers the device-independent technologies — certified randomness and key distribution — that Bell violations now power.
 

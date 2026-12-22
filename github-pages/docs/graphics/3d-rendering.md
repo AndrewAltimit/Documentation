@@ -3,14 +3,7 @@ layout: docs
 title: 3D Graphics & Rendering
 description: "Real-time 3D rendering reference: the GPU pipeline, coordinate transforms, rasterization and ray tracing, lighting and global illumination, shadows, renderer architectures, anti-aliasing and upscaling, GPU hardware, and graphics APIs."
 permalink: /docs/graphics/3d-rendering.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cube"
 ---
-
-# 3D Graphics & Rendering
 
 Real-time 3D rendering turns a mathematical description of a scene (meshes, materials, lights, and a camera) into an image, many times per second. This page covers how a modern renderer works: the GPU pipeline, the transforms that carry vertices to the screen, the two ways of solving visibility (rasterization and ray tracing), lighting and global illumination, shadows, renderer architectures, anti-aliasing and upscaling, GPU hardware, graphics APIs, and the optimizations that keep a frame within budget. The programmable stages themselves, and the BRDF code for physically based shading, are covered in [Shader Programming](shaders.html).
 

@@ -3,12 +3,7 @@ layout: docs
 title: Docker Essentials
 permalink: /docs/technology/docker-essentials.html
 description: Task-organized reference for everyday Docker CLI and Compose commands — containers, images, Compose, networks, volumes, debugging and cleanup.
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-# Docker Essentials
 
 This page is a task-organized reference for the Docker commands used in day-to-day development: running and managing containers, building and publishing images, multi-service applications with Compose, networking, storage, debugging and disk cleanup. It assumes you know what a container is. For the concepts behind the commands, see [Docker Fundamentals](docker/fundamentals.html); for writing and optimizing images, see [Dockerfiles](docker/dockerfiles.html) and [Advanced Docker](docker/advanced.html).
 

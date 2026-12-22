@@ -3,14 +3,7 @@ layout: docs
 title: "Game Dev: Audio Design & Implementation"
 description: "Runtime game audio: the voice and bus model, Wwise and FMOD middleware, 3D spatialization and propagation, adaptive music, mixing and loudness, DSP primitives, and CPU/memory budgets."
 permalink: /docs/gamedev/audio-design.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-# Audio Design & Implementation
-
-[Game Development](./) &raquo; Audio Design &amp; Implementation
 
 **Interactive audio** is sound that is generated, positioned, and mixed at runtime in response to gameplay, rather than played back as a fixed track. A footstep has to pick a surface, a gunshot has to sound different through a wall, and the music has to change when combat starts without an audible seam. This page covers what an audio programmer or technical sound designer works with: the voice-and-bus runtime model, audio middleware (Wwise and FMOD) and engine-native alternatives, 3D spatialization and sound propagation, adaptive music, mixing and loudness standards, the DSP primitives underneath effects, and the voice, CPU, and memory budgets that keep audio inside the frame.
 

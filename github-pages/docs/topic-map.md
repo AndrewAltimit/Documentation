@@ -2,19 +2,12 @@
 layout: docs
 title: Topic Map
 description: An interactive map of how the site's core topics build on one another, plus a static prerequisite graph and ordered reading paths by role.
+nav_exclude: true
 permalink: /docs/topic-map.html
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Topic Map</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.92;">How the core topics build on one another, and reading paths through them.</p>
-</div>
 
 This page shows how the site's topics depend on one another. The interactive map below covers the core topics in technology, AI, and physics; the [prerequisite graphs](#prerequisite-graph) that follow add the architecture and theory sections; and [reading paths by role](#reading-paths-by-role) turn the graphs into ordered lists of pages. For a flat listing of every page, see the [documentation index](./).
 
-{% include topic-map.html %}
 
 ## Reading the interactive map
 

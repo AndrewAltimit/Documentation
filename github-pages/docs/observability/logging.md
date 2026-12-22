@@ -2,12 +2,7 @@
 layout: docs
 title: "Observability: Logging"
 permalink: /docs/observability/logging.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Observability Hub](./) &raquo; Logging
 
 # Logging
 

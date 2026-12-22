@@ -2,14 +2,8 @@
 layout: docs
 title: Classical Mechanics
 permalink: /docs/physics/classical-mechanics/
-toc: false
-hide_title: true
+description: "The physics of motion and forces, from Newton's laws through the Lagrangian, Hamiltonian, and geometric formulations to chaos and computation."
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Classical Mechanics</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">The physics of motion and forces, from Newton's laws through the Lagrangian, Hamiltonian, and geometric formulations to chaos and computation.</p>
-</div>
 
 **Classical mechanics** describes the motion of bodies under forces when speeds are small compared with light and actions are large compared with Planck's constant. It predicts everything from projectile trajectories and planetary orbits to spacecraft navigation, molecular dynamics, and structural vibration. It also provides the mathematical framework (action principles, phase space, symmetries, and conservation laws) on which quantum mechanics, statistical mechanics, and field theory are built. This section is organized in layers: the force-based Newtonian picture, the equivalent energy-based formulations of Lagrange and Hamilton, their geometric foundation, and the modern topics of chaos and computation.
 

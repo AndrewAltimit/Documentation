@@ -3,11 +3,7 @@ layout: docs
 title: "Condensed Matter: Lattice Dynamics & Phonons"
 description: "Harmonic lattice dynamics, phonon dispersion, acoustic and optical branches, Debye and Einstein heat capacity, anharmonicity and thermal conductivity, and electron-phonon coupling through conventional superconductivity."
 permalink: /docs/physics/condensed-matter/lattice-dynamics.html
-toc: true
-toc_sticky: true
 ---
-
-[Condensed Matter Physics](./) &raquo; Lattice Dynamics &amp; Phonons
 
 ## Lattice Dynamics & Phonons
 

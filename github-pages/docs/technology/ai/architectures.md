@@ -3,11 +3,7 @@ layout: docs
 title: "AI: ML & Deep Learning"
 description: "Reading path and topic index for the machine-learning and deep-learning track: foundations, classical algorithms, deep-learning theory, and neural architectures."
 permalink: /docs/technology/ai/architectures.html
-toc: true
-toc_sticky: true
 ---
-
-[AI & Machine Learning](./) › ML & Deep Learning
 
 This is the entry point for the site's core machine-learning and deep-learning track. The track is four pages, meant to be read in order: the mathematics that makes learning from data possible, the classical algorithms that still win most tabular problems, the theory of why deep networks train and generalize, and the deep architectures themselves, from the multilayer perceptron to Transformers and state-space models. Each page stands alone, so you can also go straight to the one you need; the [topic index](#topic-index) below says where each concept lives.
 

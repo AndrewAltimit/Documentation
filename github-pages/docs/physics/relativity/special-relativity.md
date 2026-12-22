@@ -3,11 +3,7 @@ layout: docs
 title: "Relativity: Special Relativity"
 description: "Einstein's two postulates and their consequences: relativity of simultaneity, the Lorentz transformation, time dilation, length contraction, velocity addition, the Doppler effect, four-vectors, relativistic dynamics, E = mc^2, and the experimental evidence."
 permalink: /docs/physics/relativity/special-relativity.html
-toc: true
-toc_sticky: true
 ---
-
-[Relativity](./) &raquo; Special Relativity
 
 ## Special Relativity
 

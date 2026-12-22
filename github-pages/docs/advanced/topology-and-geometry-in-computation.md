@@ -2,15 +2,7 @@
 layout: docs
 title: "Topology & Geometry in Computation"
 permalink: /docs/advanced/topology-and-geometry-in-computation/
-parent: "Advanced Topics"
-hide_title: true
-toc: true
-toc_sticky: true
 ---
-
-# Topology &amp; Geometry in Computation
-
-[Advanced Topics](../) &raquo; Topology &amp; Geometry in Computation
 
 <div class="advanced-note" markdown="1">
 **Graduate-level research page.** This page develops the algebraic-topological machinery behind topological data analysis (TDA) and the topological theory of asynchronous distributed computing. **Prerequisites:** point-set topology, linear algebra over a field, basic abstract algebra (groups, quotients), and, for the distributed-computing sections, the read–write shared-memory model treated in [Distributed Systems Theory](../distributed-systems-theory/). For an applied tour of data geometry, see the [AI/ML Documentation](../../ai-ml/).

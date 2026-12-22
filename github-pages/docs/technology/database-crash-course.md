@@ -4,12 +4,7 @@ title: Database Crash Course
 permalink: /docs/technology/database-crash-course.html
 description: A concise introduction to databases — the relational model, core SQL, keys and constraints, indexes, transactions and isolation, and when to reach for NoSQL.
 section: technology
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-# Database Crash Course
 
 This page is a compact introduction to databases: what a database management system does, how relational data is structured, the SQL you will write most often, and the three mechanisms that make databases fast and safe (indexes, constraints and transactions). It closes with when a non-relational store is the better fit. Examples use PostgreSQL syntax unless noted. For depth on normalization, index internals, query planning and distributed databases, see the [Database Design](database-design/) reference.
 

@@ -3,11 +3,6 @@ layout: docs
 title: "AWS Monitoring & Messaging"
 description: "CloudWatch metrics, alarms, logs, and tracing on AWS, plus decoupled messaging with SNS, SQS, and EventBridge."
 permalink: /docs/technology/aws/monitoring.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "server"
 ---
 
 This page covers two complementary parts of running workloads on AWS. **Amazon CloudWatch** collects metrics, logs, and traces and turns them into alarms and dashboards. **Amazon SNS, Amazon SQS, and Amazon EventBridge** let components communicate asynchronously, so a slow or failed consumer does not take its producers down with it. The two meet in practice: alarms publish to SNS, queues are the first place a backlog becomes visible, and queue depth is one of the most useful scaling signals. For vendor-neutral background on the three telemetry signals, see [Observability](../../observability/).

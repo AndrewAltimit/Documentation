@@ -2,17 +2,7 @@
 layout: docs
 title: VR & AR Development
 description: "Reference for extended-reality (XR) development: hardware landscape, stereo rendering, frame timing and reprojection, OpenXR, ARKit/ARCore, WebXR, spatial UX and comfort."
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "vr-cardboard"
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">VR & AR Development</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Building immersive spatial computing experiences for virtual and augmented reality</p>
-</div>
 
 **Extended reality (XR)** is the umbrella term for virtual reality (VR), which replaces the user's view of the world, and augmented/mixed reality (AR/MR), which layers synthetic content onto it. This page is a self-contained reference to the engineering side of XR as of late 2026: the device landscape, how a frame gets from the application to the eye, the runtime and engine stack (OpenXR, Unity, Unreal, native SDKs, WebXR), mobile and headset AR, and the human-factors rules that decide whether an experience is comfortable.
 

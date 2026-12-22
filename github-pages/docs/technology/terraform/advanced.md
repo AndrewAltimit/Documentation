@@ -3,9 +3,6 @@ layout: docs
 title: "Terraform: Advanced Topics"
 description: "Refactoring with moved/import/removed blocks, dynamic blocks, checks, ephemeral and write-only values, actions and terraform query, troubleshooting, and the Terraform/OpenTofu release history through 2026."
 permalink: /docs/technology/terraform/advanced.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 This page covers the parts of Terraform you need once the basics are routine. These are the configuration-driven refactoring blocks, the language features for generating and asserting configuration, and the newer features for keeping secrets out of state and working outside the create/read/update/delete (CRUD) model. It then gives a troubleshooting guide for common failures and a release history of Terraform and OpenTofu, current as of September 2026.

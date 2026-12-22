@@ -3,14 +3,7 @@ layout: docs
 title: Thermodynamics
 description: Classical thermodynamics — systems and state variables, the four laws, entropy, ideal-gas processes, the thermodynamic potentials and Maxwell relations, phase equilibrium, and heat-engine, refrigerator, and heat-pump cycles.
 permalink: /docs/physics/thermodynamics.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-[Physics](./) &raquo; Thermodynamics
 
 **Thermodynamics** is the theory of energy, heat, and work in macroscopic systems. It describes a system with a handful of bulk variables (pressure, volume, temperature, energy, entropy) and a few universal laws that constrain how those variables can change, without reference to what the system is made of. The same laws govern steam, magnets, chemical reactions, radiation, and black holes. This page covers the classical, equilibrium theory: systems and state variables, the four laws, entropy, ideal-gas processes, the thermodynamic potentials, phase equilibrium, and the engine and refrigeration cycles bounded by the Carnot limit. The formal and modern extensions (Legendre structure, critical phenomena, non-equilibrium, stochastic, and quantum thermodynamics) are on [Thermodynamics: Advanced Topics](thermodynamics-advanced.html); the microscopic derivation is in [Statistical Mechanics](statistical-mechanics/).
 

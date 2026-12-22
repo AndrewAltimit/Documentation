@@ -3,14 +3,7 @@ layout: docs
 title: "Optimization: Platform-Specific Tuning"
 description: "Tuning for mobile thermals and power, fixed console hardware, scalable PC and handheld targets, dynamic resolution and upscaling, and compiler-level optimization with LTO, PGO, and BOLT."
 permalink: /docs/optimization/platform-tuning.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-# Platform-Specific Tuning
-
-[Performance Optimization](./) &raquo; Platform-Specific Tuning
 
 The same frame-time budget means different things on different hardware. A 16.67 ms frame that is easy on a desktop GPU can overheat a phone within minutes, is a precisely known quantity on a console, and must hold across a wide range of PC configurations. This page covers tuning for each class: **power and thermal** limits on mobile, **fixed hardware** on consoles, **scalability** on PC and handheld PCs, **dynamic resolution and upscaling** as the common tool for holding a frame rate, and the **compiler and linker** optimizations (LTO, PGO, post-link optimization) that apply everywhere.
 

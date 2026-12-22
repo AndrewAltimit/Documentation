@@ -3,13 +3,7 @@ layout: docs
 title: "Computational Complexity Theory"
 description: "Machine models, time and space classes, NP-completeness, the polynomial hierarchy, circuits, randomness, interactive proofs, fine-grained complexity, and the barriers around P vs NP."
 permalink: /docs/advanced/complexity-theory/
-parent: "Advanced Topics"
-hide_title: true
 ---
-
-# Computational Complexity Theory
-
-[Advanced Topics](../) &raquo; Computational Complexity Theory
 
 <div class="advanced-note" markdown="1">
 **Prerequisites:** discrete mathematics, automata and computability (see [Automata and Formal Languages](../automata-and-formal-languages/)), basic probability, and comfort with asymptotic analysis.

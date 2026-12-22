@@ -3,12 +3,7 @@ layout: docs
 title: "Distributed Systems: Testing & Chaos Engineering"
 description: "Fault injection, chaos engineering, property-based and deterministic simulation testing, Jepsen-style consistency checking, and load testing for distributed systems."
 permalink: /docs/distributed-systems/testing-distributed-systems.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Distributed Systems Hub](./) &raquo; Testing &amp; Chaos Engineering
 
 The bugs that matter in distributed systems are *emergent*. They live in the interleavings of concurrent operations, in the seconds during a network partition, and in the recovery path after a crash, and ordinary unit and integration tests rarely reach any of those states. This page covers the techniques that do: chaos engineering and infrastructure fault injection, property-based testing, deterministic simulation testing, model checking of designs, Jepsen-style consistency checking, and load and stress testing. For each one it explains which class of bug it finds and why the others miss it.
 
@@ -18,14 +13,6 @@ Four principles run through all of them:
 - **Make nondeterminism reproducible.** A concurrency bug that cannot be replayed cannot be fixed with confidence. Seeded schedulers turn "flaky once a week" into "fails every time on seed 42."
 - **Check properties, not examples.** Asserting that one specific history is correct does not scale; asserting that *every* history is linearizable covers the whole space of interleavings.
 - **Test at saturation.** Queues, retry storms, and timeout cascades appear only under load. Correctness at low load says nothing about behavior at peak.
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## Why Distributed Testing Is Different
 

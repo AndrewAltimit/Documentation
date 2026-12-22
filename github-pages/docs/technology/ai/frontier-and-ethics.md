@@ -3,11 +3,7 @@ layout: docs
 title: "AI & ML: Frontier Research & Ethics"
 description: "Scaling laws, test-time compute and reasoning models, emergence, mechanistic interpretability, AI safety and alignment, fairness and privacy, and the state of AI governance as of 2026."
 permalink: /docs/technology/ai/frontier-and-ethics.html
-toc: true
-toc_sticky: true
 ---
-
-[AI & Machine Learning](./) › Frontier Research & Ethics
 
 This page covers the research questions raised by large models and the responsibilities that come with deploying them: how capability scales with compute, data, and inference-time reasoning; how researchers measure and interpret what models have learned; what "alignment" and "safety" mean technically; the ethical problems of fairness, privacy, and accountability; and how governments and developers are regulating frontier systems. It is written as of late 2026 — a fast-moving area, so dated claims are marked with their dates. For a curated index of AI resources across the site, see the [Artificial Intelligence hub](../../artificial-intelligence/index.html).
 
@@ -322,10 +318,6 @@ The UK-hosted Bletchley Park summit (November 2023) produced the first internati
 
 ## Continue Reading
 
-<div class="page-nav" style="display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
-  <span>← <strong>Previous:</strong> <a href="generative-models.html">Generative Models</a></span>
-  <span><strong>Next:</strong> <a href="./">Back to the AI &amp; ML Hub</a></span>
-</div>
 
 ### See Also
 

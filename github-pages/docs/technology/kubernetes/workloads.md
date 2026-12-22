@@ -2,12 +2,7 @@
 layout: docs
 title: "Kubernetes: Workloads & Storage"
 permalink: /docs/technology/kubernetes/workloads.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Kubernetes](./) &raquo; Workloads & Storage
 
 Kubernetes runs applications through **workload controllers**: API objects that create and replace Pods to match a declared shape. This page covers the controllers beyond the Deployment (StatefulSet, DaemonSet, Job, CronJob, and native sidecar containers), gives an overview of volumes and persistent storage, and describes the machinery around a running workload: vertical and node autoscaling, Pod security, and health signals. Feature stages are given as of Kubernetes v1.37 (August 2026).
 

@@ -2,12 +2,7 @@
 layout: docs
 title: "Networking: Performance, QoS & Security"
 permalink: /docs/technology/networking/performance-and-security.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Networking](./) &raquo; Performance, QoS &amp; Security
 
 Whether a network feels fast depends mostly on what happens in the queues at its bottleneck links. This page develops the queueing models that explain latency, the buffer-management and quality-of-service mechanisms that keep queues under control, the network-layer security primitives (firewalls, VPNs, segmentation, DDoS mitigation) that sit on the same data path, and the tools and telemetry used to diagnose and monitor all of it.
 

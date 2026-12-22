@@ -3,14 +3,7 @@ layout: docs
 title: "Optimization: Memory Optimization"
 description: "Memory profiling, custom allocators (arenas, pools, std::pmr), fragmentation, cache-aware data layout, huge pages and NUMA, and asset compression and streaming."
 permalink: /docs/optimization/memory-optimization.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-# Memory Optimization
-
-[Performance Optimization](./) &raquo; Memory Optimization
 
 On current hardware, memory access, not arithmetic, is usually the dominant cost. An L1 hit costs about 4-5 cycles; a load that goes all the way to DRAM costs 80-120 ns, which is **several hundred cycles** on a 4 GHz core. Because of that gap, how data is *arranged* and *allocated* often matters more than the instructions that operate on it.
 

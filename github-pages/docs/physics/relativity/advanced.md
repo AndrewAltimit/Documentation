@@ -3,17 +3,7 @@ layout: docs
 title: "Relativity: Graduate Topics"
 description: "Hub for the graduate-level relativity pages: tensor formalism, black holes, gravitational waves, relativistic cosmology and quantum gravity, with conventions, key equations and the 2026 observational picture."
 permalink: /docs/physics/relativity/advanced.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Relativity](./) &raquo; Graduate Topics
-
-<div class="hero-section" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 1.5rem 2rem; margin: -2rem -3rem 2rem -3rem;">
-  <h1 style="color: white; margin: 0; font-size: 2rem;">Graduate Topics</h1>
-  <p style="margin-top: 0.5rem; opacity: 0.9;">Tensor formalism, exact solutions, gravitational radiation, cosmology and the quantum-gravity frontier</p>
-</div>
 
 This hub organizes the graduate-level treatment of relativity. The conceptual introduction is on [Special Relativity](special-relativity.html) and [General Relativity](general-relativity.html); the five pages below develop the theory in its standard mathematical form and connect it to current observations. [Tensor Formalism](tensor-formalism.html) supplies the differential geometry that the other four assume.
 

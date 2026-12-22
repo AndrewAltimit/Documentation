@@ -3,11 +3,7 @@ layout: docs
 title: "Classical Mechanics: Geometric Formalism"
 description: "Hamiltonian mechanics as symplectic geometry: symplectic and Poisson manifolds, Liouville's theorem and non-squeezing, Lagrangian submanifolds and Hamilton-Jacobi theory, integrable systems, momentum maps and reduction, connections and geometric phases."
 permalink: /docs/physics/classical-mechanics/geometric-mechanics.html
-toc: true
-toc_sticky: true
 ---
-
-[Classical Mechanics](./) &raquo; Geometric Formalism
 
 **Geometric mechanics** reformulates Lagrangian and Hamiltonian mechanics in coordinate-free terms: configuration spaces are manifolds, phase space is a symplectic manifold, dynamics is the flow of a vector field built from the Hamiltonian, and symmetries are Lie group actions. This page develops that language (symplectic forms, Poisson brackets, Liouville's theorem, Lagrangian submanifolds, integrable systems, momentum maps and reduction, connections and geometric phases) and shows where each idea pays off in physics and computation. It assumes the coordinate treatment in [Lagrangian &amp; Hamiltonian Mechanics](lagrangian-hamiltonian.html) and basic familiarity with manifolds and differential forms.
 

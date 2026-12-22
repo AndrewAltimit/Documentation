@@ -3,11 +3,7 @@ layout: docs
 title: "QFT: Gauge Theories & the Standard Model"
 description: How local gauge symmetry generates the forces of nature — QED, Yang-Mills theory, QCD, electroweak unification, the Higgs mechanism, and the full Standard Model with its quantum numbers, parameters, experimental status, and open problems.
 permalink: /docs/physics/gauge-and-standard-model.html
-toc: true
-toc_sticky: true
 ---
-
-[Physics](./) &raquo; [Quantum Field Theory](quantum-field-theory.html) &raquo; Gauge Theories &amp; the Standard Model
 
 The **Standard Model** of particle physics is a quantum field theory with gauge group $SU(3)_C \times SU(2)_L \times U(1)_Y$, three generations of quarks and leptons, and one scalar doublet, the Higgs field. Its structure follows from one requirement: that the theory be invariant under symmetry transformations chosen *independently at each spacetime point* (**local gauge invariance**). Meeting that requirement forces vector fields into the theory, and those fields are the photon, the $W$ and $Z$ bosons, and the gluons. This page builds the argument from $U(1)$ electromagnetism through non-abelian Yang-Mills theory to QCD and the electroweak theory, then shows how the Higgs mechanism gives mass to the $W$, $Z$, and fermions without breaking the gauge symmetry of the Lagrangian. It closes with the particle content, parameters, current experimental status, and what the Standard Model does not explain.
 

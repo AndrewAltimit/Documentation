@@ -2,14 +2,7 @@
 layout: docs
 title: "Game Dev: Procedural Content Generation"
 permalink: /docs/gamedev/procedural-generation.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-# Procedural Content Generation
-
-[Game Development](./) &raquo; Procedural Content Generation
 
 Procedural content generation (PCG) is the algorithmic creation of game content (terrain, dungeons, textures, vegetation, object placement, items, quests) instead of, or alongside, authoring it by hand. It trades direct control for variety, replayability, and scale: a seed and a few kilobytes of code can expand into a planet. The craft is choosing algorithms whose *statistical* output is controllable enough to be fun and varied enough to stay interesting. This page covers seeding and determinism, coherent noise and fractal terrain, erosion and biomes, point distribution, cellular automata, L-systems, wave function collapse, dungeon generation, techniques for steering randomness, machine-learning approaches, and production tooling.
 

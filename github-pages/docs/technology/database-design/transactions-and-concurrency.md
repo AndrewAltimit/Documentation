@@ -3,9 +3,6 @@ layout: docs
 title: "Database Design: Transactions & Concurrency"
 description: "How databases keep concurrent transactions correct: anomalies, two-phase locking, MVCC, serializability, isolation levels as actually implemented by PostgreSQL, MySQL, SQL Server and others, and practical locking patterns."
 permalink: /docs/technology/database-design/transactions-and-concurrency.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 <p><a href="./">&larr; Database Design</a></p>

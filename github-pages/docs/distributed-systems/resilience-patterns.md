@@ -3,22 +3,9 @@ layout: docs
 title: "Distributed Systems: Resilience Patterns"
 description: "Timeouts, retries with backoff and jitter, circuit breakers, bulkheads, load shedding, health checks, idempotency, sagas, distributed locks, leader election, and graceful degradation."
 permalink: /docs/distributed-systems/resilience-patterns.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Distributed Systems](./) &raquo; Resilience Patterns
 
 In a distributed system, partial failure is the normal condition. Networks drop packets, dependencies slow down, processes crash partway through an operation, and load arrives in bursts. **Resilience patterns** are the standard techniques for keeping those failures contained: a slow dependency costs a few failed requests instead of an outage. This page describes each pattern, what failure it addresses, how to configure it, and how the patterns fit together. Code samples are short Python sketches. Production code should use a maintained library, and the relevant ones are named in each section.
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## Failure Modes and the Patterns That Address Them
 

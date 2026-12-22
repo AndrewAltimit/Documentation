@@ -3,12 +3,7 @@ layout: docs
 title: "Cybersecurity: Security Operations"
 description: "How a Security Operations Center works: SIEM log pipelines, detection engineering and MITRE ATT&CK coverage, SOAR automation, continuous monitoring, threat hunting, and offensive validation."
 permalink: /docs/technology/cybersecurity/security-operations.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-<p class="breadcrumb"><a href="./">Cybersecurity</a> › Security Operations</p>
 
 # Security Operations
 

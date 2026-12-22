@@ -3,19 +3,7 @@ layout: docs
 title: Quantum Field Theory
 permalink: /docs/physics/quantum-field-theory.html
 description: "Hub for quantum field theory: why relativity and quantum mechanics require fields, how a QFT calculation goes from Lagrangian to measured number, and a guide to the pages on quantization, gauge theory, renormalization, methods and current research."
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 1.5rem 2rem; margin: -2rem -3rem 2rem -3rem;">
-  <h1 style="color: white; margin: 0; font-size: 2rem;">Quantum Field Theory</h1>
-  <p style="margin-top: 0.5rem; opacity: 0.9;">Quantum mechanics and special relativity combined: particles as excitations of fields.</p>
-</div>
-
-[Physics](./) &raquo; Quantum Field Theory
 
 **Quantum field theory** (QFT) is the framework that combines quantum mechanics with special relativity. Its basic objects are fields defined throughout spacetime. Particles are the quantized excitations of those fields and can be created and destroyed. QFT is the language of the Standard Model of particle physics, which is the most precisely tested theory in science. It is also used throughout condensed matter physics, statistical mechanics and cosmology. This hub explains why fields are needed, gives an outline of how a QFT calculation proceeds, and links to five pages that develop the subject in detail.
 

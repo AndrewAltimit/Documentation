@@ -2,17 +2,7 @@
 layout: docs
 title: Artificial Intelligence
 description: "Hub for the site's AI material: theory at four depths, the major subfields, how modern foundation models are built, and hands-on generative-AI guides."
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "brain"
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Artificial Intelligence</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">From fundamentals to frontier models</p>
-</div>
 
 **Artificial intelligence** is the study and engineering of systems that perform tasks associated with intelligence: perceiving, predicting, reasoning, generating language and images, and acting toward goals. Almost all practical AI today is **machine learning**, where behavior is learned from data instead of written as rules. Most of that is **deep learning**, and the systems in the headlines are large **foundation models** trained on broad data and then adapted to many tasks.
 

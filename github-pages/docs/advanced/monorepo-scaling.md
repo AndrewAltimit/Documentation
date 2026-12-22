@@ -2,16 +2,8 @@
 layout: docs
 title: "Monorepos: Scaling & Engineering"
 permalink: /docs/advanced/monorepo-scaling/
-parent: "Advanced Topics"
 description: "Keeping a large monorepo fast: build graphs and affected-target analysis, content-addressed caching, distributed and remote execution, dependency boundaries, code ownership, change-driven CI and merge queues, and Git scaling"
-hide_title: true
-toc: true
-toc_sticky: true
 ---
-
-# Monorepos: Scaling &amp; Engineering
-
-[Advanced Topics](../) &raquo; Monorepos: Scaling &amp; Engineering
 
 <div class="advanced-note" markdown="1">
 **Engineering deep-dive.** For platform, build, and infrastructure engineers running a monorepo that has outgrown "build everything on every push". **Background:** dependency graphs, content-addressed caching, basic distributed systems, and Git internals. Fundamentals and the polyrepo trade-off are in [Monorepo Strategies and Management](../monorepo/); tool-by-tool comparison is in [Tooling &amp; Build Systems](../monorepo-tooling/). Tool versions and commands on this page were checked in September 2026.

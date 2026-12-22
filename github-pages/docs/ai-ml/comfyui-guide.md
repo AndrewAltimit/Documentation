@@ -2,18 +2,7 @@
 layout: docs
 title: ComfyUI Comprehensive Guide
 permalink: /docs/ai-ml/comfyui-guide.html
-parent: AI/ML Documentation
-nav_order: 2
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
-hide_title: true
 ---
-
-# ComfyUI
-
-[AI/ML Documentation](./) &raquo; ComfyUI Guide
 
 **ComfyUI** is an open-source, node-based interface and execution engine for diffusion models, developed by Comfy Org (GitHub: `Comfy-Org/ComfyUI`, GPL-3.0). A generation pipeline is built as a graph of typed nodes (loaders, text encoders, samplers, decoders) and then queued to a local server that executes it. ComfyUI is usually the first tool to support new open models, and its native support covers image (SD 1.5 and SDXL, SD3.5, FLUX.1 and FLUX.2, Qwen-Image, Z-Image, HiDream), editing, video (Wan, LTX-Video, HunyuanVideo), audio, and 3D models. This page covers installation, the graph and execution model, the core nodes, standard workflows, custom nodes, the HTTP/WebSocket API, and troubleshooting. Version references are current as of ComfyUI v0.37 (September 2026).
 

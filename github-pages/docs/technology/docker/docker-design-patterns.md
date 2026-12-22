@@ -3,12 +3,7 @@ layout: docs
 title: "Docker: Design Patterns"
 description: "Multi-container composition patterns (sidecar, ambassador, adapter, init) in Compose and Kubernetes, plus image-hardening and runtime-security patterns for production containers."
 permalink: /docs/technology/docker/docker-design-patterns.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Docker](./) &raquo; Design Patterns
 
 A production workload is rarely one container. Operational concerns such as log shipping, TLS, protocol translation, and one-time setup are usually handled by **helper containers** that run beside the application and share some of its resources. The recurring arrangements have names: **sidecar**, **ambassador**, **adapter**, and **init**. They were catalogued by Burns and Oppenheimer in *Design Patterns for Container-based Distributed Systems* (USENIX HotCloud 2016) and are now built into Kubernetes and approximated in Docker Compose. This page describes each pattern and how to express it in both, then covers the **image and runtime security patterns** (minimal base images, least privilege, runtime detection) that production containers are expected to follow.
 

@@ -2,11 +2,7 @@
 layout: docs
 title: "AI: Deep Learning Theory"
 permalink: /docs/technology/ai/deep-learning-theory.html
-toc: true
-toc_sticky: true
 ---
-
-[AI & Machine Learning](./) › Deep Learning Theory
 
 This page covers the main theoretical results about deep neural networks: what they can represent (**universal approximation** and **depth separation**), how they are trained (**backpropagation** and the **optimization landscape**), how signals are kept stable through many layers (**initialization, normalization, and parameterization**), the two tractable limits of training dynamics (the **neural tangent kernel** and the **feature-learning** regime), and why heavily overparameterized networks still generalize (**double descent**, **implicit regularization**, and modern generalization bounds). It ends with the empirical **scaling laws** that now guide how large models are built.
 
@@ -386,10 +382,6 @@ Current practice deliberately trains well past the compute-optimal point. The co
 
 ## Continue Reading
 
-<div class="page-nav" style="display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
-  <span>← <strong>Previous:</strong> <a href="core-ml-algorithms.html">Core ML Algorithms</a></span>
-  <span><strong>Next:</strong> <a href="deep-learning-architectures.html">Deep Learning Architectures</a> →</span>
-</div>
 
 ### See Also
 

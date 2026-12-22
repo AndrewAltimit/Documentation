@@ -3,11 +3,6 @@ layout: docs
 title: AWS Storage Services
 description: "Reference for AWS storage: S3 object storage and its storage classes, EBS block volumes, EFS and FSx file systems, with selection guidance, data protection, and current limits."
 permalink: /docs/technology/aws/storage.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "hdd"
 ---
 
 AWS storage comes in three access models: **object** storage reached over an HTTP API (Amazon S3), **block** volumes attached to a single instance (Amazon EBS), and **file** systems mounted by many clients at once (Amazon EFS and the Amazon FSx family). This page describes each model, the storage classes and volume types within it, how to protect and cost-optimize the data, and how to choose between them. Figures are as of 2026 and quoted for US East (N. Virginia) where prices appear; check the service pricing pages before relying on them.

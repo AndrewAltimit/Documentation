@@ -3,11 +3,7 @@ layout: docs
 title: "Condensed Matter: Experimental Techniques"
 description: "How condensed-matter experiments measure band structure, order and excitations: linear response, ARPES, STM/STS, neutron and X-ray scattering including RIXS, Raman and optics, NMR, muSR and NV magnetometry, quantum oscillations, transport, and thermodynamics."
 permalink: /docs/physics/condensed-matter/experimental-techniques.html
-toc: true
-toc_sticky: true
 ---
-
-[Condensed Matter Physics](./) &raquo; Experimental Techniques
 
 This page surveys the main experimental probes of condensed matter: what each one couples to, which correlation function it measures, and what it can and cannot tell you. The spectroscopies (ARPES, STM, scattering, optics) come first, then local magnetic probes, then the bulk measurements (quantum oscillations, transport, thermodynamics) that every new material goes through first. The last section describes how the probes are combined. The theoretical objects being measured, such as Green's functions, self-energies, and response functions, are developed on [Graduate-Level Formalism](advanced-formalism.html).
 

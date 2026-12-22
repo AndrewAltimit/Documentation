@@ -2,16 +2,8 @@
 layout: docs
 title: "AI/ML: SDXL Guide"
 description: "Stable Diffusion XL in depth: dual text encoders, size and crop conditioning, native resolutions, the refiner, recommended settings, and the fine-tune ecosystem."
-parent: AI/ML Documentation
-nav_order: 6
 permalink: /docs/ai-ml/sdxl-guide.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-[AI/ML Documentation](./) &raquo; SDXL Guide
 
 **Stable Diffusion XL (SDXL)** is a latent diffusion text-to-image model released by Stability AI in July 2023. It keeps the U-Net design of SD 1.5 but scales it roughly threefold, reads the prompt with two text encoders, conditions on image size and crop geometry, and generates natively at about one megapixel. This page covers how the architecture works, the settings it expects, the optional refiner stage, and the fine-tunes (Pony V6, Illustrious, NoobAI) built on it. For choosing between SDXL and other base models, see the [Base Models Comparison](base-models-comparison.html); for the underlying diffusion process, see [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html).
 

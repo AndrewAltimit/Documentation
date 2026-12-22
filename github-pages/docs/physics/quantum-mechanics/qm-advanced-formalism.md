@@ -3,11 +3,7 @@ layout: docs
 title: "Quantum Mechanics: Advanced Formalism"
 description: "Graduate-level quantum formalism: rigged Hilbert spaces, density matrices, POVMs, quantum channels and the Lindblad equation, path integrals, coherent and squeezed states, Wigner functions, and relativistic wave equations."
 permalink: /docs/physics/quantum-mechanics/qm-advanced-formalism.html
-toc: true
-toc_sticky: true
 ---
-
-[Quantum Mechanics](./) &raquo; Advanced Formalism
 
 This page collects the graduate-level machinery that extends the textbook formalism of normalizable state vectors, Hermitian observables and unitary evolution. It assumes the material on [States, Operators & Dynamics](formalism.html) (Hilbert spaces, Dirac notation, the Schrödinger and Heisenberg pictures, ladder operators). None of it is a prerequisite for the introductory pages; it is here for readers who want the mathematically complete picture or need the tools used in quantum optics, quantum information and field theory.
 

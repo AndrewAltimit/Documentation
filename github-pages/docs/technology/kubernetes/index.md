@@ -3,14 +3,7 @@ layout: docs
 title: Kubernetes
 description: "Reference guide to Kubernetes: architecture, core objects, networking, resources and autoscaling, storage, operations and advanced topics, current to Kubernetes v1.37."
 permalink: /docs/technology/kubernetes/
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #326ce5 0%, #54a3ff 100%); color: white; padding: 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.25rem;">Kubernetes</h1>
-  <p style="font-size: 1.1rem; margin-top: 0.5rem; opacity: 0.9;">Container orchestration at scale</p>
-</div>
 
 **Kubernetes** (K8s) is an open-source system for deploying, scaling and operating containerized applications across a cluster of machines. It grew out of Google's internal cluster managers (Borg and Omega), was open-sourced in 2014, and was the first project donated to the Cloud Native Computing Foundation (CNCF). It is now the common substrate for running containers in production, offered as a managed service by every major cloud (EKS, GKE, AKS and others) and by many on-premises distributions.
 

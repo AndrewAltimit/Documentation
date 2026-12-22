@@ -3,12 +3,7 @@ layout: docs
 title: "Container Runtimes & Alternatives"
 description: "The layers beneath Docker: OCI specifications, runc, crun, containerd and CRI-O, sandboxed runtimes (gVisor, Kata), Firecracker microVMs, and WebAssembly, with guidance on choosing an isolation boundary."
 permalink: /docs/technology/container-runtimes.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Technology](./) &raquo; Container Runtimes &amp; Alternatives
 
 A **container runtime** is the software that turns a container image into a running, isolated process. "Docker" is a product built from several such components, and since 2015 the industry has standardized the interfaces between them: an image format, a runtime specification, and a Kubernetes-facing API. Because of those standards, each layer can be replaced independently. This page describes the layers (OCI specifications, low-level runtimes such as runc and crun, high-level runtimes such as containerd and CRI-O), the sandboxed alternatives that add a stronger isolation boundary (gVisor, Kata Containers, Firecracker microVMs), and WebAssembly as a different kind of workload altogether. It closes with a guide to choosing an isolation boundary.
 

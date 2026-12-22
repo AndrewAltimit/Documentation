@@ -3,11 +3,7 @@ layout: docs
 title: "String Theory: Criticisms & Research Frontiers"
 description: "The scientific-status debate over string theory, the landscape and the Swampland, holography and quantum information, the amplitudes program, and the experimental status of string phenomenology as of 2026."
 permalink: /docs/physics/string-theory/frontiers-and-formalism.html
-toc: true
-toc_sticky: true
 ---
-
-[String Theory](./) › Criticisms & Research Frontiers
 
 ## Criticisms & Research Frontiers
 

@@ -2,11 +2,7 @@
 layout: docs
 title: "Networking: Programmable Networks (SDN, P4, eBPF, SRv6)"
 permalink: /docs/technology/networking/programmable-networks.html
-toc: true
-toc_sticky: true
 ---
-
-[Networking](./) &raquo; Programmable Networks
 
 A traditional router or switch bundles three things in one closed box: the **data plane** that forwards packets, the **control plane** that decides where they go, and fixed silicon that determines which protocols the box can understand. Programmable networking separates these and exposes each through an open interface. This page covers the main technologies in that shift: software-defined networking (SDN) for the control plane, P4 for switch pipelines, eBPF and XDP for the host data plane, network function virtualization (NFV) for middleboxes, and label- and segment-based forwarding (MPLS, Segment Routing, SRv6) with the overlays and IPv6 transition mechanisms that carry modern traffic.
 

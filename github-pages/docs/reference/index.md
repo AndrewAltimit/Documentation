@@ -1,15 +1,9 @@
 ---
 layout: docs
+nav_exclude: true
 title: Quick Reference Guide
 description: Cheat sheets for Git, Docker, kubectl, AWS CLI and Terraform; CODATA physical constants and core equations; complexity tables; HTTP, ports, regex, and troubleshooting decision trees.
-hide_title: true
-toc: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Quick Reference Guide</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Commands, constants, formulas, complexity tables, and checklists on one page</p>
-</div>
 
 This page collects the lookup material that comes up constantly: day-to-day CLI commands, physical constants and core equations, algorithmic complexity, HTTP and networking conventions, regular expressions, and pre-flight checklists. Every section is a condensed extract; each links to the full article on the topic. Use <kbd>Ctrl</kbd>+<kbd>F</kbd> (<kbd>Cmd</kbd>+<kbd>F</kbd> on macOS) to search the page.
 

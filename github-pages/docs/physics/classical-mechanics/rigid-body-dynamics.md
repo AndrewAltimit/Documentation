@@ -3,12 +3,7 @@ layout: docs
 title: "Classical Mechanics: Rigid Body Dynamics"
 description: "The inertia tensor and principal axes, Euler's equations, Euler angles and quaternions, free and heavy symmetric tops, the tennis-racket theorem, energy dissipation, and rolling constraints."
 permalink: /docs/physics/classical-mechanics/rigid-body-dynamics.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Classical Mechanics](./) &raquo; Rigid Body Dynamics
 
 A **rigid body** is a system of particles whose mutual distances are fixed. Its configuration is specified by six numbers: three for the position of a reference point (usually the center of mass) and three for the orientation. The center of mass obeys $\vec{F}_{\text{ext}} = M\ddot{\vec{R}}_{\text{cm}}$, as in [Newtonian mechanics](newtonian.html#linear-momentum-and-the-center-of-mass); this page is about the other three, the rotational degrees of freedom. It covers the inertia tensor and principal axes, Euler's equations, orientation coordinates (Euler angles and quaternions), the free and heavy symmetric tops, the stability of free rotation, and rolling constraints.
 

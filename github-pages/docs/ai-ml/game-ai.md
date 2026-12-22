@@ -3,12 +3,6 @@ layout: docs
 title: Game AI Systems
 description: "Reference for real-time game AI: agent architecture, perception, decision making (FSMs, behavior trees, StateTree, utility AI, GOAP, HTN), navigation and pathfinding, steering and crowds, tactical reasoning, machine learning and LLM-driven characters, engine support, and performance budgeting."
 permalink: /docs/ai-ml/game-ai.html
-parent: AI/ML Documentation
-nav_order: 9
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "robot"
 ---
 
 **Game AI** is the set of techniques that make non-player characters (NPCs) and game systems behave believably in real time. It overlaps with academic AI (search, planning, machine learning) but has different goals: an enemy should be readable, beatable, and fun, and every agent must do its thinking within a small slice of a 16 ms (60 fps) or 33 ms (30 fps) frame. This page covers how an agent is structured, the main decision-making architectures and when to choose each, navigation from navmesh generation to crowd avoidance, tactical reasoning, where machine learning and language models are actually used in shipped games, what the major engines provide, and how to keep hundreds of agents inside a frame budget.

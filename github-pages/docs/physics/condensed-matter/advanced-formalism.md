@@ -3,11 +3,7 @@ layout: docs
 title: "Condensed Matter: Graduate-Level Formalism"
 description: "The graduate toolkit of condensed matter physics: second quantization, many-body Green's functions, topological band theory, BdG and Ginzburg-Landau theory, quantum Hall field theory, DMFT, topological order, quantum criticality, effective field theory, and numerical methods."
 permalink: /docs/physics/condensed-matter/advanced-formalism.html
-toc: true
-toc_sticky: true
 ---
-
-[Condensed Matter Physics](./) &raquo; Graduate-Level Formalism
 
 This page is the theory-first companion to the [Condensed Matter hub](./). It
 collects the graduate-level machinery that the narrative pages use informally:
@@ -1033,12 +1029,6 @@ $\mathbf{q} = \mathbf{k}_f - \mathbf{k}_i$ between regions of high spectral weig
 7. L. Balents, C. R. Dean, D. K. Efetov, A. F. Young, "Superconductivity and strong correlations in moiré flat bands," *Nat. Phys.* 16, 725 (2020).
 8. U. Schollwöck, "The density-matrix renormalization group in the age of matrix product states," *Ann. Phys.* 326, 96 (2011).
 
----
-
-<div class="page-nav" style="display: flex; justify-content: space-between; margin-top: 2rem;">
-  <a href="emergent-phases.html">&larr; Superconductivity, Quantum Hall &amp; Topological Phases</a>
-  <a href="./">Condensed Matter Physics (Hub) &rarr;</a>
-</div>
 
 ## See Also
 

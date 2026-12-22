@@ -2,14 +2,8 @@
 layout: docs
 title: Observability
 permalink: /docs/observability/
-hide_title: true
-toc: false  # Index pages typically don't need TOC
+description: "Metrics, logs, and traces — understanding the internal state of production systems from their external output"
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Observability</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Metrics, logs, and traces — understanding the internal state of production systems from their external output</p>
-</div>
 
 **Observability** is the degree to which the internal state of a running system can be inferred from the telemetry it emits — metrics, logs, traces, and increasingly continuous profiles — without shipping new code to ask a new question. This hub defines the term, contrasts it with monitoring, describes each telemetry signal and how the signals are correlated, introduces OpenTelemetry as the now-standard instrumentation layer, and covers the SLI/SLO/error-budget framework that turns telemetry into operational decisions. Each signal has its own page:
 

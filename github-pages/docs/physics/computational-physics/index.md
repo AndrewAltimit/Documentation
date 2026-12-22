@@ -3,14 +3,7 @@ layout: docs
 title: Computational Physics
 description: "Numerical methods for physics: discretization and error, quadrature, differentiation, root finding, ODE and PDE solvers, stability, and verification — with a guide to the Monte Carlo, quantum, FEM/CFD, electronic-structure, HPC, and machine-learning pages."
 permalink: /docs/physics/computational-physics/
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Computational Physics</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Where physics meets computation, using numerical algorithms and simulations to solve problems beyond analytical reach.</p>
-</div>
 
 **Computational physics** turns physical laws into algorithms and solves them numerically. It is used whenever the governing equations cannot be solved in closed form — nonlinear dynamics, many interacting particles, complicated geometries, long time evolution — and it sits alongside theory and experiment as a third way of doing physics: simulations test theories where experiments are impossible, and interpret experiments where theory is intractable.
 

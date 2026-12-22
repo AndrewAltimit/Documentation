@@ -2,11 +2,7 @@
 layout: docs
 title: "Networking: Modern Architecture & Frontiers"
 permalink: /docs/technology/networking/modern-architecture.html
-toc: true
-toc_sticky: true
 ---
-
-[Networking](./) &raquo; Modern Architecture &amp; Frontiers
 
 This page covers two things that sit above the day-to-day mechanics of networking: how real traffic behaves, and where network design is heading. It first replaces the textbook assumption of smooth, independent traffic with the models that measurement actually supports (self-similar, heavy-tailed, and modulated processes), then looks at the data-centre fabrics that AI training clusters are forcing into existence, and finally surveys the main research directions: information-centric networking, network coding, quantum networking, and 6G.
 

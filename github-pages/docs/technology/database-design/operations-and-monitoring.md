@@ -3,9 +3,6 @@ layout: docs
 title: "Database Design: Operations & Monitoring"
 description: "Operating a production database: backup strategy and RPO/RTO, PITR and incremental backups, disaster recovery, VACUUM and autovacuum tuning, connection pooling, pg_stat monitoring, capacity planning, upgrades, and incident response. PostgreSQL-centric."
 permalink: /docs/technology/database-design/operations-and-monitoring.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 <p><a href="./">&larr; Database Design</a></p>

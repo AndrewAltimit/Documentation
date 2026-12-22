@@ -3,11 +3,6 @@ layout: docs
 title: "AWS Troubleshooting & Emergency Response"
 description: "Diagnosing common AWS failures (AccessDenied, unreachable instances, throttling, memory and timeout errors, slow applications) and an ordered checklist for production incidents."
 permalink: /docs/technology/aws/troubleshooting.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "server"
 ---
 
 This page is a diagnostic reference for the failures that account for most AWS support tickets: permission errors, network reachability, API throttling, resource exhaustion in Lambda and containers, and slow applications. Each section lists the symptoms, the commands that narrow the cause, and the usual fixes. The page ends with an ordered checklist for the first hour of a production incident, including a suspected credential compromise.

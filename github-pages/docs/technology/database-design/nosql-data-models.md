@@ -3,9 +3,6 @@ layout: docs
 title: "Database Design: NoSQL Data Models"
 description: "How to model data for document, key-value, wide-column, graph, time-series, and vector stores: query-first design, partition keys, embedding vs referencing, single-table design, and choosing a model."
 permalink: /docs/technology/database-design/nosql-data-models.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 <p><a href="./">&larr; Database Design</a></p>

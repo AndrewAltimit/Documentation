@@ -3,9 +3,6 @@ layout: docs
 title: "Database Design: Distributed Transactions"
 description: "Atomic commitment across machines: two- and three-phase commit, commit over consensus (Spanner, CockroachDB), sagas, the transactional outbox, idempotency keys, distributed deadlocks and exactly-once processing."
 permalink: /docs/technology/database-design/distributed-transactions.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 <p><a href="./">&larr; Database Design</a></p>

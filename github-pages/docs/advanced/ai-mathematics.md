@@ -3,13 +3,7 @@ layout: docs
 title: "Advanced AI Mathematics"
 description: "Learning theory, optimization, information-theoretic bounds, kernels, infinite-width limits, scaling laws, and the open theoretical questions of modern deep learning."
 permalink: /docs/advanced/ai-mathematics/
-parent: "Advanced Topics"
-hide_title: true
 ---
-
-# Advanced AI Mathematics
-
-[Advanced Topics](../) &raquo; Advanced AI Mathematics
 
 <div class="advanced-note" markdown="1">
 **Graduate-level reference.** Proof-oriented treatment for ML researchers and theorists. **Prerequisites:** probability (concentration, conditional expectation), real analysis, linear algebra, and some functional analysis for the kernel sections. For an intuitive, code-first introduction start with [AI Fundamentals](../../technology/ai/) or the [Artificial Intelligence Hub](../../artificial-intelligence/); for the applied version of these ideas see [Deep Learning Theory](../../technology/ai/deep-learning-theory.html).

@@ -3,10 +3,6 @@ layout: docs
 title: Unreal Engine
 description: "Reference for Unreal Engine 5 (through 5.8): the Nanite, Lumen, and MegaLights renderer, the gameplay framework, Blueprints and C++, world building, animation, audio, networking, performance, and the road to Unreal Engine 6."
 permalink: /docs/technology/unreal.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
 
 **Unreal Engine** is Epic Games' real-time 3D engine and editor. It is used for games from indie titles to large open worlds, and outside games for film and television virtual production, architectural visualization, automotive design, and simulation. The current generation, **Unreal Engine 5** (UE5), was released in April 2022; the latest version as of September 2026 is **UE 5.8** (June 2026). UE5's defining technologies are **Nanite** virtualized geometry, **Lumen** dynamic global illumination, **Virtual Shadow Maps**, and **World Partition** streaming. Together they remove the manual level-of-detail authoring and lightmap baking that dominated UE4 production. Gameplay is written in C++ and the **Blueprint** visual scripting language. Epic announced **Unreal Engine 6** in May 2026 and targets early access in late 2027.

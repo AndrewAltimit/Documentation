@@ -1,0 +1,19 @@
+---
+layout: docs
+title: Labs
+description: Every interactive figure in the notebook. Each link opens the page that explains it, at the figure.
+permalink: /docs/labs.html
+nav_exclude: true
+meta: false
+---
+{% for s in site.data.nav %}
+{%- assign labs = site.data.labs | where: "section", s.id -%}
+{%- if labs.size > 0 %}
+<h2 id="{{ s.id }}">{{ s.title }}</h2>
+<ul class="lablist" data-section="{{ s.id }}" style="max-width:none">
+{%- for l in labs %}
+  <li><a href="{{ l.url | relative_url }}"><b>{{ l.title }}</b><span>{{ l.page }}</span></a></li>
+{%- endfor %}
+</ul>
+{%- endif -%}
+{%- endfor %}

@@ -1,16 +1,8 @@
 ---
 layout: docs
 title: "AI/ML: Stable Diffusion 3 and 3.5"
-parent: AI/ML Documentation
-nav_order: 6
 permalink: /docs/ai-ml/sd3-guide.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-[AI/ML Documentation](./) &raquo; Stable Diffusion 3 Guide
 
 **Stable Diffusion 3** (SD3) and its refresh **SD3.5** are Stability AI's transformer-based text-to-image models. They replace the U-Net used by SD 1.5 and SDXL with a **Multimodal Diffusion Transformer (MM-DiT)**, train it with **rectified flow**, and condition it on three text encoders including T5-XXL. This page covers the architecture, the flow-matching objective, the model variants and their settings, licensing, and where the family sits relative to SDXL and FLUX as of late 2026.
 

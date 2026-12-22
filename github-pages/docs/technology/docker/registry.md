@@ -3,12 +3,7 @@ layout: docs
 title: "Docker: Registries & Supply-Chain Security"
 description: "How OCI registries store and address images, tags versus digests, choosing and operating a registry, and the supply-chain controls that prove what you ship: signing with cosign and Notation, SBOMs, vulnerability scanning, and SLSA provenance."
 permalink: /docs/technology/docker/registry.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Docker](./) &raquo; Registries &amp; Supply-Chain Security
 
 A registry is where images live between `docker build` and `docker run`. What runs in production, what a scanner reports, and what an auditor accepts all depend on the integrity of that distribution step. This page covers how registries store and address images, why deployments should use digests rather than tags, how to choose and operate a registry, and the supply-chain controls (signing, SBOMs, vulnerability scanning, and build provenance) that let you prove an image is the one your pipeline built from source you control.
 

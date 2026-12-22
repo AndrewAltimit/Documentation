@@ -3,22 +3,9 @@ layout: docs
 title: "API Design: Async & Event-Driven APIs"
 description: "Webhooks, Server-Sent Events, WebSockets, WebTransport, long polling, async request-reply, event streams, CloudEvents and AsyncAPI, plus the delivery semantics that keep them correct."
 permalink: /docs/api-design/async-and-events.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[API Design](./) &raquo; Async &amp; Event-Driven APIs
 
 A request-response API answers a question and hangs up. Many integrations need the opposite: the server learns something (a payment cleared, a build finished, a price moved) and needs to tell the client **when it happens**, not when the client next asks. This page covers the asynchronous API styles that do this: **long polling**, **webhooks**, **Server-Sent Events**, **WebSockets**, **WebTransport**, the **async request-reply** pattern for slow operations, and **event/streaming APIs** over brokers. It then covers the contracts that describe them (**CloudEvents**, **AsyncAPI**) and the delivery semantics (at-least-once, idempotency, ordering, acknowledgement) that decide whether an async API is correct.
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## Why Asynchronous APIs
 

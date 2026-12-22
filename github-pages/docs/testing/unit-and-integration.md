@@ -2,22 +2,9 @@
 layout: docs
 title: "Testing: Unit & Integration"
 permalink: /docs/testing/unit-and-integration.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Testing Hub](./) &raquo; Unit &amp; Integration
 
 **Unit tests** exercise a small piece of behavior in isolation; **integration tests** wire real collaborators — databases, queues, HTTP servers — together and check the seams between them. Between them they catch the large majority of bugs a test suite ever finds. This page covers how to write both well: test structure, test doubles and when to use each, test-driven development, fixtures and test data, integration testing against real dependencies, what code coverage does and does not measure, running the suite in CI, and diagnosing flaky tests. Techniques that go beyond hand-written examples (property-based testing, fuzzing, mutation testing, contract testing) are on [Advanced Testing](advanced-testing.html); the shape of the overall suite is discussed on the [Testing Hub](./#the-shape-of-a-test-suite).
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## Unit Tests
 

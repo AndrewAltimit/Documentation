@@ -3,9 +3,6 @@ layout: docs
 title: "Database Design: Storage Engines & Recovery"
 description: "How databases lay data out on disk and survive crashes: pages and heap files, the buffer pool, B+ trees, LSM trees and compaction, row vs. column storage, write-ahead logging, checkpoints, and ARIES-style recovery."
 permalink: /docs/technology/database-design/storage-internals.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 <p><a href="./">&larr; Database Design</a></p>

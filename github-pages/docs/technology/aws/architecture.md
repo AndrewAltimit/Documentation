@@ -3,11 +3,6 @@ layout: docs
 title: "AWS Architecture Patterns & Case Studies"
 description: "Well-Architected principles, six reference architectures from static sites to multi-Region active-active, and documented lessons from Netflix, Slack, Prime Video, and AWS's own outages."
 permalink: /docs/technology/aws/architecture.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "server"
 ---
 
 Individual AWS services are building blocks; reliability, cost, and operability come from how they are assembled. This page starts with the principles AWS and its large customers design against, then walks through six reference architectures in rough order of complexity, and closes with publicly documented case studies whose lessons generalize. Service details are on the [Compute](compute.html), [Database](databases.html), [Networking](networking.html), and [Storage](storage.html) pages; general theory is in [Resilience Patterns](../../distributed-systems/resilience-patterns.html).

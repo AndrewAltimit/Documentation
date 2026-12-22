@@ -3,11 +3,7 @@ layout: docs
 title: "Relativity: Toward Quantum Gravity"
 description: "Why general relativity and quantum field theory conflict, why perturbative quantum gravity is non-renormalizable, the main research programs (strings, loops, asymptotic safety, causal sets, CDT), holography, and the current experimental situation."
 permalink: /docs/physics/relativity/quantum-gravity.html
-toc: true
-toc_sticky: true
 ---
-
-[Relativity](./) &raquo; Toward Quantum Gravity
 
 ## Toward Quantum Gravity
 

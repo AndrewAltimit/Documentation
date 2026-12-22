@@ -3,14 +3,7 @@ layout: docs
 title: Please Build
 description: "Please (plz), Thought Machine's Bazel-style build system for polyglot monorepos: build graph and labels, plugins, configuration, BUILD rules, testing, CI, remote caching and execution, querying, and migration."
 permalink: /docs/technology/please-build.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
-hide_title: true
 ---
-
-[Technology](./) &raquo; Please Build
 
 **Please** (command `plz`) is an open-source build system from Thought Machine. It follows the model of Google's Blaze/Bazel: every target declares its inputs and dependencies in a `BUILD` file, Please assembles those declarations into a dependency graph, and it rebuilds only the targets whose inputs have changed. Each action runs in its own isolated directory, and outputs are cached by the hash of their inputs. Language support comes from versioned **plugins** (Go, Python, Java, C/C++, protobuf, and more), so one tool builds and tests a polyglot monorepo. Please is written in Go, ships as a single self-updating binary, and runs on Linux and macOS.
 

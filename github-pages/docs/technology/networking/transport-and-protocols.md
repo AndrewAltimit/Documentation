@@ -3,12 +3,7 @@ layout: docs
 title: "Networking: Transport & Application Protocols"
 description: "TCP reliability and congestion control (Reno, CUBIC, BBR, ECN/L4S), UDP, QUIC, and the application protocols built on them: HTTP/1.1 to HTTP/3, TLS, DNS, DHCP, and SSH."
 permalink: /docs/technology/networking/transport-and-protocols.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Networking](./) &raquo; Transport &amp; Application Protocols
 
 The network layer delivers packets to a host; the **transport layer** delivers them to the right application and decides what "delivery" means — reliable and ordered (TCP), best-effort (UDP), or reliable, multiplexed and encrypted over UDP (QUIC). This page covers how TCP achieves reliability, how its congestion control keeps the internet stable, why new protocols are built on UDP, and the application protocols most traffic depends on: HTTP, TLS, DNS, DHCP, and SSH.
 

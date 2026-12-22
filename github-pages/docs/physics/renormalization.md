@@ -3,13 +3,9 @@ layout: docs
 title: "QFT: Renormalization & the Renormalization Group"
 permalink: /docs/physics/renormalization.html
 description: "Why loop integrals diverge, how regularization and counterterms turn them into finite predictions, how couplings run under the renormalization group, and the Wilsonian and effective-field-theory view that explains why it all works."
-toc: true
-toc_sticky: true
 ---
 
 ## Renormalization & the Renormalization Group
-
-[Quantum Field Theory](quantum-field-theory.html) &raquo; Renormalization &amp; the Renormalization Group
 
 **Renormalization** is the procedure that turns the divergent loop integrals of quantum field theory into finite predictions. The key point is that the masses and couplings written in a Lagrangian are not the quantities experiments measure. Measured values include the effects of virtual particles and depend on the energy scale at which they are probed. Once the theory is written in terms of measured quantities, the infinities cancel. What remains is the **renormalization group** (RG): the scale dependence ("running") of couplings, which accounts for asymptotic freedom in QCD, the growth of the fine-structure constant at high energy, and the universality of critical phenomena. In Wilson's formulation, renormalizability stops being a requirement placed on fundamental theories. It becomes a statement about which interactions survive at low energies, and this is the basis of [effective field theory](#effective-field-theory-the-modern-viewpoint). This page assumes the Feynman-diagram machinery of [Path Integrals & Methods](qft-methods.html).
 

@@ -3,11 +3,7 @@ layout: docs
 title: "AI: Loss Functions & Objectives"
 description: "Regression, classification, metric-learning, ranking, distillation, language-model, preference, and generative objectives: what each assumes, how its gradient behaves, and when to use it."
 permalink: /docs/technology/ai/loss-functions.html
-toc: true
-toc_sticky: true
 ---
-
-[AI & Machine Learning](./) › Loss Functions & Objectives
 
 A **loss function** (or objective) is the scalar a model is trained to minimize. After the choice of architecture and data it is the most consequential design decision in a learning system: it defines what "good" means, determines the gradients that flow during backpropagation, and implicitly encodes assumptions about noise, label distribution, and the geometry of the output space. The same network trained with mean-squared error and with cross-entropy learns different things. This page covers the major families — regression, classification, metric and contrastive learning, ranking, knowledge distillation, language-model and preference objectives, and generative objectives — with the probabilistic reasoning behind each and guidance on choosing among them.
 

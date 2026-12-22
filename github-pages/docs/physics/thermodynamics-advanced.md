@@ -3,13 +3,7 @@ layout: docs
 title: "Thermodynamics: Advanced Topics"
 description: Graduate-level thermodynamics — Legendre structure of the potentials, Maxwell relations and stability, statistical ensembles and fluctuations, critical phenomena and the renormalization group, non-equilibrium and stochastic thermodynamics, fluctuation theorems, information and quantum thermodynamics.
 permalink: /docs/physics/thermodynamics-advanced.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-[Thermodynamics](./thermodynamics.html) &raquo; Advanced Topics
 
 This page continues [Thermodynamics](./thermodynamics.html) at graduate level. It assumes the four laws, the potentials $U, H, F, G$, and the engine cycles, and covers: the Legendre-transform structure of equilibrium thermodynamics, with the Maxwell relations, Jacobian methods, and stability conditions; the link to statistical ensembles and equilibrium fluctuations; continuous phase transitions, critical exponents, and the renormalization group; and thermodynamics away from equilibrium, from Onsager's linear response to the fluctuation theorems, stochastic thermodynamics, the thermodynamics of information, and quantum thermodynamics. For microscopic derivations see [Statistical Mechanics](statistical-mechanics/) and [Phase Transitions and Advanced Topics](statistical-mechanics/phase-transitions-and-advanced.html).
 

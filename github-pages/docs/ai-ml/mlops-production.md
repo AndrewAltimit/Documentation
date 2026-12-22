@@ -3,14 +3,7 @@ layout: docs
 title: "AI/ML: MLOps & Production"
 description: "Running ML models in production: data and pipeline versioning, experiment tracking, model registries with aliases, CI/CD and continuous training, serving on Kubernetes, canary and A/B rollouts, drift monitoring, retraining and rollback, and LLM-specific operations."
 permalink: /docs/ai-ml/mlops-production.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "robot"
-hide_title: true
 ---
-
-[AI/ML Documentation](./) &raquo; MLOps &amp; Production
 
 **MLOps** is the practice of building, deploying, and operating machine-learning models reliably. A conventional service depends on code. An ML service depends on **code, data, and model artifacts**, and all three change over time. MLOps keeps that three-way dependency reproducible (any model can be rebuilt), gated (no model ships without passing checks), and observable (degradation is detected and acted on). This page covers the lifecycle end to end: data and pipeline versioning, experiment tracking, the model registry, CI/CD and continuous training, serving, progressive rollout and A/B testing, drift monitoring, retraining and rollback, and the additional concerns of serving large language models. Tool references reflect the ecosystem as of late 2026.
 

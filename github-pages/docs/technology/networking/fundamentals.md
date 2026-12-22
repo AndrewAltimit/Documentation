@@ -2,8 +2,6 @@
 layout: docs
 title: "Networking: Layers & Addressing"
 permalink: /docs/technology/networking/fundamentals.html
-toc: true
-toc_sticky: true
 ---
 
 [Networking](./)

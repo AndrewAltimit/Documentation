@@ -3,14 +3,7 @@ layout: docs
 title: Docker
 description: "Docker and OCI containers: fundamentals, storage and security, Dockerfiles, networking, registries and supply-chain security, and production patterns."
 permalink: /docs/technology/docker/
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #0066cc 0%, #00aaff 100%); color: white; padding: 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.25rem;">Containers</h1>
-  <p style="font-size: 1.1rem; margin-top: 0.5rem; opacity: 0.9;">Build, ship, and run anywhere</p>
-</div>
 
 Docker is a platform for building, distributing, and running applications as **containers**: isolated Linux processes that carry their own filesystem, packaged as portable, content-addressed **images**. The Docker Engine (open source, from the Moby project), the `docker` CLI, BuildKit, and Compose together cover the whole path from source code to a running service, and the image and runtime formats they use are the vendor-neutral [OCI](https://opencontainers.org/) standards shared with Kubernetes, Podman, and every major cloud.
 

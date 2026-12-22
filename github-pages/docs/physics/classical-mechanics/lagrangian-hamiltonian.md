@@ -3,11 +3,7 @@ layout: docs
 title: "Classical Mechanics: Lagrangian & Hamiltonian Mechanics"
 description: "Hamilton's principle, the Euler-Lagrange equations, constraints, Noether's theorem, Hamilton's equations, phase space, Poisson brackets, canonical transformations, action-angle variables, and Hamilton-Jacobi theory."
 permalink: /docs/physics/classical-mechanics/lagrangian-hamiltonian.html
-toc: true
-toc_sticky: true
 ---
-
-[Classical Mechanics](./) &raquo; Lagrangian &amp; Hamiltonian Mechanics
 
 **Analytical mechanics** reformulates Newton's laws in terms of scalar energy functions instead of vector forces. The **Lagrangian** formulation derives equations of motion from a single variational principle in any convenient coordinates, eliminating constraint forces and exposing the link between symmetries and conservation laws. The **Hamiltonian** formulation recasts the same dynamics as a flow in phase space, which is the natural setting for statistical mechanics, chaos theory, perturbation theory, and quantization. This page covers both, ending with Hamilton-Jacobi theory and the route to quantum mechanics. The deeper geometric structure (symplectic forms, bundles, geometric phases) is treated in [Geometric Formalism](geometric-mechanics.html).
 

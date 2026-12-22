@@ -3,11 +3,7 @@ layout: docs
 title: "Relativity: Gravitational Waves"
 description: "Gravitational waves from linearized gravity to detection: gauge choices, the TT gauge and two polarizations, the quadrupole formula, compact-binary inspirals, interferometric detectors, and the observational record through the end of LIGO-Virgo-KAGRA's O4 run."
 permalink: /docs/physics/relativity/gravitational-waves.html
-toc: true
-toc_sticky: true
 ---
-
-[Relativity](./) &raquo; Gravitational Waves
 
 ## Gravitational Waves
 

@@ -3,11 +3,7 @@ layout: docs
 title: "Relativity: Tensor Formalism & the Field Equations"
 description: "The differential geometry of general relativity: manifolds, tensors, the metric, the Levi-Civita connection, geodesics, curvature, Killing vectors, and two derivations of the Einstein field equations, with a worked 2-sphere example and SymPy code."
 permalink: /docs/physics/relativity/tensor-formalism.html
-toc: true
-toc_sticky: true
 ---
-
-[Relativity](./) &raquo; Tensor Formalism &amp; the Field Equations
 
 ## Tensor Formalism & the Field Equations
 

@@ -3,13 +3,7 @@ layout: docs
 title: "QFT: Modern Frontiers"
 description: Research frontiers of quantum field theory — on-shell scattering amplitudes and the double copy, the conformal bootstrap, AdS/CFT and holography, black-hole information and islands, anomalies and generalized symmetries, and the connections to quantum gravity.
 permalink: /docs/physics/qft-frontiers.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "rocket"
 ---
-
-[Physics](./) &raquo; [Quantum Field Theory](quantum-field-theory.html) &raquo; Modern Frontiers
 
 The textbook formulation of quantum field theory — a Lagrangian, Feynman diagrams, renormalization — is complete enough to compute almost anything measured at colliders, yet much of the research of the past three decades has come from **reformulations that avoid it**. Scattering amplitudes turn out to be far simpler than the diagrams that compute them; conformal field theories can be solved from consistency conditions alone; strongly coupled gauge theories can be equivalent to gravity in one extra dimension; and the notion of symmetry itself has been generalized. This page surveys those frontiers at a level that assumes the [main QFT pages](quantum-field-theory.html): gauge theory, the path integral, renormalization, and spontaneous symmetry breaking.
 

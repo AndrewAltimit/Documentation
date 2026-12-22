@@ -3,12 +3,7 @@ layout: docs
 title: "Docker: Storage & Security"
 description: "Persisting container data with volumes, bind mounts, tmpfs, and image mounts; backup and restore; and defense-in-depth hardening of Docker images, builds, secrets, the runtime, and the host."
 permalink: /docs/technology/docker/storage-security.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Docker](./) &raquo; Storage &amp; Security
 
 Storage decides what survives when a container is removed; security decides who and what can reach that data, and the host, while the container runs. The two are coupled: a database volume that outlives its container is the most valuable thing an attacker can reach, and a secret copied into an image layer is a storage decision with a security consequence. This page covers Docker's mount types, backup and restore, and the layered controls that harden images, builds, secrets, the container runtime, and the host. Network isolation, also a security control, has its own page: [Docker: Networking](docker-networking.html).
 

@@ -3,11 +3,7 @@ layout: docs
 title: "Classical Mechanics: Newtonian Mechanics & Conservation Laws"
 description: "Newton's laws, inertial and non-inertial frames, kinematics, work and energy, momentum and collisions, angular momentum, fixed-axis rotation, gravitation, and the Kepler problem."
 permalink: /docs/physics/classical-mechanics/newtonian.html
-toc: true
-toc_sticky: true
 ---
-
-[Classical Mechanics](./) &raquo; Newtonian Mechanics &amp; Conservation Laws
 
 **Newtonian mechanics** describes motion in terms of forces acting on bodies in three-dimensional space with an absolute time. It covers everyday speeds and scales, from projectiles to planetary orbits, and is the starting point for the analytical formulations of [Lagrange and Hamilton](lagrangian-hamiltonian.html). This page covers Newton's laws and reference frames, kinematics, work and energy, the three conservation laws, fixed-axis rotation, and universal gravitation with the Kepler problem. Oscillations are introduced briefly and developed in [Oscillations &amp; Waves](waves.html); three-dimensional rotation is in [Rigid Body Dynamics](rigid-body-dynamics.html).
 

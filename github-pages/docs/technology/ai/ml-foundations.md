@@ -3,11 +3,7 @@ layout: docs
 title: "AI: Machine Learning Foundations"
 description: "Statistical learning theory, optimization, regularization, kernel methods, Gaussian processes, and variational inference: the classical foundations under modern machine learning."
 permalink: /docs/technology/ai/ml-foundations.html
-toc: true
-toc_sticky: true
 ---
-
-[AI & Machine Learning](./) › Machine Learning Foundations
 
 This page covers the ideas that every later model depends on. It explains why a model fitted to finite data can generalize (statistical learning theory), how parameters are found in practice (optimization and regularization), and what three classical frameworks reveal about modern systems: kernel methods, Gaussian processes, and variational inference. The treatment is precise but proof-light. Formal statements and proofs are in [AI Mathematics](../../advanced/ai-mathematics/), and the standard algorithms (linear models, trees, boosting, SVMs, clustering) are on [Core ML Algorithms](core-ml-algorithms.html).
 

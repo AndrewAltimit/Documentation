@@ -3,22 +3,9 @@ layout: docs
 title: "API Design: GraphQL"
 description: "GraphQL schemas, operations, resolver execution, the N+1 problem and DataLoader, federation and composite schemas, pagination, caching, trusted documents, security, and tradeoffs against REST."
 permalink: /docs/api-design/graphql.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[API Design](./) &raquo; GraphQL
 
 **GraphQL** is a query language for APIs and a runtime for executing those queries. The server publishes one strongly typed **schema** describing every type and field it can return. Clients send documents to a single endpoint and select exactly the fields they need, and the response has the same shape as the query. Over-fetching and under-fetching go away, many round trips collapse into one, and the schema documents itself. The server pays for this: it implements a **resolver** per field, has to defend against the N+1 query explosion that field-by-field execution invites, and gives up the HTTP caching REST gets from URLs. This page covers the type system, the three operation types, execution and resolvers, DataLoader, federation, pagination, caching and trusted documents, the HTTP transport, security, and when GraphQL is worth it.
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## Overview
 

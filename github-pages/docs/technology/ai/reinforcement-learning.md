@@ -3,11 +3,7 @@ layout: docs
 title: "AI: Reinforcement Learning"
 description: "Markov decision processes, dynamic programming, TD learning, deep Q-networks, policy gradients and PPO, model-based and offline RL, and reinforcement learning for language models (RLHF, RLVR, GRPO)."
 permalink: /docs/technology/ai/reinforcement-learning.html
-toc: true
-toc_sticky: true
 ---
-
-[AI & Machine Learning](./) › Reinforcement Learning
 
 **Reinforcement learning (RL)** is the part of machine learning that learns *behavior* from interaction. An **agent** acts in an **environment**, observes the resulting states, and receives scalar **rewards**. It is never told the correct action, and rewards may be sparse, delayed, and noisy. The goal is a **policy** that maximizes cumulative reward. This page covers the formalism (Markov decision processes and the Bellman equations), planning with a known model (dynamic programming), learning without one (temporal-difference learning and Q-learning), deep RL (DQN, policy gradients, actor-critic, PPO, SAC), model-based and offline RL, and RL for large language models, where RLHF and RL from verifiable rewards (RLVR) now train assistants and reasoning models. The standard textbook is Sutton and Barto, *Reinforcement Learning: An Introduction* (2nd ed., 2018). Its authors received the 2024 ACM Turing Award for founding the field.
 

@@ -3,11 +3,7 @@ layout: docs
 title: "Classical Mechanics: Oscillations & Waves"
 description: "The harmonic oscillator, damping and resonance, coupled oscillators and normal modes, the wave equation, reflection and impedance, dispersion and group velocity, Fourier analysis, and nonlinear waves."
 permalink: /docs/physics/classical-mechanics/waves.html
-toc: true
-toc_sticky: true
 ---
-
-[Classical Mechanics](./) &raquo; Oscillations &amp; Waves
 
 An **oscillation** is periodic motion about a stable equilibrium; a **wave** is a disturbance that propagates through a medium made of many coupled oscillating elements. This page develops both from a single chain of ideas: the harmonic oscillator and its damped and driven forms, coupled oscillators and normal modes, the continuum limit that yields the wave equation, and the phenomena the wave equation supports (standing waves, reflection, dispersion, energy transport, Fourier decomposition). It ends where the small-amplitude approximation fails, with shocks and solitons.
 

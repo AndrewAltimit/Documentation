@@ -3,15 +3,7 @@ layout: docs
 title: Model Types Explained
 description: "The components of a text-to-image pipeline (denoiser, text encoder, VAE) and the add-ons that modify them (LoRA, ControlNet, image adapters, embeddings), with file formats, precision variants, and compatibility rules."
 permalink: /docs/ai-ml/model-types.html
-parent: AI/ML Documentation
-nav_order: 5
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-[AI/ML Documentation](./) &raquo; Model Types Explained
 
 A diffusion image generator is not one file. It is a pipeline of separately trained networks: a **text encoder** that turns the prompt into embeddings, a **denoiser** (U-Net or diffusion transformer) that generates in a compressed latent space, and a **VAE** that decodes latents into pixels. Around that core sit **add-ons**: LoRAs and other adapters that change the denoiser's behavior, and control models that steer it with images. This page explains what each component is, how the model families differ, which file formats and precisions you will run into, and what is compatible with what.
 

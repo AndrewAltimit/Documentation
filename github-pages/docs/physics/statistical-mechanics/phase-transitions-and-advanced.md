@@ -3,8 +3,6 @@ layout: docs
 title: "Statistical Mechanics: Phase Transitions & Graduate Formalism"
 description: "Phase transitions, Landau theory, critical exponents and universality, the renormalization group, exact solutions, linear response, stochastic thermodynamics, quantum thermalization, computational methods, and a graduate field-theory reference."
 permalink: /docs/physics/statistical-mechanics/phase-transitions-and-advanced.html
-toc: true
-toc_sticky: true
 ---
 
 [Statistical Mechanics](./)

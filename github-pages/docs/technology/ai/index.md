@@ -3,14 +3,7 @@ layout: docs
 title: AI & Machine Learning
 description: "Technical reference for machine learning and AI: learning theory, classical algorithms, deep learning, loss functions, fine-tuning, reinforcement learning, generative models, and frontier research and ethics."
 permalink: /docs/technology/ai/
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">AI &amp; Machine Learning</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">From the mathematics of learning to frontier research and ethics.</p>
-</div>
 
 This is the technical reference for machine learning on this site. It covers the statistical foundations of learning, the classical algorithms that still dominate tabular data, the theory and architectures of deep learning, the objectives models are trained on, how pretrained models are adapted and aligned, reinforcement learning, generative models, and the research and governance questions raised by frontier systems. The pages assume comfort with linear algebra, calculus, and probability; new to the subject? Start with [AI Fundamentals (Simplified)](../ai-fundamentals-simple.html), which needs no math.
 

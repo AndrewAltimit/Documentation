@@ -3,13 +3,7 @@ layout: docs
 title: "Distributed Systems Theory"
 description: "System models, impossibility results (FLP, CAP, Two Generals), consensus (Paxos, Raft, PBFT, HotStuff, DAG BFT), consistency models, logical time, failure detectors, and formal verification."
 permalink: /docs/advanced/distributed-systems-theory/
-parent: "Advanced Topics"
-hide_title: true
 ---
-
-# Distributed Systems Theory
-
-[Advanced Topics](../) &raquo; Distributed Systems Theory
 
 <div class="advanced-note" markdown="1">
 **Graduate-level research page.** The formal theory of distributed computing — models, impossibility proofs, consensus correctness, consistency semantics, and verification. **Prerequisites:** discrete mathematics, basic probability, and some familiarity with temporal logic and [complexity theory](../complexity-theory/). For practical patterns and working code, see the [Distributed Systems Hub](../../distributed-systems/) and in particular [Consensus and Coordination](../../distributed-systems/consensus-and-coordination.html).

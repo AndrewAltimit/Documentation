@@ -3,12 +3,8 @@ layout: docs
 title: "Computational Physics: Electronic Structure Beyond DFT"
 description: "The ab initio wavefunction hierarchy (Hartree-Fock, MP2, CI, coupled cluster), multireference methods, excited states, and current developments in GPU and machine-learned electronic structure."
 permalink: /docs/physics/computational-physics/electronic-structure-beyond-dft.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-<p><a href="./">Computational Physics</a> › Electronic Structure Beyond DFT</p>
 
 **Wavefunction (*ab initio*) methods** approximate the many-electron Schrödinger equation directly instead of through an approximate density functional. They form a **systematically improvable hierarchy** — Hartree-Fock, perturbation theory, configuration interaction, coupled cluster — in which more computation buys a controlled approach to the exact answer. This page covers that hierarchy, the multireference methods needed when a single determinant is a poor starting point, excited-state methods (TD-DFT, EOM-CC, GW/BSE), practical concerns such as basis sets and local correlation, and the GPU and machine-learning developments that are reshaping the field.
 

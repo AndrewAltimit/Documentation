@@ -3,14 +3,7 @@ layout: docs
 title: Git Internals
 description: "How Git works under the hood: the object store, the commit graph, the wire protocol, and the merge, rebase, recovery and authentication machinery built on them."
 permalink: /docs/technology/git/
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Git Internals</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Architecture, algorithms, and operations of a distributed version control system</p>
-</div>
 
 **Git** is a distributed version control system written by Linus Torvalds in 2005 for Linux kernel development and maintained since then by Junio Hamano and a large contributor community. The current release line is **Git 2.55** (June 2026). At its core Git is a *content-addressable object store* (every file, directory, commit and tag is named by the hash of its bytes) with a small set of mutable *references* layered on top. Nearly every Git behaviour, from cheap branches to the recoverability of "lost" commits, follows from that design.
 

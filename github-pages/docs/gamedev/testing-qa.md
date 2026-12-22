@@ -3,14 +3,7 @@ layout: docs
 title: "Game Dev: Testing & QA"
 description: "Quality assurance for games: playtesting, automated unit/integration/replay tests, performance and soak testing, bug triage, console certification, and live telemetry."
 permalink: /docs/gamedev/testing-qa.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-# Testing & QA
-
-[Game Development](./) &raquo; Testing &amp; QA
 
 **Game quality assurance** combines human judgment with automation to find defects in software that is large, stateful, real-time, frequently non-deterministic, and judged as much on feel as on correctness. A regression in a business application produces a wrong number; a regression in a game can be a soft-lock that traps a player, a physics edge case that launches the character out of the level, or a slow memory leak that crashes a console after six hours of play — failures that ordinary unit tests rarely catch.
 

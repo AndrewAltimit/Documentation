@@ -3,11 +3,7 @@ layout: docs
 title: "AI: Core ML Algorithms"
 description: "Reference for the classical machine-learning toolbox: linear and logistic regression, decision trees, random forests, gradient boosting, SVMs, k-NN, clustering, dimensionality reduction, and tabular foundation models, with current scikit-learn code."
 permalink: /docs/technology/ai/core-ml-algorithms.html
-toc: true
-toc_sticky: true
 ---
-
-[AI & Machine Learning](./) › Core ML Algorithms
 
 This page is a reference to the classical machine-learning algorithms: linear and logistic regression, decision trees, random forests, gradient boosting (XGBoost, LightGBM, CatBoost, and scikit-learn's histogram booster), support vector machines, k-nearest neighbors, clustering, and dimensionality reduction. Each section gives the model's form, how it is fitted, the knobs that matter, and a short, runnable example. The last sections cover how to combine models, how to avoid the evaluation mistakes that invalidate most tabular results, and where the newer tabular foundation models fit.
 

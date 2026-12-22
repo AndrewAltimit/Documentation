@@ -3,13 +3,7 @@ layout: docs
 title: "Automata Theory & Formal Languages"
 description: "Finite automata, regular expressions, grammars, pushdown automata, Turing machines, the Chomsky hierarchy, and the limits of computation: the halting problem and Rice's theorem."
 permalink: /docs/advanced/automata-and-formal-languages/
-parent: "Advanced Topics"
-hide_title: true
 ---
-
-# Automata Theory &amp; Formal Languages
-
-[Advanced Topics](../) &raquo; Automata Theory &amp; Formal Languages
 
 <div class="advanced-note" markdown="1">
 **Graduate-level reference.** **Prerequisites:** discrete mathematics, sets and functions, proof by induction and contradiction. For resource-bounded computation (P, NP, PSPACE) see [Complexity Theory](../complexity-theory/).

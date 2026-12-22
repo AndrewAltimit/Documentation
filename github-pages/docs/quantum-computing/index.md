@@ -2,27 +2,10 @@
 layout: docs
 title: Quantum Computing
 description: "Hub for quantum computing on this site: core concepts, the algorithm landscape, hardware platforms, error correction and the road to fault tolerance, post-quantum cryptography, and a current quick start with Qiskit, Cirq, and the Microsoft QDK."
-nav_order: 25
-has_children: true
 permalink: /docs/quantum-computing/
-hide_title: true
-toc: false  # Index pages typically don't need TOC
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #0f2027 0%, #2c5364 50%, #00c6ff 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Quantum Computing</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Computation with superposition, entanglement, and interference</p>
-</div>
 
 **Quantum computing** processes information stored in quantum states. A register of $n$ qubits is described by $2^n$ complex amplitudes. Gates manipulate the amplitudes, and quantum algorithms arrange for **interference** to concentrate probability on correct answers before measurement. For certain problems this gives provable speedups: exponential for factoring and for simulating quantum systems, and quadratic for unstructured search. For most everyday workloads it offers nothing. This hub summarizes the field as of late 2026 and points to the detailed pages on this site.
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## Pages in This Section
 

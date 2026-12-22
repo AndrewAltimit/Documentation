@@ -4,8 +4,6 @@ title: Git Crash Course
 permalink: /docs/technology/git-crash-course.html
 description: A guided first pass through Git — the three-area model, setup and authentication, the commit loop, branches, remotes, pull requests, conflicts and recovering from mistakes.
 section: technology
-toc: true
-toc_sticky: true
 ---
 
 This page is a first walkthrough of Git for people new to it. It follows the order in which you actually use Git — set up, create a repository, commit, branch, sync with a remote, open a pull request — and ends with fixing common mistakes and resolving conflicts. Commands reflect Git 2.55 (June 2026); anything older than about Git 2.30 may lack some of them. The Git pages on this site divide up as follows:

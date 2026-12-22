@@ -2,12 +2,7 @@
 layout: docs
 title: "Observability: Distributed Tracing"
 permalink: /docs/observability/tracing.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Observability](./) &raquo; Distributed Tracing
 
 **Distributed tracing** records the path of a single request through every service, queue, and datastore it touches, and reassembles that path into one timeline. This page covers the trace data model, context propagation (W3C Trace Context), OpenTelemetry and its Collector, the major open-source backends, head- and tail-based sampling, and how traces connect to metrics, logs, and profiles. It reflects OpenTelemetry and backend behavior as of late 2026.
 

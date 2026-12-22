@@ -3,13 +3,7 @@ layout: docs
 title: "Category Theory & Type Theory"
 description: "Categories, functors, adjunctions and monads; the lambda calculus and type systems; Curry-Howard-Lambek; dependent types, HoTT, and modern proof assistants."
 permalink: /docs/advanced/category-and-type-theory/
-parent: "Advanced Topics"
-hide_title: true
 ---
-
-# Category Theory &amp; Type Theory
-
-[Advanced Topics](../) &raquo; Category Theory &amp; Type Theory
 
 <div class="advanced-note" markdown="1">
 **Prerequisites:** abstract algebra (groups, monoids), naive set theory, first-order logic. Reading knowledge of a typed functional language (Haskell, OCaml, Lean, or Agda) helps with the code examples.

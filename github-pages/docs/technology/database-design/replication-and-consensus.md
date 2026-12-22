@@ -3,9 +3,6 @@ layout: docs
 title: "Database Design: Replication & Consensus"
 description: "How databases keep copies of data on several machines: replication topologies, physical vs. logical replication, synchronous vs. asynchronous commit, replication lag, Raft and Paxos, failover, quorum systems, and log-based cloud storage."
 permalink: /docs/technology/database-design/replication-and-consensus.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 <p><a href="./">&larr; Database Design</a></p>

@@ -3,14 +3,7 @@ layout: docs
 title: "Game Dev: Save Systems & Persistence"
 description: "Designing game save systems: what to persist, serialization formats, save/runtime model separation, versioning and migration, autosave, cloud sync and conflict resolution, and crash-safe atomic writes."
 permalink: /docs/gamedev/save-systems.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-# Save Systems & Persistence
-
-[Game Development](./) &raquo; Save Systems & Persistence
 
 A **save system** converts the in-memory state of a running game into durable bytes and back again. The difficulty is not the encoding — any serializer can write JSON — but everything around it: the file must be readable by builds that did not exist when it was written, must survive a crash or power loss in the middle of a write, and may be edited on two devices that later have to agree. In practice a save file behaves like a very small database, with a schema, migrations, a durability protocol, and a replication story.
 

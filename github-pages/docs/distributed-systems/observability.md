@@ -2,24 +2,11 @@
 layout: docs
 title: "Distributed Systems: Observability"
 permalink: /docs/distributed-systems/observability.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Distributed Systems Hub](./) &raquo; Observability
 
 In a distributed system a single user request crosses many processes, hosts, and queues, each with its own clock and logs, and the failure is often in the *interaction* between components rather than inside any one of them. This page covers observability from the distributed-systems angle: how request context is propagated across synchronous and asynchronous boundaries, how traces are collected and sampled at scale, how the OpenTelemetry pipeline is structured, how the signals are joined together, and how SLOs and error budgets turn telemetry into reliability decisions across chains of dependent services.
 
 Per-signal depth (PromQL and Alertmanager, log pipelines, tracing backends) is in the [Observability](../observability/) section: [Metrics](../observability/metrics.html), [Logging](../observability/logging.html), and [Tracing](../observability/tracing.html).
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## Monitoring vs Observability
 

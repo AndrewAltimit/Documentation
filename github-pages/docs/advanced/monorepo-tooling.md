@@ -2,16 +2,8 @@
 layout: docs
 title: "Monorepos: Tooling & Build Systems"
 permalink: /docs/advanced/monorepo-tooling/
-parent: "Advanced Topics"
 description: "The monorepo build-tool landscape as of 2026: Nx, Turborepo, moon, Lerna, Rush, Bazel, Buck2, and Pants, plus language-native workspaces. Covers current configuration, a feature comparison, remote caching and cache-poisoning risks, and how to choose a tool"
-hide_title: true
-toc: true
-toc_sticky: true
 ---
-
-# Monorepos: Tooling &amp; Build Systems
-
-[Monorepo Strategies](../monorepo/) &raquo; Tooling &amp; Build Systems
 
 <div class="advanced-note" markdown="1">
 **Advanced engineering deep-dive.** This page covers the tools that turn a large repository into a working monorepo. It explains the three tiers of tooling, gives current (2026) configuration for each major tool, compares them feature by feature, and ends with selection guidance. The concepts behind them (the monorepo model, trade-offs, when to adopt one) are on [Monorepo Strategies](../monorepo/). How affected-target analysis, caching, and remote execution behave at fleet scale is on [Scaling &amp; Engineering](../monorepo-scaling/).

@@ -3,12 +3,7 @@ layout: docs
 title: "Cybersecurity: Cloud & Container Security"
 description: "Shared responsibility, cloud IAM and workload identity, posture management, container image hardening, runtime confinement and detection, and Kubernetes admission control."
 permalink: /docs/technology/cybersecurity/cloud-and-container-security.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-<p class="breadcrumb"><a href="./">Cybersecurity</a> › Cloud &amp; Container Security</p>
 
 # Cloud & Container Security
 
@@ -413,12 +408,6 @@ spec:
 
 In production, extend the check to `initContainers` and `ephemeralContainers`, and roll new policies out in audit or warn mode before switching to deny. With admission policy in place, a privileged pod is rejected whether it came from an honest mistake or a compromised CI credential. Combined with image scanning and signing, runtime confinement, and detection, the cluster has a control at every stage: what is built, what is admitted, what runs, and what is observed.
 
----
-
-<div class="page-nav">
-  <span class="page-nav-prev"><a href="application-and-cloud-security.html">← Application Security</a></span>
-  <span class="page-nav-next"><a href="attacks-and-defense.html">Attacks &amp; Network Defense →</a></span>
-</div>
 
 ## See also
 

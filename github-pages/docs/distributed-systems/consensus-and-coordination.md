@@ -3,22 +3,9 @@ layout: docs
 title: "Distributed Systems: Consensus & Coordination"
 description: "CAP, PACELC and FLP; consistency models; quorum arithmetic; Paxos, Raft and Byzantine consensus; and how production systems use them."
 permalink: /docs/distributed-systems/consensus-and-coordination.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Distributed Systems Hub](./) &raquo; Consensus &amp; Coordination
 
 **Consensus** is the problem of getting a group of unreliable machines to agree on a value, or on a sequence of values, even though some of them crash and messages are delayed or lost. It underlies every replicated database, lock service, and cluster orchestrator. This page starts with the limits that make agreement hard (CAP, PACELC, FLP). It then covers the consistency guarantees a system can offer, the quorum arithmetic that makes agreement safe, the main algorithms (Paxos, Raft, and Byzantine protocols from PBFT to HotStuff), and how production systems use them in 2026. Formal proofs are on the [Distributed Systems Theory](../advanced/distributed-systems-theory/) page.
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## Why Coordination Is Hard
 

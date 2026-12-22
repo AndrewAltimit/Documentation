@@ -3,12 +3,7 @@ layout: docs
 title: "Kubernetes: Fundamentals (Part I — Architecture & Core Objects)"
 description: "Kubernetes cluster architecture, the declarative API and reconciliation loop, and the core objects: Pods, ReplicaSets, Deployments, Services, Namespaces, labels and selectors."
 permalink: /docs/technology/kubernetes/fundamentals.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Kubernetes](./) &raquo; Fundamentals
 
 This page is **Part I** of the Kubernetes fundamentals. It explains how a cluster is put together (control plane and worker nodes), the declarative model that drives it, and the objects you work with every day — Pods, ReplicaSets, Deployments, Services and Namespaces — together with the labels and selectors that connect them. Examples target Kubernetes **v1.35–v1.37**, the minor releases supported as of late 2026.
 

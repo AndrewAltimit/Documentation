@@ -3,9 +3,6 @@ layout: docs
 title: "Database Design: Data Modeling & Normalization"
 description: "Relational data modeling: keys and constraints, functional dependencies and normal forms (1NF–BCNF and beyond), relationships, hierarchies, temporal data, dimensional models, and common schema anti-patterns."
 permalink: /docs/technology/database-design/modeling.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 <p><a href="./">&larr; Database Design</a></p>

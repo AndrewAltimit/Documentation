@@ -3,12 +3,7 @@ layout: docs
 title: "Cybersecurity: Attacks & Network Defense"
 description: "Network defenses (firewalls, VPNs, IDS/IPS), Zero Trust architecture, how intrusions unfold, social engineering, supply-chain attacks and defenses (SBOM, SLSA, Sigstore), ransomware, side channels, attacks on ML systems, and physical and hardware security."
 permalink: /docs/technology/cybersecurity/attacks-and-defense.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-<p class="breadcrumb"><a href="./">Cybersecurity</a> › Attacks &amp; Network Defense</p>
 
 # Attacks & Network Defense
 
@@ -429,12 +424,6 @@ Biometrics are not secrets: faces, fingerprints, and voices are observable and r
 
 Defenses center on **presentation attack detection (PAD)**, also called liveness detection: *active* challenges (blink, turn, speak a random phrase) and *passive* signals only a live trait produces (depth from structured light or time-of-flight, blood flow, skin texture). Remote identity verification must also defend against **injection attacks**, in which synthetic video bypasses the camera entirely via a virtual camera driver. Biometrics should unlock a local credential (as with passkeys, where the biometric never leaves the device) rather than serve as a standalone remote authenticator, and stored templates should be protected or cancelable so that a database breach does not permanently compromise a trait that cannot be changed. ISO/IEC 30107-3 and the FIDO Alliance biometric certification program define how PAD performance is tested.
 
----
-
-<div class="page-nav">
-  <span class="page-nav-prev"><a href="cloud-and-container-security.html">← Cloud &amp; Container Security</a></span>
-  <span class="page-nav-next"><a href="operations-and-response.html">Security Operations &amp; Response →</a></span>
-</div>
 
 ## See also
 

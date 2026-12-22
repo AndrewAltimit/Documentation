@@ -3,12 +3,7 @@ layout: docs
 title: "CI/CD: Security, GitOps & Operations"
 description: "Pipeline threat model, secrets and OIDC federation, hardening GitHub Actions, SLSA provenance, Sigstore signing and SBOMs, GitOps, IaC pipelines, DORA metrics, self-hosted runners, and troubleshooting."
 permalink: /docs/technology/ci-cd/security-and-operations.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[CI/CD](./) ›
 
 # Security, GitOps & Operations
 
@@ -487,13 +482,6 @@ it('expires after 1 hour', () => {
 - The annual DORA *State of DevOps / AI-assisted Software Development* reports ([dora.dev](https://dora.dev/)).
 - SLSA specification ([slsa.dev](https://slsa.dev/)) and Sigstore documentation ([docs.sigstore.dev](https://docs.sigstore.dev/)).
 - GitHub's *Security hardening for GitHub Actions* guide in the official Actions documentation.
-
----
-
-<nav class="page-nav">
-  <a href="deployment.html">⬅ Deployment Strategies</a>
-  <a href="./">CI/CD Hub ➡</a>
-</nav>
 
 ## See Also
 

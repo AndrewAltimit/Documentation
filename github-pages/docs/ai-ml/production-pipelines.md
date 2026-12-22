@@ -1,16 +1,8 @@
 ---
 layout: docs
 title: "AI/ML: Production Pipelines & Automation"
-parent: AI/ML Documentation
-nav_order: 9
 permalink: /docs/ai-ml/production-pipelines.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-[AI/ML Documentation](./) &raquo; Production Pipelines &amp; Automation
 
 A workflow that produces one good image by hand is a prototype. A **production pipeline** turns it into a service: it accepts parameters, runs unattended, sweeps variations, survives failures, and files every output with enough metadata to reproduce it. This page covers that automation layer for ComfyUI: the API-format workflow, the HTTP and WebSocket interface, batch and sweep patterns, queue control, error handling, asset management, and scaling to several GPUs. It assumes you can build workflows in the [ComfyUI Guide](comfyui-guide.html) and know the sampling parameters from [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html).
 

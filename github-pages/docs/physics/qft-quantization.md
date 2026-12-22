@@ -3,13 +3,9 @@ layout: docs
 title: "QFT: Canonical Quantization"
 permalink: /docs/physics/qft-quantization.html
 description: "Canonical quantization of free fields: the Klein-Gordon, Dirac and Maxwell fields, Fock space, microcausality, spin-statistics, Feynman propagators and the interaction picture."
-toc: true
-toc_sticky: true
 ---
 
 ## Canonical Quantization
-
-[Quantum Field Theory](./quantum-field-theory.html) &raquo; Canonical Quantization
 
 **Canonical quantization** turns a classical field theory into a quantum one by treating the field value at each point of space as a coordinate, defining its conjugate momentum, and imposing equal-time commutation relations, exactly as for a finite set of particles. Applied to a free field, the procedure produces one harmonic oscillator per momentum mode. The quanta of those oscillators are the particles. This page works through the free spin-0 (Klein-Gordon), spin-1/2 (Dirac) and spin-1 (Maxwell) fields. It covers the Fock space, the vacuum, microcausality, the spin-statistics connection and the Feynman propagators, and ends with the interaction picture that connects to [perturbation theory](./qft-methods.html#perturbation-theory). The path integral is an equivalent route to the same results and is covered on the [methods page](./qft-methods.html#the-path-integral-formulation).
 

@@ -2,12 +2,7 @@
 layout: docs
 title: "Observability: Metrics & Monitoring"
 permalink: /docs/observability/metrics.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Observability Hub](./) &raquo; Metrics &amp; Monitoring
 
 # Metrics &amp; Monitoring
 

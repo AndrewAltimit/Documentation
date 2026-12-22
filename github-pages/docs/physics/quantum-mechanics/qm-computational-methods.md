@@ -3,14 +3,9 @@ layout: docs
 title: "Quantum Mechanics: Computational Methods"
 description: "Numerical methods for quantum problems: grid discretization, exact diagonalization, tensor networks and DMRG, quantum Monte Carlo, neural-network wavefunctions, and time propagation for closed, driven and open systems."
 permalink: /docs/physics/quantum-mechanics/qm-computational-methods.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 ## Computational Methods
-
-[Quantum Mechanics](./) &raquo; Computational Methods
 
 Most quantum problems of practical interest have no closed-form solution. This page surveys the numerical methods used to solve them: grid discretization for few-body problems, exact diagonalization, tensor networks, quantum Monte Carlo, neural-network wavefunctions, and time propagation for closed, driven and open systems. It assumes the operator language of [States, Operators & Dynamics](formalism.html) and, for open systems, the density-matrix material on [Advanced Formalism](qm-advanced-formalism.html). Electronic-structure methods for molecules and solids (Hartree–Fock, DFT, coupled cluster) are covered separately under [Computational Physics](../computational-physics/electronic-structure-beyond-dft.html).
 

@@ -4,9 +4,6 @@ title: Artificial Intelligence Fundamentals
 description: A plain-language introduction to artificial intelligence, machine learning, neural networks, and large language models, with no mathematics required.
 permalink: /docs/technology/ai-fundamentals-simple.html
 section: technology
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
 ---
 
 This page is a non-mathematical introduction to artificial intelligence. It explains what the main terms mean, how a machine "learns" from examples, how the large language models behind today's chatbots work, how models are built and evaluated, and where the technology's limits are. No equations or code are required to follow it. For the mathematics and architecture details, continue to [Artificial Intelligence (Complete)](ai/) and the [AI Deep Dive](ai-lecture-2023.html).

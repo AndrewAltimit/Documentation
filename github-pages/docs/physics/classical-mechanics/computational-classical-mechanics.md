@@ -3,12 +3,7 @@ layout: docs
 title: "Classical Mechanics: Computational Methods"
 description: "Geometric numerical integration for classical mechanics: symplectic splitting and composition methods, backward error analysis, variational integrators, molecular dynamics, gravitational N-body methods, and structure-preserving machine learning."
 permalink: /docs/physics/classical-mechanics/computational-classical-mechanics.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Classical Mechanics](./) &raquo; Computational Methods
 
 **Geometric numerical integration** is the design of time-stepping methods that keep the qualitative structure of the equations of motion: the symplectic form, time-reversibility, conservation laws, and constraints. This page covers symplectic splitting and composition methods and the backward error analysis that explains their long-time accuracy, variational integrators, and the two biggest users of these methods: molecular dynamics and gravitational N-body simulation. It closes with neural-network models that build Hamiltonian structure in. The underlying geometry is developed in [Geometric Formalism](geometric-mechanics.html). General-purpose numerical methods (ODE and PDE solvers, Monte Carlo) are covered in [Computational Physics](../computational-physics/).
 

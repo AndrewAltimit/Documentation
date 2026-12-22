@@ -3,10 +3,7 @@ layout: docs
 title: "Quantum Mechanics: Computing & Advanced Topics"
 description: "Sub-hub for the graduate-level quantum mechanics pages: quantum computing, advanced formalism, computational methods, and research frontiers."
 permalink: /docs/physics/quantum-mechanics/computing-and-advanced.html
-toc: false
 ---
-
-[Quantum Mechanics](./) &raquo; Computing &amp; Advanced Topics
 
 ## Computing & Advanced Topics
 

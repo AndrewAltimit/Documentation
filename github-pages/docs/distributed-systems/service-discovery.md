@@ -3,12 +3,7 @@ layout: docs
 title: "Distributed Systems: Service Discovery & Configuration"
 description: "How services find healthy instances of each other (registries, DNS, APIs, xDS, Kubernetes) and how configuration changes reach a running fleet without a redeploy."
 permalink: /docs/distributed-systems/service-discovery.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Distributed Systems](./) &raquo; Service Discovery &amp; Configuration
 
 **Service discovery** is how a caller turns a logical service name such as `payments` into the network address of a healthy instance, in a fleet where instances start, stop, and move all the time. **Dynamic configuration** is the closely related problem of changing how running instances behave (timeouts, feature flags, rate limits) without redeploying them. This page covers the service registry, client-side and server-side discovery, DNS versus API-based lookup, the xDS protocol used by service meshes, registration and health checking, load-balancing choices, and how to propagate configuration changes safely.
 

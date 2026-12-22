@@ -2,14 +2,7 @@
 layout: docs
 title: "Optimization: Algorithmic Optimization"
 permalink: /docs/optimization/algorithmic-optimization.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-# Algorithmic Optimization
-
-[Performance Optimization](./) &raquo; Algorithmic Optimization
 
 The most valuable optimization is usually a better algorithm, not a faster line of code. Replacing an $O(n^2)$ pass with an $O(n \log n)$ one turns a million-element job from roughly $10^{12}$ operations into about $2 \times 10^7$, a gap no amount of constant-factor tuning can close. This page covers complexity analysis as it plays out on real hardware, choosing data structures by their operation profile, spatial partitioning, caching and memoization, probabilistic data structures, and amortized analysis. Constant-factor and hardware-level work that comes after the algorithm is right is covered in [CPU Optimization](./cpu-optimization.html) and [Memory Optimization](./memory-optimization.html); the theory behind complexity classes is in [Complexity Theory](../advanced/complexity-theory/).
 

@@ -2,14 +2,7 @@
 layout: docs
 title: "Game Dev: Multiplayer Networking"
 permalink: /docs/gamedev/multiplayer-networking.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-# Multiplayer Networking
-
-[Game Development](./) &raquo; Multiplayer Networking
 
 Multiplayer networking ("netcode") is the problem of keeping several machines in agreement about a shared, fast-changing world when the network between them adds tens to hundreds of milliseconds of delay, drops packets, and delivers them out of order. A single-player game's simulation is simply the truth. An online game has to reconcile what each player *sees* with what an authority decides *happened*, fast enough that controls feel immediate and robustly enough that cheating is hard. This page covers network topologies, the authoritative-server model, client-side prediction and reconciliation, rollback, lag compensation, interpolation of remote entities, replication data models, bandwidth and transport, engine frameworks, cheating, and matchmaking.
 

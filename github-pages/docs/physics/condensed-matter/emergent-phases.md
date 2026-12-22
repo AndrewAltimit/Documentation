@@ -3,11 +3,7 @@ layout: docs
 title: "Condensed Matter: Superconductivity, Quantum Hall & Topological Phases"
 description: "Emergent phases of matter: superconductivity (London, Ginzburg-Landau, BCS, Josephson, unconventional superconductors), the integer, fractional, and anomalous quantum Hall effects, topological insulators and semimetals, magnetic skyrmions, strongly correlated electrons, and soft matter."
 permalink: /docs/physics/condensed-matter/emergent-phases.html
-toc: true
-toc_sticky: true
 ---
-
-[Condensed Matter Physics](./) &raquo; Superconductivity, Quantum Hall &amp; Topological Phases
 
 This page surveys the phases of matter that exist only because very many
 particles act collectively: superconductors, quantum Hall fluids, topological
@@ -625,12 +621,6 @@ formation, and phase separation directly under a microscope.
 7. B. Keimer et al., "From quantum matter to high-temperature superconductivity in copper oxides," *Nature* 518, 179 (2015).
 8. P. M. Chaikin and T. C. Lubensky, *Principles of Condensed Matter Physics* (1995).
 
----
-
-<div class="page-nav" style="display: flex; justify-content: space-between; margin-top: 2rem;">
-  <a href="./">&larr; Condensed Matter Physics (Hub)</a>
-  <a href="advanced-formalism.html">Graduate-Level Formalism &rarr;</a>
-</div>
 
 ## See Also
 

@@ -3,11 +3,6 @@ layout: docs
 title: AWS Database Services
 description: "RDS, Aurora, Aurora DSQL, DynamoDB, ElastiCache, and AWS's other purpose-built databases: how they work, how they fail over, and how to choose."
 permalink: /docs/technology/aws/databases.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "database"
 ---
 
 AWS runs managed versions of most database families: relational (RDS, Aurora, Aurora DSQL), key-value and document (DynamoDB, DocumentDB), in-memory (ElastiCache, MemoryDB), graph (Neptune), wide-column (Keyspaces), time series (Timestream), and search (OpenSearch Service). "Managed" means AWS handles provisioning, patching, backups, replication, and failover; you still own schema design, query performance, capacity choices, and access control. This page explains how the main services work internally, how they achieve high availability, and how to choose between them. General data-modelling concepts are in the [Database Design guide](../database-design/).

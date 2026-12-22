@@ -3,11 +3,7 @@ layout: docs
 title: "Git Internals: Object Model & Storage"
 description: "Git's content-addressable object store: blobs, trees, commits and tags, how objects are hashed and stored, the index, the three trees, and how references are kept."
 permalink: /docs/technology/git/object-model.html
-toc: true
-toc_sticky: true
 ---
-
-[Git Internals](./) ›
 
 Git is a content-addressable object store with a version-control interface built on top. This page describes that store from the bottom up: how an object is named and encoded, the four object types and the graph they form, where objects and references live on disk, the index (staging area), and how everyday commands move data between HEAD, the index and the working tree. Packfiles and the network protocol are covered on the next page, [Protocols, Packs & Performance](protocols-and-performance.html).
 

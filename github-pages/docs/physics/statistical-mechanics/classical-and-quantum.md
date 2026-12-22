@@ -3,8 +3,6 @@ layout: docs
 title: "Statistical Mechanics: Classical & Quantum Statistical Mechanics"
 description: "Phase space and Liouville's theorem, equipartition, the density operator, Fermi–Dirac and Bose–Einstein statistics, ideal classical and quantum gases, and the first tools for interacting systems."
 permalink: /docs/physics/statistical-mechanics/classical-and-quantum.html
-toc: true
-toc_sticky: true
 ---
 
 [Statistical Mechanics](./)

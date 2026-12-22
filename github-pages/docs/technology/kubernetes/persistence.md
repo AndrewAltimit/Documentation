@@ -2,12 +2,7 @@
 layout: docs
 title: "Kubernetes: Stateful Workloads & Persistence"
 permalink: /docs/technology/kubernetes/persistence.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Kubernetes](./) &raquo; Stateful Workloads & Persistence
 
 Kubernetes treats Pods as disposable, but databases, message brokers, and search clusters must keep their data and identity when a Pod is rescheduled. This page is the reference for how Kubernetes supports them: the storage object model (PersistentVolume, PersistentVolumeClaim, StorageClass, VolumeAttributesClass), the StatefulSet controller that gives Pods stable identity and per-Pod storage, headless Services for peer addressing, and the snapshot, backup, and disaster-recovery practices that make stateful systems survivable. Feature stages are given as of Kubernetes v1.37 (August 2026).
 

@@ -3,15 +3,7 @@ layout: docs
 title: Stable Diffusion Fundamentals
 description: "How latent diffusion models turn text into images: the forward and reverse processes, the VAE / denoiser / text-encoder split, samplers and schedulers, classifier-free guidance, and the core generation parameters."
 permalink: /docs/ai-ml/stable-diffusion-fundamentals.html
-parent: AI/ML Documentation
-nav_order: 1
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-[AI/ML Documentation](./) &raquo; Stable Diffusion Fundamentals
 
 **Stable Diffusion** is a family of open-weight *latent diffusion* models that generate images from text. A diffusion model is trained to remove noise from corrupted images. To generate, it starts from random noise and removes noise step by step, with a text prompt guiding the result. This page explains that mechanism and the three networks that implement it. It then covers what each generation setting does: sampler, scheduler, steps, CFG scale, seed, resolution, and denoising strength. The concepts apply with small changes to every model in the family, from SD 1.5 through SDXL, and to flow-matching successors such as SD3 and FLUX.
 

@@ -2,16 +2,7 @@
 layout: docs
 title: "Optimization: GPU Optimization"
 permalink: /docs/optimization/gpu-optimization.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "microchip"
-hide_title: true
 ---
-
-# GPU Optimization
-
-[Performance Optimization](./) &raquo; GPU Optimization
 
 A GPU is a throughput machine, not a faster CPU: it runs tens of thousands of threads at once and hides memory latency by switching among them rather than by avoiding it. Optimizing GPU work means finding which hardware unit limits the frame or kernel, keeping enough work in flight to hide latency, moving as few bytes as possible through the memory hierarchy, and never letting the CPU and GPU wait on each other. This page covers the execution model, profiling tools, bottleneck classification and the roofline model, occupancy, memory access (coalescing, shared memory, bank conflicts), draw-call submission and GPU-driven rendering, shader optimization, compute-specific techniques, and CPU-GPU synchronization. It applies to both graphics (Vulkan, Direct3D 12, Metal) and compute (CUDA, HIP, compute shaders).
 

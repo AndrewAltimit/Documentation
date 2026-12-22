@@ -2,12 +2,7 @@
 layout: docs
 title: "Cybersecurity: Cryptography"
 permalink: /docs/technology/cybersecurity/cryptography.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-<p class="breadcrumb"><a href="./">Cybersecurity</a> › Cryptography</p>
 
 # Cryptography
 
@@ -563,12 +558,6 @@ Deployed cryptography rarely fails because an algorithm is broken; it fails in h
 | Fast password hashing | Unsalted SHA-1/MD5 password dumps | Argon2id / scrypt / bcrypt |
 | Implementation bugs | Heartbleed (2014) read server memory | Memory-safe implementations, fuzzing, prompt patching |
 
----
-
-<div class="page-nav">
-  <span class="page-nav-prev"><a href="./">← Cybersecurity Hub</a></span>
-  <span class="page-nav-next"><a href="application-and-cloud-security.html">Application Security →</a></span>
-</div>
 
 ## See Also
 

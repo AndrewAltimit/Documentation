@@ -3,12 +3,8 @@ layout: docs
 title: "Computational Physics: Monte Carlo & Molecular Dynamics"
 description: "Monte Carlo integration, Markov chain Monte Carlo and its error analysis, quantum Monte Carlo, and classical molecular dynamics: integrators, thermostats, long-range forces, and enhanced sampling."
 permalink: /docs/physics/computational-physics/monte-carlo-and-md.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-<p><a href="./">Computational Physics</a> › Monte Carlo &amp; Molecular Dynamics</p>
 
 Monte Carlo (MC) and molecular dynamics (MD) are the two main ways to compute the properties of many-particle systems. **Monte Carlo** draws configurations at random from a probability distribution, usually the Boltzmann distribution $e^{-\beta E}$, and averages over them. **Molecular dynamics** integrates Newton's equations and averages along the resulting trajectory. By ergodicity both give the same equilibrium averages. They differ in what else they provide: MD gives real dynamics (diffusion, transport, time correlations), while MC can make unphysical moves (cluster flips, particle insertions, swaps between temperatures) that equilibrate much faster. This page covers the estimators, algorithms, and error analysis for each.
 

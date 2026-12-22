@@ -3,14 +3,7 @@ layout: docs
 title: "AI/ML: Optimization & Performance"
 description: "Fitting and speeding up diffusion and LLM inference: memory budgeting, precision and quantization formats, attention kernels, offloading, compilation, step distillation and caching, speculative decoding, and batching."
 permalink: /docs/ai-ml/optimization-guide.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
-hide_title: true
 ---
-
-[AI/ML Documentation](./) &raquo; Optimization & Performance
 
 This page is a practical reference for two questions about running generative models: *how do I make it fit in memory?* and *how do I make it faster?* It covers diffusion image and video models and large language models (LLMs). Topics include how to estimate a memory budget, numeric precision and quantization formats, memory-reduction techniques (efficient attention, tiling, offloading, KV-cache management), speed techniques (compilation, optimized runtimes, step distillation, caching, speculative decoding), and batching for throughput. Training-time compression methods such as pruning, distillation, and QAT are covered in [Model Compression](model-compression.html).
 

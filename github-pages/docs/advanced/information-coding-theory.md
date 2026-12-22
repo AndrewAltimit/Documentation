@@ -2,16 +2,8 @@
 layout: docs
 title: "Information & Coding Theory"
 permalink: /docs/advanced/information-coding-theory/
-parent: "Advanced Topics"
 description: "Shannon entropy, mutual information, the AEP, source and channel coding theorems, finite-blocklength limits, modern error-correcting codes (LDPC, polar, Reed-Solomon), rate-distortion theory, and quantum information measures"
-hide_title: true
-toc: true
-toc_sticky: true
 ---
-
-# Information &amp; Coding Theory
-
-[Advanced Topics](../) &raquo; Information &amp; Coding Theory
 
 <div class="advanced-note" markdown="1">
 **Graduate-level reference.** Theorem-oriented treatment of Shannon theory and the coding theory that realizes it. **Prerequisites:** probability, linear algebra over finite fields, basic real analysis. The standard textbook is Cover &amp; Thomas, *Elements of Information Theory* (2nd ed.); for modern codes, Richardson &amp; Urbanke, *Modern Coding Theory*. For applied error detection in protocols see [Networking](../../technology/networking/).

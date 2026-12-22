@@ -3,9 +3,6 @@ layout: docs
 title: "Terraform: Enterprise Patterns"
 description: "Running Terraform across teams: stack layout and blast radius, cross-stack data, multi-account and multi-region setups, CI/CD, policy as code, security scanning, testing, and reference architectures."
 permalink: /docs/technology/terraform/patterns.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 Terraform that one engineer runs from a laptop needs almost no structure. Terraform that dozens of teams run against hundreds of accounts needs a lot. This page covers the patterns that have held up at that scale. It explains how to split configuration into stacks and share data between them, how to organize accounts and regions, how to run plans and applies safely from CI, how to enforce policy, and how to test modules. It ends with short reference architectures that combine these patterns. [State & Modules](state-modules.html) is assumed background.

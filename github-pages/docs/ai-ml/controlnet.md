@@ -3,16 +3,7 @@ layout: docs
 title: ControlNet Guide
 description: "ControlNet and related spatial-conditioning methods for diffusion models: how the architecture works, control types and preprocessors, per-family model support (SD 1.5 to FLUX and Qwen-Image), ComfyUI and diffusers workflows, and troubleshooting."
 permalink: /docs/ai-ml/controlnet.html
-parent: AI/ML Documentation
-nav_order: 7
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
-hide_title: true
 ---
-
-# ControlNet
 
 **ControlNet** is a method for adding spatial conditioning (a pose skeleton, edge map, depth map, segmentation map, and so on) to a pretrained text-to-image diffusion model without retraining or degrading it. It was introduced by Lvmin Zhang, Anyi Rao and Maneesh Agrawala in *Adding Conditional Control to Text-to-Image Diffusion Models* (2023). The prompt still decides *what* is drawn; the control map decides *where* it goes. This page covers the architecture, the common control types and their preprocessors, which ControlNets exist for each base-model family, how to wire and tune them in ComfyUI and diffusers, how ControlNet relates to adapters and instruction-editing models, and how to diagnose bad results.
 

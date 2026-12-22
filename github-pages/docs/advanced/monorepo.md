@@ -2,16 +2,8 @@
 layout: docs
 title: "Monorepo Strategies and Management"
 permalink: /docs/advanced/monorepo/
-parent: "Advanced Topics"
 description: "What a monorepo is and is not, the properties that make one worthwhile (single source of truth, atomic changes, unified toolchain), the trade-off against polyrepos, when to adopt one, and how to migrate"
-hide_title: true
-toc: true
-toc_sticky: true
 ---
-
-# Monorepo Strategies and Management
-
-[Advanced Topics](../) &raquo; Monorepo Strategies and Management
 
 <div class="advanced-note" markdown="1">
 **Advanced engineering deep-dive.** This is the hub page for monorepos. It covers what a monorepo is, how it differs from a polyrepo, what it gives you, whether to adopt one, and how to migrate into one. Two companion pages go deeper. [Tooling &amp; Build Systems](../monorepo-tooling/) compares Nx, Turborepo, moon, Lerna, Rush, Bazel, Buck2, and Pants. [Scaling &amp; Engineering](../monorepo-scaling/) covers affected-target analysis, caching, remote execution, ownership, CI, and VCS scaling. **Helpful background:** dependency graphs, CI/CD pipelines, and Git internals. See also the [Git Reference](../../technology/git-reference.html) and [CI/CD Pipelines](../../technology/ci-cd/).

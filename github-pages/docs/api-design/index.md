@@ -2,14 +2,8 @@
 layout: docs
 title: "API Design & Communication"
 permalink: /docs/api-design/
-toc: false
-hide_title: true
+description: "REST, GraphQL, gRPC, and event-driven messaging — choosing and designing the contracts between services"
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">API Design &amp; Communication</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">REST, GraphQL, gRPC, and event-driven messaging — choosing and designing the contracts between services</p>
-</div>
 
 An **API** is a contract that lets two pieces of software exchange information without knowing each other's internals: a browser and a backend, a mobile app and an aggregation layer, two microservices, a producer and its consumers. The wire protocol is rarely the hard part. The hard part is picking the *style* that fits the coupling, evolution, and performance needs of an interaction, then keeping the contract stable while both sides keep changing. This hub compares the four main styles and links to a page on each: REST, GraphQL, gRPC/Protocol Buffers, and asynchronous messaging.
 

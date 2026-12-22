@@ -2,14 +2,8 @@
 layout: docs
 title: "Software Testing & QA"
 permalink: /docs/testing/
-hide_title: true
-toc: false  # Index pages typically don't need TOC
+description: "Build confidence in software through disciplined testing — from unit assertions to chaos engineering"
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Software Testing &amp; QA</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Build confidence in software through disciplined testing — from unit assertions to chaos engineering</p>
-</div>
 
 **Software testing** is the practice of building justified confidence that software behaves as intended and keeps doing so as it changes. Testing cannot prove the absence of bugs; it reduces their probability and blast radius, and — just as importantly — makes change safe, because a trustworthy suite lets a team refactor and ship continuously. This hub introduces the vocabulary and the shape of a healthy test suite, then routes to focused pages on everyday unit and integration testing and on advanced techniques.
 

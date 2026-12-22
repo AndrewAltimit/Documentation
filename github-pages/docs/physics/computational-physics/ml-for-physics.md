@@ -3,12 +3,8 @@ layout: docs
 title: "Computational Physics: Machine Learning for Physics"
 description: "Physics-informed neural networks, neural operators, equivariant networks, and machine-learned interatomic potentials: how each builds physics into the model, when to use it, and where it fails."
 permalink: /docs/physics/computational-physics/ml-for-physics.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-<p><a href="./">Computational Physics</a> › Machine Learning for Physics</p>
 
 Machine learning in computational physics works alongside the governing equations; it does not replace them. A conventional solver discretizes a known equation and solves it for one set of inputs. A learned model can do three other things. It can take a known PDE as a soft constraint (**physics-informed neural networks**). It can amortize a whole family of solutions into one forward pass (**neural operators**). Or it can stand in for an expensive quantum-chemistry calculation while respecting the right symmetries (**machine-learned interatomic potentials**). This page covers these families, the architectural ideas behind them, and their failure modes.
 

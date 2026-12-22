@@ -3,9 +3,6 @@ layout: docs
 title: "Database Design: Indexing & Query Execution"
 description: "Index types and design, when indexes hurt, how a SQL query is parsed, planned and executed, reading EXPLAIN ANALYZE, and the cost model behind the optimizer."
 permalink: /docs/technology/database-design/indexing-and-queries.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 <p><a href="./">&larr; Database Design</a></p>

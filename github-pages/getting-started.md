@@ -2,8 +2,6 @@
 layout: docs
 title: Getting Started
 description: How Andrew's Notebook is organized, the kinds of pages it contains, how to find a page, and where to start for common roles.
-hide_title: false
-toc: true
 ---
 
 Andrew's Notebook is a reference wiki covering software infrastructure, distributed systems, machine learning, physics, and theoretical computer science. This page explains how the site is organized, the kinds of pages you will meet, the tools for finding a page, and where to start for common roles.

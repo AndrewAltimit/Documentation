@@ -3,11 +3,7 @@ layout: docs
 title: "Relativity: Relativistic Cosmology"
 description: "Relativistic cosmology: the cosmological principle, the FLRW metric, the Friedmann equations, cosmic distances and horizons, the thermal history, the Lambda-CDM model and its current tensions, and inflation."
 permalink: /docs/physics/relativity/cosmology.html
-toc: true
-toc_sticky: true
 ---
-
-[Relativity](./) &raquo; Relativistic Cosmology
 
 ## Relativistic Cosmology
 

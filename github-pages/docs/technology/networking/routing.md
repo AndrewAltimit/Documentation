@@ -3,12 +3,7 @@ layout: docs
 title: "Networking: Routing & Switching"
 description: "How packets find their way: forwarding tables and longest-prefix match, link-state and distance-vector algorithms, OSPF, IS-IS, BGP and routing security, NAT, and Layer-2 switching with VLANs."
 permalink: /docs/technology/networking/routing.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Networking](./) &raquo; Routing &amp; Switching
 
 **Routing** is the process of choosing a path for packets across interconnected networks; **switching** moves frames between hosts within one network. This page covers how a router forwards a packet (longest-prefix match against a forwarding table), how that table gets built (static routes and the link-state and distance-vector algorithms behind dynamic protocols), the interior protocols used inside an organization (OSPF, IS-IS), the Border Gateway Protocol that stitches roughly 80,000 independent networks into the internet, how BGP is secured, Network Address Translation, and Layer-2 switching with VLANs.
 

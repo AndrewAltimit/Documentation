@@ -3,13 +3,7 @@ layout: docs
 title: "Cryptography: Foundations & Post-Quantum"
 description: "Provable security, one-way functions, hardness assumptions, encryption security notions, KEMs, the random-oracle model, zero knowledge, and the post-quantum transition as of 2026."
 permalink: /docs/advanced/cryptography/
-parent: "Advanced Topics"
-hide_title: true
 ---
-
-# Cryptography: Foundations &amp; Post-Quantum
-
-[Advanced Topics](../) &raquo; Cryptography: Foundations &amp; Post-Quantum
 
 <div class="advanced-note" markdown="1">
 **Graduate-level research page.** A definition-and-reduction treatment of modern cryptography for theoretical computer scientists, security researchers, and mathematicians. **Prerequisites:** probability, computational complexity (P/NP, polynomial-time reductions), elementary number theory, and linear algebra over finite fields. For TLS, hashing, and key management in practice, see [Applied Cryptography](../../technology/cybersecurity/cryptography.html) and the [Cybersecurity Hub](../../technology/cybersecurity/).

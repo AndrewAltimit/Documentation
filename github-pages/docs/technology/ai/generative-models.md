@@ -3,11 +3,7 @@ layout: docs
 title: "AI & ML: Generative Models"
 description: "Diffusion, flow matching, GANs, VAEs, autoregressive models and discrete diffusion: the objectives, samplers, and trade-offs behind modern image, video, audio, and text generation."
 permalink: /docs/technology/ai/generative-models.html
-toc: true
-toc_sticky: true
 ---
-
-[AI & Machine Learning](./) › Generative Models
 
 A **generative model** learns an approximation $p_\theta(\mathbf{x})$ of the distribution that produced its training data, so it can draw new samples from it and, in some cases, evaluate how likely a given sample is. This page covers the families that matter in practice: **diffusion and flow-matching models** (the dominant approach for images, video, and audio), **GANs**, **VAEs**, **autoregressive models** (the basis of large language models), and the newer **discrete diffusion** language models. It focuses on the objectives and sampling procedures; the loss functions themselves are derived in more depth on [Loss Functions & Objectives](loss-functions.html), and a hands-on pipeline walkthrough lives in [Stable Diffusion Fundamentals](../../ai-ml/stable-diffusion-fundamentals.html).
 
@@ -262,10 +258,6 @@ Current practice combines automated metrics with prompt suites that test specifi
 
 ## Continue Reading
 
-<div class="page-nav" style="display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
-  <span>← <strong>Previous:</strong> <a href="reinforcement-learning.html">Reinforcement Learning</a></span>
-  <span><strong>Next:</strong> <a href="frontier-and-ethics.html">Frontier Research &amp; Ethics</a> →</span>
-</div>
 
 ### See Also
 

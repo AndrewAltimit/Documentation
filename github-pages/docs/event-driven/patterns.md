@@ -3,22 +3,9 @@ layout: docs
 title: "Event-Driven: Patterns"
 description: "Event sourcing, CQRS, projections, sagas, the transactional outbox and inbox, idempotent consumers, schema evolution, and eventual consistency, with the trade-offs that decide when each is worth it."
 permalink: /docs/event-driven/patterns.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Event-Driven](./) &raquo; Patterns
 
 When services communicate by publishing facts instead of calling each other, the same problems keep coming up. You need a way to store state as events, answer queries quickly, coordinate a business transaction across services without a distributed lock, publish an event reliably together with a database write, change an event's schema without breaking old consumers, and cope with the duplicate deliveries that every real broker produces. This page describes the standard patterns for each problem and the trade-offs that decide when a pattern is worth its cost. The broker side (Kafka, RabbitMQ, cloud queues, delivery semantics) is covered in [Message Brokers](message-brokers.html).
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## The Patterns at a Glance
 

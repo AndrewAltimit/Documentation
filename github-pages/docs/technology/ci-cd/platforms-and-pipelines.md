@@ -3,12 +3,7 @@ layout: docs
 title: "CI/CD: Platforms & Pipeline Design"
 description: "Comparison of CI/CD platforms (GitHub Actions, GitLab CI/CD, Jenkins, CircleCI, Buildkite, Tekton), pipeline topologies, techniques for fast pipelines, and testing strategy."
 permalink: /docs/technology/ci-cd/platforms-and-pipelines.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[CI/CD](./) ›
 
 # Platforms & Pipeline Design
 
@@ -303,13 +298,6 @@ export default function () {
   http.get(`${__ENV.BASE_URL}/api/health`);
 }
 ```
-
----
-
-<nav class="page-nav">
-  <a href="./">⬅ CI/CD Hub</a>
-  <a href="deployment.html">Deployment Strategies ➡</a>
-</nav>
 
 ## See Also
 

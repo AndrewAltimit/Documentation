@@ -2,16 +2,7 @@
 layout: docs
 title: "Optimization: CPU Profiling & Tuning"
 permalink: /docs/optimization/cpu-optimization.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "microchip"
-hide_title: true
 ---
-
-# CPU Profiling & Tuning
-
-[Performance Optimization](./) &raquo; CPU Profiling & Tuning
 
 CPU optimization reduces the time a processor spends executing code. On modern hardware the limit is usually not arithmetic but **data movement and prediction**: a core that can retire four or more instructions per cycle spends much of its time waiting on memory or recovering from mispredicted branches. This page covers measurement (sampling profilers, hardware counters, top-down analysis, benchmarking), cache-friendly data layout, SIMD, branch prediction, compiler-driven optimization (LTO, PGO, BOLT), and multithreading. Algorithm choice comes first and is covered in [Algorithmic Optimization](./algorithmic-optimization.html); allocators and the memory hierarchy in depth are in [Memory Optimization](./memory-optimization.html).
 

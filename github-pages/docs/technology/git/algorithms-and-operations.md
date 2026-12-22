@@ -3,11 +3,7 @@ layout: docs
 title: "Git Internals: Algorithms & Advanced Operations"
 description: "How Git finds merge bases, performs three-way merges with the ort strategy, replays commits in rebase, cherry-pick and replay, binary-searches history with bisect, and runs hooks."
 permalink: /docs/technology/git/algorithms-and-operations.html
-toc: true
-toc_sticky: true
 ---
-
-[Git Internals](./) ›
 
 Every command that combines or rewrites history in Git reduces to a few graph and diff algorithms over the [object store](object-model.html): find a **merge base**, run a **three-way merge** of trees, and **replay** commits onto a new parent. This page describes those algorithms and the operations built on them: merge strategies, rebase and the sequencer, the newer `git replay` and `git history` commands, bisect, cherry-pick, stash, reset, revert, and hooks. Command syntax is in the [Git Command Reference](../git-reference.html); resolving conflicts and recovering lost work is covered in [Conflict Resolution & Recovery](conflict-and-recovery.html).
 

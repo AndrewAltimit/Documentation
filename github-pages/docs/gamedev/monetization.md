@@ -2,16 +2,7 @@
 layout: docs
 title: "Game Dev: Monetization & Business Models"
 permalink: /docs/gamedev/monetization.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "dollar-sign"
-hide_title: true
 ---
-
-# Monetization & Business Models
-
-[Game Development](./) &raquo; Monetization &amp; Business Models
 
 A game's business model is a design constraint as fundamental as its frame budget. It decides what content gets built, how progression is paced, how the team is staffed after launch, and what the first five minutes and the five-hundredth hour feel like. This page covers the major revenue models and the metrics used to run them, in-app purchases and virtual-economy design, randomized purchases and battle passes, dark patterns and the regulation now targeting them, and the store and platform rules every model has to operate inside. Figures and legal status are current as of late 2026; both change often, so check primary sources before relying on a number.
 

@@ -1,85 +1,37 @@
 ---
 layout: default
+body_class: is-doc
 ---
-
-<a class="skip-link" href="#page-content">Skip to content</a>
-
-<div id="main" role="main">
-  <aside class="sidebar sticky">
-    <a class="sidebar__brand" href="{{ '/index.html' | relative_url }}">
-      <i class="fas fa-book-open"></i>
-      <span>Andrew's Notebook</span>
-    </a>
-    <nav class="nav__list" aria-label="Documentation">
-      {% if site.data.navigation.docs %}
-        {% for nav in site.data.navigation.docs %}
-          <h3 class="nav__title">{{ nav.title }}</h3>
-          {% if nav.children %}
-            <ul class="nav__items">
-              {% for child in nav.children %}
-                {% if child.children %}
-                  {%- comment -%} Collapsible section with nested children {%- endcomment -%}
-                  {% assign is_active_section = false %}
-                  {% for grandchild in child.children %}
-                    {% if page.url == grandchild.url %}
-                      {% assign is_active_section = true %}
-                    {% endif %}
-                  {% endfor %}
-                  {% if page.url == child.url %}
-                    {% assign is_active_section = true %}
-                  {% endif %}
-                  <li class="nav__item--collapsible">
-                    <details {% if is_active_section %}open{% endif %} data-nav-section="{{ child.title | slugify }}">
-                      <summary>
-                        {% if child.url %}
-                          <a href="{{ child.url | relative_url }}"
-                             {% if page.url == child.url %}class="active"{% endif %}>
-                            {{ child.title }}
-                          </a>
-                        {% else %}
-                          {{ child.title }}
-                        {% endif %}
-                      </summary>
-                      <ul class="nav__subitems">
-                        {% for grandchild in child.children %}
-                          <li>
-                            <a href="{{ grandchild.url | relative_url }}"
-                               {% if page.url == grandchild.url %}class="active"{% endif %}>
-                              {{ grandchild.title }}
-                            </a>
-                          </li>
-                        {% endfor %}
-                      </ul>
-                    </details>
-                  </li>
-                {% else %}
-                  {%- comment -%} Regular nav item without children {%- endcomment -%}
-                  <li>
-                    <a href="{{ child.url | relative_url }}"
-                       {% if page.url == child.url %}class="active"{% endif %}>
-                      <span class="nav__sub-title">{{ child.title }}</span>
-                    </a>
-                  </li>
-                {% endif %}
-              {% endfor %}
-            </ul>
-          {% endif %}
-        {% endfor %}
-      {% endif %}
+{%- assign words = content | strip_html | number_of_words -%}
+{%- assign minutes = words | divided_by: 220 | at_least: 1 -%}
+{%- assign h1 = page.title -%}
+{%- if page.nav_topic and page.title contains ': ' -%}
+  {%- assign prefix = page.title | split: ': ' | first | append: ': ' -%}
+  {%- assign h1 = page.title | remove_first: prefix -%}
+{%- endif -%}
+<div class="shell">
+{% include sidebar.html %}
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ '/' | relative_url }}">Home</a>
+      {%- if page.nav_section and page.url != page.nav_section.url -%}<a href="{{ page.nav_section.url | relative_url }}">{{ page.nav_section.title }}</a>{%- endif -%}
+      {%- if page.nav_page and page.nav_topic.url != page.nav_section.url -%}<a href="{{ page.nav_topic.url | relative_url }}">{{ page.nav_topic.title }}</a>{%- endif -%}
     </nav>
-  </aside>
-
-  <article class="page">
-    <div class="page__inner-wrap">
-      <header>
-        {% unless page.hide_title %}
-          <h1 id="page-title" class="page__title">{{ page.title }}</h1>
-        {% endunless %}
-      </header>
-
-      <section id="page-content" class="page__content">
-        {{ content }}
-      </section>
-    </div>
-  </article>
+    <h1>{{ h1 }}</h1>
+    {% if page.description %}<p class="doc__lead">{{ page.description }}</p>{% endif %}
+    {% if words > 600 and page.meta != false %}<p class="doc__meta"><span>{{ minutes }} min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/{{ page.path }}">Edit this page</a></p>{% endif %}
+  </header>
+  <div class="prose">
+{{ content }}
+  </div>
+  {%- if page.nav_prev or page.nav_next -%}
+  <nav class="pager" aria-label="Previous and next pages">
+    {% if page.nav_prev and page.nav_topic.url != page.url %}<a class="pager__prev" href="{{ page.nav_prev.url | relative_url }}"><span>Previous</span>{{ page.nav_prev.title | escape }}</a>{% endif %}
+    {% if page.nav_next %}<a class="pager__next" href="{{ page.nav_next.url | relative_url }}"><span>Next</span>{{ page.nav_next.title | escape }}</a>{% endif %}
+  </nav>
+  {%- endif -%}
+</article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
 </div>

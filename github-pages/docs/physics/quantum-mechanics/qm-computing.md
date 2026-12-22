@@ -3,14 +3,9 @@ layout: docs
 title: "Quantum Mechanics: Quantum Computing"
 description: "Quantum computing as applied quantum mechanics: qubits and the Bloch sphere, gates and universality, entanglement, the physics behind the main algorithms, decoherence, error correction, and the state of hardware as of 2026."
 permalink: /docs/physics/quantum-mechanics/qm-computing.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 ## Quantum Computing
-
-[Quantum Mechanics](./) &raquo; Quantum Computing
 
 This page treats quantum computing as applied quantum mechanics: what a qubit is as a two-level system, how gates act as unitary rotations, why entanglement and interference are the resources behind quantum speedups, and how decoherence and error correction set the practical limits. It closes with the state of hardware and error correction as of late 2026. Software frameworks and the computer-science side of algorithms are covered in the [Quantum Computing](../../quantum-computing/) technology hub and [Quantum Algorithms Research](../../advanced/quantum-algorithms-research/). The formal tools used here (density matrices, channels, the Lindblad equation) are developed on [Advanced Formalism](qm-advanced-formalism.html).
 

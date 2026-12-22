@@ -3,14 +3,7 @@ layout: docs
 title: String Theory
 description: "Foundations of string theory: why strings, the classical and quantum relativistic string, the critical dimension, the superstring, and the five ten-dimensional superstring theories."
 permalink: /docs/physics/string-theory/
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 1.5rem 2rem; margin: -2rem -3rem 2rem -3rem;">
-  <h1 style="color: white; margin: 0; font-size: 2rem;">String Theory</h1>
-  <p style="margin-top: 0.5rem; opacity: 0.9;">Quantum gravity from one-dimensional objects</p>
-</div>
 
 **String theory** is a framework in which the point-like particles of quantum field theory are replaced by one-dimensional extended objects, **strings**, whose different vibrational states appear as different particles. Its defining feature is that a massless spin-2 state — the **graviton** — appears automatically in the spectrum of the closed string, so the theory is a candidate for a consistent quantum theory of gravity unified with gauge forces and matter. Quantum consistency fixes the spacetime dimension (26 for the bosonic string, 10 for the superstring) and, at weak coupling, allows exactly five supersymmetric theories, now understood as limits of a single framework often called **M-theory**. No experiment has yet tested a prediction specific to string theory; its established impact so far is on mathematics, black-hole physics, and quantum field theory (notably through holography).
 

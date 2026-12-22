@@ -3,12 +3,8 @@ layout: docs
 title: "Computational Physics: Parallel & High-Performance Computing"
 description: "Scaling physics simulations across cores, nodes, and GPUs: scaling laws, MPI domain decomposition and halo exchange, GPU kernels, the roofline model, Krylov solvers, multigrid, and Lanczos."
 permalink: /docs/physics/computational-physics/hpc-and-ml.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-<p><a href="./">Computational Physics</a> › Parallel &amp; High-Performance Computing</p>
 
 **High-performance computing (HPC)** maps large simulations onto parallel hardware: many cores in a node, many nodes connected by a fast network, and thousands of GPU threads per device. A 3D fluid solver on a $1024^3$ grid has billions of unknowns; exact diagonalization of a spin chain faces a Hilbert space that doubles with every spin; a cosmological $N$-body run tracks trillions of particles. This page covers the limits on parallel speedup, distributed-memory programming with MPI, GPU programming, performance modelling with the roofline model, and the sparse linear-algebra methods — Krylov solvers, multigrid, and Lanczos — that dominate the run time of most large physics codes.
 

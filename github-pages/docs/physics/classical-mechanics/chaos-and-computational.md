@@ -3,12 +3,7 @@ layout: docs
 title: "Classical Mechanics: Chaos & Nonlinear Dynamics"
 description: "Deterministic chaos in classical systems: Lyapunov exponents, Poincaré sections, KAM theory and the standard map, strange attractors, bifurcations and routes to chaos, practical diagnostics, and data-driven forecasting."
 permalink: /docs/physics/classical-mechanics/chaos-and-computational.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Classical Mechanics](./) &raquo; Chaos &amp; Nonlinear Dynamics
 
 **Deterministic chaos** is irregular, effectively unpredictable motion produced by equations with no randomness in them. This page covers how chaos is defined and measured (Lyapunov exponents, Poincaré sections), how it appears in conservative systems (KAM theory, the standard map, Arnold diffusion) and in dissipative ones (strange attractors), the bifurcation routes by which regular motion turns chaotic, the diagnostics used on real data, and recent data-driven forecasting methods. The symplectic geometry that underlies Hamiltonian chaos is developed in [Geometric Formalism](geometric-mechanics.html); the integrators needed to simulate chaotic systems faithfully are in [Computational Methods](computational-classical-mechanics.html).
 
@@ -289,6 +284,8 @@ Machine learning now plays a large role in modeling chaotic systems. None of the
 Structure-preserving networks for conservative dynamics, such as Hamiltonian and Lagrangian neural networks, are covered in [Computational Methods](computational-classical-mechanics.html#structure-preserving-machine-learning).
 
 ## Worked example: the double pendulum
+
+{% include lab.html id="double-pendulum" title="Double pendulum: sensitivity to initial conditions" caption="Two identical double pendulums start a tiny angle apart. On the log plot the gap grows along a roughly straight line, which is what a positive Lyapunov exponent looks like, until it saturates. Drag a bob to choose a new starting position; released near the bottom, the motion stays regular." %}
 
 The double pendulum is the simplest everyday mechanical system that becomes chaotic. At small amplitude it is nearly linear: two coupled normal modes with quasi-periodic motion. Released from horizontal, it has a positive Lyapunov exponent. The script below computes three diagnostics from this page for both regimes: the largest Lyapunov exponent (Benettin renormalization), a Poincaré section, and an energy-conservation check. The energy check confirms that the divergence comes from the dynamics and not from integration error.
 

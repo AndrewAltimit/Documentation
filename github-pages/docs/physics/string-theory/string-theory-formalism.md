@@ -3,14 +3,10 @@ layout: docs
 title: "String Theory: Graduate Formalism"
 description: "Graduate-level reference for the machinery of string theory: worldsheet CFT, BRST quantization, RNS and Green-Schwarz superstrings, D-brane actions, Calabi-Yau and flux compactification, the duality web, AdS/CFT, black-hole microstates, topological strings, amplitudes, and the swampland."
 permalink: /docs/physics/string-theory/string-theory-formalism.html
-toc: true
-toc_sticky: true
 ---
 
 <!-- Custom styles for string theory visualizations -->
 <link rel="stylesheet" href="{{ '/assets/css/physics-string-theory.css' | relative_url }}">
-
-[String Theory](./) &raquo; Graduate Formalism
 
 This page is a compact, graduate-level reference for the formal machinery of string theory. It assumes quantum field theory, Lie groups, and basic differential geometry. It covers the **worldsheet conformal field theory** and its quantization (covariant, light-cone, and BRST), the **RNS** and **Green-Schwarz** superstrings, **D-branes** and their effective actions, **Calabi-Yau** and **flux compactification**, the **duality web** and **M-theory**, the **AdS/CFT** dictionary, **black-hole microstate counting**, **topological strings**, **modern amplitude methods**, holographic entanglement, and the **swampland** program. Conventions follow Polchinski: mostly-plus metric, $\alpha' = \ell_s^2$, and closed-string oscillators $\alpha_n, \tilde\alpha_n$. The narrative treatment of the same material lives on the sibling pages linked at the foot.
 

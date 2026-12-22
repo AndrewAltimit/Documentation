@@ -3,14 +3,7 @@ layout: docs
 title: Database Design
 description: "Reference guides to relational modeling, indexing and query execution, transactions, storage engines, distributed and NoSQL databases, and database operations."
 permalink: /docs/technology/database-design/
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; padding: 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.25rem;">Database Design</h1>
-  <p style="font-size: 1.1rem; margin-top: 0.75rem; opacity: 0.9;">Relational modeling, indexing, transactions, storage, and distributed architecture</p>
-</div>
 
 Every application that stores data runs into the same questions: how should the data be organised, how can many users read and change it at once without corrupting it, what happens when a machine crashes, and how does the system grow beyond one server? This section answers them in depth — from normalization and SQL execution, through transactions and storage engines, to replication, distributed transactions and NoSQL data models, and finally to running databases in production.
 

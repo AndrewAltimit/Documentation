@@ -3,11 +3,7 @@ layout: docs
 title: "Networking: Wireless & Mobile"
 description: "Radio fundamentals (Shannon capacity, QAM, OFDM/OFDMA, spectrum), Wi-Fi 6/7 and Wi-Fi 8 in development, WPA2/WPA3 security, 4G/5G and 5G-Advanced architecture, mobility management, and IoT radios."
 permalink: /docs/technology/networking/wireless-and-mobile.html
-toc: true
-toc_sticky: true
 ---
-
-[Networking](./) &raquo; Wireless &amp; Mobile
 
 Most internet traffic now begins or ends on a wireless link. A radio channel is fundamentally different from a copper or fiber link: it is shared, half-duplex by nature, lossy, and its capacity rises and falls with distance, interference, and the number of devices competing for airtime. This page covers the two dominant wireless access technologies — **Wi-Fi (IEEE 802.11)** for local-area access and **cellular (4G LTE, 5G, and 5G-Advanced)** for wide-area mobility — plus the physics of spectrum and modulation they share, the security that protects them, the mobility management that lets a connection survive as you walk, drive, or roam between networks, and the low-power radios used by IoT devices.
 

@@ -2,14 +2,7 @@
 layout: docs
 title: Technology Documentation Hub
 description: "Reference documentation for software infrastructure: networking, databases, security, Git, CI/CD and builds, containers, Kubernetes, Terraform, AWS, AI, and quantum computing."
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Technology Documentation Hub</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">A reference library for DevOps, cloud, data, and modern software infrastructure</p>
-</div>
 
 This section is a reference library for the software delivery stack. It starts with the network, storage, and security foundations an application depends on, moves through the version control, build, and CI/CD tooling that ships it, and ends with the containers, orchestration, infrastructure-as-code, and cloud platforms that run it in production. The pages are written as references rather than tutorials: they explain how each system works, give current commands and configuration, and compare the alternatives where there is a real choice to make.
 

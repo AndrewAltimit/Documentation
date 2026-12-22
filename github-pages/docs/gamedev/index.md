@@ -2,17 +2,7 @@
 layout: docs
 title: Game Development
 description: "Hub for game development: engines, the game loop, entity-component architecture, and links to gameplay systems, audio, networking, and production topics."
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "gamepad"
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Game Development</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Engines, systems, and principles for creating interactive entertainment experiences</p>
-</div>
 
 **Game development** is the engineering and craft of building interactive real-time software. A game is a soft real-time simulation: it reads input, advances a model of the world, and presents the result as images and sound, repeating that 30 to 240 times a second on hardware that ranges from phones to consoles to high-end PCs. This hub covers the architecture every game shares (the engine, the game loop, and how game objects are composed) and links to the focused pages on gameplay systems, audio, multiplayer, and production.
 

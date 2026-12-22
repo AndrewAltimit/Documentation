@@ -3,12 +3,7 @@ layout: docs
 title: "Event-Driven: Message Brokers & Streaming"
 description: "Queues vs. logs, Apache Kafka, RabbitMQ, NATS, Pulsar, and managed cloud brokers; delivery semantics, ordering, exactly-once, backpressure, and dead-letter queues."
 permalink: /docs/event-driven/message-brokers.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Event-Driven](./) &raquo; Message Brokers &amp; Streaming
 
 A **message broker** is infrastructure that lets one component publish a message and move on while another consumes it later. It decouples producers from consumers in time, in availability, and in throughput, which is the foundation of [event-driven architecture](./). Brokers differ in whether a message is a transient task or a durable fact, how they distribute work, what ordering they promise, and what happens when a consumer falls behind or a message can never be processed. This page covers the two storage models (queue and log), the major open-source brokers (Apache Kafka, RabbitMQ, NATS JetStream, Apache Pulsar), the managed cloud services, and the concerns every deployment meets: delivery semantics, ordering, exactly-once processing, backpressure, and dead-letter queues. Versions and features are current as of September 2026.
 
@@ -18,14 +13,6 @@ Four ideas recur throughout:
 - **Ordering is per key, not global.** Brokers order messages within a partition, shard, queue, or message group. Route all events for one entity through the same one by keying on a stable ID.
 - **At-least-once is the practical default.** Under crashes and retries, duplicates are normal. Exactly-once *effects* come from idempotent consumers or transactions, not from the network.
 - **Consumer lag is the health signal.** A broker absorbs bursts but cannot make a slow consumer fast. Growing lag is the early warning that consumption is losing.
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## What a Message Broker Does
 

@@ -1,0 +1,14 @@
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false">{% include icon.html name="menu" %}</button>
+  <a class="brand" href="{{ '/' | relative_url }}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections">
+    {%- for s in site.data.nav -%}
+    <a href="{{ s.url | relative_url }}"{% if page.nav_section.id == s.id %} aria-current="true"{% endif %}>{{ s.short }}</a>
+    {%- endfor -%}
+    <a href="{{ '/docs/labs.html' | relative_url }}"{% if page.url == '/docs/labs.html' %} aria-current="true"{% endif %}>Labs</a>
+    <a href="{{ '/docs/reference/' | relative_url }}"{% if page.url contains '/docs/reference/' %} aria-current="true"{% endif %}>Reference</a>
+  </nav>
+  <a class="searchbtn" href="{{ '/search.html' | relative_url }}" data-action="search" role="button">{% include icon.html name="search" px=17 %}<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme">{% include icon.html name="theme" %}</button>
+</header>

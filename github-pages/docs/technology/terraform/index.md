@@ -3,14 +3,7 @@ layout: docs
 title: Terraform
 description: "Terraform and OpenTofu: declarative infrastructure as code, the plan/apply model, state, modules, team patterns, and recent releases."
 permalink: /docs/technology/terraform/
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #5c4ee5 0%, #844fba 100%); color: white; padding: 1.5rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2rem;">Terraform</h1>
-  <p style="margin-top: 0.5rem; opacity: 0.9;">Infrastructure as Code: theory and practice</p>
-</div>
 
 **Terraform** is a declarative infrastructure-as-code (IaC) tool created by HashiCorp (an IBM company since February 2025). You describe the infrastructure you want (networks, virtual machines, DNS records, Kubernetes objects, SaaS settings) in the HashiCorp Configuration Language (HCL). Terraform then works out which API calls will move the real world to that description, shows you the plan, and carries it out. **OpenTofu** is a community fork, started in 2023, that uses the same language and workflow. Nearly everything in this section applies to both.
 

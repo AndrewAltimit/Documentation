@@ -3,12 +3,7 @@ layout: docs
 title: "Distributed Systems: Replication Strategies"
 description: "Single-leader, consensus, multi-leader, and leaderless replication; quorum arithmetic; failover and fencing; replication lag; and conflict resolution."
 permalink: /docs/distributed-systems/replication-strategies.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Distributed Systems](./) &raquo; Replication Strategies
 
 **Replication** keeps a copy of the same data on several machines. Systems replicate for availability (surviving the loss of a node or a zone), for latency (serving reads from a copy near the user), and for read throughput (spreading reads across copies). Making copies is easy. The difficulty is keeping them consistent while writes keep arriving and machines keep failing. This page covers the main replication architectures, the quorum arithmetic behind tunable consistency, failover and fencing, how to measure replication lag, and how systems that accept concurrent writes resolve conflicts.
 

@@ -3,16 +3,7 @@ layout: docs
 title: "Game Dev: UI/UX & Menu Architecture"
 description: "Game UI architecture: immediate vs retained mode, engine UI frameworks, screen stacks, HUD design and data binding, resolution scaling and safe areas, focus navigation, localization, performance, and accessibility."
 permalink: /docs/gamedev/ui-design.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "window-maximize"
-hide_title: true
 ---
-
-# UI/UX & Menu Architecture
-
-[Game Development](./) &raquo; UI/UX & Menu Architecture
 
 A game's **user interface** surfaces simulation state (health, ammunition, objectives), accepts player intent (navigate, confirm, pause), and frames the experience through menus and overlays. Game UI differs from application UI in several ways: it is drawn inside the frame budget alongside the game, must work with mouse, gamepad, and touch — often in the same session — must scale from a handheld screen to a television viewed from across a room, and must remain usable for players with a wide range of abilities.
 

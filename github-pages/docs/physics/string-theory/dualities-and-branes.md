@@ -3,11 +3,7 @@ layout: docs
 title: "String Theory: D-Branes, Dualities & M-Theory"
 description: "D-branes, T-duality, S-duality, M-theory and F-theory, Calabi-Yau and flux compactification, the AdS/CFT correspondence, and the microscopic counting of black-hole entropy."
 permalink: /docs/physics/string-theory/dualities-and-branes.html
-toc: true
-toc_sticky: true
 ---
-
-[String Theory](./) › D-Branes, Dualities & M-Theory
 
 ## D-Branes, Dualities & M-Theory
 

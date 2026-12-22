@@ -3,11 +3,6 @@ layout: docs
 title: "AWS Infrastructure as Code"
 description: "CloudFormation and the AWS CDK: templates, stacks, change sets, drift, refactoring, and how they compare with Terraform/OpenTofu and Pulumi."
 permalink: /docs/technology/aws/iac.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "server"
 ---
 
 **Infrastructure as code (IaC)** is the practice of declaring cloud resources in version-controlled files and letting a tool reconcile the real account with that declaration. On AWS the native engine is **CloudFormation**; the **AWS Cloud Development Kit (CDK)** is a programming-language front end that compiles to CloudFormation. This page covers the CloudFormation model (templates, stacks, change sets, drift, refactoring), the CDK, how both compare with third-party tools such as Terraform, and the operational practices that make IaC safe in production.

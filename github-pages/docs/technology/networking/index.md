@@ -2,14 +2,8 @@
 layout: docs
 title: Networking
 permalink: /docs/technology/networking/
-toc: false
-hide_title: true
+description: "TCP/IP protocols, routing, performance, and modern network architecture"
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; padding: 1.5rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2rem;">Networking</h1>
-  <p style="margin-top: 0.5rem; opacity: 0.9;">TCP/IP protocols, routing, performance, and modern network architecture</p>
-</div>
 
 This hub covers computer networking from the protocol stack up to programmable, cloud, and wireless networks. It starts with a single request traced end to end, then maps each step of that request onto the page that explains it. The pages form a rough progression: vocabulary and addressing first, then how data moves (transport and routing), then how well it moves and how it is defended (performance and security), and finally how modern networks are built and where research is heading.
 

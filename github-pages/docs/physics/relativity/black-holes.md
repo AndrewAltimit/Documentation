@@ -3,11 +3,7 @@ layout: docs
 title: "Relativity: Black Holes"
 description: "Schwarzschild, Reissner–Nordström and Kerr black holes: horizons, orbits, singularities, Penrose diagrams, black-hole thermodynamics, the information paradox, and the observational record through 2025."
 permalink: /docs/physics/relativity/black-holes.html
-toc: true
-toc_sticky: true
 ---
-
-[Relativity](./) &raquo; [Graduate Topics](advanced.html) &raquo; Black Holes
 
 ## Black Holes
 
@@ -70,6 +66,8 @@ with $\epsilon = 1$ for massive particles and $\epsilon = 0$ for light. The extr
 - **Innermost stable circular orbit (ISCO)**, $r = 6M$: circular orbits exist for massive particles down to $r = 3M$, but they are unstable inside $6M$. The ISCO sets the inner edge of a thin accretion disk and hence the **radiative efficiency** $\eta = 1 - E_{\text{ISCO}} = 1 - \sqrt{8/9} \approx 5.7\%$ — the fraction of rest-mass energy radiated by gas spiralling in to the ISCO. Nuclear fusion, by comparison, releases $0.7\%$.
 
 Rotation shifts these radii substantially (see [Kerr orbits](#kerr-orbits-and-radiative-efficiency) below).
+
+{% include lab.html id="light-bending" title="Light bending around a black hole" caption="Parallel rays arrive from the left and follow null geodesics of the Schwarzschild metric. Drag the hole or change its mass. Rays with impact parameter below $\sqrt{27}\,M$ cross the horizon; rays just outside it can circle the photon sphere before escaping." %}
 
 ### Eddington–Finkelstein and Kruskal–Szekeres coordinates
 

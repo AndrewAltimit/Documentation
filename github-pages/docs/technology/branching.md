@@ -3,14 +3,8 @@ layout: docs
 title: Git Branching Strategies
 description: "Comparison of GitHub Flow, GitLab Flow, Git Flow and trunk-based development, with commit graphs, a decision guide, and merge versus rebase."
 permalink: /docs/technology/branching.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 section: technology
 ---
-
-[Technology](./) &raquo; Git Branching Strategies
 
 A **branching strategy** is a team's convention for where unfinished work lives and how it reaches production. It determines how often code is integrated, how releases are cut, and how fixes reach versions already shipped. This page compares the four widely used strategies (GitHub Flow, GitLab Flow, Git Flow and trunk-based development), shows each as a commit graph, and covers the integration choices they share: merge, squash or rebase, and how to rewrite history safely.
 

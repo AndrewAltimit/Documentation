@@ -2,9 +2,6 @@
 layout: docs
 title: "Terraform: State & Modules"
 permalink: /docs/technology/terraform/state-modules.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 **State** is the record Terraform keeps of the real objects it manages; **modules** are the unit of reuse for configuration. This page covers how state participates in every plan, where to store it (backends and locking), how to change it safely (config-driven `moved`, `import`, and `removed` blocks, plus the `terraform state` CLI), keeping secrets out of it, workspaces, sharing data between configurations, and how to write, version, compose, and test modules. Content reflects Terraform 1.16 (current stable as of September 2026); version notes mark where features were introduced.

@@ -2,12 +2,7 @@
 layout: docs
 title: "Cybersecurity: Compliance & Governance"
 permalink: /docs/technology/cybersecurity/compliance-and-governance.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-<p class="breadcrumb"><a href="./">Cybersecurity</a> › Compliance &amp; Governance</p>
 
 # Compliance & Governance
 
@@ -338,12 +333,6 @@ flowchart LR
 
 The goal is not Level 5 everywhere — that is rarely cost-justified — but a *deliberate* target per capability based on the risk it addresses. A startup may rationally sit at Level 2 for physical security while pushing to Level 4 for its software supply chain. Domain-specific alternatives include the NIST CSF Tiers, **CMMC** levels for defense contractors, the OWASP **SAMM** for software security, and the **C2M2** model for energy and critical infrastructure.
 
----
-
-<div class="page-nav">
-  <span class="page-nav-prev"><a href="security-operations.html">← Security Operations</a></span>
-  <span class="page-nav-next"><a href="privacy-engineering.html">Privacy Engineering →</a></span>
-</div>
 
 ## See Also
 

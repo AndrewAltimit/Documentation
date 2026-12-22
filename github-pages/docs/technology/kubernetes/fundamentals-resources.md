@@ -3,12 +3,7 @@ layout: docs
 title: "Kubernetes: Health & Resource Management"
 description: "Kubernetes health probes, CPU and memory requests and limits, QoS classes and node-pressure eviction, scheduling, in-place pod resize, and the Horizontal Pod Autoscaler."
 permalink: /docs/technology/kubernetes/fundamentals-resources.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Kubernetes](./) &raquo; [Fundamentals](fundamentals.html) &raquo; Health & Resource Management
 
 This page covers the contract between a workload and the cluster that runs it. **Probes** tell the kubelet what "healthy" and "ready" mean for a container. **Requests and limits** tell the scheduler what a pod needs and the kernel what it may use; together they determine the pod's **QoS class** and its fate under node pressure. The **scheduler** places pods using those requests, and the **Horizontal Pod Autoscaler** changes replica counts from live metrics. Behaviour described here is current for Kubernetes v1.35–v1.37.
 

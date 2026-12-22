@@ -3,12 +3,7 @@ layout: docs
 title: "Docker: Production Patterns"
 description: "Running Docker in production: Compose for deployment, resource limits, health-gated rollouts, secrets, network segmentation, Docker Swarm, and reference architectures for microservices and ML serving."
 permalink: /docs/technology/docker/advanced.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Docker](./) &raquo; Production Patterns
 
 This page covers what changes when containers move from a laptop to production: replication, resource governance, health-gated rolling updates, secrets, network segmentation, and logging, expressed first with **Docker Compose** and then across a cluster with **Docker Swarm**. It closes with two reference architectures (a microservices storefront and an ML model-serving platform) and guidance on when to move to Kubernetes. It assumes familiarity with images, Dockerfiles, and Compose. Multi-container patterns (sidecar, ambassador, init) and image hardening are on [Design Patterns](docker-design-patterns.html); alternative runtimes (gVisor, Kata, Firecracker, WebAssembly) are on [Container Runtimes](../container-runtimes.html).
 

@@ -3,22 +3,9 @@ layout: docs
 title: "API Design: gRPC & Protocol Buffers"
 description: "Protocol Buffers schemas, editions, wire format and evolution rules; gRPC over HTTP/2, the four call types, deadlines, interceptors, errors, load balancing, gRPC-Web and Connect."
 permalink: /docs/api-design/grpc-and-protobuf.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[API Design](./) &raquo; gRPC &amp; Protocol Buffers
 
 **gRPC** is an open-source RPC framework, originally from Google and now a CNCF project. It pairs **Protocol Buffers** (protobuf), a compact serialization format defined by a schema, with **HTTP/2** as the transport. You describe messages and services once in a `.proto` file. A code generator produces typed clients and servers in more than a dozen languages, and the runtime handles framing, multiplexing, flow control, streaming, deadlines and cancellation. The benefits are low latency, strong typing across service boundaries, native streaming, and schemas that can evolve without breaking old clients. The costs are binary payloads that humans cannot read, and browsers that need a translation layer. This page starts from the wire format and works up: the protobuf schema language and editions, the encoding and the evolution rules that follow from it, how gRPC maps calls onto HTTP/2, and what you need before shipping (deadlines, interceptors, errors, load balancing, browser access).
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## Architecture at a Glance
 

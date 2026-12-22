@@ -2,14 +2,8 @@
 layout: docs
 title: Cybersecurity
 permalink: /docs/technology/cybersecurity/
-toc: false
-hide_title: true
+description: "Protecting systems, networks, and data from digital threats"
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; padding: 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.25rem;">Cybersecurity</h1>
-  <p style="font-size: 1.1rem; margin-top: 0.75rem; opacity: 0.9;">Protecting systems, networks, and data from digital threats</p>
-</div>
 
 **Cybersecurity** is the practice of protecting systems, networks, and data against unauthorized access, modification, and disruption. This hub covers the field in nine guides, from the cryptographic primitives that everything else depends on, through application, cloud, and network security, to the operational disciplines — security operations, incident response, governance, and privacy — that keep an organization defended over time. The recurring theme is **risk**: security does not aim for perfection but for reducing the likelihood and impact of realistic attacks at an acceptable cost.
 

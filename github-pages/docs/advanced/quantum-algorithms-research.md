@@ -2,12 +2,8 @@
 layout: docs
 title: "Quantum Algorithms Research"
 permalink: /docs/advanced/quantum-algorithms-research/
-parent: "Advanced Topics"
 description: "Graduate-level reference on quantum algorithms, quantum complexity, error correction, and fault tolerance, current through 2026 results on below-threshold codes, verifiable advantage, and cryptanalytic resource estimates"
-hide_title: true
 ---
-
-# Quantum Algorithms Research
 
 <div class="advanced-note" markdown="1">
 **Graduate-level research page.** This is a rigorous survey of quantum algorithms, quantum complexity theory, quantum error correction, and the current experimental frontier. **Prerequisites:** linear algebra, basic group theory, computational complexity (P, NP, BPP), and quantum mechanics fundamentals. For a hands-on introduction with runnable circuits, start at the [Quantum Computing Hub](../../quantum-computing/).

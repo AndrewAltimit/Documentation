@@ -2,15 +2,7 @@
 layout: docs
 title: Advanced Techniques & Workflows
 permalink: /docs/ai-ml/advanced-techniques.html
-parent: AI/ML Documentation
-nav_order: 8
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-[AI/ML Documentation](./) &raquo; Advanced Techniques
 
 This page is a reference for image-generation techniques that go beyond choosing a prompt, sampler, and step count. It covers latent-space manipulation, regional control, guidance methods that improve on plain classifier-free guidance, few-step distillation and flow matching, multi-stage pipelines, and the kernels, caches, and quantization formats that make large models practical on consumer GPUs. It assumes familiarity with the material in [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html) and basic [ComfyUI](comfyui-guide.html) workflows.
 

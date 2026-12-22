@@ -3,12 +3,7 @@ layout: docs
 title: "Kubernetes: Networking & Configuration"
 description: "The Kubernetes network model, Services and kube-proxy, cluster DNS, Ingress and the Gateway API, NetworkPolicies, ConfigMaps and Secrets, and RBAC with ServiceAccounts."
 permalink: /docs/technology/kubernetes/fundamentals-networking.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Kubernetes Fundamentals](./) &raquo; Networking & Configuration
 
 This page covers the layer that turns a set of [Pods and Deployments](fundamentals.html) into a working, secured application: how Pods get addresses, how Services give them stable names, how traffic enters the cluster through Ingress or the Gateway API, how NetworkPolicies restrict which Pods may talk to each other, how configuration and credentials reach a container, and how RBAC controls access to the Kubernetes API. Version notes are current as of Kubernetes v1.37 (August 2026).
 

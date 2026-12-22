@@ -3,11 +3,6 @@ layout: docs
 title: AWS Security & Identity
 description: "Reference for securing AWS: account structure and organization policies, IAM and workload identity, KMS encryption, threat detection with GuardDuty and Security Hub, and edge protection with WAF and Shield."
 permalink: /docs/technology/aws/security.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "shield-alt"
 ---
 
 AWS security is mostly about controlling *who can call which API on which resource*, then proving that control holds over time. This page covers the layers in the order a request meets them: account boundaries and organization policies, IAM identities and policy evaluation, credentials for workloads, encryption with KMS, threat detection and posture management, and edge protection. A reference Terraform baseline closes the page.

@@ -3,12 +3,8 @@ layout: docs
 title: "Computational Physics: Quantum Computational Methods"
 description: "Numerical quantum mechanics: discretizing the Schrödinger equation, unitary time propagation (split-operator, Crank–Nicolson, Krylov), density functional theory and the Kohn–Sham loop, and many-body lattice methods."
 permalink: /docs/physics/computational-physics/quantum-methods.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-<p><a href="./">Computational Physics</a> › Quantum Computational Methods</p>
 
 This page covers the numerical core of quantum simulation. It explains how to represent a wavefunction on a computer, how to find stationary states, how to propagate a state in time without losing unitarity, and how **density functional theory** (DFT) turns the many-electron problem into a self-consistent one-electron problem. Wavefunction-based electronic-structure methods (Hartree–Fock, coupled cluster) are on [Electronic Structure Beyond DFT](electronic-structure-beyond-dft.html). Stochastic approaches are under [Quantum Monte Carlo](monte-carlo-and-md.html#quantum-monte-carlo).
 

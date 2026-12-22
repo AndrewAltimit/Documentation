@@ -3,11 +3,6 @@ layout: docs
 title: "AWS Cost Optimization"
 description: "Where AWS spend comes from, the tools that expose it, and the levers (commitments, Spot, right-sizing, storage tiering, network design) that reduce it."
 permalink: /docs/technology/aws/cost.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "server"
 ---
 
 AWS bills for what you provision and what you move, not for what you meant to use. Controlling spend therefore comes down to three things: **seeing** where money goes (tags, Cost Explorer, billing exports), **acting** on the biggest levers (commitment discounts, Spot, right-sizing, storage tiering, network design), and **automating guardrails** (budgets, anomaly detection, policies) so cost regressions are caught without someone watching a dashboard. This page covers each in turn. Service-level pricing details live on the [Compute](compute.html#purchasing-options), [Storage](storage.html), and [Database](databases.html) pages.

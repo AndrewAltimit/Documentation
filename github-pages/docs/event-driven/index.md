@@ -3,14 +3,7 @@ layout: docs
 title: "Event-Driven Architecture"
 description: "Events vs. commands, choreography vs. orchestration, asynchronous decoupling, and routes into message brokers and event-driven patterns."
 permalink: /docs/event-driven/
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Event-Driven Architecture</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Building systems that react to facts — events, brokers, choreography, and the patterns that keep async systems sane</p>
-</div>
 
 In an **event-driven architecture (EDA)**, components communicate by announcing that *something happened* rather than by calling each other to *make something happen*. A producer publishes an event such as "order placed" or "payment captured" to a broker, and any number of consumers react on their own schedule without the producer knowing who they are. That inversion is the source of EDA's decoupling, elasticity, and resilience, and also of its hardest problems: eventual consistency, duplicate and out-of-order delivery, and flows that no single service owns. This hub defines the core concepts (events versus commands, the kinds of event, choreography versus orchestration, and what asynchrony buys and costs) and links to the detailed pages on [message brokers](message-brokers.html) and [event-driven patterns](patterns.html).
 

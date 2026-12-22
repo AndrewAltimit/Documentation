@@ -3,14 +3,7 @@ layout: docs
 title: Relativity
 description: "Hub for special and general relativity: spacetime, gravity as curvature, black holes, cosmology, gravitational waves, and quantum gravity."
 permalink: /docs/physics/relativity/
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Relativity</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">The Unity of Space, Time, and Gravity</p>
-</div>
 
 Relativity is the pair of theories, both due to Albert Einstein, that replaced Newton's absolute space and time. **Special relativity** (1905) unifies space and time into a single spacetime whose geometry is the same for every inertial observer, with the speed of light as an invariant; its consequences include time dilation, length contraction, and $E = mc^2$. **General relativity** (1915) extends this to gravity, which becomes the curvature of spacetime by mass and energy. Together they underlie GPS timing, black-hole and gravitational-wave astronomy, and modern cosmology.
 

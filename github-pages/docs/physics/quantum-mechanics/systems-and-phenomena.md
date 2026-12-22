@@ -3,13 +3,9 @@ layout: docs
 title: "Quantum Mechanics: Systems & Phenomena"
 description: "The exactly solvable quantum systems (infinite well, harmonic oscillator, hydrogen, spin-1/2), the characteristic quantum phenomena (tunneling, interference, entanglement, identical particles), and the experiments that established them."
 permalink: /docs/physics/quantum-mechanics/systems-and-phenomena.html
-toc: true
-toc_sticky: true
 ---
 
 ## Systems & Phenomena
-
-[Quantum Mechanics](./) &raquo; Systems &amp; Phenomena
 
 This page collects the exactly solvable systems that anchor quantum mechanics — the infinite square well, the harmonic oscillator, the hydrogen atom and the spin-1/2 particle — and the phenomena with no classical counterpart: tunneling, single-particle interference, entanglement and the statistics of identical particles. Each is paired with the experiments that established it. The operators, the Schrödinger equation and the measurement postulates are developed on [States, Operators & Dynamics](formalism.html); here they are applied.
 

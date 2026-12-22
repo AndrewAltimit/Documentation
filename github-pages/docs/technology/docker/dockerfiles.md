@@ -3,12 +3,7 @@ layout: docs
 title: "Docker: Dockerfiles & CI/CD"
 description: "How BuildKit turns a Dockerfile into an image: instructions, layer caching, multi-stage builds, build secrets, multi-platform builds, and building images in CI."
 permalink: /docs/technology/docker/dockerfiles.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Docker](./) &raquo; Dockerfiles & CI/CD
 
 A **Dockerfile** is a declarative build script: a sequence of instructions that BuildKit, Docker's build engine, evaluates against a *build context* to produce an OCI image. This page covers how that evaluation works (and why instruction order decides build speed), the instructions and their pitfalls, multi-stage builds, the BuildKit features that replaced most historical workarounds (cache mounts, secret mounts, heredocs), multi-platform builds, and how images are built, attested, and pushed from CI. Running images in production is covered in [Production Patterns](advanced.html); registries and signing in [Registries &amp; Supply Chain](registry.html).
 

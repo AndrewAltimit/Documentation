@@ -3,11 +3,6 @@ layout: docs
 title: AWS Compute Services
 description: "EC2, Auto Scaling, Lambda, ECS, Fargate, and EKS: how each AWS compute option works, what it costs, and when to choose it."
 permalink: /docs/technology/aws/compute.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "server"
 ---
 
 AWS offers several ways to run code, and they differ mainly in **how much of the stack you manage**: with EC2 you run whole virtual machines; with ECS and EKS you run containers on capacity that you or AWS manage; with Lambda you upload a function and AWS handles everything below it. This page covers each model, how it works, its limits and pricing levers, and how to choose between them. Pricing strategy across services is covered in [Cost Optimization](cost.html); network placement (VPCs, subnets, load balancers) in [Networking](networking.html).

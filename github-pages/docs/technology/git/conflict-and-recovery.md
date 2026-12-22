@@ -3,11 +3,7 @@ layout: docs
 title: "Git: Conflict Resolution & Recovery"
 description: "Resolving merge, rebase and cherry-pick conflicts; undoing bad rebases and force-pushes; recovering commits, branches and stashes with the reflog and fsck; repairing corrupt repositories."
 permalink: /docs/technology/git/conflict-and-recovery.html
-toc: true
-toc_sticky: true
 ---
-
-[Git Internals](./) ›
 
 Git rarely loses committed work, but it is easy to misplace it. A conflicted rebase, a force-push over a colleague's commits, a `reset --hard` on the wrong branch or a deleted branch can all leave a repository that looks broken while every object is still on disk. This page covers resolving conflicts methodically, undoing history rewrites, finding commits that no reference points to, and repairing a damaged repository. It assumes the [object model](object-model.html) (objects, refs, `HEAD`) and the [merge and rebase algorithms](algorithms-and-operations.html).
 

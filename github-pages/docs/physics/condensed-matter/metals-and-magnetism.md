@@ -3,11 +3,7 @@ layout: docs
 title: "Condensed Matter: Metals & Magnetism"
 description: "The metallic state from Drude through Sommerfeld to Landau Fermi-liquid theory, the Fermi surface, screening and transport, and magnetism from exchange through mean-field theory, critical behaviour, itinerant magnets, altermagnets, spin waves and domains."
 permalink: /docs/physics/condensed-matter/metals-and-magnetism.html
-toc: true
-toc_sticky: true
 ---
-
-[Condensed Matter Physics](./) &raquo; Metals &amp; Magnetism
 
 ## Metals & Magnetism
 

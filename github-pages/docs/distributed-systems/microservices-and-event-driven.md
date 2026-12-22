@@ -2,24 +2,11 @@
 layout: docs
 title: "Distributed Systems: Microservices & Event-Driven Architecture"
 permalink: /docs/distributed-systems/microservices-and-event-driven.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Distributed Systems](./) &raquo; Microservices &amp; Event-Driven Architecture
 
 A **microservice architecture** splits an application into independently deployable services, each owning one business capability and its data. It buys independent deployment, independent scaling, and team autonomy. The price is that every in-process call becomes a network call, which can be slow, can fail, or can arrive twice or out of order. This page covers the system-level decisions: whether to split at all, where to draw boundaries, how services communicate (synchronously or through a broker), how traffic enters and moves between services, how multi-service business processes are coordinated, and how the outbox, event sourcing, and CQRS patterns keep data consistent without distributed transactions.
 
 Broker internals and the event patterns in full detail are in the [Event-Driven Architecture](../event-driven/) section. Failure-handling mechanics (timeouts, retries, circuit breakers) are in [Resilience Patterns](resilience-patterns.html).
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## Monolith, Modular Monolith, or Microservices
 

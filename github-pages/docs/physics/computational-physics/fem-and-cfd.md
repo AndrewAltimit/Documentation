@@ -3,12 +3,8 @@ layout: docs
 title: "Computational Physics: Finite Elements & Fluid Dynamics"
 description: "The finite element method from weak form to assembly, and computational fluid dynamics: the incompressible Navier-Stokes equations, projection methods, finite volumes, turbulence modelling, and the lattice Boltzmann method."
 permalink: /docs/physics/computational-physics/fem-and-cfd.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-<p><a href="./">Computational Physics</a> › Finite Elements &amp; Fluid Dynamics</p>
 
 The **finite element method (FEM)** solves partial differential equations on arbitrary geometries by approximating the solution with simple functions on a mesh of small elements. **Computational fluid dynamics (CFD)** applies FEM and related discretizations — finite differences, finite volumes, spectral methods, and the lattice Boltzmann method — to the equations of fluid flow. This page develops FEM from the weak form to a working 2D solver, then covers the incompressible Navier-Stokes equations, pressure-velocity coupling, finite-volume practice, turbulence modelling, and the lattice Boltzmann method. Each code example is a small, self-contained NumPy/SciPy implementation that has been checked against a known solution or a published benchmark.
 

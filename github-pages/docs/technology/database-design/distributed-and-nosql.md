@@ -3,9 +3,6 @@ layout: docs
 title: "Database Design: Distributed & NoSQL Databases"
 description: "Sub-hub for distributed databases: partitioning and sharding, the CAP and PACELC trade-offs, consistency models, consensus in brief, choosing a database, where the field is heading, and case studies."
 permalink: /docs/technology/database-design/distributed-and-nosql.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 <p><a href="./">&larr; Database Design</a></p>

@@ -3,15 +3,7 @@ layout: docs
 title: LoRA Training Guide
 description: "Training LoRA adapters for diffusion image and video models: how LoRA works, dataset curation and captioning, rank/alpha/learning-rate choices, current trainers and hardware needs, evaluation, and troubleshooting."
 permalink: /docs/ai-ml/lora-training.html
-parent: AI/ML Documentation
-nav_order: 3
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-[AI/ML Documentation](./) &raquo; LoRA Training
 
 A **LoRA** (Low-Rank Adaptation) is a small add-on file that teaches a frozen base model something new: a style, a character, a person's likeness, an object, or, for edit models, a transformation. This page covers how LoRA works, when training one is worth it, how to build and caption a dataset, which settings matter, current trainers and hardware needs as of 2026, and how to evaluate and troubleshoot a run. It focuses on diffusion models (SD 1.5, SDXL, FLUX, Qwen-Image, Z-Image, Wan). For LoRA and QLoRA on language models, see [Fine-Tuning & Transfer Learning](../technology/ai/fine-tuning.html#parameter-efficient-fine-tuning-peft).
 

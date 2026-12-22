@@ -3,12 +3,7 @@ layout: docs
 title: "Condensed Matter: Disorder & Localization"
 description: "How disorder and quantum interference turn metals into insulators: Anderson localization, weak localization and antilocalization, the mobility edge, the scaling theory of localization, hopping transport, and many-body localization."
 permalink: /docs/physics/condensed-matter/disorder-and-localization.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Condensed Matter Physics](./) &raquo; Disorder &amp; Localization
 
 ## Disorder & Localization
 

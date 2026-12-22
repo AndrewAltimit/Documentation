@@ -3,9 +3,6 @@ layout: docs
 title: "Database Design: Schema Evolution & Migrations"
 description: "Changing a live database schema safely: versioned and declarative migration tools, the real cost of ALTER TABLE in PostgreSQL and MySQL, expand–contract for zero-downtime changes, batched backfills, online schema change tools, CI checks, and rollback strategy."
 permalink: /docs/technology/database-design/schema-evolution-and-migrations.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 <p><a href="./">&larr; Database Design</a></p>

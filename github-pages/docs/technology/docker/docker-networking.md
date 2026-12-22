@@ -3,12 +3,7 @@ layout: docs
 title: "Docker: Networking"
 description: "How Docker wires containers together: network namespaces, bridge, host, overlay, macvlan and ipvlan drivers, embedded DNS, port publishing, firewall integration, IPv6, and troubleshooting."
 permalink: /docs/technology/docker/docker-networking.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Docker](./) &raquo; Networking
 
 Docker networking is built from ordinary Linux kernel features: each container gets a **network namespace**, a **network driver** connects that namespace to the host and to other containers, an **embedded DNS server** provides name-based discovery, and **packet-filter rules** (iptables, or nftables since Engine 29) implement NAT, port publishing, and isolation. This page explains each piece, the drivers and when to choose them, how port publishing interacts with host firewalls, multi-host overlay networking, and how to debug connectivity. Basic command usage is in [Fundamentals](fundamentals.html); a cheat sheet is in [Docker Essentials](../docker-essentials.html#networking).
 

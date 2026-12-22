@@ -3,13 +3,9 @@ layout: docs
 title: "Quantum Mechanics: Research Frontiers"
 description: "Graduate-level survey of active research growing out of quantum mechanics: many-body entanglement and simulation, Berry phases, topological matter, measurement-induced phases, thermalization, and open foundational questions, current to 2026."
 permalink: /docs/physics/quantum-mechanics/qm-research-frontiers.html
-toc: true
-toc_sticky: true
 ---
 
 ## Research Frontiers
-
-[Quantum Mechanics](./) &raquo; Research Frontiers
 
 This page surveys the active research directions that grow directly out of the quantum-mechanical formalism: what is understood, what is contested, and which recent experiments changed the picture. It is graduate-level reference material and assumes Dirac notation, density matrices and second quantization ([States, Operators & Dynamics](formalism.html), [Advanced Formalism](qm-advanced-formalism.html)). Numerical methods are treated in depth on [Computational Methods](qm-computational-methods.html) and are only summarized here.
 

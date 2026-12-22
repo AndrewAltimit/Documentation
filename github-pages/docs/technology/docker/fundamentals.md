@@ -3,12 +3,7 @@ layout: docs
 title: "Docker: Fundamentals"
 description: "Core Docker concepts: images, containers, the engine architecture (dockerd, containerd, runc), namespaces and cgroups, image layers, the container lifecycle, and everyday commands."
 permalink: /docs/technology/docker/fundamentals.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Docker](./) &raquo; Fundamentals
 
 Docker packages an application and its user-space dependencies into an **image**, and runs that image as an isolated process called a **container**. This page explains the model behind that sentence: what images and containers actually are, how the Docker Engine is put together, which Linux kernel features provide the isolation, how layered images and copy-on-write storage work, and the commands that cover day-to-day use. Storage, networking, Dockerfiles, and registries each have their own page (see [See Also](#see-also)).
 

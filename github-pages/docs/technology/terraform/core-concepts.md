@@ -3,9 +3,6 @@ layout: docs
 title: "Terraform: Core Concepts"
 description: "Terraform fundamentals: HCL blocks, the init/plan/apply workflow, how plans are computed, the dependency graph, providers and lock files, meta-arguments, variables, and expressions."
 permalink: /docs/technology/terraform/core-concepts.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 This page covers the ideas the rest of the Terraform section builds on. It explains how a configuration is structured, what `init`, `plan`, and `apply` actually do, how Terraform orders operations, how providers are installed and pinned, and the language features used in almost every configuration: meta-arguments, variables, locals, and expressions. Examples target Terraform 1.16 and AWS provider 6.x. Unless a note says otherwise, they also work unchanged with OpenTofu (`tofu` in place of `terraform`).

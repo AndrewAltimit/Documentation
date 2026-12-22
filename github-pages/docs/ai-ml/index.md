@@ -2,17 +2,8 @@
 layout: docs
 title: AI/ML Documentation
 description: "Hub for the AI/ML section: diffusion-based image generation (Stable Diffusion, SDXL, SD3, FLUX), ComfyUI, LoRA training, ControlNet and editing, optimisation, production pipelines, MLOps, and game AI."
-nav_order: 20
-has_children: true
 permalink: /docs/ai-ml/
-toc: false  # Index pages typically don't need TOC
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">AI/ML Documentation</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Diffusion image generation, custom model training, and running generative models in production.</p>
-</div>
 
 This section is a reference for **open-weight image generation**: how diffusion and flow-matching models work, how the major model families differ, how to steer and customise them with ComfyUI, LoRAs, ControlNet and editing models, and how to run them efficiently and reliably at scale. It also includes a separate page on [game AI](game-ai.html). General machine-learning theory lives in [AI Fundamentals](../technology/ai/).
 

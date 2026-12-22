@@ -3,14 +3,7 @@ layout: docs
 title: "Optimization: Network & I/O Optimization"
 description: "Latency, bandwidth, and concurrency; TCP, QUIC, and HTTP/1.1-3; batching, compression, connection pooling; storage queue depth, the page cache, io_uring, and zero-copy."
 permalink: /docs/optimization/network-io-optimization.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-# Network & I/O Optimization
-
-[Performance Optimization](./) &raquo; Network &amp; I/O Optimization
 
 Many slow systems are not short of CPU; they spend their time **waiting**: for a packet to cross the network, for a storage device to complete a read, for the kernel to copy a buffer, or for a connection handshake. This page covers optimizing those wait states. It starts with the quantities that govern every I/O channel (latency, bandwidth, and concurrency), then covers protocol choice, batching and pipelining, compression, connection pooling, storage access patterns, the page cache, and zero-copy data paths.
 

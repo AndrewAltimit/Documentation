@@ -2,16 +2,8 @@
 layout: docs
 title: "Advanced Topics Research Hub"
 permalink: /docs/advanced/
-has_children: true
-toc: false
-hide_title: true
 description: "Graduate-level pages on theoretical computer science, information theory, cryptography, quantum algorithms, and the mathematics of AI, plus an applied track on engineering large monorepos"
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #232526 0%, #414345 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Advanced Topics Research Hub</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Rigorous treatments of theoretical computer science, quantum computing, and the foundations of AI</p>
-</div>
 
 The Advanced Topics section collects the site's proof-oriented material: definitions, theorems, derivations, and pointers to current research in theoretical computer science, information theory, cryptography, quantum computation, distributed computing, and the mathematics of machine learning. One cluster is different in kind: the **monorepo** pages are an applied engineering deep-dive on operating very large codebases and assume systems experience rather than graduate mathematics.
 

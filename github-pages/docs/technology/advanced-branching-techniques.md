@@ -3,14 +3,8 @@ layout: docs
 title: "Advanced Branching Techniques"
 description: "Production techniques layered on a Git branching strategy: branch naming, feature flags, rulesets and merge queues, stacked pull requests, release and hotfix branches, and automation that enforces the workflow."
 permalink: /docs/technology/advanced-branching-techniques.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 section: technology
 ---
-
-[Technology](./) &raquo; [Git Branching Strategies](branching.html) &raquo; Advanced Branching Techniques
 
 A branching strategy (GitHub Flow, GitLab Flow, Git Flow, or trunk-based development) says *which* branches exist. This page covers the techniques that make a strategy work on a real team: naming conventions, feature flags that separate deploying from releasing, server-side rulesets and merge queues that enforce review and CI, stacked pull requests for large changes, release and hotfix branches for versioned products, and the automation that keeps all of it honest.
 

@@ -2,12 +2,7 @@
 layout: docs
 title: "Networking: Cloud Networking"
 permalink: /docs/technology/networking/cloud-networking.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Networking](./) &raquo; Cloud Networking
 
 Cloud networking turns the pieces of a data-centre network (address space, routers, firewalls, NAT boxes, load balancers) into API resources that run on the provider's software-defined fabric. This page covers those resources from the bottom up: the **virtual network** and its address plan, **subnets and route tables**, **stateful and stateless filtering**, **connectivity between networks**, **load balancing**, **CDNs and anycast**, **NAT and egress**, **private service networking**, and the **shared-responsibility model** that decides who secures what. Examples use AWS names, with Azure and Google Cloud equivalents where they differ; the concepts carry across providers.
 

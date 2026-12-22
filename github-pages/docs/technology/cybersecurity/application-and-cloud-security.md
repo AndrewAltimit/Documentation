@@ -3,12 +3,7 @@ layout: docs
 title: "Cybersecurity: Application Security"
 description: "Web and API application security: the OWASP Top 10:2025, injection, XSS, CSRF, SSRF, authentication and authorization, OAuth/OIDC and JWTs, LLM application risks, and the secure development lifecycle."
 permalink: /docs/technology/cybersecurity/application-and-cloud-security.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-<p class="breadcrumb"><a href="./">Cybersecurity</a> › Application Security</p>
 
 # Application Security
 
@@ -373,12 +368,6 @@ flowchart LR
 
 **STRIDE** — Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege — gives design reviews a checklist of questions per component and data flow. Logging is a feature: without authentication and access-control events in a tamper-resistant store, [Security Operations](security-operations.html) and [Incident Response](incident-response.html) have nothing to work with.
 
----
-
-<div class="page-nav">
-  <span class="page-nav-prev"><a href="cryptography.html">← Cryptography</a></span>
-  <span class="page-nav-next"><a href="cloud-and-container-security.html">Cloud &amp; Container Security →</a></span>
-</div>
 
 ## See also
 

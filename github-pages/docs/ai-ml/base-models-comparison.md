@@ -2,15 +2,7 @@
 layout: docs
 title: "AI/ML: Base Models Comparison"
 permalink: /docs/ai-ml/base-models-comparison.html
-parent: AI/ML Documentation
-nav_order: 4
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-[AI/ML Documentation](./) &raquo; Base Models Comparison
 
 This page compares the open-weight text-to-image model families as of late 2026: Stable Diffusion 1.5 and SDXL, Stable Diffusion 3.5, FLUX.1 and FLUX.2, Qwen-Image, Z-Image, HiDream, and the SDXL community fine-tunes. It covers architecture, text encoders, hardware needs, licensing, and a selection guide. For architecture, settings, and workflows in depth, see the per-family pages: [SDXL](sdxl-guide.html), [SD3](sd3-guide.html), [FLUX](flux-guide.html), and [Pony and community fine-tunes](pony-and-finetunes.html).
 

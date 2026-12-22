@@ -3,14 +3,7 @@ layout: docs
 title: Condensed Matter Physics
 description: "Hub for condensed matter physics: crystal structure, reciprocal space and diffraction, Bloch band theory, the density of states, and semiconductors, with links to phonons, magnetism, disorder, emergent phases, experiment, and many-body formalism."
 permalink: /docs/physics/condensed-matter/
-toc: false
-hide_title: true
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 1.5rem 2rem; margin: -2rem -3rem 2rem -3rem;">
-  <h1 style="color: white; margin: 0; font-size: 2rem;">Condensed Matter Physics</h1>
-  <p style="margin-top: 0.5rem; opacity: 0.9;">Exploring the Quantum World of Materials</p>
-</div>
 
 **Condensed matter physics** studies the collective behavior of very large numbers of interacting particles in solids and liquids. It is the largest subfield of physics by number of practitioners, and it supplies the physics behind transistors, lasers, magnets, batteries, and superconducting qubits. This hub covers the foundations every other page builds on: how atoms arrange into crystals, how that periodicity turns electron energies into **bands**, and how band filling decides whether a solid is a metal, an insulator, or a semiconductor. The pages listed below extend this to lattice vibrations, magnetism, disorder, emergent and topological phases, experimental probes, and the many-body formalism.
 

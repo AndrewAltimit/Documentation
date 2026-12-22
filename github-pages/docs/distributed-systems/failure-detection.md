@@ -3,11 +3,7 @@ layout: docs
 title: "Distributed Systems: Failure Detection & Gossip"
 description: "Heartbeats, timeouts, phi-accrual detectors, gossip dissemination, Merkle-tree anti-entropy, SWIM and Lifeguard, and failure detection in production systems."
 permalink: /docs/distributed-systems/failure-detection.html
-toc: true
-toc_sticky: true
 ---
-
-[Distributed Systems](./) &raquo; Failure Detection &amp; Gossip
 
 A distributed system cannot tell a node that has *crashed* apart from one that is merely *slow* or *unreachable*. A **failure detector** turns that uncertainty into something the system can act on: a suspicion that a process has failed. A **membership protocol** spreads those suspicions so that the cluster keeps a roughly consistent view of who is alive. This page covers the detectors, from fixed-timeout heartbeats to the phi-accrual detector used by Cassandra and Akka. It then covers the gossip mechanisms that spread their verdicts (epidemic dissemination, Merkle-tree anti-entropy, and SWIM with HashiCorp's Lifeguard extensions), and closes with how production systems such as Kubernetes, Raft and Redis Cluster detect failures and act on them safely.
 

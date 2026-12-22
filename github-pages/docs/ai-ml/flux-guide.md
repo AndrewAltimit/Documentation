@@ -3,15 +3,7 @@ layout: docs
 title: "AI/ML: FLUX Guide"
 description: "FLUX.1 and FLUX.2 from Black Forest Labs: rectified-flow transformer architecture, guidance distillation, model variants and licenses, recommended settings, and ComfyUI/diffusers workflows."
 permalink: /docs/ai-ml/flux-guide.html
-parent: AI/ML Documentation
-nav_order: 6
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-[AI/ML Documentation](./) &raquo; FLUX Guide
 
 **FLUX** is a family of text-to-image and image-editing models from **Black Forest Labs (BFL)**, a Freiburg-based lab founded in 2024 by several of the original Stable Diffusion researchers. Every FLUX model is a **rectified-flow transformer**: a Diffusion Transformer (DiT) trained with flow matching instead of a U-Net trained to predict noise. This page covers the architecture, the two open-weight generations (FLUX.1, August 2024; FLUX.2, November 2025), how guidance distillation changes the settings you use, the variant and license matrix, and practical ComfyUI and diffusers workflows.
 

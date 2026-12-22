@@ -3,11 +3,7 @@ layout: docs
 title: "CI/CD: Deployment Strategies"
 description: "Recreate, rolling, blue-green, canary, and feature-flag releases; progressive delivery with Argo Rollouts and the Kubernetes Gateway API; schema migrations and rollback."
 permalink: /docs/technology/ci-cd/deployment.html
-toc: true
-toc_sticky: true
 ---
-
-[CI/CD](./) ›
 
 A **deployment strategy** determines how a new version replaces the old one in a running system: whether both versions ever run at once, how much traffic the new version sees before it is trusted, and how quickly a bad release can be reversed. This page compares the standard strategies, shows how each is implemented on Kubernetes, covers **progressive delivery** (automated, metric-driven promotion), and deals with the part that most often breaks rollbacks: database schema changes.
 
@@ -273,13 +269,6 @@ Each arrow is a separate deployment, and each intermediate state is compatible w
 | **Roll forward** | Ship a fix through the normal pipeline | When rollback is impossible (irreversible migration, external side effects) or the fix is trivial |
 
 A rollback path that has never been exercised should be assumed broken. Rehearse it in staging, keep previous artifacts available (never garbage-collect the last *N* released digests), and track **failed deployment recovery time** as a first-class metric (see [DORA metrics](security-and-operations.html#measuring-delivery-dora-metrics)).
-
----
-
-<nav class="page-nav">
-  <a href="platforms-and-pipelines.html">⬅ Platforms & Pipeline Design</a>
-  <a href="security-and-operations.html">Security, GitOps & Operations ➡</a>
-</nav>
 
 ## See Also
 

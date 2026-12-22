@@ -3,12 +3,8 @@ layout: docs
 title: "Computational Physics: Visualization, Libraries & Best Practices"
 description: "The scientific Python stack for physics, reproducible environments, performance tools, data formats, visualization, standard analysis routines, domain libraries, and verification and validation of simulations."
 permalink: /docs/physics/computational-physics/tools-and-practices.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-<p><a href="./">Computational Physics</a> › Visualization, Libraries &amp; Best Practices</p>
 
 This page is a cross-cutting reference for the software side of computational physics. It covers the Python ecosystem most simulations are written in, how to keep environments and results reproducible, where performance comes from, how to store and visualize data, a set of standard analysis routines, and how to **verify and validate** a simulation so you can trust its output. The algorithms themselves are on the method pages linked from the [hub](./). Parallel and GPU performance is covered in depth on [Parallel &amp; High-Performance Computing](hpc-and-ml.html).
 

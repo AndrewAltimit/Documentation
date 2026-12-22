@@ -3,12 +3,7 @@ layout: docs
 title: "Kubernetes: Advanced Topics"
 description: "Extending Kubernetes with CRDs, operators and admission policies; service mesh and GitOps; multi-tenancy; advanced scheduling and accelerators; cluster lifecycle, high availability, control-plane tuning and security hardening."
 permalink: /docs/technology/kubernetes/advanced.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Kubernetes](./) &raquo; Advanced Topics
 
 This page covers what comes after running workloads: extending the Kubernetes API with custom resources, operators and admission policies; managing traffic with a service mesh; delivering changes through GitOps; sharing clusters between teams; controlling where Pods land, including on GPUs; and running the clusters themselves reliably and securely. It assumes familiarity with the [fundamentals](fundamentals.html), [networking](fundamentals-networking.html) and [operations](operations.html) pages. Version notes are current as of Kubernetes v1.37 (August 2026).
 

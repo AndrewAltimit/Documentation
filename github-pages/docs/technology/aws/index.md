@@ -3,14 +3,7 @@ layout: docs
 title: AWS Cloud Services
 description: "Hub for the AWS guides: global infrastructure, core concepts, and how compute, storage, databases, networking, security, and operations fit together."
 permalink: /docs/technology/aws/
-hide_title: true
-toc: false
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #ff9900 0%, #ffb84d 100%); color: white; padding: 1.5rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2rem;">AWS Cloud Services Hub</h1>
-  <p style="margin-top: 0.5rem; opacity: 0.9;">Amazon Web Services, from first deployment to multi-region architectures.</p>
-</div>
 
 **Amazon Web Services (AWS)** is Amazon's public cloud: several hundred managed services, from virtual machines and object storage to databases, analytics, and machine learning, rented on demand through APIs and billed by usage. This hub introduces the concepts every AWS design depends on (global infrastructure, accounts, shared responsibility, and pricing) and links to focused guides for each service area.
 

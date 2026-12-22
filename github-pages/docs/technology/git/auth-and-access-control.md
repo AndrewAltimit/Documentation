@@ -3,11 +3,7 @@ layout: docs
 title: "Git: Authentication & Access Control"
 description: "How Git authenticates to remotes (SSH keys, deploy keys, tokens, credential helpers), how commits are signed with GPG, SSH or Sigstore, how forges authorize access, and how to respond to leaked credentials."
 permalink: /docs/technology/git/auth-and-access-control.html
-toc: true
-toc_sticky: true
 ---
-
-[Git Internals](./) ›
 
 Git has no user accounts and enforces no permissions of its own: anyone with a copy of a repository can read and rewrite it. **Authentication** (who is connecting) and **authorization** (what they may do) are handled by the transport, SSH or HTTPS, and by the hosting server or forge. A separate layer, **commit and tag signing**, records who created an object in a way anyone can verify later, independently of how it was transported. This page covers both layers, Git's own local trust settings, and how to contain a leaked credential.
 

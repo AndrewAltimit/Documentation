@@ -2,12 +2,7 @@
 layout: docs
 title: "Cybersecurity: Incident Response & Forensics"
 permalink: /docs/technology/cybersecurity/incident-response.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-<p class="breadcrumb"><a href="./">Cybersecurity</a> › Incident Response &amp; Forensics</p>
 
 # Incident Response & Forensics
 
@@ -320,12 +315,6 @@ flowchart LR
 
 Incident timing data is heavy-tailed — a handful of long-running intrusions dominate the mean — so report the **median** and a high percentile alongside the mean, trend them over time, and break them down by incident type. If ransomware MTTR is high while phishing MTTR is low, the ransomware playbook is where to invest.
 
----
-
-<div class="page-nav">
-  <span class="page-nav-prev"><a href="operations-and-response.html">← Foundations, Operations &amp; Research</a></span>
-  <span class="page-nav-next"><a href="security-operations.html">Security Operations →</a></span>
-</div>
 
 ## See Also
 

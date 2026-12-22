@@ -3,16 +3,7 @@ layout: docs
 title: "Graphics: Shader Programming"
 description: "Shader programming reference: the programmable GPU pipeline, vertex/fragment/compute/mesh/ray-tracing stages, GLSL, HLSL, WGSL and Slang, physically based shading, common effects, texture sampling, performance, and debugging."
 permalink: /docs/graphics/shaders.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "code"
-hide_title: true
 ---
-
-# Shader Programming
-
-[3D Graphics &amp; Rendering](3d-rendering.html) &raquo; Shader Programming
 
 A **shader** is a program that runs on the GPU. The same code is executed in parallel for every vertex, pixel, ray, or compute thread that a draw or dispatch produces. Shaders decide where geometry lands on screen, how light interacts with surfaces, and how the final image is filtered. This page covers:
 

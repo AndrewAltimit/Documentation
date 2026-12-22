@@ -2,11 +2,7 @@
 layout: docs
 title: "AI: Deep Learning Architectures"
 permalink: /docs/technology/ai/deep-learning-architectures.html
-toc: true
-toc_sticky: true
 ---
-
-[AI & Machine Learning](./) › Deep Learning Architectures
 
 This page is a reference to the main families of neural-network architecture: the multilayer perceptron, convolutional networks, recurrent networks, the attention-based Transformer (including the decoder block used by current large language models and the mixture-of-experts variant), Vision Transformers, contrastive image–text models such as CLIP and SigLIP, and the subquadratic sequence models (state-space models, linear attention, and hybrids) that emerged after 2023. Each section gives the defining equations, the structural assumption the architecture builds in, and its current status.
 

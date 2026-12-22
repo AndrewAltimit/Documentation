@@ -2,14 +2,8 @@
 layout: docs
 title: Quantum Mechanics
 permalink: /docs/physics/quantum-mechanics/
-toc: false
-hide_title: true
+description: "The fundamental theory of matter and radiation at atomic and subatomic scales, where states are complex amplitudes and measurement outcomes are probabilistic."
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 1.5rem 2rem; margin: -2rem -3rem 2rem -3rem;">
-  <h1 style="color: white; margin: 0; font-size: 2rem;">Quantum Mechanics</h1>
-  <p style="margin-top: 0.5rem; opacity: 0.9;">The fundamental theory of matter and radiation at atomic and subatomic scales, where states are complex amplitudes and measurement outcomes are probabilistic.</p>
-</div>
 
 **Quantum mechanics** is the physical theory that describes matter and light at the scale of atoms and below, and — through its consequences — chemistry, solids, lasers, and semiconductors. It replaces the definite trajectories of classical mechanics with *probability amplitudes*: complex numbers whose squared magnitudes give the probabilities of measurement outcomes, and which can interfere. This hub states the postulates and the foundational relations, lists the pages in this section, and corrects the most common misconceptions. The detailed formalism, solvable systems, and graduate material live on the sub-pages.
 

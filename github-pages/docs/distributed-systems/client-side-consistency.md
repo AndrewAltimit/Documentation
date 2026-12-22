@@ -3,12 +3,7 @@ layout: docs
 title: "Distributed Systems: Client-Side Consistency & Sync"
 description: "Offline-first and local-first sync, CRDTs, operational transformation, server reconciliation, session guarantees, and sync protocols, viewed from the client."
 permalink: /docs/distributed-systems/client-side-consistency.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Distributed Systems](./) &raquo; Client-Side Consistency &amp; Sync
 
 Most consistency theory is written from the server's side: how do replicas in a data center agree on a value? This page looks at it from the client's side. A phone in a tunnel, a laptop on a plane, or two cursors in one document are all replicas. Each one changes state locally, loses contact, and has to reconcile later. The page covers offline-first and local-first application architecture, the three main ways to merge divergent edits (last-writer-wins, CRDTs, and operational transformation, plus the server-reconciliation approach used by modern sync engines), the session guarantees a single user can rely on, and the wire protocols that move and reconcile the data.
 

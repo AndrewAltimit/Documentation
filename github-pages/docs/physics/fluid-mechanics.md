@@ -3,13 +3,7 @@ layout: docs
 title: Fluid Mechanics
 description: The continuum mechanics of liquids and gases — kinematics, the Euler and Navier-Stokes equations, dimensionless numbers, exact solutions, Bernoulli and potential flow, boundary layers, compressible flow and shocks, turbulence, and the open mathematics of Navier-Stokes.
 permalink: /docs/physics/fluid-mechanics.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
-
-[Physics](./) &raquo; Fluid Mechanics
 
 **Fluid mechanics** is classical mechanics applied to matter that has no fixed shape. A fluid cannot resist a shear stress at rest — push it sideways and it keeps deforming — so rather than tracking molecules we describe smooth fields of density $\rho$, velocity $\mathbf{u}$, and pressure $p$. Two conservation laws (mass and momentum), a constitutive law for the stress, and boundary conditions produce the whole subject: hydrostatics, the Euler and Navier-Stokes equations, lift and drag, shock waves, and turbulence. This page develops the equations, the dimensionless numbers that organize flow regimes, the classical exact and asymptotic solutions, and the state of the open mathematical problems as of 2026.
 

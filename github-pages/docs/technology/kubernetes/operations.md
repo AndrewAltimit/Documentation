@@ -3,12 +3,7 @@ layout: docs
 title: "Kubernetes: Operations"
 description: "Day-two Kubernetes operations: kubectl techniques, Helm 4, sidecar and init-container patterns, in-cluster observability, systematic troubleshooting, cluster upgrades and a production checklist."
 permalink: /docs/technology/kubernetes/operations.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Kubernetes](./) &raquo; Operations
 
 This page covers running workloads on a cluster once the fundamentals are in place: using **kubectl** effectively, packaging applications with **Helm**, the standard **multi-container pod patterns**, wiring up **observability** inside the cluster, **troubleshooting** by symptom, **upgrading** clusters safely, and a **production readiness checklist**. Commands and APIs are current for Kubernetes v1.35–v1.37 and Helm 4.
 

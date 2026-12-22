@@ -3,8 +3,6 @@ layout: docs
 title: "Git Command Reference"
 permalink: /docs/technology/git-reference.html
 description: Task-organized Git command reference — configuration, staging, history, branching, merging and rebasing, remotes, undoing changes, large repositories, signing and troubleshooting.
-toc: true
-toc_sticky: true
 ---
 
 This page is a Git command reference organized by task. Scan the section you need or search the page for a command. Syntax reflects Git 2.55 (June 2026); commands added in the last few releases are marked with the version that introduced them. To *learn* Git, start with the [Git Crash Course](git-crash-course.html); for *how Git works internally*, see [Git Version Control](git/); for *team workflows*, see [Branching Strategies](branching.html).

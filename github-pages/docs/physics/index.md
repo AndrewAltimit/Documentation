@@ -2,14 +2,7 @@
 layout: docs
 title: Physics Documentation Hub
 description: A reference wiki for physics — classical and fluid mechanics, thermodynamics and statistical mechanics, relativity, quantum mechanics, quantum field theory and the Standard Model, condensed matter, string theory, and computational methods.
-hide_title: true
-toc: false  # Index pages typically don't need TOC
 ---
-
-<div class="hero-section" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Physics Documentation Hub</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">The fundamental laws that govern matter, energy, space, and time — from falling apples to the quantum vacuum.</p>
-</div>
 
 This section is a reference wiki for physics at the undergraduate-to-graduate level. Each topic page states the core ideas, develops the mathematics, and connects the formalism to experiment and to current research; longer topics are split into a hub page with focused subpages. The [full page index](#all-physics-pages) below lists every page in the section.
 

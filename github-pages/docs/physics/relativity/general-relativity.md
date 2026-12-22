@@ -3,11 +3,7 @@ layout: docs
 title: "Relativity: General Relativity"
 description: "General relativity: the equivalence principle, spacetime curvature, the Einstein field equations, the Schwarzschild solution, the classical and modern experimental tests, and the theory's open problems."
 permalink: /docs/physics/relativity/general-relativity.html
-toc: true
-toc_sticky: true
 ---
-
-[Relativity](./) &raquo; General Relativity
 
 ## General Relativity
 

@@ -3,15 +3,7 @@ layout: docs
 title: "Approximation Algorithms & Hardness"
 description: "Polynomial-time algorithms with provable guarantees for NP-hard optimization problems, and the PCP-based theory that shows when better guarantees are impossible."
 permalink: /docs/advanced/approximation-algorithms/
-parent: "Advanced Topics"
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-# Approximation Algorithms &amp; Hardness
-
-[Advanced Topics](../) &raquo; Approximation Algorithms &amp; Hardness
 
 <div class="advanced-note" markdown="1">
 **Graduate-level reference.** **Prerequisites:** P, NP, and polynomial-time reductions (see [Complexity Theory](../complexity-theory/)), linear programming and LP duality, basic probability, and graph theory.

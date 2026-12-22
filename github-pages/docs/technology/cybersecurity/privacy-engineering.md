@@ -3,12 +3,7 @@ layout: docs
 title: "Cybersecurity: Privacy Engineering"
 description: "Turning privacy law into architecture: privacy by design, data minimization and retention, PII discovery and masking/tokenization, differential privacy, consent, and the GDPR/CCPA obligations engineers must build for."
 permalink: /docs/technology/cybersecurity/privacy-engineering.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-<p class="breadcrumb"><a href="./">Cybersecurity</a> › Privacy Engineering</p>
 
 # Privacy Engineering
 
@@ -393,12 +388,6 @@ New for engineering teams: the California Privacy Protection Agency's **ADMT, ri
 
 The architectural takeaway: build for the *stricter* regime (GDPR's opt-in, purpose-bound, minimized model) and the looser one falls out almost for free, while a single consent ledger and DSAR orchestrator serve every jurisdiction you operate in.
 
----
-
-<div class="page-nav">
-  <span class="page-nav-prev"><a href="operations-and-response.html">← Operations, Response &amp; Compliance</a></span>
-  <span class="page-nav-next"><a href="./">Cybersecurity Hub →</a></span>
-</div>
 
 ## See Also
 

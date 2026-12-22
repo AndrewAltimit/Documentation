@@ -3,11 +3,6 @@ layout: docs
 title: AWS Networking & Content Delivery
 description: "Amazon VPC design, NAT and endpoints, connectivity between VPCs, Elastic Load Balancing, CloudFront, API Gateway, and Route 53."
 permalink: /docs/technology/aws/networking.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "network-wired"
 ---
 
 AWS networking has two halves. Inside a Region, **Amazon VPC** provides isolated IP networks in which subnets, route tables, gateways, and firewalls determine what can reach what. At the edge, **Elastic Load Balancing, Amazon CloudFront, Amazon API Gateway, and Amazon Route 53** accept traffic from users and deliver it to those private networks. This page covers VPC design and connectivity, the load balancer family, CloudFront, API Gateway, and DNS, and ends with the most common and costly mistakes. For protocol-level background, see [Networking Fundamentals](../networking/) and [Cloud Networking](../networking/cloud-networking.html).

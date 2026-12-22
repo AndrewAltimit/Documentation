@@ -3,11 +3,7 @@ layout: docs
 title: "Git Internals: Protocols, Packs & Performance"
 description: "How Git transfers objects between repositories (protocol v2, fetch and push negotiation), the packfile, index, bitmap and multi-pack-index formats, and the maintenance and partial-clone techniques that keep large repositories fast."
 permalink: /docs/technology/git/protocols-and-performance.html
-toc: true
-toc_sticky: true
 ---
-
-[Git Internals](./) ›
 
 The [object model](object-model.html) explains what Git stores; this page explains how it moves and compacts that data. It covers the transports and the wire protocol, the negotiation that lets a fetch or push send only missing objects, the packfile and its auxiliary indexes, delta compression, and the maintenance and partial-clone features that keep repositories with millions of objects usable. Versions cited are current as of Git 2.55 (June 2026).
 

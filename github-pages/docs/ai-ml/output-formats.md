@@ -2,12 +2,6 @@
 layout: docs
 title: Diffusion Model Outputs - Formats, Export, and Provenance
 permalink: /docs/ai-ml/output-formats.html
-parent: AI/ML Documentation
-nav_order: 6
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
 
 Diffusion and flow-matching models now generate images, video, audio, 3D assets, and, experimentally, text. This page is a reference for what each modality produces, which file formats and encoder settings suit which destination, how to get from a model's raw output to a deliverable, and how to record provenance so outputs are reproducible and properly labelled as AI-generated. It assumes the basics from [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html).

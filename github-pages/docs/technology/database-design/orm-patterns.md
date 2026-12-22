@@ -3,9 +3,6 @@ layout: docs
 title: "Database Design: ORMs & Data-Access Patterns"
 description: "Object-relational mapping: the impedance mismatch, Active Record vs. Data Mapper, sessions and the unit of work, lazy vs. eager loading and the N+1 problem, transactions and optimistic locking, and when to drop to SQL."
 permalink: /docs/technology/database-design/orm-patterns.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
 <p><a href="./">&larr; Database Design</a></p>

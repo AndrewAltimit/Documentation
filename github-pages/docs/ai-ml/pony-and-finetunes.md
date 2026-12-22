@@ -2,14 +2,7 @@
 layout: docs
 title: "AI/ML: Pony & Community Fine-Tunes"
 permalink: /docs/ai-ml/pony-and-finetunes.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
-hide_title: true
 ---
-
-[AI/ML Documentation](./) &raquo; [Base Models Comparison](base-models-comparison.html) &raquo; Pony &amp; Community Fine-Tunes
 
 The most widely used stylized-art checkpoints are not base models but **community fine-tunes of SDXL**: Pony Diffusion V6 XL, Illustrious XL, NoobAI XL, and Animagine XL. They share SDXL's architecture and add-on ecosystem but each expects its own prompting dialect. This page covers what fine-tuning changes, each family's tag conventions and recommended settings, how the families relate, and when to choose one over a base model. It also notes the 2025-2026 move of some of these projects off SDXL, such as Pony V7 on AuraFlow.
 

@@ -3,14 +3,7 @@ layout: docs
 title: "AI/ML: Model Compression"
 description: "Pruning, knowledge distillation, quantization (INT8 to FP4), and low-rank factorization, and how compressed models are deployed on edge and server runtimes."
 permalink: /docs/ai-ml/model-compression.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "compress"
-hide_title: true
 ---
-
-[AI/ML Documentation](./) &raquo; Model Compression
 
 **Model compression** is the set of techniques for making a trained neural network smaller, faster, or cheaper to run while keeping as much of its accuracy as possible. There are four main techniques. **Pruning** removes weights. **Knowledge distillation** trains a smaller network to copy a larger one. **Quantization** stores and computes with fewer bits. **Low-rank factorization** replaces a large matrix with two thin ones. This page covers how each technique works, how they combine, how the large-language-model era changed them, and how a compressed model gets deployed on real hardware. For runtime tactics that don't change the model (offloading, attention kernels, batching), see [Optimization & Performance](optimization-guide.html).
 

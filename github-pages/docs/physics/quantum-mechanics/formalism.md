@@ -3,13 +3,9 @@ layout: docs
 title: "Quantum Mechanics: States, Operators & Dynamics"
 description: "The working formalism of non-relativistic quantum mechanics: Hilbert space and Dirac notation, observables and commutators, measurement, the Schrödinger equation and its pictures, angular momentum, approximation methods, decoherence, and the measurement problem."
 permalink: /docs/physics/quantum-mechanics/formalism.html
-toc: true
-toc_sticky: true
 ---
 
 ## States, Operators & Dynamics
-
-[Quantum Mechanics](./) &raquo; States, Operators &amp; Dynamics
 
 This page sets out the standard formalism of non-relativistic quantum mechanics: how states are represented, how observables and measurement work, how states evolve in time, the algebra of angular momentum, the main approximation methods, and how decoherence and the measurement problem fit on top of that machinery. The postulates themselves are summarized on the [hub page](./#the-postulates-of-quantum-mechanics); the solvable systems (box, oscillator, hydrogen) are on [Systems & Phenomena](systems-and-phenomena.html); mixed states, path integrals and open-system dynamics are developed in [Advanced Formalism](qm-advanced-formalism.html).
 
