@@ -1,13 +1,11 @@
 ---
 layout: docs
 title: "Game Dev: Save Systems & Persistence"
-description: "Designing game save systems: what to persist, serialization formats, save/runtime model separation, versioning and migration, autosave, cloud sync and conflict resolution, and crash-safe atomic writes."
+description: "How to persist game state so that saves survive crashes, patches and play on two devices."
 permalink: /docs/gamedev/save-systems.html
 ---
 
-A **save system** converts the in-memory state of a running game into durable bytes and back again. The difficulty is not the encoding — any serializer can write JSON — but everything around it: the file must be readable by builds that did not exist when it was written, must survive a crash or power loss in the middle of a write, and may be edited on two devices that later have to agree. In practice a save file behaves like a very small database, with a schema, migrations, a durability protocol, and a replication story.
-
-This page covers, in order: deciding what state to persist; serialization formats; the architecture that separates the save model from the runtime model; versioning and migration; autosave; cloud synchronization and conflict resolution; crash-safe writes and integrity checks; engine and platform APIs; and how to test a save system.
+A **save system** turns the state of a running game into durable bytes and back. Encoding is the easy part. The file must be readable by builds that did not exist when it was written, must survive a power cut in the middle of a write, and may be edited on two devices that later have to agree. In practice a save file is a very small database, with a schema, migrations, a durability protocol and replication, and most of this page is about those four things.
 
 ## What Goes in a Save
 
@@ -19,7 +17,7 @@ Not all game state belongs in the save. Classify every field into one of three c
 | **Derived** | Reconstructable from persistent state | Navmesh, spatial partitions, pathfinding caches, LOD choices, UI layout | Recompute on load |
 | **Transient** | Meaningful only within the current session or frame | Particles mid-emission, in-flight projectiles, input buffers, network sockets, audio voices | Discard |
 
-Saving derived state wastes space and creates a second source of truth that can disagree with the authoritative data after a patch. Saving transient state makes the file large and brittle for no visible benefit. The most common structural mistake is serializing the whole scene graph — every transform and component — which couples the save format to engine internals and breaks the first time a prefab is reorganized.
+Saving derived state wastes space and creates a second source of truth that can disagree with the authoritative data after a patch. Saving transient state makes the file large and brittle for no visible benefit. The most common structural mistake is serializing the whole scene graph, every transform and component, which couples the save format to engine internals and breaks the first time a prefab is reorganized.
 
 For open worlds, persistent world state is usually stored as **deltas against authored content**: the level ships with its default state, and the save records only what the player changed (chest `0x3A` opened, NPC `0x91` dead). This keeps saves small and lets designers edit levels after launch without invalidating every save, provided entity IDs remain stable.
 
@@ -42,26 +40,65 @@ A serializer turns an object graph into a byte stream. The choice trades readabi
 - **Long post-launch support.** Use a tagged format (Protocol Buffers, MessagePack with explicit keys, or custom binary with field IDs). New code can read old data and old code can skip unknown fields, which is the basis of painless migration.
 - **Very large saves** (open worlds, simulation games). A zero-copy format lets the loader memory-map the file and touch only what it needs. Add compression: LZ4 for speed, Zstandard for a better ratio at similar decode speed.
 - **Development and tooling.** JSON is invaluable for diffing saves, hand-editing test cases, and attaching saves to bug reports. A common arrangement is JSON in debug builds and a binary encoding in release builds, generated from the same schema.
-- **Untrusted input.** Treat every save as hostile input, especially if saves are shared, cloud-synced, or feed leaderboards. Never use a serializer that can instantiate arbitrary types from the stream — .NET `BinaryFormatter` (obsolete; its implementation was removed in .NET 9), Python `pickle`, Java native serialization, Godot `get_var(allow_objects = true)`, or loading a player-supplied Godot `.tres`/`.res` resource (resources can embed scripts). Use a data-only format and validate ranges and references on load.
+- **Untrusted input.** Treat every save as hostile input, especially if saves are shared, cloud-synced, or feed leaderboards. Never use a serializer that can instantiate arbitrary types from the stream: .NET `BinaryFormatter` (obsolete; its implementation was removed in .NET 9), Python `pickle`, Java native serialization, Godot `get_var(allow_objects = true)`, or loading a player-supplied Godot `.tres`/`.res` resource (resources can embed scripts). Use a data-only format and validate ranges and references on load.
 
 ### A self-describing header
 
 Whatever the payload encoding, prefix the file with a small fixed-size header that can be read and validated before committing to a full parse:
 
 ```c
-struct SaveHeader {             // little-endian, packed
-    char     magic[4];          // "ASAV" -- reject anything else immediately
+struct SaveHeader {             // little-endian, 40 bytes, no implicit padding
+    char     magic[4];          // "ASAV": reject anything else immediately
     uint16_t format;            // 0 = JSON, 1 = MessagePack, 2 = custom binary
     uint16_t schema_version;    // drives the migration chain
     uint32_t flags;             // e.g. bit 0 = zstd-compressed payload
     uint32_t payload_len;       // bytes of payload that follow
-    uint32_t checksum;          // CRC32C or xxHash32 of the payload
-    uint64_t timestamp_ms;      // wall-clock time of the save (display, tie-breaks)
-    uint64_t generation;        // monotonic save counter (cloud sync, rollback detection)
+    uint32_t checksum;          // CRC32C of header (this field zeroed) + payload
+    uint32_t reserved;          // zero; keeps the 64-bit fields aligned
+    uint64_t timestamp_ms;      // wall-clock time of the save (display only)
+    uint64_t generation;        // monotonic save counter (cloud sync, rollback)
 };
 ```
 
-`magic` rejects foreign files, `schema_version` routes to the migration chain, `checksum` detects corruption before any payload is decoded, and `generation` feeds cloud conflict detection. Store a small **summary block** (player level, location name, play time, thumbnail) right after the header so the load menu can list slots without decoding every full save.
+<figure class="fig">
+<svg viewBox="0 0 690 164" role="img" aria-label="Byte layout of the 40-byte save header, with fields drawn in proportion to their size">
+  <rect class="w2" x="14" y="44" width="65.6" height="40"/>
+  <text x="15" y="102" class="t2">0</text>
+  <text x="46.8" y="69" class="tm" text-anchor="middle">magic</text>
+  <rect class="w1" x="79.6" y="44" width="32.8" height="40"/>
+  <text x="80.6" y="102" class="t2">4</text>
+  <text x="96" y="34" class="tm" text-anchor="end">format</text>
+  <rect class="w1" x="112.4" y="44" width="32.8" height="40"/>
+  <text x="113.4" y="102" class="t2">6</text>
+  <text x="128.8" y="34" class="tm" text-anchor="start">schema</text>
+  <rect class="w1" x="145.2" y="44" width="65.6" height="40"/>
+  <text x="146.2" y="102" class="t2">8</text>
+  <text x="178" y="69" class="tm" text-anchor="middle">flags</text>
+  <rect class="w1" x="210.8" y="44" width="65.6" height="40"/>
+  <text x="211.8" y="102" class="t2">12</text>
+  <text x="243.6" y="69" class="tm" text-anchor="middle">length</text>
+  <rect class="w3" x="276.4" y="44" width="65.6" height="40"/>
+  <text x="277.4" y="102" class="t2">16</text>
+  <text x="309.2" y="69" class="tm" text-anchor="middle">checksum</text>
+  <rect class="box" x="342" y="44" width="65.6" height="40"/>
+  <text x="343" y="102" class="t2">20</text>
+  <text x="374.8" y="69" class="tm" text-anchor="middle">reserved</text>
+  <rect class="w1" x="407.6" y="44" width="131.2" height="40"/>
+  <text x="408.6" y="102" class="t2">24</text>
+  <text x="473.2" y="69" class="tm" text-anchor="middle">timestamp_ms</text>
+  <rect class="w4" x="538.8" y="44" width="131.2" height="40"/>
+  <text x="539.8" y="102" class="t2">32</text>
+  <text x="604.4" y="69" class="tm" text-anchor="middle">generation</text>
+  <text x="670" y="102" class="t2" text-anchor="end">40 bytes</text>
+  <text x="14" y="132" class="t2">magic: is this our file at all?</text>
+  <text x="244" y="132" class="t2">schema: which migrations to run</text>
+  <text x="14" y="152" class="t2">checksum: is it undamaged?</text>
+  <text x="244" y="152" class="t2">generation: is the cloud copy newer?</text>
+</svg>
+<figcaption>The header, one tick per field offset. Four of its fields each answer one question before the payload is touched.</figcaption>
+</figure>
+
+The checksum must cover the header as well as the payload: a flipped bit in `schema_version` would otherwise send a healthy file through the wrong migration. Store a small **summary block** (player level, location name, play time, thumbnail) right after the header so the load menu can list slots without decoding every full save.
 
 ## Save-Game Architecture
 
@@ -126,7 +163,7 @@ Two properties make this design scale:
 
 References between objects (the player's active quest, a chest's owner) cannot be saved as pointers. The standard solution:
 
-- Give every persistent entity a **stable ID** — a GUID baked into authored level content, or an ID assigned at spawn and recorded in the save.
+- Give every persistent entity a **stable ID**: a GUID baked into authored level content, or an ID assigned at spawn and recorded in the save.
 - Serialize references **as IDs**, never as pointers or array indices (indices shift when ordering changes).
 - Restore in **two passes**: instantiate all entities and register them in an ID table, then resolve every stored ID into a live reference.
 
@@ -136,7 +173,7 @@ Pass 2 (relink):       Player.activeQuest = table[0x91]
                        Chest.owner        = table[0x4F]
 ```
 
-Two-pass restore also handles reference cycles (A refers to B refers to A) that would recurse forever in a naive depth-first serializer. Decide explicitly what happens when an ID no longer resolves — for example, content removed in a patch — and log it rather than crash.
+Two-pass restore also handles reference cycles (A refers to B refers to A) that would recurse forever in a naive depth-first serializer. Decide explicitly what happens when an ID no longer resolves (content removed in a patch, for example) and log it rather than crash.
 
 ## Versioning & Migration
 
@@ -146,8 +183,8 @@ On load, the file's `schema_version` is compared with the current code's version
 
 ```mermaid
 flowchart LR
-    S["Save written<br/>at v3"] --> M1["v3 to v4"] --> M2["v4 to v5"] --> C["Current schema v5"] --> R["Restore()"]
-    N["Save written<br/>at v6 (newer build)"] -. "refuse cleanly" .-> X["SaveTooNewException"]
+    S["Save written<br/>at v2"] --> M1["v2 to v3"] --> M2["v3 to v4"] --> C["Current schema v4"] --> R["Restore()"]
+    N["Save written<br/>at v5 (newer build)"] -. "refuse cleanly" .-> X["SaveTooNewException"]
 ```
 
 Migrations are **append-only**: a `v3 -> v4` step is run by every player who ever had a v3 save, so editing it after release risks corrupting saves that already passed through the old version. Add new steps; never rewrite old ones. Migrating a generic document tree (JSON object, MessagePack map) rather than typed classes keeps old migrations compiling after the typed classes change.
@@ -205,7 +242,7 @@ The central rule of tagged formats is that **field IDs are permanent**. If field
 
 ### Forward compatibility
 
-Backward compatibility (new code reads old saves) is mandatory. **Forward compatibility** (old code reads newer saves) matters whenever two installs can be on different patch levels — a cloud save written on an updated PC and then opened on a console still awaiting the patch, or a save made on a beta branch. Tagged formats give partial forward compatibility by skipping unknown fields, but if the old build then re-saves, those fields are lost. When forward compatibility cannot be guaranteed, refuse the load with a clear message ("This save was made with a newer version of the game") instead of crashing or silently discarding data.
+Backward compatibility (new code reads old saves) is mandatory. **Forward compatibility** (old code reads newer saves) matters whenever two installs can be on different patch levels: a cloud save written on an updated PC and then opened on a console still awaiting the patch, or a save made on a beta branch. Tagged formats give partial forward compatibility by skipping unknown fields, but if the old build then re-saves, those fields are lost. When forward compatibility cannot be guaranteed, refuse the load with a clear message ("This save was made with a newer version of the game") instead of crashing or silently discarding data.
 
 ## Autosave & Checkpoints
 
@@ -218,7 +255,7 @@ Backward compatibility (new code reads old saves) is mandatory. **Forward compat
 | Events (zone change, boss defeated, item acquired) | Natural breakpoints | Each event needs a "safe" definition |
 | Suspend, quit, or focus loss | Captures the latest state | Unreliable on crashes; suspend time is short on consoles and mobile |
 
-Robust games combine event-driven saves, a timed safety net, and a save on suspend or quit, all gated by a single **"is it safe to save?"** predicate: not mid-cutscene, not during a level transition, not in combat (if the design requires), and not while a multi-step quest update is half-applied. A save that restores the player into an unwinnable situation — falling, surrounded, with 1 HP — is worse than a slightly older save.
+Robust games combine event-driven saves, a timed safety net, and a save on suspend or quit, all gated by a single **"is it safe to save?"** predicate: not mid-cutscene, not during a level transition, not in combat (if the design requires), and not while a multi-step quest update is half-applied. A save that restores the player into an unwinnable situation (falling, surrounded, with 1 HP) is worse than a slightly older save.
 
 On consoles and mobile, the OS gives an app only a short window after a suspend notification before it is frozen or killed, so the suspend path must be fast: flush an already-captured snapshot rather than starting a heavy capture.
 
@@ -246,12 +283,7 @@ Most platforms require a visible save indicator while writing and forbid powerin
 
 ### Rotating slots
 
-Keep a small ring of autosave slots rather than one file. Rotation is defense in depth on top of atomic writes, and it protects against **logically bad** saves (autosaving while soft-locked) that no checksum can detect:
-
-```
-autosave_0   autosave_1   autosave_2      <- ring; the oldest slot is overwritten next
-                             ^ newest
-```
+Keep a small ring of autosave slots (`autosave_0`, `autosave_1`, `autosave_2`) and always overwrite the oldest. Rotation protects against **logically bad** saves, such as an autosave made while soft-locked, which no checksum can detect.
 
 ## Cloud Saves & Synchronization
 
@@ -266,9 +298,9 @@ Compare each side against the **last state both agreed on** (the last successful
 | Unchanged | Unchanged | Nothing to do |
 | Changed | Unchanged | Upload local |
 | Unchanged | Changed | Download cloud |
-| Changed | Changed | **Conflict** — prompt or merge |
+| Changed | Changed | **Conflict**: prompt or merge |
 
-This is exactly the model Microsoft documents for Xbox Game Saves, which then shows a system dialog asking the player which copy to keep.
+This is the model Microsoft documents for Xbox Game Saves, which then shows a system dialog asking the player which copy to keep.
 
 ```mermaid
 flowchart TD
@@ -285,7 +317,7 @@ flowchart TD
 Resolution strategies, from crudest to safest:
 
 - **Last writer wins by timestamp.** Simple, but device clocks drift or are set wrong, and it silently destroys the losing device's progress.
-- **Generation counters with conditional upload.** Each save records the generation it was based on; the server accepts an upload only if its current generation still matches (optimistic concurrency, the same technique databases use to prevent lost updates — see [Transactions & Concurrency](../technology/database-design/transactions-and-concurrency.html)). Stale writes are rejected instead of applied.
+- **Generation counters with conditional upload.** Each save records the generation it was based on; the server accepts an upload only if its current generation still matches (optimistic concurrency, the same technique databases use to prevent lost updates; see [Transactions & Concurrency](../technology/database-design/transactions-and-concurrency.html)). Stale writes are rejected instead of applied.
 - **Player-chosen resolution.** On a true conflict, show both candidates with their summary blocks ("This device: Level 12, 4 h 10 m, Riverside" vs "Cloud: Level 14, 5 h 02 m, Old Mine") and let the player choose. Standard for single-player games, because it never discards progress silently.
 - **Merging.** Some data can be merged rather than chosen: unlocked achievements and codex entries (set union), best times and highest level reached (maximum), lifetime statistics (per-device counters summed). Designing such fields as monotonic, CRDT-style values makes them conflict-free.
 
@@ -318,7 +350,54 @@ sequenceDiagram
     Note right of FS: the rename itself is durable
 ```
 
-The ordering matters. If the rename becomes durable before the file contents, a power loss can leave a correctly named but empty or zero-filled file — the worst outcome, because it looks valid until it is parsed. Platform details:
+The ordering matters. If the rename becomes durable before the file contents, a power loss can leave a correctly named but empty or zero-filled file, the worst outcome, because it looks valid until it is parsed.
+
+<figure class="fig">
+<svg viewBox="0 0 690 232" role="img" aria-label="What save.dat contains after a power failure at three moments, for three ways of writing it. Only writing a temporary file, syncing it and then renaming leaves an intact save in every case">
+  <text x="350" y="18" class="th" text-anchor="middle">power fails</text>
+  <text x="350" y="34" class="th" text-anchor="middle">mid-write</text>
+  <text x="480" y="18" class="th" text-anchor="middle">calls returned,</text>
+  <text x="480" y="34" class="th" text-anchor="middle">cache not flushed</text>
+  <text x="610" y="18" class="th" text-anchor="middle">all steps</text>
+  <text x="610" y="34" class="th" text-anchor="middle">complete</text>
+  <text x="16" y="68">Overwrite in place</text>
+  <text x="16" y="85" class="t2">truncate, write</text>
+  <rect class="w2" x="300" y="48" width="116" height="44" rx="4"/>
+  <text x="358" y="68" text-anchor="middle">truncated</text>
+  <text x="358" y="84" class="t2" text-anchor="middle">lost</text>
+  <rect class="w2" x="430" y="48" width="116" height="44" rx="4"/>
+  <text x="488" y="68" text-anchor="middle">may be empty</text>
+  <text x="488" y="84" class="t2" text-anchor="middle">can be lost</text>
+  <rect class="w3" x="560" y="48" width="116" height="44" rx="4"/>
+  <text x="618" y="68" text-anchor="middle">new save</text>
+  <text x="618" y="84" class="t2" text-anchor="middle">intact</text>
+  <text x="16" y="126">Temp file, rename, no sync</text>
+  <text x="16" y="143" class="t2">write tmp, rename</text>
+  <rect class="w3" x="300" y="106" width="116" height="44" rx="4"/>
+  <text x="358" y="126" text-anchor="middle">old save</text>
+  <text x="358" y="142" class="t2" text-anchor="middle">intact</text>
+  <rect class="w2" x="430" y="106" width="116" height="44" rx="4"/>
+  <text x="488" y="126" text-anchor="middle">may be empty</text>
+  <text x="488" y="142" class="t2" text-anchor="middle">can be lost</text>
+  <rect class="w3" x="560" y="106" width="116" height="44" rx="4"/>
+  <text x="618" y="126" text-anchor="middle">new save</text>
+  <text x="618" y="142" class="t2" text-anchor="middle">intact</text>
+  <text x="16" y="184">Temp file, sync, rename</text>
+  <text x="16" y="201" class="t2">write tmp, sync, rename, sync dir</text>
+  <rect class="w3" x="300" y="164" width="116" height="44" rx="4"/>
+  <text x="358" y="184" text-anchor="middle">old save</text>
+  <text x="358" y="200" class="t2" text-anchor="middle">intact</text>
+  <rect class="w3" x="430" y="164" width="116" height="44" rx="4"/>
+  <text x="488" y="184" text-anchor="middle">old or new</text>
+  <text x="488" y="200" class="t2" text-anchor="middle">intact</text>
+  <rect class="w3" x="560" y="164" width="116" height="44" rx="4"/>
+  <text x="618" y="184" text-anchor="middle">new save</text>
+  <text x="618" y="200" class="t2" text-anchor="middle">intact</text>
+</svg>
+<figcaption>What is on disk after a power cut. In the middle column the program believes it has finished, but the data may still be in a cache. A rename without a sync can reach the disk before the contents do, which is how zero-length saves happen.</figcaption>
+</figure>
+
+Platform details:
 
 - **Linux / POSIX:** `rename()` within one filesystem is atomic; `fsync` the file before renaming and the directory after.
 - **macOS / iOS:** plain `fsync` does not force the drive's own cache to stable storage; use `fcntl(fd, F_FULLFSYNC)` when true power-loss durability is required.
@@ -343,12 +422,7 @@ public static void AtomicWrite(string path, ReadOnlySpan<byte> bytes)
 }
 ```
 
-After this protocol, a crash at any point leaves one of two valid states:
-
-```
-crash before rename:  save.dat = old (intact)   save.tmp = incomplete (delete on next launch)
-crash after rename:   save.dat = new (intact)   save.bak = previous save (recoverable)
-```
+After this protocol, a crash before the replace leaves the old save intact plus an incomplete `.tmp` to delete on the next launch; a crash after it leaves the new save intact plus the previous one as `.bak`.
 
 Check free space before writing (a full disk mid-write is a common real-world failure), and treat any write error as "the old save is still the current save."
 
@@ -366,7 +440,7 @@ flowchart TD
     FB --> MSG["If nothing loads: tell the player,<br/>keep the damaged file for support"]
 ```
 
-Use CRC32C or xxHash for fast corruption detection; a cryptographic hash is only needed for tamper resistance. Never delete a file that failed to load — keep it so it can be attached to a support ticket or repaired by a later patch.
+Use CRC32C or xxHash for fast corruption detection; a cryptographic hash is only needed for tamper resistance. Never delete a file that failed to load; keep it so it can be attached to a support ticket or repaired by a later patch.
 
 ### Tampering
 
@@ -374,7 +448,7 @@ A client-side save cannot be made tamper-proof, because the player controls the 
 
 - **Keyed hash (HMAC)** of the payload with a key embedded in the binary rejects casual hex-editing. A determined attacker extracts the key.
 - **Rollback detection.** Encryption hides contents but does not stop a player from restoring an older, legitimately signed save to undo spending. Checking the save's `generation` against a server-side or platform-stored counter detects this.
-- **Server authority.** For anything competitive or monetized — currencies, ranked progress, purchasable items — the server holds the authoritative state and the local save is only a cache. This is the only robust defense; see [Cybersecurity](../technology/cybersecurity/) and [Multiplayer Networking](multiplayer-networking.html).
+- **Server authority.** For anything competitive or monetized (currencies, ranked progress, purchasable items) the server holds the authoritative state and the local save is only a cache. This is the only robust defense; see [Cybersecurity](../technology/cybersecurity/) and [Multiplayer Networking](multiplayer-networking.html).
 
 For single-player games, many studios deliberately leave saves editable: modding and save editing are a feature for many players, and effort is better spent on corruption resistance.
 
@@ -399,28 +473,10 @@ Save bugs are among the most damaging a game can ship, and they are cheap to cat
 - **Kill tests.** Terminate the process at random points during a save (or cut power to a test device) and verify that a valid save always remains.
 - **Platform scenarios.** Full storage, storage removed mid-save, sign-out during save, suspend during save, and simultaneous play on two devices. These map directly onto certification requirements; see [Testing & QA](testing-qa.html).
 
-## End-to-End Flow
+## See also
 
-The complete lifecycle of one autosave, and where each technique on this page applies:
-
-```mermaid
-flowchart TD
-    T["Trigger fires and IsSafeToSave() is true"] --> CAP["Capture(): immutable snapshot of all sections<br/>stamp schema_version, generation+1, timestamp"]
-    CAP --> HAND["Hand off to worker thread"]
-    HAND --> ENC["Encode (MessagePack) and compress (zstd)"]
-    ENC --> HDR["Prepend header and summary; compute checksum"]
-    HDR --> AW["Atomic write into next ring slot<br/>tmp, flush, rename, keep .bak"]
-    AW --> CLOUD["Conditional cloud upload<br/>(rejected if cloud generation moved: re-sync)"]
-```
-
-Loading runs the same path in reverse: read the header, verify magic and checksum, fall back to `.bak` or an older slot on failure, decode, migrate to the current schema, validate, then restore each system with two-pass ID relinking.
-
-## See Also
-
-- [Game Development Hub](./) — engines, the game loop, ECS, and the systems a save must capture
-- [Testing & QA](testing-qa.html) — certification requirements for storage handling, soak tests, and regression testing
-- [Multiplayer Networking](multiplayer-networking.html) — server-authoritative state for anything that must not be tampered with
-- [Database Design](../technology/database-design/) — durability, transactions, and concurrency control that save systems borrow
-- [Schema Evolution & Migrations](../technology/database-design/schema-evolution-and-migrations.html) — the same versioning discipline applied to databases
-- [Cybersecurity](../technology/cybersecurity/) — why the client is never trusted
-- [Memory Optimization](../optimization/memory-optimization.html) — the cost of large in-memory state and streaming
+- [Testing & QA](testing-qa.html): certification requirements for storage handling, soak tests, and regression testing
+- [Multiplayer Networking](multiplayer-networking.html): server-authoritative state for anything that must not be tampered with
+- [Database Design](../technology/database-design/): durability, transactions, and concurrency control that save systems borrow
+- [Schema Evolution & Migrations](../technology/database-design/schema-evolution-and-migrations.html): the same versioning discipline applied to databases
+- [Cybersecurity](../technology/cybersecurity/): why the client is never trusted

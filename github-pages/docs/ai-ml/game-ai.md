@@ -1,11 +1,11 @@
 ---
 layout: docs
 title: Game AI Systems
-description: "Reference for real-time game AI: agent architecture, perception, decision making (FSMs, behavior trees, StateTree, utility AI, GOAP, HTN), navigation and pathfinding, steering and crowds, tactical reasoning, machine learning and LLM-driven characters, engine support, and performance budgeting."
+description: "How non-player characters perceive, decide and move: state machines, behavior trees, utility scoring, planners, navmeshes, steering, tactics, and where machine learning fits."
 permalink: /docs/ai-ml/game-ai.html
 ---
 
-**Game AI** is the set of techniques that make non-player characters (NPCs) and game systems behave believably in real time. It overlaps with academic AI (search, planning, machine learning) but has different goals: an enemy should be readable, beatable, and fun, and every agent must do its thinking within a small slice of a 16 ms (60 fps) or 33 ms (30 fps) frame. This page covers how an agent is structured, the main decision-making architectures and when to choose each, navigation from navmesh generation to crowd avoidance, tactical reasoning, where machine learning and language models are actually used in shipped games, what the major engines provide, and how to keep hundreds of agents inside a frame budget.
+Game AI makes characters behave believably in real time. It borrows search, planning and learning from academic AI but has a different goal. A chess engine should win; a guard in a stealth game should lose in a way that feels earned. The player has to be able to read what the guard is thinking, designers have to be able to tune it, and all the guards together may use perhaps 1 to 3 ms of each frame.
 
 ## Goals and Constraints
 
@@ -17,7 +17,7 @@ permalink: /docs/ai-ml/game-ai.html
 | Hidden internal reasoning | Readable intent: the player should understand why an NPC acted |
 | Generalisation | Designer control, predictability and debuggability |
 
-Two consequences follow. First, most shipped game AI is **authored** (state machines, behavior trees, utility curves, planners over hand-written actions) rather than learned, because designers must be able to tune and debug it. Second, AI deliberately **cheats and handicaps** itself: enemies miss their first shots, announce attacks, forget the player after a while, and share information only through visible channels, because perfectly efficient opponents are not fun.
+Two consequences follow. Most shipped game AI is **authored** (state machines, behavior trees, utility curves, planners over hand-written actions) rather than learned, because designers must be able to tune and debug it. AI also deliberately **cheats and handicaps** itself: enemies miss their first shots, announce attacks, forget the player after a while, and share information only through visible channels, because perfectly efficient opponents are not fun.
 
 ## Agent Architecture
 
@@ -35,7 +35,7 @@ flowchart LR
     Anim --> World
 ```
 
-The layers run at different rates. Perception queries (raycasts) and decision updates might run at 5-10 Hz per agent, pathfinding only on demand, and steering and animation every frame. Keeping them separate lets each be optimised and time-sliced independently.
+The layers run at different rates: perception and decisions perhaps 5 to 10 times a second, pathfinding on demand, steering and animation every frame. Keeping them separate lets each be spread over frames independently.
 
 The **blackboard** is the shared key-value store that connects the layers: perception writes `TargetActor` and `LastKnownPosition`, decision logic reads them, and squad-level systems can share a blackboard across several agents.
 
@@ -94,6 +94,8 @@ Once alerted, the agent reasons about the **last known position** rather than th
 
 ### Choosing an Architecture
 
+All of these answer the same question, "what should I do now?", and differ in who does the work. In a state machine the designer writes every transition. In a behavior tree the designer writes a priority order. In a utility system the designer writes scoring curves. In a planner the designer writes what each action needs and changes, and the search finds the sequence.
+
 | Architecture | Core idea | Strengths | Weaknesses | Well-known uses |
 |--------------|-----------|-----------|------------|-----------------|
 | Finite state machine (FSM) | One active state; explicit transitions | Simple, cheap, easy to debug | Transition count explodes with states | Pac-Man ghosts, countless simple enemies |
@@ -124,27 +126,9 @@ stateDiagram-v2
     Search --> Patrol: timeout
 ```
 
-FSMs are the right tool for small, well-bounded behaviors (doors, turrets, simple enemies) and remain standard for animation. Their weakness is **state explosion**: with $n$ states, transitions can grow toward $n^2$, and adding an interrupt such as "flee when health is low" means wiring it into every state.
+FSMs suit small, bounded behaviors (doors, turrets, simple enemies) and remain standard for animation. Their weakness is **state explosion**: with $n$ states, transitions can grow toward $n^2$, and adding an interrupt such as "flee when health is low" means wiring it into every state.
 
-A **hierarchical FSM** nests states. A transition defined on a parent applies to all its children, so "lost the player" on a *Combat* superstate exits Approach, Attack, Aim or Reload at once:
-
-```mermaid
-stateDiagram-v2
-    [*] --> NonCombat
-    state NonCombat {
-        [*] --> Patrol
-        Patrol --> Idle
-        Idle --> Patrol
-    }
-    state Combat {
-        [*] --> Approach
-        Approach --> Attack
-        Attack --> Reload
-        Reload --> Attack
-    }
-    NonCombat --> Combat: saw enemy
-    Combat --> NonCombat: lost enemy
-```
+A **hierarchical FSM** nests states. A transition defined on a parent applies to all its children, so "lost the player" on a *Combat* superstate exits Approach, Attack, Aim or Reload at once. The [Game Development](../gamedev/#state-machines) page has a diagram.
 
 ### Behavior Trees
 
@@ -158,18 +142,7 @@ A behavior tree is **ticked** from the root, typically several times per second.
 | Decorator | Inverter, Repeat, Cooldown, Timeout, Blackboard condition | Wrap one child and modify its result or when it may run |
 | Leaf | Condition, Action | Test the world, or do something (possibly over many ticks) |
 
-```mermaid
-flowchart TD
-    Root["Selector"] --> Flee["Sequence: Flee"]
-    Root --> Fight["Sequence: Fight"]
-    Root --> Patrol["Action: Patrol"]
-    Flee --> F1{"Health < 25%?"}
-    Flee --> F2["Find cover away<br/>from threat"]
-    Flee --> F3["Move to cover"]
-    Fight --> A1{"Target known?"}
-    Fight --> A2["Move into range"]
-    Fight --> A3["Attack"]
-```
+{% include lab.html id="behavior-tree" title="Ticking a behavior tree" caption="Numbers show the order in which nodes are ticked. Lower the guard's health below 25% while it is fighting: Flee sits higher in the tree, so it takes over on the next tick without any transition having been written. Then take away its ammo with the player in range, and see the Fight branch fail and the guard fall through to Patrol, a gap a designer would want to fill." %}
 
 Children of a selector are in **priority order**: fleeing is checked before fighting, fighting before patrolling. When the tree is re-evaluated from the root, a higher-priority branch can interrupt a running lower-priority one; Unreal implements this efficiently with **observer aborts** on blackboard decorators, which only re-evaluate when the watched key changes rather than re-ticking the whole tree.
 
@@ -220,17 +193,18 @@ class Action:
         return self.fn(bb)
 
 tree = Selector(
-    Sequence(Condition(lambda bb: bb["health"] < 0.25), Action(flee)),
-    Sequence(Condition(lambda bb: bb.get("target") is not None), Action(attack)),
-    Action(patrol),
+    Sequence(Condition(lambda bb: bb["health"] < 0.25), Action(lambda bb: Status.RUNNING)),   # flee
+    Sequence(Condition(lambda bb: bb.get("target") is not None), Action(lambda bb: Status.RUNNING)),   # attack
+    Action(lambda bb: Status.RUNNING),          # patrol
 )
+print(tree.tick({"health": 0.1}))                # Status.RUNNING: fleeing
 ```
 
 This version is *stateless* (re-evaluated from the root each tick), so higher-priority branches always get a chance to interrupt. Production implementations add memory to composites, abort handling so interrupted actions can clean up, and event-driven evaluation.
 
 ### StateTree
 
-Unreal Engine's **StateTree** is a general-purpose hierarchical state machine that uses behavior-tree-style *selectors* to choose which child state to enter, plus explicit *transitions* and typed *data binding* between states, tasks and external data. It has matured into a production-ready system over the UE 5.x releases, drives the Mass framework's large crowds, and is increasingly the default for new AI logic, although behavior trees remain fully supported.
+Unreal Engine's **StateTree** is a general-purpose hierarchical state machine that uses behavior-tree-style *selectors* to choose which child state to enter, plus explicit *transitions* and typed *data binding* between states, tasks and external data. It fits behavior that has clear phases, such as a boss fight or using a workbench, where a pure behavior tree has to fake memory with blackboard flags. It also drives crowds in the Mass framework. Behavior trees remain fully supported.
 
 ### Utility AI
 
@@ -247,6 +221,69 @@ Considerations are usually multiplied, so any one scoring zero vetoes the action
 $$
 u' = u + (1 - u)\left(1 - \frac{1}{n}\right) u .
 $$
+
+With three considerations that each score 0.8, the plain product is 0.51. Compensation raises each factor to $0.8 + 0.2 \times 0.667 \times 0.8 = 0.907$, and the product becomes 0.75.
+
+<figure class="fig">
+<svg viewBox="0 0 720 280" role="img" aria-label="Left: linear, power and logistic response curves. Right: score against number of considerations with and without compensation">
+<path class="grid" d="M46 230h290"/>
+<text x="38" y="234" class="t2" text-anchor="end">0</text>
+<path class="grid" d="M46 135h290"/>
+<text x="38" y="139" class="t2" text-anchor="end">0.5</text>
+<path class="grid" d="M46 40h290"/>
+<text x="38" y="44" class="t2" text-anchor="end">1</text>
+<path class="axis" d="M46 40V230H336"/>
+<text x="191" y="268" class="t2" text-anchor="middle">normalised input (say, damage taken)</text>
+<text x="22" y="24" class="t2">utility</text>
+<text x="46" y="248" class="t2" text-anchor="middle">0</text>
+<text x="191" y="248" class="t2" text-anchor="middle">0.5</text>
+<text x="336" y="248" class="t2" text-anchor="middle">1</text>
+<path class="s1" d="M46 230L51.8 226.2L57.6 222.4L63.4 218.6L69.2 214.8L75 211L80.8 207.2L86.6 203.4L92.4 199.6L98.2 195.8L104 192L109.8 188.2L115.6 184.4L121.4 180.6L127.2 176.8L133 173L138.8 169.2L144.6 165.4L150.4 161.6L156.2 157.8L162 154L167.8 150.2L173.6 146.4L179.4 142.6L185.2 138.8L191 135L196.8 131.2L202.6 127.4L208.4 123.6L214.2 119.8L220 116L225.8 112.2L231.6 108.4L237.4 104.6L243.2 100.8L249 97L254.8 93.2L260.6 89.4L266.4 85.6L272.2 81.8L278 78L283.8 74.2L289.6 70.4L295.4 66.6L301.2 62.8L307 59L312.8 55.2L318.6 51.4L324.4 47.6L330.2 43.8L336 40"/>
+<path class="s2" d="M46 230L51.8 230L57.6 230L63.4 230L69.2 229.9L75 229.8L80.8 229.7L86.6 229.5L92.4 229.2L98.2 228.9L104 228.5L109.8 228L115.6 227.4L121.4 226.7L127.2 225.8L133 224.9L138.8 223.8L144.6 222.5L150.4 221.1L156.2 219.6L162 217.8L167.8 215.9L173.6 213.8L179.4 211.5L185.2 209L191 206.3L196.8 203.3L202.6 200.1L208.4 196.6L214.2 192.9L220 189L225.8 184.7L231.6 180.2L237.4 175.4L243.2 170.3L249 164.8L254.8 159.1L260.6 153L266.4 146.6L272.2 139.8L278 132.7L283.8 125.2L289.6 117.4L295.4 109.1L301.2 100.5L307 91.5L312.8 82L318.6 72.2L324.4 61.9L330.2 51.2L336 40"/>
+<path class="s3" d="M46 228.7L51.8 228.4L57.6 228.1L63.4 227.7L69.2 227.2L75 226.6L80.8 225.8L86.6 224.9L92.4 223.9L98.2 222.6L104 221L109.8 219.1L115.6 216.9L121.4 214.2L127.2 211L133 207.4L138.8 203L144.6 198.1L150.4 192.4L156.2 186L162 178.9L167.8 171.1L173.6 162.7L179.4 153.8L185.2 144.5L191 135L196.8 125.5L202.6 116.2L208.4 107.3L214.2 98.9L220 91.1L225.8 84L231.6 77.6L237.4 71.9L243.2 67L249 62.6L254.8 59L260.6 55.8L266.4 53.1L272.2 50.9L278 49L283.8 47.4L289.6 46.1L295.4 45.1L301.2 44.2L307 43.4L312.8 42.8L318.6 42.3L324.4 41.9L330.2 41.6L336 41.3"/>
+<text x="100" y="167.3" class="t2" text-anchor="end">linear</text>
+<text x="237.4" y="193.9" class="t2">power, k = 3</text>
+<text x="220" y="66.6" class="t2" text-anchor="end">logistic</text>
+<path class="grid" d="M416 230h280"/>
+<text x="408" y="234" class="t2" text-anchor="end">0</text>
+<path class="grid" d="M416 135h280"/>
+<text x="408" y="139" class="t2" text-anchor="end">0.5</text>
+<path class="grid" d="M416 40h280"/>
+<text x="408" y="44" class="t2" text-anchor="end">1</text>
+<path class="axis" d="M416 40V230H696"/>
+<text x="556" y="268" class="t2" text-anchor="middle">number of considerations, each scoring 0.8</text>
+<text x="392" y="24" class="t2">final score</text>
+<text x="449.3" y="248" class="t2" text-anchor="middle">1</text>
+<text x="482.7" y="248" class="t2" text-anchor="middle">2</text>
+<text x="516" y="248" class="t2" text-anchor="middle">3</text>
+<text x="549.3" y="248" class="t2" text-anchor="middle">4</text>
+<text x="582.7" y="248" class="t2" text-anchor="middle">5</text>
+<text x="616" y="248" class="t2" text-anchor="middle">6</text>
+<text x="649.3" y="248" class="t2" text-anchor="middle">7</text>
+<text x="682.7" y="248" class="t2" text-anchor="middle">8</text>
+<path class="s2" d="M449.3 78L482.7 108.4L516 132.7L549.3 152.2L582.7 167.7L616 180.2L649.3 190.2L682.7 198.1"/>
+<path class="s1" d="M449.3 78L482.7 82.9L516 88.4L549.3 93.9L582.7 99.2L616 104.4L649.3 109.4L682.7 114.2"/>
+<circle class="f2" cx="449.3" cy="78" r="3.5"/>
+<circle class="f2" cx="482.7" cy="108.4" r="3.5"/>
+<circle class="f2" cx="516" cy="132.7" r="3.5"/>
+<circle class="f2" cx="549.3" cy="152.2" r="3.5"/>
+<circle class="f2" cx="582.7" cy="167.7" r="3.5"/>
+<circle class="f2" cx="616" cy="180.2" r="3.5"/>
+<circle class="f2" cx="649.3" cy="190.2" r="3.5"/>
+<circle class="f2" cx="682.7" cy="198.1" r="3.5"/>
+<circle class="f1" cx="449.3" cy="78" r="3.5"/>
+<circle class="f1" cx="482.7" cy="82.9" r="3.5"/>
+<circle class="f1" cx="516" cy="88.4" r="3.5"/>
+<circle class="f1" cx="549.3" cy="93.9" r="3.5"/>
+<circle class="f1" cx="582.7" cy="99.2" r="3.5"/>
+<circle class="f1" cx="616" cy="104.4" r="3.5"/>
+<circle class="f1" cx="649.3" cy="109.4" r="3.5"/>
+<circle class="f1" cx="682.7" cy="114.2" r="3.5"/>
+<text x="582.7" y="93.2" class="t2">compensated</text>
+<text x="529.3" y="184.4" class="t2" text-anchor="end">plain product</text>
+</svg>
+<figcaption>Left: three response curves. The logistic one acts almost like a threshold, but without a hard switch. Right: why products need compensation. Eight considerations that all score 0.8 multiply down to 0.17; the compensated score stays at 0.61.</figcaption>
+</figure>
 
 ```python
 import math
@@ -318,46 +355,9 @@ Erosion by agent radius means different agent sizes need different navmeshes (or
 
 ### A*
 
-Pathfinding over the navmesh adjacency graph (or a grid, or a waypoint graph) is almost always A*. It expands nodes in order of
+Pathfinding over the polygon graph (or a grid, or hand-placed waypoints) is almost always A*, which expands nodes in order of $f(n) = g(n) + h(n)$: the cost so far plus an estimate of the cost to go. If $h$ never overestimates, the path is optimal. [Graphs & Search](../algorithms/graphs-and-search.html#heuristic-search-a) explains why, with code and an interactive comparison against Dijkstra's algorithm.
 
-$$
-f(n) = g(n) + h(n),
-$$
-
-where $g(n)$ is the cost of the best known path from the start to $n$ and $h(n)$ is a heuristic estimate of the remaining cost. If $h$ is **admissible** (never overestimates), A* returns an optimal path; if it is also **consistent** ($h(n) \le c(n, n') + h(n')$ for every edge), no node needs to be expanded twice. Weighting the heuristic ($f = g + w h$ with $w > 1$) trades optimality for far fewer expansions and is common in games.
-
-```python
-import heapq
-import itertools
-
-def a_star(start, goal, neighbors, cost, heuristic):
-    """neighbors(n) -> iterable of nodes; cost(a, b) -> float; heuristic(n, goal) -> float."""
-    tie = itertools.count()                 # tie-breaker so nodes never get compared
-    open_heap = [(heuristic(start, goal), next(tie), start)]
-    came_from = {}
-    g = {start: 0.0}
-    closed = set()
-
-    while open_heap:
-        _, _, current = heapq.heappop(open_heap)
-        if current == goal:
-            path = [current]
-            while current in came_from:
-                current = came_from[current]
-                path.append(current)
-            return path[::-1]
-        if current in closed:
-            continue                        # stale heap entry (lazy deletion)
-        closed.add(current)
-
-        for nxt in neighbors(current):
-            tentative = g[current] + cost(current, nxt)
-            if tentative < g.get(nxt, float("inf")):
-                g[nxt] = tentative
-                came_from[nxt] = current
-                heapq.heappush(open_heap, (tentative + heuristic(nxt, goal), next(tie), nxt))
-    return None                             # no path
-```
+Games often break the optimality rule on purpose. Weighting the heuristic, $f = g + w h$ with $w > 1$, expands far fewer nodes and gives a path at most $w$ times longer than the best one, a difference players rarely notice. Costs also carry design intent: a door, a dark corridor or an area an ally just died in can simply be made more expensive.
 
 For grids, choose the heuristic that matches the movement model, with $\Delta x$ and $\Delta y$ the absolute coordinate differences:
 
@@ -378,16 +378,40 @@ For grids, choose the heuristic that matches the movement model, with $\Delta x$
 | Flow fields | One Dijkstra pass from the goal gives every cell a direction | Hundreds of units sharing a destination (RTS, crowds) |
 | Asynchronous / time-sliced queries | Spread searches over frames or worker threads | Always, once searches are non-trivial |
 
-```mermaid
-flowchart TD
-    R["Region graph: which zones?"] --> C["Cluster graph: which entrances?"]
-    C --> N["Navmesh polygons: which corridor?"]
-    N --> S["String pulling: which corners?"]
-```
-
 ### Path Smoothing
 
-A polygon path is a corridor, not a line. The **funnel algorithm** (string pulling) finds the shortest path through that corridor by tracking a left and right boundary and emitting a corner whenever the funnel collapses. Splines (Catmull-Rom, Bezier) then round corners for natural motion, and steering handles the final smoothing at runtime.
+A* returns a sequence of polygons, which is a corridor and not a line.
+
+<figure class="fig">
+<svg viewBox="0 0 720 300" role="img" aria-label="A corridor of seven convex polygons with a zigzag path through portal midpoints and a taut path touching two or three corners">
+<path class="box" d="M22 150L150 130L178 268L26 282Z"/>
+<path class="box" d="M150 130L262 92L268 188L178 268Z"/>
+<path class="box" d="M262 92L360 36L352 136L268 188Z"/>
+<path class="box" d="M360 36L452 40L436 146L352 136Z"/>
+<path class="box" d="M452 40L548 96L470 226L436 146Z"/>
+<path class="box" d="M548 96L668 180L570 282L470 226Z"/>
+<path class="box" d="M668 180L704 214L694 288L570 282Z"/>
+<path class="edge dash" d="M150 130L178 268"/>
+<path class="edge dash" d="M262 92L268 188"/>
+<path class="edge dash" d="M360 36L352 136"/>
+<path class="edge dash" d="M452 40L436 146"/>
+<path class="edge dash" d="M548 96L470 226"/>
+<path class="edge dash" d="M668 180L570 282"/>
+<path class="s2" d="M60 238L164 199L265 140L356 86L444 93L509 161L619 231L655 250"/>
+<path class="s1" d="M60 238L352 136L436 146L655 250" stroke-width="3.4"/>
+<circle class="f1" cx="352" cy="136" r="6"/>
+<circle class="f1" cx="436" cy="146" r="6"/>
+<circle class="fa" cx="60" cy="238" r="7"/><circle class="fa" cx="655" cy="250" r="7"/>
+<text x="60" y="262" class="th" text-anchor="middle">start</text>
+<text x="653" y="274" class="th" text-anchor="middle">goal</text>
+<text x="362" y="236" class="t2" text-anchor="middle">wall</text>
+<text x="368" y="62" class="t2">midpoints</text>
+<text x="368" y="172" class="t2">taut path</text>
+</svg>
+<figcaption>The corridor A* returns over a navmesh: seven convex polygons joined by portals (dashed). Walking from portal midpoint to portal midpoint wanders. The funnel algorithm pulls the string tight, turning only at the marked corners, and is 7% shorter here.</figcaption>
+</figure>
+
+The **funnel algorithm** (string pulling) finds the shortest path through that corridor by tracking a left and right boundary and emitting a corner whenever the two cross. Splines (Catmull-Rom, Bezier) then round corners for natural motion, and steering handles the final smoothing at runtime.
 
 ## Steering and Movement
 
@@ -414,7 +438,38 @@ def arrive(agent, target, slowing_radius):
     return truncate(desired - agent.velocity, agent.max_force)
 ```
 
-**Flocking** (Reynolds' 1987 boids) combines three neighbourhood behaviors: **separation** (steer away from close neighbours), **alignment** (match average heading) and **cohesion** (steer toward the average position). Weighted sums of behaviors work for simple cases; priority blending (apply avoidance first, then fill remaining force budget with other goals) avoids behaviors cancelling each other out.
+Seek and arrive differ by one term, and it decides whether the agent can ever stop:
+
+<figure class="fig">
+<svg viewBox="0 0 720 288" role="img" aria-label="Position against time for seek, which oscillates around the target, and arrive, which settles on it">
+<path class="grid" d="M50 240H690"/>
+<text x="42" y="244" class="t2" text-anchor="end">0</text>
+<path class="grid" d="M50 160H690"/>
+<text x="42" y="164" class="t2" text-anchor="end">5</text>
+<path class="edge dash" d="M50 80H690"/>
+<text x="42" y="84" class="t2" text-anchor="end">10</text>
+<path class="axis" d="M50 30V240H690"/>
+<text x="10" y="20" class="t2">position (m)</text>
+<text x="50" y="258" class="t2" text-anchor="middle">0</text>
+<text x="210" y="258" class="t2" text-anchor="middle">2</text>
+<text x="370" y="258" class="t2" text-anchor="middle">4</text>
+<text x="530" y="258" class="t2" text-anchor="middle">6</text>
+<text x="690" y="258" class="t2" text-anchor="middle">8</text>
+<path class="s2" d="M50 240L55.3 239.7L60.7 238.8L66 237.3L71.3 235.3L76.7 232.7L82 229.5L87.3 225.9L92.7 221.8L98 217.4L103.3 212.8L108.7 208.1L114 203.2L119.3 198.2L124.7 193.1L130 187.9L135.3 182.7L140.7 177.5L146 172.3L151.3 167L156.7 161.7L162 156.4L167.3 151.1L172.7 145.8L178 140.5L183.3 135.2L188.7 129.8L194 124.5L199.3 119.2L204.7 113.9L210 108.5L215.3 103.2L220.7 97.9L226 92.5L231.3 87.2L236.7 81.9L242 76.7L247.3 72L252.7 67.9L258 64.4L263.3 61.4L268.7 59.1L274 57.3L279.3 56L284.7 55.3L290 55.2L295.3 55.7L300.7 56.7L306 58.3L311.3 60.5L316.7 63.2L322 66.5L327.3 70.3L332.7 74.5L338 78.9L343.3 83.3L348.7 87.1L354 90.4L359.3 93.1L364.7 95.3L370 96.8L375.3 97.8L380.7 98.2L386 98.1L391.3 97.4L396.7 96.1L402 94.3L407.3 91.8L412.7 88.9L418 85.3L423.3 81.4L428.7 77.3L434 73.7L439.3 70.8L444.7 68.3L450 66.5L455.3 65.2L460.7 64.5L466 64.4L471.3 64.8L476.7 65.8L482 67.3L487.3 69.5L492.7 72.2L498 75.4L503.3 79.2L508.7 83L514 86.3L519.3 89L524.7 91.2L530 92.7L535.3 93.8L540.7 94.2L546 94.1L551.3 93.4L556.7 92.1L562 90.2L567.3 87.8L572.7 84.9L578 81.3L583.3 77.6L588.7 74.4L594 71.8L599.3 69.7L604.7 68.2L610 67.3L615.3 66.9L620.7 67.1L626 67.9L631.3 69.2L636.7 71.2L642 73.6L647.3 76.7L652.7 80.3L658 83.7L663.3 86.6L668.7 89L674 90.7L679.3 91.9L684.7 92.5L690 92.6"/>
+<path class="s1" d="M50 240L55.3 239.7L60.7 238.8L66 237.3L71.3 235.3L76.7 232.7L82 229.5L87.3 225.9L92.7 221.8L98 217.4L103.3 212.8L108.7 208.1L114 203.2L119.3 198.2L124.7 193.1L130 187.9L135.3 182.7L140.7 177.5L146 172.3L151.3 167L156.7 161.7L162 156.4L167.3 151.1L172.7 145.8L178 140.5L183.3 135.2L188.7 129.8L194 124.5L199.3 119.3L204.7 114.3L210 109.5L215.3 105.2L220.7 101.2L226 97.5L231.3 94.3L236.7 91.5L242 89L247.3 86.9L252.7 85.1L258 83.6L263.3 82.4L268.7 81.4L274 80.6L279.3 79.9L284.7 79.5L290 79.1L295.3 78.9L300.7 78.7L306 78.6L311.3 78.6L316.7 78.6L322 78.7L327.3 78.7L332.7 78.8L338 78.9L343.3 79L348.7 79.1L354 79.2L359.3 79.3L364.7 79.4L370 79.5L375.3 79.6L380.7 79.7L386 79.7L391.3 79.8L396.7 79.8L402 79.9L407.3 79.9L412.7 79.9L418 80L423.3 80L428.7 80L434 80L439.3 80L444.7 80L450 80L455.3 80L460.7 80L466 80L471.3 80L476.7 80L482 80L487.3 80L492.7 80L498 80L503.3 80L508.7 80L514 80L519.3 80L524.7 80L530 80L535.3 80L540.7 80L546 80L551.3 80L556.7 80L562 80L567.3 80L572.7 80L578 80L583.3 80L588.7 80L594 80L599.3 80L604.7 80L610 80L615.3 80L620.7 80L626 80L631.3 80L636.7 80L642 80L647.3 80L652.7 80L658 80L663.3 80L668.7 80L674 80L679.3 80L684.7 80L690 80"/>
+<text x="270" y="46.4" class="t2">seek overshoots and keeps oscillating</text>
+<text x="306" y="110.4" class="t2">arrive slows inside 3 m and stops</text>
+<text x="370" y="278" class="t2" text-anchor="middle">time (s)</text>
+<text x="686" y="72" class="t2" text-anchor="end">target</text>
+</svg>
+<figcaption>Integrated paths of two agents with the same 5 m/s top speed and 8 m/s² force limit. Seek always wants full speed, so it can never stop. Arrive scales the wanted speed with distance.</figcaption>
+</figure>
+
+**Flocking** (Reynolds' 1987 boids) combines three neighbourhood behaviors: **separation** (steer away from close neighbours), **alignment** (match average heading) and **cohesion** (steer toward the average position). No agent knows about the flock; the flock is what the rules look like from outside.
+
+{% include lab.html id="steering" title="Boids" caption="The highlighted agent shows its neighbourhood and its three steering forces. Set alignment to 0 and the flock becomes a swarm of midges. Set separation to 0 and it collapses into clumps. Raise the neighbour radius and the small groups merge into larger ones; shrink it and they break up. Hold the pointer in the field to scare or lead them." %}
+
+Weighted sums of behaviors work for simple cases; priority blending (apply avoidance first, then fill remaining force budget with other goals) avoids behaviors cancelling each other out.
 
 ### Obstacle and Crowd Avoidance
 
@@ -436,7 +491,40 @@ $$
 I(c) = \sum_{e \in \text{units}} \frac{s_e}{1 + \lambda\, d(c, e)},
 $$
 
-with $s_e$ positive for friendly and negative for enemy units, $\lambda$ a decay rate and $d$ a distance (path distance is more accurate than straight-line). Recomputed a few times per second, the map answers tactical questions by simple lookups: safe cells (low enemy influence), front lines (near zero with high total magnitude), and flanking routes (paths through low-influence cells). Separate layers (threat, visibility, resources) can be combined per query.
+with $s_e$ positive for friendly and negative for enemy units, $\lambda$ a decay rate and $d$ a distance (path distance is more accurate than straight-line). 
+
+<figure class="fig">
+<svg viewBox="0 0 720 300" role="img" aria-label="Grid shaded by friendly and enemy influence with a contour between them, a straight route through the enemy and a longer route around">
+<path class="f1" d="M0 0h30v30h-30zM120 0h30v30h-30zM150 0h30v30h-30zM150 30h30v30h-30zM180 30h30v30h-30zM180 60h30v30h-30zM210 90h30v30h-30zM210 120h30v30h-30zM210 150h30v30h-30zM210 180h30v30h-30zM180 210h30v30h-30zM0 240h30v30h-30zM150 240h30v30h-30zM180 240h30v30h-30zM0 270h30v30h-30zM30 270h30v30h-30zM60 270h30v30h-30zM90 270h30v30h-30zM120 270h30v30h-30zM150 270h30v30h-30z" fill-opacity="0.22"/>
+<path class="f1" d="M30 0h30v30h-30zM60 0h30v30h-30zM90 0h30v30h-30zM0 30h30v30h-30zM30 30h30v30h-30zM90 30h30v30h-30zM120 30h30v30h-30zM0 60h30v30h-30zM120 60h30v30h-30zM150 60h30v30h-30zM0 90h30v30h-30zM180 90h30v30h-30zM0 120h30v30h-30zM180 120h30v30h-30zM0 150h30v30h-30zM30 150h30v30h-30zM180 150h30v30h-30zM0 180h30v30h-30zM30 180h30v30h-30zM150 180h30v30h-30zM180 180h30v30h-30zM0 210h30v30h-30zM30 210h30v30h-30zM60 210h30v30h-30zM120 210h30v30h-30zM150 210h30v30h-30zM30 240h30v30h-30zM60 240h30v30h-30zM90 240h30v30h-30zM120 240h30v30h-30z" fill-opacity="0.33"/>
+<path class="f1" d="M180 0h30v30h-30zM210 0h30v30h-30zM210 30h30v30h-30zM210 60h30v30h-30zM240 60h30v30h-30zM240 90h30v30h-30zM240 120h30v30h-30zM240 150h30v30h-30zM240 180h30v30h-30zM210 210h30v30h-30zM240 210h30v30h-30zM210 240h30v30h-30zM240 240h30v30h-30zM180 270h30v30h-30zM210 270h30v30h-30zM240 270h30v30h-30z" fill-opacity="0.11"/>
+<path class="f2" d="M240 0h30v30h-30zM270 0h30v30h-30zM240 30h30v30h-30zM270 30h30v30h-30zM270 60h30v30h-30zM270 90h30v30h-30zM270 120h30v30h-30zM270 150h30v30h-30zM270 180h30v30h-30zM270 210h30v30h-30zM300 210h30v30h-30zM270 240h30v30h-30zM300 240h30v30h-30zM270 270h30v30h-30zM300 270h30v30h-30zM330 270h30v30h-30z" fill-opacity="0.11"/>
+<path class="f2" d="M300 0h30v30h-30zM600 0h30v30h-30zM630 0h30v30h-30zM660 0h30v30h-30zM690 0h30v30h-30zM300 30h30v30h-30zM630 30h30v30h-30zM660 30h30v30h-30zM690 30h30v30h-30zM300 60h30v30h-30zM630 60h30v30h-30zM660 60h30v30h-30zM690 60h30v30h-30zM300 90h30v30h-30zM630 90h30v30h-30zM660 90h30v30h-30zM690 90h30v30h-30zM300 120h30v30h-30zM630 120h30v30h-30zM660 120h30v30h-30zM690 120h30v30h-30zM300 150h30v30h-30zM600 150h30v30h-30zM630 150h30v30h-30zM660 150h30v30h-30zM690 150h30v30h-30zM300 180h30v30h-30zM330 180h30v30h-30zM600 180h30v30h-30zM630 180h30v30h-30zM660 180h30v30h-30zM690 180h30v30h-30zM330 210h30v30h-30zM360 210h30v30h-30zM570 210h30v30h-30zM600 210h30v30h-30zM630 210h30v30h-30zM660 210h30v30h-30zM690 210h30v30h-30zM330 240h30v30h-30zM360 240h30v30h-30zM390 240h30v30h-30zM420 240h30v30h-30zM480 240h30v30h-30zM510 240h30v30h-30zM540 240h30v30h-30zM570 240h30v30h-30zM600 240h30v30h-30zM630 240h30v30h-30zM660 240h30v30h-30zM690 240h30v30h-30zM360 270h30v30h-30zM390 270h30v30h-30zM420 270h30v30h-30zM450 270h30v30h-30zM480 270h30v30h-30zM510 270h30v30h-30zM540 270h30v30h-30zM570 270h30v30h-30zM600 270h30v30h-30zM630 270h30v30h-30zM660 270h30v30h-30zM690 270h30v30h-30z" fill-opacity="0.22"/>
+<path class="f2" d="M330 0h30v30h-30zM540 0h30v30h-30zM570 0h30v30h-30zM330 30h30v30h-30zM540 30h30v30h-30zM570 30h30v30h-30zM600 30h30v30h-30zM330 60h30v30h-30zM570 60h30v30h-30zM600 60h30v30h-30zM330 90h30v30h-30zM570 90h30v30h-30zM600 90h30v30h-30zM330 120h30v30h-30zM540 120h30v30h-30zM570 120h30v30h-30zM600 120h30v30h-30zM330 150h30v30h-30zM360 150h30v30h-30zM540 150h30v30h-30zM570 150h30v30h-30zM360 180h30v30h-30zM390 180h30v30h-30zM510 180h30v30h-30zM540 180h30v30h-30zM570 180h30v30h-30zM390 210h30v30h-30zM420 210h30v30h-30zM450 210h30v30h-30zM480 210h30v30h-30zM510 210h30v30h-30zM540 210h30v30h-30zM450 240h30v30h-30z" fill-opacity="0.33"/>
+<path class="f2" d="M360 0h30v30h-30zM480 0h30v30h-30zM510 0h30v30h-30zM510 30h30v30h-30zM510 60h30v30h-30zM540 60h30v30h-30zM360 90h30v30h-30zM510 90h30v30h-30zM540 90h30v30h-30zM360 120h30v30h-30zM510 120h30v30h-30zM390 150h30v30h-30zM480 150h30v30h-30zM510 150h30v30h-30zM420 180h30v30h-30zM450 180h30v30h-30zM480 180h30v30h-30z" fill-opacity="0.44"/>
+<path class="f2" d="M390 0h30v30h-30zM420 0h30v30h-30zM450 0h30v30h-30zM360 30h30v30h-30zM390 30h30v30h-30zM420 30h30v30h-30zM450 30h30v30h-30zM480 30h30v30h-30zM360 60h30v30h-30zM390 60h30v30h-30zM420 60h30v30h-30zM450 60h30v30h-30zM480 60h30v30h-30zM390 90h30v30h-30zM420 90h30v30h-30zM450 90h30v30h-30zM480 90h30v30h-30zM390 120h30v30h-30zM420 120h30v30h-30zM450 120h30v30h-30zM480 120h30v30h-30zM420 150h30v30h-30zM450 150h30v30h-30z" fill-opacity="0.55"/>
+<path class="f1" d="M60 30h30v30h-30zM30 60h30v30h-30zM90 60h30v30h-30zM30 90h30v30h-30zM60 90h30v30h-30zM90 90h30v30h-30zM120 90h30v30h-30zM150 90h30v30h-30zM30 120h30v30h-30zM60 120h30v30h-30zM90 120h30v30h-30zM120 120h30v30h-30zM60 150h30v30h-30zM120 150h30v30h-30zM150 150h30v30h-30zM60 180h30v30h-30zM120 180h30v30h-30zM90 210h30v30h-30z" fill-opacity="0.44"/>
+<path class="f1" d="M60 60h30v30h-30zM150 120h30v30h-30zM90 150h30v30h-30zM90 180h30v30h-30z" fill-opacity="0.55"/>
+<path class="edge dash" d="M236.4 0L238.8 7.5L240.6 15L242.4 22.5L244.2 30L246 37.5L248.4 45L250.2 52.5L252 60L253.8 67.5L255.6 75L256.8 82.5L258.6 90L260.4 97.5L261.6 105L262.8 112.5L264 120L265.2 127.5L266.4 135L267.6 142.5L268.2 150L268.8 157.5L269.4 165L270 172.5L270.6 180L271.2 187.5L271.8 195L272.4 202.5L272.4 210L273 217.5L273 225L273.6 232.5L273.6 240L273.6 247.5L273.6 255L273.6 262.5L273.6 270L273.6 277.5L273.6 285L273.6 292.5L273.6 300"/>
+<path class="edge" d="M165 135L195 135L225 135L255 135L285 135L315 135L345 135L375 135L405 135L435 135L465 135L495 135L525 135L555 135L585 135L615 135L645 135"/>
+<path class="s3" d="M165 135L195 165L225 195L255 225L285 255L315 285L345 285L375 285L405 285L435 285L465 285L495 285L525 285L555 255L585 225L615 195L645 165L645 135" stroke-width="3.4"/>
+<circle class="f1" cx="75" cy="75" r="9"/>
+<circle class="f1" cx="105" cy="195" r="9"/>
+<circle class="f1" cx="165" cy="135" r="9"/>
+<rect class="f2" x="427" y="127" width="16" height="16"/>
+<rect class="f2" x="457" y="67" width="16" height="16"/>
+<rect class="f2" x="397" y="37" width="16" height="16"/>
+<rect class="hot" x="633" y="123" width="24" height="24" rx="12"/>
+<text x="645" y="114" class="th" text-anchor="middle">objective</text>
+<text x="40" y="30" class="th">friendly</text>
+<text x="478" y="30" class="th">enemy</text>
+<text x="422" y="276" class="th" text-anchor="middle">route with threat cost</text>
+<text x="312" y="126" class="t2" text-anchor="middle">shortest route</text>
+</svg>
+<figcaption>An influence map on a 24 × 10 grid (circles friendly, squares enemy). The dashed line is where the two sides balance: the front. Adding threat to the movement cost turns the shortest route into a flank that is 30% longer, with no flanking behavior written anywhere.</figcaption>
+</figure>
+
+Recomputed a few times per second, the map answers tactical questions by simple lookups: safe cells (low enemy influence), front lines (near zero with high total magnitude), and flanking routes (paths through low-influence cells). Separate layers (threat, visibility, resources) can be combined per query.
 
 ### Position Evaluation and Cover
 
@@ -465,7 +553,7 @@ Attack tokens are a clear example of fun over optimality: a crowd of enemies tha
 
 ## Machine Learning and Language Models
 
-Learned behavior has been slower to appear in shipped games than in research, for the reasons in the first table: training cost, unpredictability and difficulty of design control. Where it does ship, it is usually in a bounded role.
+Learned behavior is rarer in shipped games than in research because it is expensive to train, hard to predict and hard for a designer to adjust. Where it ships, it usually has a bounded role.
 
 ### Reinforcement and Imitation Learning
 
@@ -477,13 +565,13 @@ Learned behavior has been slower to appear in shipped games than in research, fo
 | Physics-based character control | Growing | Learned locomotion and recovery policies |
 | Imitation from player data | Niche | Driving and racing opponents; "ghost" behaviors |
 
-**Unity ML-Agents** is the most widely used open toolkit; version 4.0 (2025) moved inference onto Unity's Inference Engine. It trains agents with PPO, SAC and imitation learning (behavioral cloning, GAIL) against Unity scenes. RL in general is covered in [Reinforcement Learning](../technology/ai/reinforcement-learning.html).
+**Unity ML-Agents** is the most widely used open toolkit; version 4.0 (August 2025) needs Unity 6. It trains agents with PPO, SAC and imitation learning (behavioral cloning, GAIL) against Unity scenes and runs the resulting networks in the game through Unity's Sentis inference package. RL in general is covered in [Reinforcement Learning](../technology/ai/reinforcement-learning.html).
 
 ### LLM-Driven Characters
 
-Since 2024, several shipped or early-access games have used language models for NPC dialogue and high-level decisions. NVIDIA's **ACE** stack powers the best-known examples: the *PUBG* Ally co-playable teammate (built on an 8B-parameter small language model), the "Smart Zoi" characters in *inZOI* (a ~0.5B on-device model), and AI teammates in *NARAKA: BLADEPOINT*. Other studios use cloud-hosted models or services such as Inworld.
+Several games have used language models for dialogue and high-level decisions. The best documented is *PUBG* Ally, an AI teammate built by KRAFTON with NVIDIA's ACE tools, which ran as a public beta in June 2026. It splits the work in two. A behavior tree handles movement, aiming and combat at the game's tick rate and never waits for the model. A 2-billion-parameter language model running on the player's own GPU listens, plans and talks. The whole system fits on cards with 8 GB of memory next to the game itself ([KRAFTON's account](https://developer.nvidia.com/blog/how-krafton-built-pubg-ally-a-co-playable-character-powered-by-nvidia-ace/)).
 
-The pattern that works is **hybrid**: the language model interprets speech or text and chooses an intent from a constrained set, and conventional systems (behavior trees, navigation, animation) execute it.
+The same **hybrid** pattern recurs elsewhere: the language model interprets speech or text and chooses an intent from a constrained set, and conventional systems (behavior trees, navigation, animation) execute it.
 
 ```mermaid
 flowchart LR
@@ -502,13 +590,13 @@ The main constraints are latency (a reply must start within about a second), per
 | Engine | Decision making | Navigation | Other AI features |
 |--------|-----------------|------------|-------------------|
 | Unreal Engine 5 | Behavior Trees with blackboards and observer aborts; **StateTree** (increasingly preferred for new work) | Recast-based navmesh, dynamic tiles, Detour crowds, nav links | AI Perception component, EQS, Smart Objects, **Mass** entity framework for large crowds |
-| Unity 6 | **Unity Behavior** package (behavior graphs, successor to Muse Behavior); many asset-store BT/utility tools | **AI Navigation** package (NavMeshSurface, links, modifiers) | ML-Agents 4.0, Inference Engine for running ONNX models |
-| Godot 4 | No built-in BT; plugins such as LimboAI and Beehave | NavigationServer2D/3D with navmesh baking, avoidance (RVO) | — |
-| Custom engines | Usually in-house BT/HTN/utility frameworks | Recast/Detour is the common open-source choice | — |
+| Unity 6 | **Unity Behavior** package (behavior graphs); many asset-store BT/utility tools | **AI Navigation** package (NavMeshSurface, links, modifiers) | ML-Agents for training, Sentis for running ONNX models |
+| Godot 4 | No built-in BT; plugins such as LimboAI and Beehave | NavigationServer2D/3D with navmesh baking, avoidance (RVO) | None built in |
+| Custom engines | Usually in-house BT/HTN/utility frameworks | Recast/Detour is the common open-source choice | Varies |
 
 ## Performance
 
-AI competes with rendering, physics and gameplay for the frame. Typical budgets are a few milliseconds for all AI, so costs must scale sublinearly with agent count.
+AI competes with rendering, physics and gameplay for the frame. Typical budgets are a few milliseconds for all AI, so the cost per agent has to fall as the number of agents rises. At 2 ms per frame, 200 agents that all think every frame get 10 microseconds each; the same agents thinking at 6 Hz in a 60 Hz game get 100.
 
 ### AI Level of Detail
 
@@ -550,12 +638,10 @@ Pathfinding requests are usually queued the same way, and long searches are paus
 - **Batch and parallelise.** Perception raycasts, steering and avoidance are independent per agent and suit job systems. Data-oriented frameworks (Unreal's Mass, Unity's DOTS/ECS) process thousands of agents by storing their data in contiguous arrays.
 - **Event-driven evaluation.** Re-evaluate decisions when relevant blackboard values change rather than every frame.
 
-## See Also
+## See also
 
-- [Game Development](../gamedev/) - Game development fundamentals
-- [Procedural Generation](../gamedev/procedural-generation.html) - Generating the worlds agents navigate
-- [Unreal Engine](../technology/unreal.html) - UE5 gameplay and AI frameworks
-- [Reinforcement Learning](../technology/ai/reinforcement-learning.html) - Theory behind learned agents
-- [Performance Optimization](../optimization/) - Optimization techniques for real-time systems
-- [AI Fundamentals](../technology/ai/) - Machine learning foundations
-- [AI/ML Documentation Hub](./) - Complete AI/ML documentation index
+- [Graphs & Search](../algorithms/graphs-and-search.html): A* and Dijkstra in detail
+- [Reinforcement Learning](../technology/ai/reinforcement-learning.html): the theory behind learned agents
+- [Unreal Engine](../technology/unreal.html): the framework that hosts behavior trees, StateTree and Mass
+- [Procedural Generation](../gamedev/procedural-generation.html): building the worlds agents navigate
+- [Multiplayer Networking](../gamedev/multiplayer-networking.html): why AI runs on the server
