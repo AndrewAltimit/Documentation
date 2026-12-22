@@ -48,7 +48,7 @@ Markdown and $math$ work here.
 </details>
 ```
 
-Math uses `$...$` inline and `$$...$$` on its own lines for display. Write ordinary TeX: the build shields inline math from the Markdown parser, so `_`, `\{` and `\\` need no extra escaping. Avoid math in headings. Write LaTeX commands, never Unicode symbols, inside display math (`scripts/lint_math.rb` checks). In a table cell use `\vert` or `\mid`, because `|` ends the cell. Escape literal dollars as `\$`.
+Math uses `$...$` inline and `$$...$$` on its own lines for display. Write ordinary TeX: the build shields inline math from the Markdown parser, so `_`, `\{` and `\\` need no extra escaping. Avoid math in headings. Write LaTeX commands, never Unicode symbols, inside display math (`scripts/lint_math.rb` checks). In a table cell use `\vert` or `\mid`, because `|` ends the cell. Escape literal dollars as `\$`; only `$...$` spans written as math are typeset.
 
 Code goes in fenced blocks with a language. It must be correct and runnable as shown. Keep listings short enough to read.
 

@@ -190,7 +190,7 @@ $$('.prose pre').forEach((pre) => {
 /* ---------- Math ---------- */
 if (math) {
   window.MathJax = {
-    tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, processEnvironments: true },
+    tex: { inlineMath: [['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, processEnvironments: true },
     options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'svg'], ignoreHtmlClass: 'nomath|lab__view' },
     svg: { fontCache: 'global' },
   };

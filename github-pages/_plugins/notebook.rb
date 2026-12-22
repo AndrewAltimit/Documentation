@@ -135,7 +135,9 @@ end
 
 Jekyll::Hooks.register :pages, :post_convert do |page|
   store = page.data["_math"] or next
-  page.content = page.content.gsub(/xMJ(\d+)Xx/) { "\\(#{CGI.escapeHTML(store[Regexp.last_match(1).to_i])}\\)" }
+  # Headings were not shielded; give their math the same delimiters.
+  html = page.content.gsub(%r{<h([1-6])\b.*?</h\1>}m) { |h| h.gsub(/(?<![\\\w])\$([^$<>\n]+)\$/) { "\\(#{Regexp.last_match(1)}\\)" } }
+  page.content = html.gsub(/xMJ(\d+)Xx/) { "\\(#{CGI.escapeHTML(store[Regexp.last_match(1).to_i])}\\)" }
 end
 
 Jekyll::Hooks.register :site, :post_render do |site|

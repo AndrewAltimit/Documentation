@@ -273,7 +273,7 @@ export function mount(figure, setup) {
     legend(items) {
       legendEl.textContent = '';
       legendEl.hidden = false;
-      items.forEach(([key, text]) => { const s = make('span', '', legendEl); make('i', '', s).style.background = `var(--${key})`; s.append(text); });
+      items.forEach(([key, text]) => { const s = make('span', '', legendEl); make('i', '', s).style.background = `var(${COLOR_VARS[key] || `--${key}`})`; s.append(text); });
     },
   };
 
