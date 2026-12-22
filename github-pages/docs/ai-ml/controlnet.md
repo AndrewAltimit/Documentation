@@ -1,157 +1,217 @@
 ---
 layout: docs
-title: ControlNet Guide
-description: "ControlNet and related spatial-conditioning methods for diffusion models: how the architecture works, control types and preprocessors, per-family model support (SD 1.5 to FLUX and Qwen-Image), ComfyUI and diffusers workflows, and troubleshooting."
+title: "AI/ML: ControlNet"
+description: "How ControlNet makes a diffusion model follow a pose, an outline or a depth map, which control to pick, and how to tune and debug it."
 permalink: /docs/ai-ml/controlnet.html
 ---
 
-**ControlNet** is a method for adding spatial conditioning (a pose skeleton, edge map, depth map, segmentation map, and so on) to a pretrained text-to-image diffusion model without retraining or degrading it. It was introduced by Lvmin Zhang, Anyi Rao and Maneesh Agrawala in *Adding Conditional Control to Text-to-Image Diffusion Models* (2023). The prompt still decides *what* is drawn; the control map decides *where* it goes. This page covers the architecture, the common control types and their preprocessors, which ControlNets exist for each base-model family, how to wire and tune them in ComfyUI and diffusers, how ControlNet relates to adapters and instruction-editing models, and how to diagnose bad results.
+A prompt can say *what* to draw but is a poor way to say *where*. **ControlNet** adds that second channel: you supply a picture of the structure you want (a pose skeleton, an outline, a depth map), and a pretrained model fills it with whatever the prompt describes. Zhang, Rao and Agrawala introduced it in *Adding Conditional Control to Text-to-Image Diffusion Models* (2023). This page explains why it does no harm to the base model, how to choose a control, and how to fix one that misbehaves.
 
 ## How ControlNet Works
 
-A ControlNet workflow has two independent stages:
+There are two stages, and most confusion comes from mixing them up.
 
-1. A **preprocessor** (annotator) analyses a reference image once and produces a **control map**: an OpenPose skeleton, a Canny edge image, a depth map, etc. This is ordinary computer vision and has nothing to do with the diffusion model.
-2. A **ControlNet model** reads that map and nudges the diffusion model's internal features at every denoising step so the output follows the map's structure.
+1. A **preprocessor** turns a reference image into a **control map**. This is ordinary computer vision, runs once and knows nothing about diffusion.
+2. The **ControlNet** reads the map at every denoising step and nudges the base model's internal features toward it.
 
-```mermaid
-flowchart LR
-    Ref["Reference image"] --> Pre["Preprocessor<br/>(DWPose, Canny,<br/>Depth Anything...)"]
-    Pre --> Map["Control map"]
-    Map --> CN["ControlNet<br/>(trainable copy)"]
-    Prompt["Prompt"] --> Enc["Text encoder"]
-    Enc --> Base["Frozen base model<br/>(U-Net or DiT)"]
-    Enc --> CN
-    CN -->|"residuals added<br/>at each step"| Base
-    Noise["Noisy latent"] --> Base
-    Noise --> CN
-    Base --> Out["Denoised latent"]
-```
+The map is the whole interface. Depth estimated from a photo, rendered from a 3D scene or painted by hand is all the same to a depth ControlNet. If a pose was detected wrongly, edit the skeleton; do not reach for another seed.
 
-Because the ControlNet only ever sees the map, the map is the interface: any depth map (estimated, rendered from a 3D scene, or painted by hand) works with any depth ControlNet for the right base model, and a misdetected pose can be fixed by editing the skeleton rather than re-running the preprocessor.
+### Architecture: locked copy, trainable copy, zero convolutions
 
-### Architecture: Locked Copy, Trainable Copy, Zero Convolutions
+The base U-Net is **locked**. A second copy of its encoder and middle block is made **trainable** and receives the control map as an extra input. The copy's features are added into the locked decoder through **zero convolutions**, 1×1 convolutions whose weights and biases start at zero.
 
-For a U-Net, ControlNet clones the **encoder** blocks and middle block. The original weights are **locked** (frozen); the clone is **trainable** and receives the control map (embedded by a small convolutional network) added to its input. The clone's outputs are added back into the frozen U-Net's skip connections through **zero convolutions**: 1x1 convolutions whose weights and biases are initialised to zero.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 354" role="img" aria-label="ControlNet for Stable Diffusion 1.5: a trainable copy of the encoder reads the control map and adds its outputs to the locked decoder through zero convolutions">
+  <defs><marker id="cn-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="80" y="24" text-anchor="middle">Locked U-Net</text>
+  <text class="t2" x="80" y="42" text-anchor="middle">encoder, 12 blocks</text>
+  <text class="th" x="300" y="24" text-anchor="middle">Locked U-Net</text>
+  <text class="t2" x="300" y="42" text-anchor="middle">decoder, 12 blocks</text>
+  <text class="th" x="560" y="24" text-anchor="middle">Trainable copy</text>
+  <text class="t2" x="560" y="42" text-anchor="middle">of encoder and middle</text>
+  <rect class="box" x="21" y="58" width="118" height="40" rx="4"/>
+  <text class="t2" x="80" y="83" text-anchor="middle">64², 3 blocks</text>
+  <rect class="box" x="241" y="58" width="118" height="40" rx="4"/>
+  <text class="t2" x="300" y="83" text-anchor="middle">64², 3 blocks</text>
+  <rect class="w1" x="501" y="58" width="118" height="40" rx="4"/>
+  <text class="t2" x="560" y="83" text-anchor="middle">64², 3 blocks</text>
+  <path class="edge" d="M139.0 70H239.0" marker-end="url(#cn-a)"/>
+  <path class="s1" d="M501.0 78H456"/>
+  <rect class="w2" x="398" y="65" width="58" height="26" rx="4"/>
+  <text class="t2" x="427" y="83" text-anchor="middle">zero</text>
+  <path class="s1" d="M398 78H362.0" marker-end="url(#cn-a)"/>
+  <path class="edge" d="M80 98V110" marker-end="url(#cn-a)"/>
+  <path class="edge" d="M300 111V100" marker-end="url(#cn-a)"/>
+  <path class="edge" d="M560 98V110" marker-end="url(#cn-a)"/>
+  <rect class="box" x="30" y="111" width="100" height="40" rx="4"/>
+  <text class="t2" x="80" y="136" text-anchor="middle">32², 3 blocks</text>
+  <rect class="box" x="250" y="111" width="100" height="40" rx="4"/>
+  <text class="t2" x="300" y="136" text-anchor="middle">32², 3 blocks</text>
+  <rect class="w1" x="510" y="111" width="100" height="40" rx="4"/>
+  <text class="t2" x="560" y="136" text-anchor="middle">32², 3 blocks</text>
+  <path class="edge" d="M130.0 123H248.0" marker-end="url(#cn-a)"/>
+  <path class="s1" d="M510.0 131H456"/>
+  <rect class="w2" x="398" y="118" width="58" height="26" rx="4"/>
+  <text class="t2" x="427" y="136" text-anchor="middle">zero</text>
+  <path class="s1" d="M398 131H353.0" marker-end="url(#cn-a)"/>
+  <path class="edge" d="M80 151V163" marker-end="url(#cn-a)"/>
+  <path class="edge" d="M300 164V153" marker-end="url(#cn-a)"/>
+  <path class="edge" d="M560 151V163" marker-end="url(#cn-a)"/>
+  <rect class="box" x="39" y="164" width="82" height="40" rx="4"/>
+  <text class="t2" x="80" y="189" text-anchor="middle">16² ×3</text>
+  <rect class="box" x="259" y="164" width="82" height="40" rx="4"/>
+  <text class="t2" x="300" y="189" text-anchor="middle">16² ×3</text>
+  <rect class="w1" x="519" y="164" width="82" height="40" rx="4"/>
+  <text class="t2" x="560" y="189" text-anchor="middle">16² ×3</text>
+  <path class="edge" d="M121.0 176H257.0" marker-end="url(#cn-a)"/>
+  <path class="s1" d="M519.0 184H456"/>
+  <rect class="w2" x="398" y="171" width="58" height="26" rx="4"/>
+  <text class="t2" x="427" y="189" text-anchor="middle">zero</text>
+  <path class="s1" d="M398 184H344.0" marker-end="url(#cn-a)"/>
+  <path class="edge" d="M80 204V216" marker-end="url(#cn-a)"/>
+  <path class="edge" d="M300 217V206" marker-end="url(#cn-a)"/>
+  <path class="edge" d="M560 204V216" marker-end="url(#cn-a)"/>
+  <rect class="box" x="48" y="217" width="64" height="40" rx="4"/>
+  <text class="t2" x="80" y="242" text-anchor="middle">8² ×3</text>
+  <rect class="box" x="268" y="217" width="64" height="40" rx="4"/>
+  <text class="t2" x="300" y="242" text-anchor="middle">8² ×3</text>
+  <rect class="w1" x="528" y="217" width="64" height="40" rx="4"/>
+  <text class="t2" x="560" y="242" text-anchor="middle">8² ×3</text>
+  <path class="edge" d="M112.0 229H266.0" marker-end="url(#cn-a)"/>
+  <path class="s1" d="M528.0 237H456"/>
+  <rect class="w2" x="398" y="224" width="58" height="26" rx="4"/>
+  <text class="t2" x="427" y="242" text-anchor="middle">zero</text>
+  <path class="s1" d="M398 237H335.0" marker-end="url(#cn-a)"/>
+  <text class="t2" x="190" y="62" text-anchor="middle">skips</text>
+  <rect class="box" x="158" y="280" width="64" height="34" rx="4"/>
+  <text class="t2" x="190" y="302" text-anchor="middle">middle</text>
+  <path class="edge" d="M80 257V297H156" marker-end="url(#cn-a)"/>
+  <path class="edge" d="M222 297H300V259" marker-end="url(#cn-a)"/>
+  <rect class="w1" x="528" y="280" width="64" height="34" rx="4"/>
+  <text class="t2" x="560" y="302" text-anchor="middle">middle</text>
+  <path class="edge" d="M560 257V278" marker-end="url(#cn-a)"/>
+  <path class="s1" d="M528 297H456"/>
+  <rect class="w2" x="398" y="284" width="58" height="26" rx="4"/>
+  <text class="t2" x="427" y="302" text-anchor="middle">zero</text>
+  <path class="s1" d="M398 297H303" marker-end="url(#cn-a)"/>
+  <rect class="hot" x="650" y="60" width="66" height="54" rx="4"/>
+  <text class="th" x="683" y="82" text-anchor="middle">control</text>
+  <text class="th" x="683" y="99" text-anchor="middle">map</text>
+  <path class="edge" d="M683 114V146" marker-end="url(#cn-a)"/>
+  <rect class="w2" x="654" y="148" width="58" height="26" rx="4"/>
+  <text class="t2" x="683" y="166" text-anchor="middle">zero</text>
+  <path class="s1" d="M683 174V200H638V78H621" marker-end="url(#cn-a)"/>
+  <text class="t2" x="20" y="342">The same noisy latent, timestep and prompt go to both networks. The control map enters only on the right.</text>
+</svg>
+<figcaption>ControlNet on the SD 1.5 U-Net. The copy (blue) never writes into the locked encoder; its 13 outputs are added to the features entering the locked decoder, each through a zero convolution (orange). SDXL has three resolution levels instead of four.</figcaption>
+</figure>
 
-For one block $\mathcal{F}(\cdot\,; \Theta)$ with input feature $x$ and condition $c$, the paper writes the controlled output as
+For one block $\mathcal{F}$ with input $x$, frozen weights $\Theta$, trained copy $\Theta_c$ and condition $c$:
 
 $$
-y_c = \mathcal{F}(x; \Theta) + \mathcal{Z}\big(\mathcal{F}(x + \mathcal{Z}(c; \Theta_{z1}); \Theta_c); \Theta_{z2}\big),
+y = \mathcal{F}(x; \Theta) + \mathcal{Z}_2\big(\mathcal{F}(x + \mathcal{Z}_1(c);\, \Theta_c)\big)
 $$
 
-where $\Theta$ are the frozen weights, $\Theta_c$ the trainable copy, and $\mathcal{Z}$ the zero convolutions with parameters $\Theta_{z1}, \Theta_{z2}$. At initialisation both $\mathcal{Z}$ terms output zero, so $y_c = \mathcal{F}(x; \Theta)$ and the combined model is exactly the original. Gradients into the zero-convolution weights are non-zero (they depend on the input features), so the control pathway grows from nothing during training. This gives three practical properties:
+Before training both $\mathcal{Z}$ terms are zero, so $y = \mathcal{F}(x; \Theta)$: the combined model *is* the original model. Training starts from a working image generator, not from one disturbed by random features.
 
-- **No damage to the base model.** Its weights never change, so disconnecting the ControlNet restores the original behaviour exactly.
-- **Data efficiency.** Training starts from a strong copy of the base encoder rather than random weights; the original paper trained useful controls on datasets from under 50k to a few million pairs.
-- **Family lock-in.** The trainable copy mirrors one specific network, so a ControlNet only fits the architecture it was cloned from. An SD 1.5 ControlNet cannot drive SDXL, and neither drives FLUX.
+**Can a layer of zeros learn?** Take one weight, $y = wx + b$. Its gradients are $\partial y / \partial w = x$ and $\partial y / \partial b = 1$, neither of which depends on $w$. As long as the input $x$ is not zero, the first update moves $w$ off zero. Only the gradient passed further back, $\partial y / \partial x = w$, is zero at first, so the copy itself begins to learn one step later. (Two zero layers directly in series would never start.)
 
-For DiT models (SD3, FLUX, Qwen-Image, Z-Image) the same idea is applied to a subset of transformer blocks: a few blocks are copied, fed the control tokens, and their outputs are added to the corresponding hidden states of the frozen transformer. InstantX's Qwen-Image Union ControlNet, for example, copies 5 double-stream blocks.
+Three practical properties follow:
 
-A later paper, *ControlNet++* (Li et al., 2024), improved adherence by adding a cycle-consistency loss that re-extracts the condition from the generated image and penalises mismatch. (Not to be confused with xinsir's SDXL union model, whose repository is also named "ControlNet++".)
+- **The base model is never damaged.** Disconnect the ControlNet and you have the original back, exactly.
+- **Training needs little data.** The copy already knows how to read images. The paper trained useful controls on datasets of under 50,000 pairs.
+- **It fits one architecture only.** The copy mirrors a specific network. An SD 1.5 ControlNet cannot drive SDXL, and neither can drive FLUX.
+
+Transformer models have no encoder to copy, so a few blocks are duplicated and their outputs added to the matching blocks of the frozen model. InstantX's Qwen-Image model copies 5 blocks; Shakker Labs' FLUX.1 model uses 6 double-stream blocks and no single-stream ones.
 
 ## Control Types and Preprocessors
 
-Pick a control type by what you want to *preserve* from the reference.
+Choose by what you want to **preserve** from the reference, and remember that everything you preserve is something the prompt can no longer change.
 
-| Preserve | Control type | Preprocessor (comfyui_controlnet_aux) | Typical strength |
+| Preserve | Control | Preprocessor node (comfyui_controlnet_aux) | Strength to start with |
 |----------|-------------|---------------------------------------|------------------|
-| Body pose, hands, face orientation | OpenPose | `DWPreprocessor` (DWPose) | 0.8-1.0 |
+| Posture, hands, gaze | OpenPose | `DWPreprocessor` | 0.8-1.0 |
+| 3D layout, near and far | Depth | `DepthAnythingV2Preprocessor` | 0.5-0.8 |
 | Exact outlines | Canny | `CannyEdgePreprocessor` | 0.6-0.9 |
-| Soft shapes, loose outlines | SoftEdge / HED | `HEDPreprocessor`, `PiDiNetPreprocessor` | 0.5-0.8 |
-| Clean line art (illustration, manga) | Lineart | `LineArtPreprocessor`, `AnimeLineArtPreprocessor` | 0.7-1.0 |
-| 3D layout, foreground/background | Depth | `DepthAnythingV2Preprocessor`, `Zoe-DepthMapPreprocessor` | 0.5-0.8 |
+| Loose outlines | SoftEdge / HED | `HEDPreprocessor`, `PiDiNetPreprocessor` | 0.5-0.8 |
+| Clean strokes of a drawing | Lineart | `LineArtPreprocessor`, `AnimeLineArtPreprocessor` | 0.7-1.0 |
 | Straight architectural lines | MLSD | `M-LSDPreprocessor` | 0.7-1.0 |
-| A rough sketch | Scribble | `ScribblePreprocessor` or a hand-drawn map | 0.6-0.9 |
-| Which object class is where | Segmentation | `OneFormer-ADE20K-SemSegPreprocessor` | 0.5-0.8 |
-| Surface orientation | Normal | `BAE-NormalMapPreprocessor` | 0.5-0.8 |
-| Structure during upscaling | Tile / Blur | none (downscaled or blurred image) | 0.4-1.0 |
-| Tonal layout / recolouring | Gray / Recolor | grayscale conversion | 0.7-0.9 |
+| A rough idea | Scribble | `ScribblePreprocessor` or your own drawing | 0.6-0.9 |
+| Which object is where | Segmentation | `OneFormer-ADE20K-SemSegPreprocessor` | 0.5-0.8 |
+| Surface relief | Normal map | `BAE-NormalMapPreprocessor` | 0.5-0.8 |
+| Everything but fine detail | Tile / Blur | none, or a blurred copy | 0.4-1.0 |
 
-If unsure, **Depth** is the most forgiving (it fixes layout without locking outlines) and **Canny** the most literal. Preview every control map before sampling; most failures are visible in the map itself.
+If unsure, start with **depth**. It fixes the arrangement and leaves outlines and surfaces free. **Canny** is the most literal: it also reproduces the reference's wrinkles, textures and accidents.
 
 ### Pose
 
-DWPose (2023) is the default pose estimator: it detects body, hand and face keypoints more reliably than the original OpenPose models and handles partial occlusion better. Pose constrains posture only, not silhouette or clothing. For hands, use a full-body-plus-hands output; a missing hand in the skeleton usually produces a malformed hand in the image. Animal pose estimators exist for quadrupeds.
+DWPose, the usual estimator, finds body, hand and face keypoints. A pose constrains posture only, so clothing, build and camera distance stay with the prompt. If a hand is missing from the skeleton, expect a poor hand in the image.
 
-### Edges and Lines
+### Edges and lines
 
-The edge family differs in how literally lines are enforced. **Canny** is a classic gradient-based detector with two thresholds: pixels above the high threshold are edges, pixels between the thresholds count only if connected to a strong edge. Lower thresholds keep more (fainter) edges and more texture noise. **SoftEdge/HED** gives thick, soft boundaries that tolerate painterly inputs; **Lineart** extracts clean strokes; **MLSD** keeps only straight line segments (buildings, interiors); **Scribble** accepts crude hand drawings.
+Canny finds places where brightness changes sharply, thins them to one pixel, and then applies **two** thresholds. Anything above the high one is an edge. Anything between them counts only if it touches an edge already accepted. This keeps faint stretches of a real outline and drops isolated noise. The thresholds are the main control you have over the map, and the map decides the picture.
+
+{% include lab.html id="canny-edges" title="What Canny hands to the ControlNet" caption="A real Canny detector on a synthetic photo, on the same threshold scale as OpenCV. At 100 and 200 the house is clean, but the faint corner between its two walls is lost. Lower the thresholds to 50 and 130: the corner returns, together with a thousand pixels of grass that a ControlNet would try to honour. Then blur by 2 px and use 15 and 35: the corner stays and half of the grass goes." %}
+
+SoftEdge gives thick, graded boundaries that tolerate painterly input. Lineart extracts clean strokes. MLSD keeps only straight segments.
 
 ### Depth
 
-Depth maps encode distance as brightness (near is bright). **Depth Anything V2** (2024) is the usual default: fast, robust and sharp at object boundaries. MiDaS and LeReS are older relative-depth estimators; ZoeDepth estimates metric depth. Depth maps rendered directly from a 3D scene (Blender, a game engine) are cleaner than any estimator and are the standard trick for turning greybox scenes into concept art.
+Near is bright, far is dark. **Depth Anything V2** is the usual estimator. A depth pass rendered from Blender or a game engine is cleaner than any estimate, which makes ControlNet a quick way from a blocked-out scene to concept art. Estimators flatten distant backgrounds, so expect the control to be weak there.
 
-### Segmentation and Normals
+### Segmentation and normals
 
-Segmentation ControlNets for SD 1.5 were trained on ADE20K's 150-class palette, where each class has a fixed RGB colour. Painting blocks in those colours lays out a scene directly ("sky here, building there"). Normal maps encode surface orientation as RGB and help keep lighting and relief consistent on products and sculpture.
+Segmentation ControlNets for SD 1.5 use the 150-class ADE20K palette, where each class has a fixed color. Painting in those colors lays out a scene directly: sky here, building there. The color must match exactly, or it means something else.
 
-### Utility Controls
+### Tile, blur and inpaint
 
-- **Tile** (SD 1.5, SDXL) and **Blur** (SD 3.5 Large) condition on a low-resolution or blurred version of the image itself. Used per tile during upscaling, they let the model invent detail while keeping each tile faithful to the original, which is the basis of tiled-upscale workflows.
-- **Inpaint** ControlNets condition on the image with the masked region blanked, improving blending when a dedicated inpainting checkpoint is not available. See [Inpainting & Editing](inpainting-editing.html).
-- **QR / pattern** ControlNets (community models built on the brightness idea) embed a scannable code or a hidden shape into an image.
+- **Tile** and **Blur** condition on a softened version of the image itself. Used on each tile of an upscale, they let the model invent detail while staying faithful to what was there.
+- **Inpaint** controls see the image with the masked area blanked, and help blend an edit when no dedicated inpainting model exists; see [Inpainting and Editing](inpainting-editing.html).
 
 ## Model Support by Family
 
-A ControlNet must match the base model's family. Maturity varies widely.
+Checked in December 2026. Sizes are for half-precision files.
 
-| Base family | Notable ControlNets | Notes |
-|-------------|--------------------|-------|
-| SD 1.5 | lllyasviel ControlNet v1.1 (14 models: canny, depth, openpose, lineart, anime lineart, softedge, mlsd, scribble, seg, normalbae, tile, inpaint, shuffle, ip2p) | The most complete set; still useful for quick experiments |
-| SDXL | xinsir `controlnet-union-sdxl-1.0` (ProMax variant adds tile, inpaint and outpaint), xinsir single-type models, diffusers canny/depth | Union ProMax is the usual single download |
-| SD 3.5 Large | Stability AI Blur, Canny, Depth (Nov 2024) | Stability AI Community License; depth trained on DepthFM maps |
-| FLUX.1 [dev] | BFL **FLUX.1 Canny [dev]** and **Depth [dev]** (full models, or LoRAs applied to dev); Shakker Labs **Union Pro 2.0** (canny, soft edge, depth, pose, gray); XLabs and InstantX models | BFL's versions are separate checkpoints rather than add-on ControlNets |
-| Qwen-Image | InstantX **Qwen-Image-ControlNet-Union** (canny, soft edge, depth, pose); DiffSynth "model patch" controls | Native ComfyUI support |
-| Z-Image Turbo | Alibaba PAI **Z-Image-Turbo-Fun-Controlnet-Union** (canny, HED, depth, pose, MLSD) | v2.1 re-distilled to 8 steps so control does not cost the turbo speed-up |
+| Base model | ControlNets | Size | License of the add-on |
+|-------------|--------------------|------|------|
+| SD 1.5 | ControlNet v1.1, 14 models by lllyasviel | 0.7 GB each | Open RAIL |
+| SDXL | xinsir `controlnet-union-sdxl-1.0`; the ProMax file adds tile and inpainting | 2.5 GB | Apache-2.0 |
+| SD3.5 Large | Stability AI Blur, Canny, Depth | 8.7 GB each | Stability Community |
+| FLUX.1 [dev] | Shakker Labs Union Pro 2.0 (canny, soft edge, depth, pose, gray) | 4.3 GB | FLUX.1 non-commercial |
+| FLUX.1 [dev] | BFL Canny and Depth: separate full models, or LoRAs on dev | 23.8 GB or a small LoRA | FLUX.1 non-commercial |
+| Qwen-Image | InstantX Union (canny, soft edge, depth, pose) | 3.5 GB | Apache-2.0 |
+| Z-Image Turbo | Alibaba PAI Fun Union 2.1 (canny, HED, depth, pose, MLSD, scribble, gray) and Tile | 6.7 GB, lite 2.0 GB | Apache-2.0 |
 
-Union models bundle several control types into one network that recognises the condition type from the map itself (or from a type input), replacing a folder of one-model-per-type files.
+**Union** models hold several control types in one network and replace a folder of single-purpose files. Some recognize the type from the map; others want to be told. For Z-Image Turbo take the files marked `8steps`: attaching a control that was not distilled itself makes a turbo model need more steps.
 
 ## Workflows
 
 ### ComfyUI
 
-Preprocessors come from the `comfyui_controlnet_aux` custom node pack (installable from ComfyUI-Manager); ControlNet weights go in `models/controlnet/`.
+Install `comfyui_controlnet_aux` from the Manager for the preprocessors, and put weights in `models/controlnet/`:
 
 ```bash
-# Preprocessor nodes
-cd ComfyUI/custom_nodes
-git clone https://github.com/Fannovel16/comfyui_controlnet_aux.git
-pip install -r comfyui_controlnet_aux/requirements.txt
-
-# Example ControlNet weights (hf CLI from huggingface_hub)
-cd ../models/controlnet
-hf download xinsir/controlnet-union-sdxl-1.0 diffusion_pytorch_model_promax.safetensors --local-dir sdxl-union
-hf download comfyanonymous/ControlNet-v1-1_fp16_safetensors control_v11p_sd15_openpose_fp16.safetensors --local-dir .
+cd ComfyUI/models/controlnet
+hf download xinsir/controlnet-union-sdxl-1.0 \
+  diffusion_pytorch_model_promax.safetensors --local-dir sdxl-union
 ```
 
-The graph inserts one node between the text encoders and the sampler:
+One node goes between the text encoders and the sampler:
 
 ```mermaid
 flowchart LR
-    LI["Load Image<br/>(reference)"] --> Pre["Preprocessor<br/>(e.g. DWPose)"]
+    LI["Load Image"] --> Pre["Preprocessor"]
     Pre --> Prev["Preview Image"]
-    Pre --> Apply["Apply ControlNet<br/>strength, start %, end %"]
+    Pre --> Apply["Apply ControlNet<br/>strength, start, end"]
     CN["Load ControlNet Model"] --> Apply
-    Pos["CLIP Text Encode<br/>(positive)"] --> Apply
-    Neg["CLIP Text Encode<br/>(negative)"] --> Apply
-    VAE["VAE"] -.->|"DiT ControlNets"| Apply
-    Apply -->|"positive + negative"| KS["KSampler"]
-    KS --> VD["VAE Decode"] --> SI["Save Image"]
+    TE["CLIP Text Encode<br/>positive and negative"] --> Apply
+    VAE["VAE"] -.->|"DiT models"| Apply
+    Apply -->|"positive and negative"| KS["KSampler"]
 ```
 
-`Apply ControlNet` modifies both positive and negative conditioning and outputs the pair to the sampler. The optional `vae` input is needed by ControlNets for SD3/FLUX-class models, which encode the control image into latent space. Union models that need an explicit type take it through a `SetUnionControlNetType` node between the loader and `Apply ControlNet`.
-
-To stack controls, chain `Apply ControlNet` nodes: the conditioning output of the first feeds the second.
-
-```mermaid
-flowchart LR
-    Cond["Positive / negative"] --> A1["Apply ControlNet<br/>pose, strength 0.9"]
-    P1["Pose map"] --> A1
-    A1 --> A2["Apply ControlNet<br/>depth, strength 0.5, end 0.6"]
-    P2["Depth map"] --> A2
-    A2 --> KS["KSampler"]
-```
+- The optional `vae` input is **required** for SD3, FLUX and similar models, whose ControlNets read the map as a latent.
+- Union models that need the type stated take a `SetUnionControlNetType` node after the loader.
+- To combine controls, chain `Apply ControlNet` nodes: the outputs of the first feed the second.
 
 ### diffusers
 
@@ -181,88 +241,189 @@ image = pipe(
     prompt="a glass-and-steel pavilion at golden hour, architectural photography",
     image=control,
     controlnet_conditioning_scale=0.7,   # strength
-    control_guidance_start=0.0,          # start_percent
-    control_guidance_end=0.8,            # end_percent
+    control_guidance_start=0.0,
+    control_guidance_end=0.8,
     num_inference_steps=30,
 ).images[0]
 ```
 
-Multiple ControlNets are passed as lists (`controlnet=[cn_a, cn_b]`, `image=[map_a, map_b]`, `controlnet_conditioning_scale=[0.9, 0.5]`). FLUX uses `FluxControlNetPipeline` for community ControlNets and `FluxControlPipeline` for BFL's Canny/Depth models.
+Pass lists to use several ControlNets. Community models for FLUX.1 use `FluxControlNetPipeline`; BFL's Canny and Depth models use `FluxControlPipeline`.
 
 ## Tuning
 
-### Parameters
+| ComfyUI | diffusers | Effect |
+|---|---|---|
+| `strength` | `controlnet_conditioning_scale` | Multiplies the features the ControlNet adds |
+| `start_percent` | `control_guidance_start` | When control begins, 0 to 1 |
+| `end_percent` | `control_guidance_end` | When control stops, 0 to 1 |
 
-| Parameter (ComfyUI / diffusers) | Range | Effect |
-|---------------------------------|-------|--------|
-| `strength` / `controlnet_conditioning_scale` | 0-2, usually 0.5-1.0 | Scales the residuals the ControlNet adds |
-| `start_percent` / `control_guidance_start` | 0-1 | Fraction of sampling at which control starts (usually 0) |
-| `end_percent` / `control_guidance_end` | 0-1 | Fraction at which control stops |
-| Control mode (A1111/Forge only) | Balanced / My prompt is more important / ControlNet is more important | Re-weights control against CFG; ComfyUI has no equivalent switch |
+**The window matters as much as the strength.** Composition is settled in the early, noisy steps and texture in the late ones. Ending at 0.6-0.8 fixes the layout and then lets the model add detail that the map never specified. It is the usual cure for results that look traced or stiff.
 
-The control window matters as much as strength. Early steps fix composition, late steps add texture. Ending control at 0.6-0.8 locks the layout and then lets the model add detail the map never specified; this is usually the fix for images that look traced or stiff. Starting control late (0.1-0.2) gives the model freedom over the silhouette while still steering the arrangement.
+The number does not mean the same thing everywhere. diffusers counts steps. ComfyUI converts the fraction to a noise level first, so the scheduler matters:
 
-### Worked Example: Transferring a Pose
+<figure class="fig">
+<svg viewBox="0 0 720 184" role="img" aria-label="Which of 30 sampling steps are controlled when the end value is 0.6 in diffusers and in ComfyUI with two schedulers">
+  <text class="th" x="160" y="20">end = 0.6, 30 steps, SDXL</text>
+  <text class="th" x="150" y="46" text-anchor="end">diffusers</text>
+  <text class="t2" x="150" y="62" text-anchor="end">counts steps</text>
+  <rect class="w1" x="160" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="176" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="192" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="208" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="224" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="240" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="256" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="272" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="288" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="304" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="320" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="336" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="352" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="368" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="384" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="400" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="416" y="36" width="14" height="24" rx="2"/>
+  <rect class="w1" x="432" y="36" width="14" height="24" rx="2"/>
+  <rect class="box" x="448" y="36" width="14" height="24" rx="2"/>
+  <rect class="box" x="464" y="36" width="14" height="24" rx="2"/>
+  <rect class="box" x="480" y="36" width="14" height="24" rx="2"/>
+  <rect class="box" x="496" y="36" width="14" height="24" rx="2"/>
+  <rect class="box" x="512" y="36" width="14" height="24" rx="2"/>
+  <rect class="box" x="528" y="36" width="14" height="24" rx="2"/>
+  <rect class="box" x="544" y="36" width="14" height="24" rx="2"/>
+  <rect class="box" x="560" y="36" width="14" height="24" rx="2"/>
+  <rect class="box" x="576" y="36" width="14" height="24" rx="2"/>
+  <rect class="box" x="592" y="36" width="14" height="24" rx="2"/>
+  <rect class="box" x="608" y="36" width="14" height="24" rx="2"/>
+  <rect class="box" x="624" y="36" width="14" height="24" rx="2"/>
+  <text x="650" y="53">18 of 30</text>
+  <text class="th" x="150" y="90" text-anchor="end">ComfyUI, Karras</text>
+  <text class="t2" x="150" y="106" text-anchor="end">converts to a noise level</text>
+  <rect class="w1" x="160" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="176" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="192" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="208" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="224" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="240" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="256" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="272" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="288" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="304" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="320" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="336" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="352" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="368" y="80" width="14" height="24" rx="2"/>
+  <rect class="w1" x="384" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="400" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="416" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="432" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="448" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="464" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="480" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="496" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="512" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="528" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="544" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="560" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="576" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="592" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="608" y="80" width="14" height="24" rx="2"/>
+  <rect class="box" x="624" y="80" width="14" height="24" rx="2"/>
+  <text x="650" y="97">15 of 30</text>
+  <text class="th" x="150" y="134" text-anchor="end">ComfyUI, normal</text>
+  <text class="t2" x="150" y="150" text-anchor="end">converts to a noise level</text>
+  <rect class="w1" x="160" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="176" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="192" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="208" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="224" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="240" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="256" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="272" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="288" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="304" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="320" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="336" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="352" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="368" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="384" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="400" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="416" y="124" width="14" height="24" rx="2"/>
+  <rect class="w1" x="432" y="124" width="14" height="24" rx="2"/>
+  <rect class="box" x="448" y="124" width="14" height="24" rx="2"/>
+  <rect class="box" x="464" y="124" width="14" height="24" rx="2"/>
+  <rect class="box" x="480" y="124" width="14" height="24" rx="2"/>
+  <rect class="box" x="496" y="124" width="14" height="24" rx="2"/>
+  <rect class="box" x="512" y="124" width="14" height="24" rx="2"/>
+  <rect class="box" x="528" y="124" width="14" height="24" rx="2"/>
+  <rect class="box" x="544" y="124" width="14" height="24" rx="2"/>
+  <rect class="box" x="560" y="124" width="14" height="24" rx="2"/>
+  <rect class="box" x="576" y="124" width="14" height="24" rx="2"/>
+  <rect class="box" x="592" y="124" width="14" height="24" rx="2"/>
+  <rect class="box" x="608" y="124" width="14" height="24" rx="2"/>
+  <rect class="box" x="624" y="124" width="14" height="24" rx="2"/>
+  <text x="650" y="141">18 of 30</text>
+  <text class="t2" x="160" y="174">first step (all noise)</text>
+  <text class="t2" x="638" y="174" text-anchor="end">last step</text>
+</svg>
+<figcaption>The same <code>end</code> value covers different steps in different tools (computed from each tool’s rule). Karras spacing crowds steps into low noise, so 60% of the noise range is crossed in half of the steps.</figcaption>
+</figure>
 
-Goal: a knight in armour standing in the same pose as a reference photo, on SDXL.
+When moving a workflow from one tool to the other, match the number of controlled steps. For `end` 0.8 with Karras spacing the counts are 24 and 19.
 
-1. Run `DWPreprocessor` on the reference at 1024 px and preview the skeleton. Confirm both hands were detected.
-2. Prompt for content and style only: *"a knight in ornate steel armour, dramatic studio lighting, photorealistic"*. The prompt should not fight the pose (for example by asking for "sitting").
-3. Load an SDXL OpenPose or union model and set `strength 0.85`, `start 0.0`, `end 0.8`.
-4. Sample normally (DPM++ 2M Karras, 30 steps, CFG 5-6).
+### Worked example: transferring a pose
 
-If the pose drifts, raise strength toward 1.0 or extend `end_percent`. If the armour looks flat or stencilled, lower strength or pull `end_percent` down to 0.6.
+Goal: a knight standing in the pose of a reference photo, on SDXL.
 
-### Combining Controls and Adapters
+1. Run `DWPreprocessor` at 1024 px and look at the skeleton. Are both hands there?
+2. Prompt for content and style only: *"a knight in ornate steel armour, dramatic studio lighting"*. Do not contradict the pose, for example with "sitting".
+3. Load the union model with `strength` 0.85, `start_percent` 0, `end_percent` 0.8.
+4. Sample as usual: DPM++ 2M Karras, 30 steps, CFG 5-6.
 
-Two controls cooperate when each owns a different job. Give the primary control full strength and the secondary a supporting weight; if the result looks muddy, lower the secondary first.
+If the pose drifts, raise the strength toward 1.0, then extend the window. If the armour looks flat, end earlier. Change one setting at a time with a fixed seed.
 
-| Combination | Roles | Suggested strengths |
+### Combining controls
+
+Two controls work together when each owns a different job. Give the main one full strength and the other about half.
+
+| Combination | Who decides what | Strengths |
 |-------------|-------|---------------------|
-| Pose + Depth | Pose owns posture; depth grounds the scene | 0.9 / 0.5 |
-| Canny + Segmentation | Edges own outlines; segmentation owns region content | 0.8 / 0.6 |
-| Depth + SoftEdge | Depth owns layout; soft edges add gentle shape | 0.7 / 0.4 |
+| Pose + depth | Pose: the figure. Depth: the room around it | 0.9 / 0.5 |
+| Canny + segmentation | Canny: outlines. Segmentation: what is inside them | 0.8 / 0.6 |
+| Depth + soft edge | Depth: layout. Soft edge: shapes | 0.7 / 0.4 |
 
-Three or more ControlNets usually conflict. A more reliable stack conditions on different *kinds* of information: ControlNet for structure, IP-Adapter for appearance, a LoRA for a specific subject.
+Three controls usually fight. It works better to mix *kinds* of information: a ControlNet for structure, an IP-Adapter for appearance and a LoRA for a specific subject.
 
 ## Related Methods
 
-ControlNet is the most precise spatial conditioner, but not always the right tool.
+| Method | Conditions on | Compared with ControlNet |
+|--------|---------------|-----------|
+| T2I-Adapter | The same maps | ~77M parameters against 361M (SD 1.5) or 1.25B (SDXL), and runs once instead of every step; follows less strictly |
+| Control-LoRA | The same maps | A low-rank version: 0.14 GB instead of 0.72 GB on SD 1.5; slightly weaker |
+| IP-Adapter, Redux | A reference image's look | Transfers appearance, not layout |
+| InstantID, PuLID | A face | Keeps identity from one photo; get the person's consent |
+| Instruction editing (Kontext, Qwen-Image-Edit, FLUX.2, FLUX 3) | Images and a sentence | No map needed; less exact geometry |
 
-| Method | Conditions on | Trade-off | Typical use |
-|--------|---------------|-----------|-------------|
-| ControlNet | Spatial map (pose, edge, depth...) | Highest structural precision; adds a large second network | Exact composition |
-| T2I-Adapter | Same map types | ~77M parameters vs ~360M (SD 1.5) to ~1.2B (SDXL) for a ControlNet; runs once rather than every step; looser | Batch or low-VRAM control |
-| Control-LoRA / FLUX Canny-Depth LoRAs | Spatial map, via low-rank weights | Much smaller files, slightly weaker | Distribution-friendly control |
-| IP-Adapter / FLUX Redux | A reference image's appearance | Transfers look, not layout | "Make it look like this" |
-| InstantID, PuLID | A reference face | Identity preservation from one photo | Consistent characters |
-| Instruction editing (FLUX.1 Kontext, Qwen-Image-Edit, FLUX.2 multi-reference) | Input image(s) + text instruction | No map needed; less exact geometry control | "Same scene, but..." edits, pose or view changes described in words |
-
-Instruction-editing models have absorbed many jobs that used to require ControlNet plus inpainting (relighting, changing a character's outfit, turning a subject), and some accept a pose or depth image as one of their references. ControlNet remains the tool when geometry must match a map exactly: architecture from line drawings, depth-accurate renders of 3D scenes, animation where every frame must follow a skeleton.
+Instruction-editing models have taken over much of what once needed a ControlNet and a mask, such as relighting or a change of outfit. Several accept a pose or depth image as a reference. ControlNet is still the tool when geometry must match: architecture from line drawings, renders of 3D scenes, animation that follows a skeleton.
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Control has no effect, or output is corrupted | ControlNet from a different base family; missing `vae` input on a DiT ControlNet | Match the family; connect the VAE |
-| Preprocessor misses the subject | Low contrast, small subject, wrong detector | Crop or upscale the reference; switch detector (DWPose, SoftEdge); hand-edit the map |
-| Result looks traced, flat or stiff | Strength too high or control held to the end | Strength 0.6-0.7, `end_percent` 0.6-0.8 |
-| Hard halos and artifacts along edges | Canny on a soft or noisy subject | Use SoftEdge/Lineart, raise Canny thresholds, or blur the map slightly |
-| Structure offset or distorted | Control map aspect ratio or resolution differs from the latent | Preprocess at the generation resolution and aspect ratio |
-| Pose correct, anatomy wrong | Hands or face missing from skeleton | Use a full-body + hands detector; fix limbs in a pose editor |
-| Stacked controls muddy | Controls competing | Lower the secondary control, or end it earlier |
-| Out of memory | Extra network per control | Use a union model, fp16/fp8 weights, T2I-Adapter, or offload; run preprocessors on CPU |
+| No effect, or garbage | ControlNet for another base model; no `vae` on a DiT ControlNet | Match the family; connect the VAE |
+| Map is empty or wrong | Low contrast, small subject | Crop or enlarge the reference; try another detector; edit the map |
+| Traced, flat, stiff | Too strong, or held to the end | Strength 0.6-0.7, end at 0.6-0.8 |
+| Halos and busy texture | Canny picked up texture or noise | Blur first, raise the thresholds, or use SoftEdge |
+| Structure shifted or stretched | Map and image have different aspect ratios | Preprocess at the generation size |
+| Right pose, bad hands | Hands missing from the skeleton | Use a detector with hands; repair it in a pose editor |
+| Muddy with two controls | They disagree | Weaken the second, or end it earlier |
+| Out of memory | An extra network per control | Use a union or lite model, fp8 weights, or offloading |
 
-For video, per-frame ControlNet flickers because each frame's map and noise are independent. Temporal models (AnimateDiff for SD 1.5/SDXL, and control-capable video models such as Wan's VACE variants) handle consistency better; see [Output Formats](output-formats.html).
+For video, applying a ControlNet frame by frame flickers, because every frame's map carries its own errors. Use a video model with built-in control; see [Video Generation](video-generation.html).
 
-## See Also
+## See also
 
-- [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html) - The base generation process
-- [ComfyUI Guide](comfyui-guide.html) - Node-graph mechanics
-- [Inpainting & Editing](inpainting-editing.html) - Masks, inpaint ControlNets and instruction editing
-- [FLUX Guide](flux-guide.html) - FLUX.1 Canny/Depth, Kontext and FLUX.2 references
-- [SDXL Guide](sdxl-guide.html) - The family with the broadest modern ControlNet support
-- [LoRA Training](lora-training.html) - Subject and style LoRAs to pair with control
-- [Advanced Techniques](advanced-techniques.html) - Regional prompting and multi-control patterns
-- [Model Types](model-types.html) - Where ControlNets sit among checkpoints, LoRAs and adapters
-- [AI/ML Documentation Hub](./) - Complete AI/ML documentation index
+- [ComfyUI](comfyui-guide.html): how the node graph executes
+- [Inpainting and Editing](inpainting-editing.html): masks and instruction-based edits
+- [SDXL](sdxl-guide.html): the family with the widest ControlNet support
+- [Advanced Techniques](advanced-techniques.html): regional prompting and multi-stage pipelines

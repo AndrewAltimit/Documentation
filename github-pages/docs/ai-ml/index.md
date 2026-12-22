@@ -1,213 +1,142 @@
 ---
 layout: docs
-title: AI/ML Documentation
-description: "Hub for the AI/ML section: diffusion-based image generation (Stable Diffusion, SDXL, SD3, FLUX), ComfyUI, LoRA training, ControlNet and editing, optimisation, production pipelines, MLOps, and game AI."
+title: "Image Generation"
+description: "How open-weight image generators work, which model to pick in December 2026, and how to get from a prompt to a finished picture."
 permalink: /docs/ai-ml/
 ---
 
-This section is a reference for **open-weight image generation**: how diffusion and flow-matching models work, how the major model families differ, how to steer and customise them with ComfyUI, LoRAs, ControlNet and editing models, and how to run them efficiently and reliably at scale. It also includes a separate page on [game AI](game-ai.html). General machine-learning theory lives in [AI Fundamentals](../technology/ai/).
+An image generator turns random noise into a picture that fits a description. It does this in small steps: a network looks at a noisy image, estimates what is noise and what is picture, removes a little of the noise, and repeats. Everything on these pages is a detail of that loop: which network runs it, how the prompt steers it, how to add your own style or a fixed pose, and how to make it fit on the GPU you have.
 
-## How the Section Is Organised
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 340" role="img" aria-label="The image generation pipeline: prompt, text encoder, denoiser loop, VAE and image, with four kinds of add-on attached to the denoiser">
+  <defs><marker id="ah-pipe" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="box" x="10" y="60" width="92" height="56" rx="5"/>
+  <text class="th" x="56" y="84" text-anchor="middle">Prompt</text>
+  <text class="t2" x="56" y="103" text-anchor="middle">words</text>
+  <rect class="w2" x="136" y="60" width="122" height="56" rx="5"/>
+  <text class="th" x="197" y="84" text-anchor="middle">Text encoder</text>
+  <text class="t2" x="197" y="103" text-anchor="middle">runs once</text>
+  <rect class="box" x="136" y="168" width="122" height="56" rx="5"/>
+  <text class="th" x="197" y="192" text-anchor="middle">Random latent</text>
+  <text class="t2" x="197" y="211" text-anchor="middle">chosen by the seed</text>
+  <rect class="hot" x="306" y="60" width="164" height="164" rx="6"/>
+  <text class="th" x="388" y="96" text-anchor="middle">Denoiser</text>
+  <text class="t2" x="388" y="118" text-anchor="middle">U-Net or transformer</text>
+  <text class="t2" x="388" y="140" text-anchor="middle">removes a little noise</text>
+  <text class="t2" x="388" y="158" text-anchor="middle">per call, guided by</text>
+  <text class="t2" x="388" y="176" text-anchor="middle">the prompt</text>
+  <path class="edge" d="M430 60C430 18 346 18 346 54" marker-end="url(#ah-pipe)"/>
+  <text class="t2" x="388" y="18" text-anchor="middle">repeat 4 to 50 times</text>
+  <rect class="w3" x="516" y="114" width="92" height="56" rx="5"/>
+  <text class="th" x="562" y="138" text-anchor="middle">VAE</text>
+  <text class="t2" x="562" y="157" text-anchor="middle">runs once</text>
+  <rect class="box" x="640" y="106" width="72" height="72" rx="3"/>
+  <text class="th" x="676" y="147" text-anchor="middle">Image</text>
+  <path class="edge" d="M102 88H130" marker-end="url(#ah-pipe)"/>
+  <path class="edge" d="M258 88H300" marker-end="url(#ah-pipe)"/>
+  <path class="edge" d="M258 196H300" marker-end="url(#ah-pipe)"/>
+  <path class="edge" d="M470 142H510" marker-end="url(#ah-pipe)"/>
+  <path class="edge" d="M608 142H634" marker-end="url(#ah-pipe)"/>
+  <rect class="box" x="30" y="280" width="154" height="50" rx="5"/>
+  <text class="th" x="107" y="301" text-anchor="middle">Image prompt</text>
+  <text class="t2" x="107" y="319" text-anchor="middle">extra attention input</text>
+  <rect class="box" x="207" y="280" width="154" height="50" rx="5"/>
+  <text class="th" x="284" y="301" text-anchor="middle">LoRA</text>
+  <text class="t2" x="284" y="319" text-anchor="middle">changes the weights</text>
+  <rect class="box" x="384" y="280" width="154" height="50" rx="5"/>
+  <text class="th" x="461" y="301" text-anchor="middle">ControlNet</text>
+  <text class="t2" x="461" y="319" text-anchor="middle">adds pose, depth, edges</text>
+  <rect class="box" x="561" y="280" width="154" height="50" rx="5"/>
+  <text class="th" x="638" y="301" text-anchor="middle">Sampler, guidance</text>
+  <text class="t2" x="638" y="319" text-anchor="middle">decide each step</text>
+  <path class="edge dash" d="M107 280V256H336V230" marker-end="url(#ah-pipe)"/>
+  <path class="edge dash" d="M284 280V264H372V230" marker-end="url(#ah-pipe)"/>
+  <path class="edge dash" d="M461 280V264H406V230" marker-end="url(#ah-pipe)"/>
+  <path class="edge dash" d="M638 280V256H442V230" marker-end="url(#ah-pipe)"/>
+</svg>
+<figcaption>Almost all the computation, and almost every way of steering the result, happens in the denoiser loop. The pages below are organised around this picture.</figcaption>
+</figure>
 
-```mermaid
-flowchart LR
-    subgraph F["Foundations"]
-        F1["Stable Diffusion<br/>Fundamentals"]
-        F2["Model Types"]
-        F3["Base Models<br/>Comparison"]
-    end
-    subgraph M["Model families"]
-        M1["SDXL"]
-        M2["SD3"]
-        M3["FLUX"]
-        M4["Pony &<br/>fine-tunes"]
-    end
-    subgraph T["Tools and control"]
-        T1["ComfyUI"]
-        T2["LoRA Training"]
-        T3["ControlNet"]
-        T4["Inpainting &<br/>Editing"]
-    end
-    subgraph P["Production"]
-        P1["Optimization"]
-        P2["Model<br/>Compression"]
-        P3["Production<br/>Pipelines"]
-        P4["MLOps"]
-    end
-    F --> M --> T --> P
-```
+- **Text encoder.** Turns the prompt into vectors. Older models use CLIP, which reads a prompt as a loose bag of concepts. Newer ones use a language model, which is why they can follow "the red cube is left of the blue sphere" and spell a sign correctly.
+- **Denoiser.** The large network, and what people usually mean by "the model". SD 1.5 and SDXL use a convolutional U-Net. Nearly everything since 2024 uses a transformer.
+- **VAE.** Converts between pixels and the compressed **latent** in which the denoiser works. For SDXL this means 48 times fewer numbers to process.
+- **Add-ons.** A LoRA teaches a style or character, a ControlNet fixes the pose or layout, and an image prompt supplies a visual reference. Each is made for one model family and does not work on another.
 
-Start with the foundations if the vocabulary (latent, sampler, CFG, text encoder) is new; otherwise jump straight to the page for your task.
+[Diffusion Fundamentals](stable-diffusion-fundamentals.html) explains the loop and lets you operate one. [Model Types](model-types.html) covers the files and which fit together.
 
-| Your goal | Start here | Then |
-|-----------|-----------|------|
-| Understand how generation works | [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html) | [Model Types](model-types.html) |
-| Pick a base model | [Base Models Comparison](base-models-comparison.html) | The family guide: [SDXL](sdxl-guide.html), [SD3](sd3-guide.html), [FLUX](flux-guide.html), [Pony & Fine-Tunes](pony-and-finetunes.html) |
-| Generate images | [ComfyUI Guide](comfyui-guide.html) | [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html) |
-| Train a style, character or concept | [LoRA Training](lora-training.html) | [Advanced Techniques](advanced-techniques.html) |
-| Control pose and composition | [ControlNet](controlnet.html) | [ComfyUI Guide](comfyui-guide.html) |
-| Edit an existing image | [Inpainting & Editing](inpainting-editing.html) | [FLUX Guide](flux-guide.html) (Kontext, FLUX.2) |
-| Produce video, audio or 3D | [Output Formats](output-formats.html) | [Advanced Techniques](advanced-techniques.html) |
-| Fit a model on a smaller GPU or run it faster | [Optimization & Performance](optimization-guide.html) | [Model Compression](model-compression.html) |
-| Generate at scale | [Production Pipelines](production-pipelines.html) | [MLOps & Production](mlops-production.html) |
-| Build NPC behavior | [Game AI Systems](game-ai.html) | [Game Development](../gamedev/) |
+## Where to start
 
-## How Image Generation Works
+| You want to | Read | Then |
+|---|---|---|
+| Understand how it works | [Diffusion Fundamentals](stable-diffusion-fundamentals.html) | [Model Types](model-types.html) |
+| Choose a model | [Base Models Compared](base-models-comparison.html) | [SDXL](sdxl-guide.html), [SD3](sd3-guide.html), [FLUX](flux-guide.html) or [Community Fine-Tunes](pony-and-finetunes.html) |
+| Make pictures | [ComfyUI](comfyui-guide.html) | [Advanced Techniques](advanced-techniques.html) |
+| Fix a pose, depth or outline | [ControlNet](controlnet.html) | [ComfyUI](comfyui-guide.html) |
+| Change an existing picture | [Inpainting & Editing](inpainting-editing.html) | [FLUX](flux-guide.html) |
+| Teach a style or character | [LoRA Training](lora-training.html) | [Community Fine-Tunes](pony-and-finetunes.html) |
+| Make video, audio or 3D | [Video Generation](video-generation.html) | [Output Formats](output-formats.html) |
+| Fit a smaller GPU, or go faster | [Optimization](optimization-guide.html) | [Model Compression](model-compression.html) |
+| Run it as a service | [Production Pipelines](production-pipelines.html) | [Production ML](mlops-production.html) |
 
-A modern text-to-image model is a pipeline of separately trained components. The prompt is encoded once; the denoiser then runs for a number of steps, gradually turning random noise in a compressed **latent** space into a latent image, which the VAE decodes to pixels. Add-ons attach to specific points in this pipeline.
+## Which model in December 2026
 
-```mermaid
-flowchart LR
-    Prompt["Prompt"] --> TE["Text encoder(s)<br/>CLIP, T5, or an LLM"]
-    Noise["Random latent<br/>(seed)"] --> Den["Denoiser<br/>U-Net or transformer<br/>runs N steps"]
-    TE --> Den
-    Den --> VAE["VAE decoder"]
-    VAE --> Img["Image"]
-    LoRA["LoRA<br/>(weight patch)"] -.-> Den
-    CN["ControlNet<br/>(pose, depth, edges)"] -.-> Den
-    IPA["IP-Adapter / reference<br/>images"] -.-> Den
-    Samp["Sampler + scheduler<br/>steps, guidance"] -.-> Den
-```
+Four starting points cover most needs. [Base Models Compared](base-models-comparison.html) has the full table, the licences and the reasoning.
 
-- **Denoiser.** Older families (SD 1.5, SDXL) use a convolutional **U-Net** trained to predict noise. Newer ones (SD3, FLUX, Qwen-Image, Z-Image) use a **diffusion transformer** trained with **flow matching**, which predicts a velocity from noise toward the image.
-- **Text encoder.** CLIP for SD 1.5/SDXL; CLIP plus T5 for SD3 and FLUX.1; full language or vision-language models (Qwen, Mistral) in the newest families, which is why they follow long prompts and render text well.
-- **Guidance.** Classifier-free guidance (CFG) runs the denoiser with and without the prompt and extrapolates; guidance-distilled models such as FLUX.1 [dev] take a guidance value directly and keep CFG at 1.
-- **Steps.** Standard models need roughly 20-40 steps; distilled "turbo", "lightning", LCM and schnell-style models need 1-8.
+| Situation | Start with | Why |
+|---|---|---|
+| A product, no licence worries | Z-Image Turbo or FLUX.2 [klein] 4B | Apache-2.0, few steps, consumer GPU |
+| Best quality on one consumer GPU | FLUX 3 Image Klein, or Qwen-Image-2.1 for research | Among the highest-rated open weights; both also edit images |
+| Anime and illustration | An Illustrious or NoobAI checkpoint (SDXL) | Deep character and style knowledge, very large LoRA library |
+| 8 GB card, or an old workflow | An SDXL fine-tune | Small, fast, supported by every tool |
 
-[Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html) explains each stage in detail, and [Model Types](model-types.html) covers the file formats and add-ons.
+> **Check the licence of the exact checkpoint.** Terms change between versions of the same family. Qwen-Image was Apache-2.0; Qwen-Image-2.1 is for research only.
+{: .warning }
 
-## The Model Landscape (2026)
+## First image
 
-| Family | Released | Denoiser | License | Notes |
-|--------|----------|----------|---------|-------|
-| SD 1.5 | 2022 | ~0.9B U-Net, 512 px | CreativeML OpenRAIL-M | Legacy, but the largest LoRA/ControlNet back-catalogue |
-| SDXL (and Pony, Illustrious, etc.) | 2023 | ~2.6B U-Net, 1024 px | CreativeML OpenRAIL++-M | Still the most-used base for fine-tunes and anime models |
-| SD 3.5 Large / Medium | Oct 2024 | 8.1B / 2.5B MMDiT | Stability AI Community License | Flow matching, T5 + CLIP encoders |
-| FLUX.1 [dev] / [schnell] | Aug 2024 | 12B rectified-flow transformer | Non-commercial / Apache-2.0 | Kontext (editing) and Krea variants followed in 2025 |
-| Qwen-Image | Aug 2025 | 20B MMDiT | Apache-2.0 | Strong English and Chinese text rendering; Qwen-Image-Edit for editing |
-| Z-Image Turbo | Nov 2025 | 6B single-stream DiT | Apache-2.0 | ~8 steps; fits in 16 GB |
-| FLUX.2 [dev] / [klein] | Nov 2025 / Jan 2026 | 32B / 4B-9B | Non-commercial / Apache-2.0 (4B) | Unified generation and multi-reference editing |
-
-The trend since 2024 is larger transformer denoisers, language-model text encoders, and single models that both generate and edit. SDXL-based fine-tunes remain popular because they are cheap to run and train. See the [Base Models Comparison](base-models-comparison.html) for a detailed comparison.
-
-## Getting Started
-
-### Choosing an Interface
-
-| Interface | Style | Status (2026) | Good for |
-|-----------|-------|---------------|----------|
-| ComfyUI | Node graph | Very active; first to support new models; also a desktop app | Complex workflows, automation, anything new |
-| SwarmUI | Simple UI over a ComfyUI backend | Active | A friendlier front end with ComfyUI's model support |
-| InvokeAI | Canvas and layers | Active | Editing, inpainting, art-directed work |
-| Forge and its forks | A1111-style tabs | Sporadic upstream updates; active forks | Users coming from Automatic1111 |
-| Automatic1111 WebUI | Tabs and extensions | Largely unmaintained since 2024 | Existing setups only |
-| Fooocus | Minimal prompt box | Bug fixes only | Quick SDXL generation |
-
-These pages use **ComfyUI** because its graph makes every component explicit and because it can be driven headlessly for [production pipelines](production-pipelines.html).
-
-### First Image
-
-ComfyUI can be installed as the desktop application, the Windows portable build, or from source:
+These pages use **ComfyUI**, because its graph shows every component and because the same graph can run headless in [production](production-pipelines.html). Install the desktop app or the portable Windows build, or run it from source:
 
 ```bash
-git clone https://github.com/comfyanonymous/ComfyUI.git
+git clone https://github.com/Comfy-Org/ComfyUI.git
 cd ComfyUI
-python -m venv .venv && source .venv/bin/activate
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128   # match your CUDA version
+python -m venv .venv && source .venv/bin/activate      # Python 3.12 to 3.14
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130   # NVIDIA
 pip install -r requirements.txt
-python main.py            # then open http://127.0.0.1:8188
+python main.py                                         # then open http://127.0.0.1:8188
 ```
 
-Put a checkpoint in `models/checkpoints/`, load the default workflow, type a prompt and queue it. The [ComfyUI Guide](comfyui-guide.html) covers the containerised setup used elsewhere on this site, model folders, custom nodes and the HTTP API.
+Open the template browser, choose a text-to-image template, let it download the files it asks for, type a prompt and queue it. The [ComfyUI guide](comfyui-guide.html) explains the nodes, the model folders and the API.
 
-### Hardware
+ComfyUI is not the only interface. As of December 2026:
 
-VRAM is the constraint that matters most. Figures are for comfortable 1024 px generation with common fp16/fp8 weights; quantised (GGUF, 4-bit) builds and CPU offload lower them at a speed cost.
+| Interface | Style | Status |
+|---|---|---|
+| ComfyUI | Node graph | Very active; usually supports new models on release day |
+| SwarmUI | Prompt form on top of a ComfyUI backend | Active |
+| InvokeAI | Canvas and layers | Active; version 7 |
+| SD.Next | Tabs, many backends | Active |
+| Forge Classic / Neo | Tabs in the style of Automatic1111 | Active fork; the original Forge has not changed since July 2025 |
+| Automatic1111 | Tabs and extensions | Last release February 2025; keep it for existing setups only |
 
-| Workload | GPU VRAM | System RAM |
-|----------|----------|------------|
-| SD 1.5 | 4-6 GB | 16 GB |
-| SDXL and its fine-tunes | 8-12 GB | 16-32 GB |
-| SD 3.5 Medium, Z-Image Turbo, FLUX.2 [klein] 4B | 12-16 GB | 32 GB |
-| FLUX.1 [dev] (fp8), SD 3.5 Large | 12-24 GB | 32-64 GB |
-| Qwen-Image, FLUX.2 [dev] (quantised) | 24-32 GB | 64 GB+ |
-| LoRA training (SDXL / FLUX.1) | 12-24 GB | 32-64 GB |
+## Prompting in one paragraph
 
-NVIDIA GPUs have the broadest support. Apple Silicon works through PyTorch's MPS backend and AMD through ROCm (Linux) or DirectML/ZLUDA-style layers, with fewer optimised kernels and occasional node incompatibilities. Plan for 100-500 GB of disk once you collect several model families. The [Optimization & Performance](optimization-guide.html) guide covers quantisation and offloading.
+Match the prompt to what the text encoder was trained on. Anime fine-tunes of SDXL expect comma-separated Danbooru tags. Base SDXL and photographic fine-tunes like one or two short sentences. Models with a language-model encoder want a full description: subject first, then setting, composition, light and style, with any lettering in quotation marks. Several 2026 models are trained on long structured captions and ship a **prompt upsampler** that expands a short request; skipping it noticeably weakens the result.
 
-## All Pages
+## When it goes wrong
 
-**Foundations**
+| Symptom | Likely cause | First thing to try |
+|---|---|---|
+| Out of memory | Weights plus resolution exceed VRAM | An fp8, int8 or 4-bit build; let the interface offload the text encoder |
+| Black image | The SDXL VAE overflowed in fp16 | The fp16-fix VAE, or decode in bf16 |
+| Grey, noisy image | Wrong VAE or wrong prediction type | The VAE and sampling settings from the model card |
+| Burnt colours, harsh contrast | Guidance too high | Lower CFG; use exactly 1 on distilled models |
+| Two heads, repeated subjects | Resolution far above what the model was trained on | Generate at native size, then upscale |
+| LoRA has no effect | Made for another family, or trigger word missing | Check the family first, then the trigger word |
+| Soft or smeared detail | Too few steps on a model that is not distilled | 20 to 30 steps |
 
-- [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html) — diffusion, latents, samplers, CFG and the parameters that control results.
-- [Model Types](model-types.html) — checkpoints, LoRAs, VAEs, text encoders, ControlNets and IP-Adapters, and how they combine.
-- [Base Models Comparison](base-models-comparison.html) — choosing among SD 1.5, SDXL, SD3, FLUX and fine-tunes.
+## See also
 
-**Model families**
-
-- [SDXL Guide](sdxl-guide.html) — the U-Net workhorse, its refiner, and settings.
-- [Stable Diffusion 3 Guide](sd3-guide.html) — the MM-DiT flow-matching family from Stability AI.
-- [FLUX Guide](flux-guide.html) — FLUX.1 and FLUX.2: architecture, guidance distillation, variants and licenses.
-- [Pony & Community Fine-Tunes](pony-and-finetunes.html) — Pony, Illustrious and other SDXL-derived models.
-
-**Tools and control**
-
-- [ComfyUI Guide](comfyui-guide.html) — the node-based workflow builder.
-- [LoRA Training](lora-training.html) — datasets, captions, hyperparameters and trainers.
-- [ControlNet](controlnet.html) — pose, edge, depth and other spatial conditioning.
-- [Inpainting & Editing](inpainting-editing.html) — masking, inpainting, outpainting and instruction editing.
-- [Advanced Techniques](advanced-techniques.html) — regional prompting, latent tricks, flow matching and distillation.
-- [Output Formats](output-formats.html) — diffusion for video, audio and 3D, and exporting each.
-
-**Production**
-
-- [Optimization & Performance](optimization-guide.html) — quantisation, VRAM reduction and inference speed-ups.
-- [Model Compression](model-compression.html) — pruning, distillation, quantisation and low-rank methods.
-- [Production Pipelines](production-pipelines.html) — batch generation, the ComfyUI API, queues and asset pipelines.
-- [MLOps & Production](mlops-production.html) — experiment tracking, registries, rollouts and monitoring.
-
-**Other**
-
-- [Game AI Systems](game-ai.html) — pathfinding, behavior trees, utility AI, planners and ML-driven NPCs.
-
-## Troubleshooting
-
-| Symptom | Likely cause | First fixes |
-|---------|--------------|-------------|
-| CUDA out of memory | Model plus resolution exceed VRAM | fp8 or GGUF weights; lower resolution; enable offloading; close other GPU applications |
-| Very slow generation | Running on CPU, or models reloading each run | Check `nvidia-smi` during generation; keep the server running between jobs; use fewer steps or a distilled model |
-| Black, grey or noisy output | VAE mismatch or fp16 VAE overflow (SDXL) | Use the VAE made for the model family (the SDXL fp16-fix VAE for fp16) |
-| Burnt, oversaturated images | Guidance too high; CFG above 1 on a guidance-distilled model | Lower CFG; on FLUX keep `cfg = 1` and adjust guidance |
-| Wrong or ignored composition | Prompt cannot express layout | Describe layout explicitly on modern models, or use [ControlNet](controlnet.html) |
-| LoRA has no effect or breaks the image | LoRA trained for a different base family; missing trigger word | Match the family; check the trigger word and strength |
-| Blurry or smeared details | Too few steps for a non-distilled model; resolution far from native | 20-30 steps; generate near the model's native resolution and upscale |
-
-Prompting differs by family: SD 1.5 and SDXL fine-tunes respond to comma-separated tags and weighting, while T5- and LLM-encoded models (SD3, FLUX, Qwen-Image) respond best to plain descriptive sentences. Put the subject first and describe lighting, composition and style explicitly.
-
-## Resources
-
-**Models and code**
-
-- [Hugging Face](https://huggingface.co/) — official releases and research models
-- [Civitai](https://civitai.com/) — community checkpoints and LoRAs
-- [ComfyUI](https://github.com/comfyanonymous/ComfyUI) and the [ComfyUI documentation](https://docs.comfy.org/)
-- [Hugging Face diffusers](https://huggingface.co/docs/diffusers/) — the reference Python library
-
-**Papers**
-
-- [High-Resolution Image Synthesis with Latent Diffusion Models](https://arxiv.org/abs/2112.10752) (Rombach et al., 2022) — Stable Diffusion
-- [Flow Matching for Generative Modeling](https://arxiv.org/abs/2210.02747) (Lipman et al., 2022) and [Rectified Flow](https://arxiv.org/abs/2209.03003) (Liu et al., 2022)
-- [Scaling Rectified Flow Transformers for High-Resolution Image Synthesis](https://arxiv.org/abs/2403.03206) (Esser et al., 2024) — SD3 and MM-DiT
-- [Adding Conditional Control to Text-to-Image Diffusion Models](https://arxiv.org/abs/2302.05543) (Zhang et al., 2023) — ControlNet
-- [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685) (Hu et al., 2021)
-
-**Community**
-
-- [r/StableDiffusion](https://www.reddit.com/r/StableDiffusion/) — news and discussion across all open image models
-
-## Related Documentation
-
-- [AI Fundamentals - Simplified](../technology/ai-fundamentals-simple.html) — conceptual introduction without heavy math
-- [AI Fundamentals - Complete](../technology/ai/) — machine learning and deep learning in depth
-- [AI Documentation Hub](../artificial-intelligence/) — all AI-related documentation on this site
-- [Game Development](../gamedev/) — the wider context for the game AI page
+- [Diffusion Fundamentals](stable-diffusion-fundamentals.html): the mechanism, with an interactive sampler
+- [Base Models Compared](base-models-comparison.html): sizes, licences and quality ratings
+- [ComfyUI](comfyui-guide.html): building and automating workflows
+- [AI Fundamentals](../technology/ai/): the machine learning underneath

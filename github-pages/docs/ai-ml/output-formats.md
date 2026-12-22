@@ -1,317 +1,451 @@
 ---
 layout: docs
-title: Diffusion Model Outputs - Formats, Export, and Provenance
+title: "Generative Media: Output Formats"
+description: "Which file formats and encoder settings to use for generated images, video, audio and 3D, and how to record where a file came from."
 permalink: /docs/ai-ml/output-formats.html
 ---
 
-Diffusion and flow-matching models now generate images, video, audio, 3D assets, and, experimentally, text. This page is a reference for what each modality produces, which file formats and encoder settings suit which destination, how to get from a model's raw output to a deliverable, and how to record provenance so outputs are reproducible and properly labelled as AI-generated. It assumes the basics from [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html).
+A generative model ends in a tensor. What people receive is a file, and the choices made in between decide whether colours survive, whether it plays on a phone, and whether anyone can later tell how it was made. This page covers those choices for images, video, audio and 3D, and the provenance records that should travel with each.
 
-## One Mechanism, Many Modalities
+One rule covers most cases: **save one lossless master with its metadata, and derive every delivery file from it.** Lossy formats are for the last step only.
 
-Every modality below uses the same recipe: start from noise in a latent space, denoise it step by step under some conditioning (text, image, audio), then decode the latent into the target medium. Only the latent's shape and the decoder change.
-
-```mermaid
-flowchart LR
-    N["Gaussian noise<br/>(latent tensor)"] --> D["Denoiser<br/>U-Net or transformer,<br/>N steps"]
-    C["Conditioning<br/>text / image / audio"] -.-> D
-    D --> Z["Clean latent"]
-    Z --> I["Image VAE decoder"] --> IO["PNG / WebP / AVIF / EXR"]
-    Z --> V["Video VAE decoder<br/>(spatio-temporal)"] --> VO["MP4 / WebM / ProRes"]
-    Z --> A["Audio decoder<br/>or vocoder"] --> AO["WAV / FLAC / Opus"]
-    Z --> G["3D decoder<br/>(mesh / splats / voxels)"] --> GO["GLB / USDZ / PLY"]
-```
-
-| Modality | Representative models (2026) | Native output | Typical exports |
-|----------|------------------------------|---------------|-----------------|
-| Image | SDXL, SD3.5, FLUX.1/FLUX.2, Qwen-Image | Latent decoded to RGB | PNG, WebP, AVIF, JPEG, EXR |
-| Video | Wan 2.x, HunyuanVideo, LTX-2 (open); Veo 3, Sora 2, Kling (hosted) | Frame sequence, sometimes with audio | MP4 (H.264/H.265/AV1), WebM, ProRes, image sequence |
-| Audio | Stable Audio, ACE-Step, MMAudio, F5-TTS | Waveform (often via a latent autoencoder) | WAV, FLAC, MP3, AAC, Opus/OGG |
-| 3D | TRELLIS.2, Hunyuan3D 2.1, Stable Fast 3D, TripoSR | Mesh with PBR textures, Gaussian splats, or radiance field | GLB/glTF, FBX, OBJ, USD/USDZ, STL, PLY/SPZ |
-| Text (experimental) | Mercury, Gemini Diffusion, LLaDA | Token sequence | Plain text, Markdown, JSON |
-
-Mainstream language models (GPT, Claude, Gemini) are **autoregressive**, not diffusion-based. Text diffusion is covered at the end as an emerging line of work.
+| | Master | Delivery | When it must open anywhere |
+|---|---|---|---|
+| Image | PNG (8 or 16-bit), EXR for compositing | AVIF or WebP | JPEG, quality 85 |
+| Video | PNG sequence, ProRes or DNxHR | AV1 or H.265 | H.264 MP4, `yuv420p` |
+| Audio | WAV or FLAC, 48 kHz, 24-bit | Opus or AAC | AAC or MP3 |
+| 3D | GLB with full textures, or OpenUSD | GLB with Meshopt and KTX2 | GLB |
+| Gaussian splats | PLY | SPZ, or glTF with `KHR_gaussian_splatting` | PLY |
 
 ## Images
 
-Images are the most mature output and the one where format choice has the most visible consequences. Save a lossless master first and derive everything else from it.
+### Choosing a format
 
-### Format Comparison
+| Format | Compression | Bit depth | Alpha | Use it for |
+|---|---|---|---|---|
+| **PNG** | Lossless | 8, 16 | Yes | Masters, editing, anything that must keep its metadata |
+| **JPEG** | Lossy | 8 | No | Universal sharing |
+| **WebP** | Lossy or lossless | 8 | Yes | Web images, with or without transparency |
+| **AVIF** | Lossy or lossless | 8, 10, 12 | Yes | Smallest widely supported web files, HDR |
+| **JPEG XL** | Lossy or lossless | up to 32-bit float | Yes | Archives; repacking existing JPEGs without loss |
+| **TIFF** | Usually lossless | 8, 16, 32 | Yes | Print hand-off |
+| **OpenEXR** | Lossless or lossy | 16, 32-bit float | Yes | Compositing with several named layers |
 
-| Format | Compression | Bit depth | Alpha | HDR | Best use |
-|--------|-------------|-----------|-------|-----|----------|
-| **PNG** | Lossless | 8/16-bit | Yes | Yes (cICP chunk, PNG 3rd ed.) | Masters, editing, anything with metadata |
-| **JPEG** | Lossy | 8-bit | No | No | Universal sharing, previews |
-| **WebP** | Lossy or lossless | 8-bit | Yes | No | Web delivery; ~25-35% smaller than JPEG at similar quality |
-| **AVIF** | Lossy or lossless (AV1) | 8/10/12-bit | Yes | Yes | Smallest web files; supported in all major browsers |
-| **JPEG XL** | Lossy, lossless, lossless JPEG recompression | Up to 32-bit float | Yes | Yes | Archival; web use still limited |
-| **TIFF** | Lossless (LZW/ZIP) | 8/16/32-bit | Yes | Yes | Print and pre-press hand-off |
-| **OpenEXR** | Lossless or lossy float | 16/32-bit float | Yes | Yes | VFX compositing, multi-channel passes |
+How much do the newer formats save? It depends on the picture and the quality you aim for, so here is a measurement.
 
-Practical defaults:
+<figure class="fig">
+<svg viewBox="0 0 720 336" role="img" aria-label="Measured structural similarity against bits per pixel for JPEG, WebP and AVIF; AVIF is highest at every rate">
+  <path class="grid" d="M56 290.0H620"/>
+  <text class="t2" x="48" y="294" text-anchor="end">0.84</text>
+  <path class="grid" d="M56 225.0H620"/>
+  <text class="t2" x="48" y="229" text-anchor="end">0.88</text>
+  <path class="grid" d="M56 160.0H620"/>
+  <text class="t2" x="48" y="164" text-anchor="end">0.92</text>
+  <path class="grid" d="M56 95.0H620"/>
+  <text class="t2" x="48" y="99" text-anchor="end">0.96</text>
+  <path class="grid" d="M56 30.0H620"/>
+  <text class="t2" x="48" y="34" text-anchor="end">1.00</text>
+  <text class="t2" x="56" y="308" text-anchor="middle">0</text>
+  <text class="t2" x="217.143" y="308" text-anchor="middle">1</text>
+  <text class="t2" x="378.286" y="308" text-anchor="middle">2</text>
+  <text class="t2" x="539.429" y="308" text-anchor="middle">3</text>
+  <path class="axis" d="M56 30V290H620"/>
+  <path class="edge dash" d="M56 111.3H287.1"/>
+  <path class="s3" d="M136.9 268.6L175.9 197.9L206.5 163.7L243.7 135.3L282.9 113.0L359.1 84.8L469.7 61.7"/>
+  <circle class="f3" cx="136.9" cy="268.6" r="3.5"/>
+  <circle class="f3" cx="175.9" cy="197.9" r="3.5"/>
+  <circle class="f3" cx="206.5" cy="163.7" r="3.5"/>
+  <circle class="f3" cx="243.7" cy="135.3" r="3.5"/>
+  <circle class="f3" cx="282.9" cy="113.0" r="3.5"/>
+  <circle class="f3" cx="359.1" cy="84.8" r="3.5"/>
+  <circle class="f3" cx="469.7" cy="61.7" r="3.5"/>
+  <path class="s2" d="M118.5 275.4L145.6 203.9L181.0 150.7L207.2 126.0L227.8 110.9L310.8 76.8L432.9 55.3L602.6 42.8"/>
+  <circle class="f2" cx="118.5" cy="275.4" r="3.5"/>
+  <circle class="f2" cx="145.6" cy="203.9" r="3.5"/>
+  <circle class="f2" cx="181.0" cy="150.7" r="3.5"/>
+  <circle class="f2" cx="207.2" cy="126.0" r="3.5"/>
+  <circle class="f2" cx="227.8" cy="110.9" r="3.5"/>
+  <circle class="f2" cx="310.8" cy="76.8" r="3.5"/>
+  <circle class="f2" cx="432.9" cy="55.3" r="3.5"/>
+  <circle class="f2" cx="602.6" cy="42.8" r="3.5"/>
+  <path class="s1" d="M101.9 278.0L128.0 196.4L163.8 137.6L214.6 96.5L262.9 76.5L309.6 65.1L418.9 49.0L555.9 39.3"/>
+  <circle class="f1" cx="101.9" cy="278.0" r="3.5"/>
+  <circle class="f1" cx="128.0" cy="196.4" r="3.5"/>
+  <circle class="f1" cx="163.8" cy="137.6" r="3.5"/>
+  <circle class="f1" cx="214.6" cy="96.5" r="3.5"/>
+  <circle class="f1" cx="262.9" cy="76.5" r="3.5"/>
+  <circle class="f1" cx="309.6" cy="65.1" r="3.5"/>
+  <circle class="f1" cx="418.9" cy="49.0" r="3.5"/>
+  <circle class="f1" cx="555.9" cy="39.3" r="3.5"/>
+  <text class="th" x="205.863" y="80.375" text-anchor="end">AVIF</text>
+  <text class="th" x="317.051" y="128">JPEG</text>
+  <text class="th" x="223.143" y="168.125">WebP</text>
+  <path class="edge" d="M233.1 154.1L220.4 119.4"/>
+  <text class="t2" x="338" y="330" text-anchor="middle">bits per pixel</text>
+  <text class="t2" x="56" y="18">SSIM of luma (1 = identical)</text>
+</svg>
+<figcaption>Mean over six Kodak test photographs (768 × 512), encoded with Pillow 11.3 at its default 4:2:0 and scored by SSIM on luma. At SSIM 0.95 (dashed) JPEG needs 1.43 bits per pixel, WebP 1.06 and AVIF 0.86. The same images average 14.0 as PNG and 10.0 as lossless WebP.</figcaption>
+</figure>
 
-- **PNG** is the working and archival format. It is the only common format in which ComfyUI and Automatic1111 embed generation metadata by default. Use 16-bit when heavy grading follows. The PNG Third Edition (W3C Recommendation, June 2025) formally adds APNG animation, the `cICP` chunk for HDR, and `eXIf` metadata.
-- **JPEG** at quality 80-90 with progressive encoding for sharing. Avoid repeated re-saves, because generation loss compounds.
-- **WebP** at quality ~85-90 for web pages that need transparency or animation.
-- **AVIF** where file size matters most. Encoding is slower, so derive it offline.
-- **JPEG XL** has strong technical properties and Safari support, and Chromium re-added a decoder (behind a flag) in early 2026. Until it is on by default everywhere, serve it only with fallbacks.
-- **EXR** only for compositing pipelines that need float precision or multiple named channels.
+At equal similarity WebP saves about a quarter over JPEG and AVIF about 40%. The advantage narrows towards the top right: near-lossless settings are where modern codecs help least. SSIM is a rough stand-in for the eye, so judge final settings by looking, particularly at skin, gradients and thin lines.
 
-Note that model outputs are 8-bit sRGB in practice: the VAE decodes to values clamped to [0, 1] and quantized. Saving 16-bit PNG does not recover lost precision, but it prevents banding from compounding during later edits.
+> **JPEG XL has arrived in browsers.** Chrome 155 (October 2026) and Firefox 158 decode it by default. Safari has had partial support since version 17, and caniuse still lists Edge as unsupported. It now works as the first choice in a `<picture>` element, but it still needs a fallback.
+{: .tip }
 
-```mermaid
-flowchart TD
-    Q1{"Will it be edited<br/>or composited?"} -->|Yes| Q2{"VFX / multi-pass?"}
-    Q2 -->|Yes| EXR["OpenEXR, 32-bit float"]
-    Q2 -->|No| PNG16["PNG 16-bit or TIFF"]
-    Q1 -->|No| Q3{"Destination"}
-    Q3 -->|Web page| AV["AVIF or WebP,<br/>JPEG fallback"]
-    Q3 -->|Social / chat| JPG["JPEG q85 at<br/>platform size"]
-    Q3 -->|Print| TIF["TIFF or PNG at 300 DPI,<br/>embedded ICC profile"]
-    Q3 -->|Game engine| GPU["PNG source, engine<br/>compresses to BC7 / ASTC"]
+### Bit depth and colour
+
+Most image pipelines decode to values between 0 and 1 and round them to 8-bit sRGB. That has two consequences. Converting the file to 16-bit PNG or EXR afterwards adds no information, although it does stop later edits from adding their own rounding. And an EXR made this way is not HDR: the highlights were clipped at white before it was written. If heavy grading is planned, save 16-bit or float directly from the decoder's output, before the rounding.
+
+Three more habits prevent most colour complaints:
+
+- Embed an sRGB profile or tag, so that viewers on wide-gamut screens do not have to guess.
+- Keep data maps out of colour management. Albedo is sRGB. Normal, roughness, metallic and depth are linear numbers, and a gamma curve applied to them is a bug.
+- Convert to CMYK only at the printer's request and with the printer's profile.
+
+### Re-saving
+
+"JPEG gets worse every time you save it" is only half true. Saving the same picture at the same quality soon settles, because the values already sit on the quantiser's grid. Any change that moves the 8 × 8 blocks breaks that. Measured on one Kodak photograph at quality 85:
+
+| Saves | Untouched between saves (SSIM) | Shifted by 1 pixel each time (SSIM) |
+|---|---|---|
+| 1 | 0.969 | 0.970 |
+| 10 | 0.969 | 0.928 |
+| 30 | 0.969 | 0.864 |
+
+Cropping, resizing and platform re-encoding all count as moving the blocks. Edit from the master.
+
+### Size and print
+
+Generate at the model's native size, about one megapixel for the SDXL, SD 3.5 and FLUX.1 generation and up to four for FLUX.2, then resize. Print needs more than people expect: at 300 pixels per inch, a 1024-pixel image is 3.4 inches wide, and an A4 page is 2480 × 3508, or 8.7 megapixels. Getting there takes an upscaler, usually followed by a low-strength detail pass; see [Advanced Techniques](advanced-techniques.html).
+
+For the web, export several widths and let the browser choose:
+
+```html
+<picture>
+  <source type="image/avif" srcset="hero-800.avif 800w, hero-1600.avif 1600w" sizes="100vw">
+  <source type="image/webp" srcset="hero-800.webp 800w, hero-1600.webp 1600w" sizes="100vw">
+  <img src="hero-1600.jpg" width="1600" height="900" alt="Harbour at dawn">
+</picture>
 ```
 
-### Resolution and Upscaling
+For game engines, supply PNG at power-of-two sizes and let the engine compress to BC7 or ASTC, the block formats a GPU can sample directly. AVIF and JPEG save disk space but are unpacked to full size in video memory.
 
-Generate at the model's native resolution (about 1 megapixel for SDXL, SD3.5, and FLUX.1, in any supported aspect ratio), then resize for the target. Generating directly at an unusual small size degrades composition, and generating far above native size causes duplicated subjects.
+### Lettering, layers and companion maps
 
-To reach print or 4K sizes:
+Current models with a large text encoder (FLUX.2, Qwen-Image) spell short phrases reliably; SDXL and older models do not. Logos, legal text and anything that must be exact should be set in real type over the image. For stylised lettering, render the words in a font and use that as a [ControlNet](controlnet.html) or [inpainting](inpainting-editing.html) guide.
 
-1. Generate at native resolution.
-2. Upscale 2-4x with a model upscaler (Real-ESRGAN, 4x-UltraSharp, or a SwinIR/DAT-family model).
-3. Optionally run a low-denoise (0.2-0.45) img2img pass, tiled with a tile ControlNet or a tiled-diffusion node, to add real detail instead of enlarged pixels.
+Estimators can add layers for later stages. Save them at the same pixel size as the picture.
 
-Enable **tiled VAE decode** for large images; VAE decoding is often the step that runs out of memory. See [Advanced Techniques](advanced-techniques.html) for hires-fix and tiled-upscale workflows.
-
-| Destination | Typical size | Format |
-|-------------|--------------|--------|
-| Instagram feed | 1080×1350 (4:5) or 1080×1080 | JPEG q85 |
-| Stories / Reels / Shorts cover | 1080×1920 (9:16) | JPEG |
-| Web hero image | 1600-2560 px wide, several `srcset` widths | AVIF + WebP + JPEG fallback |
-| Discord / chat | Under the upload limit (10 MB for free Discord accounts) | WebP or JPEG |
-| Game texture | Power-of-two (1024, 2048, 4096) | PNG source |
-| Print | Pixels = inches × 300 | TIFF / PNG with ICC profile |
-
-Platform specifications change often; check the platform's current guidance before a large export.
-
-### Text Inside Images
-
-Legible typography depends mostly on the text encoder. CLIP-only models (SD 1.5, SDXL) cannot spell reliably; models with a T5 or LLM text encoder can.
-
-| Model | In-image text | Notes |
-|-------|---------------|-------|
-| FLUX.1 / FLUX.2, Qwen-Image | Very good | Short to medium strings; Qwen-Image is notably strong on multi-line and Chinese text |
-| SD3.5 | Good | Put the literal text in quotes |
-| SDXL and fine-tunes | Poor | Expect retries or use the methods below |
-| SD 1.5 | Very poor | Composite real type instead |
-
-When direct generation is not reliable enough:
-
-1. **ControlNet from rendered type.** Render the words in a real font, extract Canny or lineart, and condition on it so the model styles exact letterforms.
-2. **Inpaint the text region.** Generate the scene, mask the area, and inpaint only the lettering, possibly with a stronger model than the one that made the scene.
-3. **Composite in post.** For logos, legal text, or anything that must be exactly right, set real type in an editor.
-
-Describing the physical medium ("neon sign reading OPEN on a brick wall, night photograph") works better than naming the words alone, because the model has seen that context. For print deliverables such as book covers, generate the art at print resolution and add title typography in a layout tool that exports PDF/X with bleed and CMYK conversion.
-
-### Multi-Pass and Layered Outputs
-
-Running estimators alongside generation yields companion data for downstream tools:
-
-| Output | Produced by | Use | Format |
-|--------|-------------|-----|--------|
-| Depth map | Depth Anything V2, MiDaS | Parallax, relighting, AR occlusion, depth ControlNet | 16-bit PNG or EXR channel |
-| Normal map | Normal estimators (e.g. Marigold-style models) | Relighting, game materials | PNG (linear) or EXR |
-| Segmentation masks | SAM 2 | Per-object editing, layered PSD export | PNG masks, PSD layers |
-| Alpha / background removal | BiRefNet, RMBG | Stickers, product shots, compositing | PNG or WebP with alpha |
-| PBR material set | Texture models or derivation from albedo | Game and real-time materials | Albedo (sRGB), normal (linear), packed ORM (R=AO, G=roughness, B=metallic) |
-
-Keep derived maps at the same dimensions as the color image, and mark color-space correctly: albedo is sRGB, while normal, roughness, and depth are linear data.
+| Layer | Typical source | Used for | Save as |
+|---|---|---|---|
+| Depth | Depth Anything | Parallax, relighting, occlusion | 16-bit PNG or EXR; 8 bits gives visible steps |
+| Normals | Marigold-style estimators | Relighting, materials | 16-bit PNG, linear |
+| Masks | SAM | Per-object edits | PNG |
+| Cut-out | BiRefNet, RMBG | Stickers, product shots | PNG or WebP with alpha |
+| Material set | Texture models | Real-time rendering | Albedo in sRGB; occlusion, roughness and metallic packed into R, G and B, linear |
 
 ## Video
 
-Video models denoise a spatio-temporal latent, so frames are coherent by construction rather than generated independently. The field changed quickly in 2024-2025. Short-clip add-ons such as AnimateDiff and Stable Video Diffusion have largely given way to dedicated text/image-to-video transformers, and the leading hosted models now generate synchronized audio as well.
+[Video Generation](video-generation.html) covers the models. This section starts when the frames exist.
 
-### Models
+### Why the master matters
 
-| Model | Access | Input | Output (typical) | Notes |
-|-------|--------|-------|------------------|-------|
-| Wan 2.1 / 2.2 (Alibaba) | Open weights | Text, image | 5 s at 480p-720p | Strong quality; 5B variant runs on consumer GPUs with offloading |
-| HunyuanVideo / 1.5 (Tencent) | Open weights | Text, image | ~5 s at 720p | Natural motion; FP8 builds fit 24 GB cards |
-| LTX-Video / LTX-2 (Lightricks) | Open weights | Text, image | Short clips, fast | LTX-2 generates synchronized audio and video |
-| Veo 3 / 3.1 (Google) | Hosted API | Text, image | 8 s clips with native audio | Dialogue, effects, and ambience generated together |
-| Sora 2 (OpenAI) | Hosted app/API | Text, image | Short clips with native audio | Released September 2025 |
-| Kling, Runway, Hailuo | Hosted | Text, image | 5-10 s clips | Commercial services |
-| AnimateDiff, SVD | Open (legacy) | Text / single image | 14-32 frames at low fps | Still useful for stylized loops on SD 1.5/SDXL checkpoints |
+<figure class="fig">
+<svg viewBox="0 0 780 310" role="img" aria-label="Bitrates of 1080p video at 30 frames per second: 1492 megabits per second raw, 746 as 4:2:0, 330 and 220 for ProRes, 8 for H.264">
+  <path class="grid" d="M190.0 24V262"/>
+  <text class="t2" x="190" y="280" text-anchor="middle">0.1</text>
+  <path class="grid" d="M287.8 24V262"/>
+  <text class="t2" x="287.778" y="280" text-anchor="middle">1</text>
+  <path class="grid" d="M385.6 24V262"/>
+  <text class="t2" x="385.556" y="280" text-anchor="middle">10</text>
+  <path class="grid" d="M483.3 24V262"/>
+  <text class="t2" x="483.333" y="280" text-anchor="middle">100</text>
+  <path class="grid" d="M581.1 24V262"/>
+  <text class="t2" x="581.111" y="280" text-anchor="middle">1,000</text>
+  <text x="180" y="49" text-anchor="end">RGB, uncompressed</text>
+  <rect class="w3" x="190" y="30" width="408.1" height="27"/>
+  <text class="t2" x="605.102" y="48">1,492 Mb/s · 11.2 GB/min</text>
+  <text x="180" y="88" text-anchor="end">4:2:0, uncompressed</text>
+  <rect class="w3" x="190" y="69" width="378.7" height="27"/>
+  <text class="t2" x="575.668" y="87">746 Mb/s · 5.6 GB/min</text>
+  <text x="180" y="127" text-anchor="end">ProRes 4444</text>
+  <rect class="w2" x="190" y="108" width="344" height="27"/>
+  <text class="t2" x="541.032" y="126">330 Mb/s · 2.5 GB/min</text>
+  <text x="180" y="166" text-anchor="end">ProRes 422 HQ</text>
+  <rect class="w2" x="190" y="147" width="326.8" height="27"/>
+  <text class="t2" x="523.815" y="165">220 Mb/s · 1.6 GB/min</text>
+  <text x="180" y="205" text-anchor="end">H.264, YouTube upload</text>
+  <rect class="w1" x="190" y="186" width="186.1" height="27"/>
+  <text class="t2" x="383.08" y="204">8 Mb/s · 60 MB/min</text>
+  <text x="180" y="244" text-anchor="end">AAC stereo audio</text>
+  <rect class="w4" x="190" y="225" width="27.7" height="27"/>
+  <text class="t2" x="224.701" y="243">0.192 Mb/s · 1.4 MB/min</text>
+  <text class="t2" x="410" y="300" text-anchor="middle">megabits per second, log scale</text>
+</svg>
+<figcaption>1080p at 29.97 fps, 8-bit where uncompressed. ProRes figures are Apple's published targets and the H.264 figure is YouTube's recommended upload rate for SDR. Delivery codecs discard over 99% of the raw signal, so they are where a workflow should end, never where it should branch.</figcaption>
+</figure>
 
-Open video models are VRAM-hungry. Most local workflows depend on FP8 or GGUF quantization, block swapping or offloading, and tiled VAE decoding. Clip length is typically bounded by training length (roughly 5 seconds), so longer pieces are built by extending from the last frame or by editing shots together.
+A minute of ProRes is large but affordable, and it survives several rounds of grading. A minute of delivery H.264 has already had almost everything removed, and each new encode removes more. Hosted video models usually return a compressed MP4. Treat that file as the master, keep it untouched, and move to ProRes or a PNG sequence for editing.
 
-### From Model Output to Deliverable
+### Colour sampling
 
-```mermaid
-flowchart LR
-    G["Generate<br/>16-24 fps frames"] --> U["Upscale<br/>(optional, per frame<br/>or video upscaler)"]
-    U --> F["Interpolate<br/>RIFE / FILM to 24-60 fps"]
-    F --> GR["Grade, stabilize,<br/>add grain"]
-    GR --> AU["Mux audio<br/>(generated or scored)"]
-    AU --> E["Encode per platform"]
-    G -.->|lossless intermediate| M[("PNG sequence<br/>or ProRes master")]
-```
+Video formats usually store colour at lower resolution than brightness, because the eye resolves it less finely.
 
-- Keep a **lossless or mezzanine master** (PNG sequence, ProRes 422 HQ/4444, or DNxHR) and encode delivery files from it.
-- **Frame interpolation** (RIFE for speed, FILM for large motion) raises low native frame rates. Interpolating generated motion can produce warping on fast action, so check the result.
-- Encode with **constant quality** (CRF/CQ) rather than a fixed bitrate for archival and web, and let platforms re-encode uploads.
+<figure class="fig">
+<svg viewBox="0 0 720 248" role="img" aria-label="Four by four pixel blocks showing one brightness sample per pixel and progressively fewer colour samples in 4:4:4, 4:2:2 and 4:2:0">
+  <text class="th" x="120" y="20" text-anchor="middle">4:4:4</text>
+  <rect class="w2" x="41.5" y="35.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="81.5" y="35.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="121.5" y="35.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="161.5" y="35.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="41.5" y="75.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="81.5" y="75.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="121.5" y="75.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="161.5" y="75.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="41.5" y="115.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="81.5" y="115.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="121.5" y="115.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="161.5" y="115.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="41.5" y="155.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="81.5" y="155.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="121.5" y="155.5" width="37" height="37" rx="4"/>
+  <rect class="w2" x="161.5" y="155.5" width="37" height="37" rx="4"/>
+  <circle class="f1" cx="60" cy="54" r="4.5"/>
+  <circle class="f1" cx="100" cy="54" r="4.5"/>
+  <circle class="f1" cx="140" cy="54" r="4.5"/>
+  <circle class="f1" cx="180" cy="54" r="4.5"/>
+  <circle class="f1" cx="60" cy="94" r="4.5"/>
+  <circle class="f1" cx="100" cy="94" r="4.5"/>
+  <circle class="f1" cx="140" cy="94" r="4.5"/>
+  <circle class="f1" cx="180" cy="94" r="4.5"/>
+  <circle class="f1" cx="60" cy="134" r="4.5"/>
+  <circle class="f1" cx="100" cy="134" r="4.5"/>
+  <circle class="f1" cx="140" cy="134" r="4.5"/>
+  <circle class="f1" cx="180" cy="134" r="4.5"/>
+  <circle class="f1" cx="60" cy="174" r="4.5"/>
+  <circle class="f1" cx="100" cy="174" r="4.5"/>
+  <circle class="f1" cx="140" cy="174" r="4.5"/>
+  <circle class="f1" cx="180" cy="174" r="4.5"/>
+  <text x="120" y="218" text-anchor="middle">3 bytes per pixel</text>
+  <text class="t2" x="120" y="237" text-anchor="middle">PNG, EXR, ProRes 4444</text>
+  <text class="th" x="350" y="20" text-anchor="middle">4:2:2</text>
+  <rect class="w2" x="271.5" y="35.5" width="77" height="37" rx="4"/>
+  <rect class="w2" x="351.5" y="35.5" width="77" height="37" rx="4"/>
+  <rect class="w2" x="271.5" y="75.5" width="77" height="37" rx="4"/>
+  <rect class="w2" x="351.5" y="75.5" width="77" height="37" rx="4"/>
+  <rect class="w2" x="271.5" y="115.5" width="77" height="37" rx="4"/>
+  <rect class="w2" x="351.5" y="115.5" width="77" height="37" rx="4"/>
+  <rect class="w2" x="271.5" y="155.5" width="77" height="37" rx="4"/>
+  <rect class="w2" x="351.5" y="155.5" width="77" height="37" rx="4"/>
+  <circle class="f1" cx="290" cy="54" r="4.5"/>
+  <circle class="f1" cx="330" cy="54" r="4.5"/>
+  <circle class="f1" cx="370" cy="54" r="4.5"/>
+  <circle class="f1" cx="410" cy="54" r="4.5"/>
+  <circle class="f1" cx="290" cy="94" r="4.5"/>
+  <circle class="f1" cx="330" cy="94" r="4.5"/>
+  <circle class="f1" cx="370" cy="94" r="4.5"/>
+  <circle class="f1" cx="410" cy="94" r="4.5"/>
+  <circle class="f1" cx="290" cy="134" r="4.5"/>
+  <circle class="f1" cx="330" cy="134" r="4.5"/>
+  <circle class="f1" cx="370" cy="134" r="4.5"/>
+  <circle class="f1" cx="410" cy="134" r="4.5"/>
+  <circle class="f1" cx="290" cy="174" r="4.5"/>
+  <circle class="f1" cx="330" cy="174" r="4.5"/>
+  <circle class="f1" cx="370" cy="174" r="4.5"/>
+  <circle class="f1" cx="410" cy="174" r="4.5"/>
+  <text x="350" y="218" text-anchor="middle">2 bytes per pixel</text>
+  <text class="t2" x="350" y="237" text-anchor="middle">ProRes 422, DNxHR HQ</text>
+  <text class="th" x="580" y="20" text-anchor="middle">4:2:0</text>
+  <rect class="w2" x="501.5" y="35.5" width="77" height="77" rx="4"/>
+  <rect class="w2" x="581.5" y="35.5" width="77" height="77" rx="4"/>
+  <rect class="w2" x="501.5" y="115.5" width="77" height="77" rx="4"/>
+  <rect class="w2" x="581.5" y="115.5" width="77" height="77" rx="4"/>
+  <circle class="f1" cx="520" cy="54" r="4.5"/>
+  <circle class="f1" cx="560" cy="54" r="4.5"/>
+  <circle class="f1" cx="600" cy="54" r="4.5"/>
+  <circle class="f1" cx="640" cy="54" r="4.5"/>
+  <circle class="f1" cx="520" cy="94" r="4.5"/>
+  <circle class="f1" cx="560" cy="94" r="4.5"/>
+  <circle class="f1" cx="600" cy="94" r="4.5"/>
+  <circle class="f1" cx="640" cy="94" r="4.5"/>
+  <circle class="f1" cx="520" cy="134" r="4.5"/>
+  <circle class="f1" cx="560" cy="134" r="4.5"/>
+  <circle class="f1" cx="600" cy="134" r="4.5"/>
+  <circle class="f1" cx="640" cy="134" r="4.5"/>
+  <circle class="f1" cx="520" cy="174" r="4.5"/>
+  <circle class="f1" cx="560" cy="174" r="4.5"/>
+  <circle class="f1" cx="600" cy="174" r="4.5"/>
+  <circle class="f1" cx="640" cy="174" r="4.5"/>
+  <text x="580" y="218" text-anchor="middle">1.5 bytes per pixel</text>
+  <text class="t2" x="580" y="237" text-anchor="middle">most JPEG, web and phone video</text>
+</svg>
+<figcaption>Dots are brightness (luma) samples, tiles are colour (chroma) samples; bytes are at 8 bits. In 4:2:0 four pixels share one colour, which is invisible in most photographs and obvious on thin red text or a hard edge between saturated colours.</figcaption>
+</figure>
 
-### Codecs and Containers
+Phones and browsers expect 4:2:0, so delivery files must use it. ffmpeg, given PNG frames, will otherwise choose a 4:4:4 variant of H.264 that many players show as a black screen or refuse to open. That is why recipes carry `-pix_fmt yuv420p`, or `format=yuv420p` in the filter below. Do graphics and titles before that conversion, at 4:4:4.
 
-| Need | Recommendation |
-|------|----------------|
-| Maximum compatibility | MP4, H.264 High profile, yuv420p, AAC audio |
-| Smaller files, modern devices | H.265/HEVC (Apple ecosystem) or AV1 (broad browser and platform support) |
-| Web embed | AV1 or VP9 in WebM/MP4, with H.264 fallback |
-| Editing intermediate | ProRes 422 HQ / 4444 (alpha), DNxHR |
-| Transparency | ProRes 4444 or VP9 with alpha in WebM |
-| Short loops in chat | MP4 or animated WebP; GIF only when nothing else is accepted (256 colors, large files) |
-| Game engine | Image sequence or sprite sheet; engine-native video for cutscenes |
+### Frame rate
 
-A typical high-compatibility encode with ffmpeg:
+Know the model's native rate: Wan 2.2 A14B works at 16 fps and most others at 24. Playing 16 fps footage at 24 makes it run 1.5 times too fast. To convert properly, interpolate with RIFE or FILM by a whole number and then drop frames: 16 × 3 = 48, and every second frame gives 24. Interpolation guesses motion between frames, so check fast hands and anything passing behind an object.
+
+### Encoding
+
+A compatible H.264 file from frames and a soundtrack:
 
 ```bash
 ffmpeg -framerate 24 -i frames/%05d.png -i audio.wav \
-  -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p \
-  -c:a aac -b:a 192k -movflags +faststart -shortest out.mp4
+  -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" \
+  -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
+  -c:v libx264 -preset slow -crf 18 \
+  -c:a aac -b:a 192k -ar 48000 -movflags +faststart -shortest out.mp4
 ```
 
-`-pix_fmt yuv420p` is required for playback in many browsers and phones, and `+faststart` moves the index to the front so web playback can begin before the download completes.
+- `crf` sets constant quality. 18 is visually close to the source, 23 is the default, and each step of 6 roughly halves or doubles the size.
+- The `bt709` settings matter. Without the scale option ffmpeg converts RGB with the older BT.601 matrix, HD players assume BT.709, and reds and greens shift slightly.
+- `+faststart` moves the index to the front of the file so playback can begin before the download ends.
+
+An editing master from the same frames:
+
+```bash
+ffmpeg -framerate 24 -i frames/%05d.png -c:v prores_ks -profile:v 3 \
+  -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv422p10le" \
+  -colorspace bt709 -color_primaries bt709 -color_trc bt709 master.mov
+```
+
+| Need | Use |
+|---|---|
+| Plays everywhere | H.264 High, 4:2:0, AAC, in MP4 |
+| Smaller, recent devices | AV1, or H.265 for Apple devices, with an H.264 fallback |
+| Transparency | ProRes 4444 for editing; VP9 with alpha in WebM for Chromium and Firefox |
+| Short silent loops | A muted, looping MP4. GIF has 256 colours per frame and is many times larger |
+| Game engine | Image sequence or sprite sheet |
+
+**AV2** is final (specification 1.0, May 2026) and aims at roughly 30% lower bitrate than AV1. As of October 2026 no consumer GPU or television decodes it in hardware, and YouTube plans its first web streams for early 2027. It is not yet a delivery choice.
+
+Dark gradients such as skies and fog show **banding** after 8-bit encoding. Adding a little grain before the encode hides it, and 10-bit H.265 or AV1 avoids most of it.
 
 ## Audio
 
-Audio generators denoise a latent from a waveform autoencoder or a mel-spectrogram, then decode it to samples. Not every modern speech model is diffusion-based: many TTS systems are autoregressive codec models, while others (F5-TTS, for example) use flow matching.
+Audio models generate a compressed latent and decode it to samples, or predict a spectrogram and run a vocoder.
 
-| Need | Examples | Notes |
-|------|----------|-------|
-| Music | Stable Audio (Open, 2.5, 3.0), ACE-Step | Stable Audio Open generates up to ~47 s; Stability's commercial versions produce full-length tracks, and Stable Audio 3.0 (May 2026) is trained on licensed data |
-| Sound effects | Stable Audio Open, AudioLDM 2 | Short SFX and ambience |
-| Audio for video (Foley) | MMAudio; native audio in Veo 3, Sora 2, LTX-2 | Conditions on video frames for sync |
-| Speech | F5-TTS and other open TTS; hosted voice APIs | Voice cloning raises consent and legal issues |
-
-### Export Settings
+| Need | Open options (December 2026) | Note |
+|---|---|---|
+| Music | Stable Audio 3 Small and Medium; ACE-Step 1.5 | Medium runs past six minutes, trained on licensed data, community licence. ACE-Step covers 10 seconds to 10 minutes, MIT |
+| Effects | Stable Audio 3 Small SFX | Up to about two minutes |
+| Sound for silent video | MMAudio | Follows the frames; joint audio-video models now do this in one pass |
+| Speech | F5-TTS and many others | Cloning a voice needs the speaker's consent |
 
 | Use | Format | Settings |
-|-----|--------|----------|
-| Mixing and mastering | WAV or FLAC | 48 kHz, 24-bit (32-bit float for intermediates) |
-| Video soundtrack | AAC in the MP4 | 48 kHz, 192-320 kbps |
-| Streaming / podcast | MP3 or AAC | 44.1 or 48 kHz, 128-320 kbps |
-| Web and games | Opus (WebM/OGG) or Ogg Vorbis | Opus at 96-160 kbps is transparent for most content |
+|---|---|---|
+| Mixing | WAV or FLAC | 48 kHz, 24-bit; 32-bit float between tools |
+| Video soundtrack | AAC | 48 kHz, 192-384 kb/s stereo |
+| Web and games | Opus | 96-160 kb/s stereo; always 48 kHz internally |
 
-Normalize **loudness**, not peaks. Common targets are about -14 LUFS integrated for YouTube and Spotify and -16 LUFS for Apple Music and podcasts, with true peak at or below -1 dBTP. Generated audio often has a sample rate below 48 kHz (many models work at 44.1 kHz or lower), so resample with a high-quality resampler before muxing with video. For game loops, generate longer than needed and cut at a zero crossing, with a short crossfade.
+Match the project's sample rate once, with a good resampler, before mixing. Many models output 16, 24 or 44.1 kHz, and upsampling to 48 kHz does not restore treble that was never generated.
+
+**Loudness** is measured in LUFS, not by peaks. Streaming services turn loud tracks down to a common level: about -14 LUFS for YouTube and Spotify and -16 for Apple Music. Mastering louder gains nothing and costs dynamics. Leave at least 1 dB below full scale (-1 dBTP), because lossy encoding raises peaks.
+
+```bash
+ffmpeg -i mix.wav -af loudnorm=I=-14:TP=-1:LRA=11 -ar 48000 -c:a pcm_s24le mix-14.wav
+```
+
+This single pass adjusts gain as it goes. For finished music, use the filter's two-pass mode, which measures first and then applies one fixed gain where it can.
+
+For loops, generate more than you need, cut on the beat at a zero crossing, and crossfade a few milliseconds.
 
 ## 3D
 
-3D generation matured quickly. Early single-image reconstructors (TripoSR, 2024) produced rough vertex-colored meshes. Current open models generate clean geometry with full PBR materials and export GLB directly.
+Image-to-3D models return either a textured mesh or a cloud of Gaussian splats. Meshes can be lit, rigged, collided with and edited. Splats look better for captured scenes but have their lighting baked in.
 
-| Method | Output | Speed | Notes |
-|--------|--------|-------|-------|
-| TRELLIS.2 (Microsoft, 4B, MIT) | Mesh with PBR (base color, roughness, metallic, opacity) as GLB | Seconds to a minute | Sparse-voxel structured latent; handles complex topology |
-| Hunyuan3D 2.1 (Tencent) | Mesh + PBR textures; GLB, OBJ, PLY | About a minute | Separate shape and texture stages; weights and training code released |
-| Stable Fast 3D (Stability) | UV-unwrapped textured mesh | Under a second | Fast previews and prototypes |
-| TripoSR | Vertex-colored mesh | Seconds | Early fast baseline |
-| 3D Gaussian Splatting | Millions of anisotropic Gaussians | Minutes to train from photos | Photoreal real-time rendering; captured scenes or generated splats |
-| NeRF (Instant-NGP, Nerfstudio) | Radiance field, then mesh or video | Minutes | Largely superseded by splatting for real-time viewing |
+| Model | Output | Licence |
+|---|---|---|
+| TRELLIS.2 (Microsoft, 4B) | Mesh with base colour, roughness, metallic and opacity, up to 1536³ | MIT |
+| Hunyuan3D 2.1 (Tencent) | Mesh with PBR textures, shape and texture in separate stages | Community; excludes the EU, UK and South Korea |
+| Stable Fast 3D (Stability AI) | UV-unwrapped textured mesh in about a second | Community |
 
-For image-to-3D, generate the input with a single centered subject, a plain background, and even lighting ("game asset, neutral lighting, white background"). Then remove the background before reconstruction.
+Feed them one centred subject, evenly lit, with the background removed. Shadows in the input end up painted on the model.
 
 ```mermaid
 flowchart LR
-    R["Reference image<br/>FLUX / SDXL"] --> BG["Background<br/>removal"]
-    BG --> M["Image-to-3D<br/>TRELLIS.2 / Hunyuan3D"]
-    M --> C["Cleanup in Blender:<br/>retopology, decimation,<br/>UV / texture fixes"]
+    R["Clean reference<br/>image"] --> M["Image-to-3D<br/>model"]
+    M --> C["Retopology, UVs,<br/>texture baking"]
     C --> E{"Target"}
-    E -->|Web| GLB["GLB + Draco / Meshopt,<br/>KTX2 textures"]
-    E -->|Unity / Unreal| FBX["FBX or GLB"]
+    E -->|Web| GLB["GLB + Meshopt<br/>+ KTX2"]
+    E -->|Unity, Unreal| FBX["GLB or FBX"]
     E -->|Apple AR| USDZ["USDZ"]
-    E -->|3D print| STL["STL / 3MF, watertight"]
+    E -->|Printing| STL["3MF or STL,<br/>watertight"]
 ```
 
-### 3D Formats
+Do not skip the third step. Generated meshes are dense, evenly triangulated and arbitrarily unwrapped: fine for a render, wasteful in a game and awkward to animate.
 
-| Target | Format | Notes |
-|--------|--------|-------|
-| Web (three.js, Babylon.js, model-viewer) | glTF 2.0 / GLB | Draco or Meshopt geometry compression; KTX2/Basis textures |
-| Unity / Unreal | FBX or GLB | Both engines import glTF natively or via official plugins |
-| Film / DCC interchange | OpenUSD, Alembic | OpenUSD is the Pixar-originated standard, now governed by the Alliance for OpenUSD |
-| Apple AR Quick Look | USDZ | Packaged USD with textures |
-| Blender and general exchange | GLB, FBX, OBJ + MTL | OBJ lacks PBR metallic/roughness in its base spec |
-| 3D printing | STL, 3MF | Must be watertight and manifold; 3MF carries units and color |
-| Gaussian splats | PLY, SPZ, glTF `KHR_gaussian_splatting` | PLY is the de facto raw format; SPZ is a compressed alternative; the Khronos glTF extension reached release-candidate status in February 2026 |
-
-Generated meshes are usually dense, triangulated, and unevenly UV-mapped. Plan on decimation or retopology and texture baking before using them as real-time game assets.
+- **glTF and GLB** are the default for exchange, with PBR materials built in. Meshopt or Draco compress geometry. KTX2 textures stay compressed on the GPU, which PNG and JPEG textures do not.
+- **OpenUSD** suits film and large scenes built from layers. USDZ is its zipped form, used by Apple's AR viewer.
+- **FBX** persists for rigs and animation. **OBJ** has no PBR materials in its base specification.
+- **3MF** carries units and colour, so it is a better choice than STL for printing.
+- **Splats** are commonly raw PLY or compressed SPZ. The glTF extension `KHR_gaussian_splatting` is now ratified by Khronos, which gives them a standard container.
 
 ## Provenance and AI Disclosure
 
-Metadata answers two different questions: *how was this made* (reproducibility) and *was this made by AI* (disclosure). Treat both as part of the output.
+Metadata answers two questions: *how was this made*, for you, and *was this made by AI*, for everyone else.
 
-### Reproducibility Metadata
+### Reproducibility records
 
-Record at minimum the prompt and negative prompt; the model, LoRAs, and VAE with hashes; sampler, scheduler, steps, CFG or guidance, seed, and resolution; and the tool and version, plus the full workflow graph.
+Keep the prompt and negative prompt, model, LoRA and VAE file hashes, sampler, scheduler, steps, guidance, seed, size, and tool versions. ComfyUI writes its whole graph into each PNG, in text chunks named `prompt` and `workflow`; Automatic1111 and Forge write one named `parameters`. Dragging such a PNG into ComfyUI restores the graph.
 
-| Where | How | Survives |
-|-------|-----|----------|
-| PNG text chunks | ComfyUI writes `prompt` (API graph) and `workflow` (UI graph); A1111/Forge write `parameters` | Lossless copies only; stripped by most social platforms and by re-encoding |
-| EXIF / XMP | Supported in JPEG, WebP, AVIF, and PNG (`eXIf`) | Varies; often stripped on upload |
-| JSON sidecar | A file next to each output | Anything you control; the most durable option |
-| Manifest / database | One record per output, keyed by content hash | Survives renames and conversions |
+That metadata is lost the moment someone converts the file, so copy it out as well. This writes a sidecar next to every PNG, keyed by the hash of the file:
 
-Dragging a ComfyUI PNG back into ComfyUI restores its exact graph, so keep the original PNG even when delivering other formats. Pipelines that automate this are covered in [Production Pipelines](production-pipelines.html#provenance).
+```python
+import hashlib, json, pathlib
+from PIL import Image
 
-### Disclosure: Content Credentials and Watermarks
+for png in pathlib.Path("output").glob("*.png"):
+    with Image.open(png) as im:
+        record = {
+            "file": png.name,
+            "sha256": hashlib.sha256(png.read_bytes()).hexdigest(),
+            "size": im.size,
+            "text": dict(im.text),      # ComfyUI: prompt, workflow. A1111: parameters
+        }
+    png.with_suffix(".json").write_text(json.dumps(record, indent=2), encoding="utf-8")
+```
 
-- **C2PA Content Credentials** attach a cryptographically signed manifest recording that the content was generated, by what tool, and any subsequent edits. Major image tools, cameras, and several social platforms read or write them. The **IPTC Digital Source Type** value `trainedAlgorithmicMedia` is the standard metadata term for fully AI-generated media.
-- **Invisible watermarks** embed a signal in the pixels or audio itself (for example Google's SynthID), so they can survive metadata stripping and some re-encoding.
-- **Regulation.** The EU AI Act's Article 50 transparency obligations, applicable from 2 August 2026, require providers of generative AI systems to mark synthetic output in a machine-readable, detectable way. Deployers must also disclose deepfakes. The Commission's guidance points toward layered approaches (signed metadata plus watermarking) rather than any single technique. If you distribute generated media in the EU, check the current requirements and implementation deadlines for your role.
+The same metadata can leak. A shared PNG may reveal private prompts, file paths and client names. Strip it from delivery copies on purpose, not by accident. [Production Pipelines](production-pipelines.html#provenance) automates both sides.
 
-Metadata alone is fragile, because most platforms strip it on upload. Combining a signed manifest with a watermark, and keeping your own sidecar records, is the robust approach.
+### Disclosure: Content Credentials and watermarks
 
-## Post-Processing
+Three mechanisms are in use, and each fails where another holds.
 
-A light finishing pass fixes common generation artifacts without overworking them:
+| | Exact copy | Re-encode or resize | Screenshot | Tells you |
+|---|---|---|---|---|
+| Plain metadata (EXIF, XMP, IPTC) | Survives | Often lost | Lost | Whatever the last writer typed |
+| C2PA Content Credentials | Survives, and tampering shows | Lost, unless the tool signs a new entry | Lost | Who signed, with which tool, and the edit history |
+| Invisible watermark (SynthID and others) | Survives | Usually survives | Often survives | That a particular generator made it |
 
-- **Images:** small contrast and vibrance adjustments, sharpening matched to output size, and a denoise pass only if high CFG introduced grain. Check hands, text, and symmetric details at 100% zoom.
-- **Video:** stabilize jitter, interpolate frames, grade to a consistent look (LUT), add light grain to hide banding, then mix audio with headroom.
-- **Audio:** EQ, gentle compression, limiting, then loudness normalization to the target. Keep a 24-bit master.
+- **C2PA** attaches a cryptographically signed manifest. The IPTC term `trainedAlgorithmicMedia` inside it means "fully AI-generated". The open-source `c2patool` prints a file's manifest: `c2patool image.jpg`.
+- **SynthID** is Google's watermark for images, audio, video and text, and other companies have adopted it. Since December 2026 Google's SynthID Detector also reads C2PA credentials.
+- **Absence proves nothing.** An unmarked file may come from an open model, from a tool that ignores the standards, or from a camera.
 
-## Live Previews and Streaming
+### What the EU requires
 
-Because sampling is iterative, intermediate latents can be decoded cheaply for previews. A tiny approximate decoder (TAESD and its SDXL/SD3/FLUX variants) turns a latent into a low-resolution image in milliseconds. ComfyUI streams these previews as binary WebSocket frames (see [Production Pipelines](production-pipelines.html#tracking-progress)). Few-step models (LCM, Turbo, Lightning, and distilled FLUX variants) make near-interactive generation possible; see [Advanced Techniques](advanced-techniques.html).
+Article 50 of the AI Act has applied since 2 August 2026, to anyone whose output is meant for use in the EU.
 
-## Text Diffusion (Experimental)
+- **Providers** must make synthetic output detectable by machine. Systems already on the market before that date had until 2 December 2026, a date added by Regulation (EU) 2026/1744. Both dates have now passed.
+- **Deployers** must visibly disclose deepfakes, and AI-generated text on matters of public interest unless a human takes editorial responsibility.
+- A voluntary **Code of Practice**, published on 10 June 2026 and accepted by the Commission as an adequate way to comply, generally expects two layers: signed metadata and an imperceptible watermark. That matches the table above.
 
-Diffusion language models (dLLMs) start from a fully masked or noised token sequence and refine all positions in parallel over a number of steps, rather than emitting one token at a time. Their appeal is throughput and the ability to revise earlier tokens.
+This is an outline, not legal advice. Likeness and consent rules, which matter most for video and voice, are in [Video Generation](video-generation.html#consent-provenance-and-law).
 
-| Model | Status |
-|-------|--------|
-| Mercury (Inception Labs) | Commercial dLLM API since 2025, marketed on very high tokens-per-second |
-| Gemini Diffusion (Google DeepMind) | Experimental model announced May 2025 |
-| LLaDA / LLaDA 2.0 | Open research models; LLaDA 2.0 scaled the approach to around 100B parameters |
-| Dream, Seed Diffusion | Open and preview research models |
+## Previews while sampling
 
-Output handling is identical to any LLM: tokens become plain text, Markdown, JSON, or code. Nothing about output formats is diffusion-specific here, and autoregressive models remain the default for most text work.
+Sampling is iterative, so a rough picture is available long before the end. A tiny approximate decoder such as TAESD turns the unfinished latent into a small image in milliseconds, and ComfyUI streams these previews over its WebSocket (see [Production Pipelines](production-pipelines.html#tracking-progress)). They exist to let you cancel a bad run early. Never save one as the result.
 
-## Quick Reference
+## Text diffusion
 
-| Priority | Image | Video | Audio | 3D |
-|----------|-------|-------|-------|-----|
-| Quality / master | PNG-16, EXR | ProRes 4444, DNxHR, PNG sequence | WAV 24-bit / 32-bit float | OpenUSD, GLB with full textures |
-| Smallest size | AVIF > WebP > JPEG | AV1 > H.265 > H.264 | Opus > AAC > MP3 | GLB + Draco/Meshopt + KTX2; SPZ for splats |
-| Compatibility | JPEG q85 | H.264 MP4, yuv420p | MP3 or AAC | GLB or OBJ + MTL |
+Diffusion can also generate text, by starting from masked tokens and refining many positions in parallel. The attraction is speed. Google released **DiffusionGemma** as experimental open weights (Apache 2.0) in June 2026, claiming up to four times faster generation while recommending standard Gemma 4 where quality matters most. **LLaDA** is the main open research line. Inception's commercial **Mercury** API is due to close on 28 December 2026. The output is ordinary text, so nothing about file formats changes. [Language models](../llm/) in general remain autoregressive.
 
-The durable strategy is a **format-agnostic pipeline**: keep one high-quality master with its metadata, derive target formats on demand, and let new formats (JPEG XL on the web, glTF splats) slot in without regenerating anything.
+## See also
 
-## See Also
-
-- [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html) - The denoising process shared by every modality
-- [Production Pipelines](production-pipelines.html) - Automating generation, metadata, and derivative exports
-- [ComfyUI Guide](comfyui-guide.html) - Visual workflow creation
-- [Advanced Techniques](advanced-techniques.html) - Upscaling, few-step models, and multi-stage workflows
-- [Inpainting and Editing](inpainting-editing.html) - Region edits, including text repair
-- [ControlNet](controlnet.html) - Structural control, including rendered-text conditioning
-- [Base Models Comparison](base-models-comparison.html) - Which model to use for which output
-- [AI/ML Documentation Hub](./) - Complete AI/ML documentation index
+- [Video Generation](video-generation.html): the models that produce the frames, and what they cost.
+- [Production Pipelines](production-pipelines.html): automating exports, metadata and catalogues.
+- [Advanced Techniques](advanced-techniques.html): upscaling and few-step models.
+- [ComfyUI](comfyui-guide.html): the workflow graphs stored inside your PNGs.

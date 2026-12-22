@@ -1,19 +1,19 @@
 ---
 layout: docs
-title: Model Types Explained
-description: "The components of a text-to-image pipeline (denoiser, text encoder, VAE) and the add-ons that modify them (LoRA, ControlNet, image adapters, embeddings), with file formats, precision variants, and compatibility rules."
+title: "Image Generation: Model Types"
+description: "The parts of an image generator, the add-ons that modify it, the file formats they come in, and what works with what."
 permalink: /docs/ai-ml/model-types.html
 ---
 
-A diffusion image generator is not one file. It is a pipeline of separately trained networks: a **text encoder** that turns the prompt into embeddings, a **denoiser** (U-Net or diffusion transformer) that generates in a compressed latent space, and a **VAE** that decodes latents into pixels. Around that core sit **add-ons**: LoRAs and other adapters that change the denoiser's behavior, and control models that steer it with images. This page explains what each component is, how the model families differ, which file formats and precisions you will run into, and what is compatible with what.
+Download an image model and you may get one file or five, with names like `flux3-image-klein-int8-convrot.safetensors`. This page explains what the pieces are, which ones you need, and which fit together. The short version: a **text encoder** turns the prompt into vectors, a **denoiser** builds the picture in a compressed space, and a **VAE** turns that into pixels. Everything else is an add-on that modifies the denoiser, and works with one family only.
 
 ## Quick Reference
 
 | Component | Role | Required? | Typical size | Details |
 |-----------|------|-----------|--------------|---------|
-| Denoiser (U-Net / DiT) | Generates the image in latent space; the "model" | Yes | 1.7-64 GB | [Base models](#base-models-and-families) |
-| Text encoder | Converts the prompt into conditioning vectors | Yes | 0.25-48 GB | [Text encoders](#text-encoders) |
-| VAE | Encodes pixels to latents and decodes latents to pixels | Yes | 80-350 MB | [VAE](#vae-variational-autoencoder) |
+| Denoiser (U-Net / DiT) | Generates the image in latent space; the "model" | Yes | 1.7-66 GB | [Families](#base-models-and-families) |
+| Text encoder | Converts the prompt into conditioning vectors | Usually | 0.25-67 GB | [Text encoders](#text-encoders) |
+| VAE | Encodes pixels to latents and decodes latents to pixels | Usually | 0.2-2.3 GB | [VAE](#vae-variational-autoencoder) |
 | LoRA / LyCORIS | Small learned weight delta: style, character, concept | No | 5-500 MB | [LoRA](#lora-and-lycoris) |
 | ControlNet / control LoRA | Conditions on structure (pose, depth, edges) | No | 0.3-3.5 GB | [ControlNet](#controlnet-and-structural-control) |
 | Image adapter / edit model | Uses reference images for style, identity, or edits | No | 0.1-20 GB | [Image prompting](#image-prompting-and-editing) |
@@ -33,44 +33,33 @@ flowchart LR
     LoRA["LoRA / LyCORIS"] -.->|"patches weights"| Den
     Ctrl["ControlNet"] -.->|"adds residuals"| Den
     IPA["Image adapter /<br/>reference image"] -.->|"extra attention input"| Den
-    Den --> Lat["Clean latent"]
-    Lat --> VAE["VAE decoder"]
+    Den --> VAE["VAE decoder"]
     VAE --> Img["Image"]
 ```
 
-1. The **text encoder** runs once per prompt and produces a sequence of embedding vectors (plus, for some models, a pooled summary vector).
-2. The **denoiser** starts from random noise in latent space and removes noise over a series of steps (roughly 20-50 for standard models, 1-8 for distilled ones). At each step it attends to the text embeddings. Classifier-free guidance (CFG) usually runs it twice per step, once with and once without the prompt.
-3. The **VAE decoder** turns the final latent into pixels. For all current families the latent is 8x smaller than the image in each spatial dimension, so a 1024x1024 image is denoised as a 128x128 latent.
-
-The dashed add-ons never replace the base model. A LoRA patches its weights, a ControlNet injects extra features, and an image adapter adds another input for attention. That is why add-ons are tied to one specific base architecture. See [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html) for the underlying diffusion process.
+The text encoder and the VAE run once each. The denoiser runs once or twice per step, for 4 to 50 steps, and so takes nearly all the time. The dashed add-ons never replace the base model. A LoRA changes its weights, a ControlNet adds features to its layers, and an image adapter gives its attention something more to look at. Each is shaped to fit particular layers, which is why it fits one architecture only. [Diffusion Fundamentals](stable-diffusion-fundamentals.html) covers what the denoiser does.
 
 ## Base Models and Families
 
-The denoiser defines the **family**, and the family decides which text encoder, VAE, LoRAs, and control models are compatible. The field moved from convolutional U-Nets (SD 1.5, SDXL) to **diffusion transformers** (DiT/MMDiT) trained with flow matching (SD3, FLUX, Qwen-Image, Z-Image), and from CLIP text encoders to T5 and then to full LLM or vision-language encoders.
+The denoiser defines the **family**, and the family fixes the text encoder, the VAE and the add-ons.
 
-| Family | Released | Denoiser | Params | Text encoder(s) | Latent channels | License (weights) |
-|--------|----------|----------|--------|-----------------|-----------------|-------------------|
-| SD 1.5 | 2022 | U-Net | ~0.86B | CLIP ViT-L/14 | 4 | CreativeML OpenRAIL-M |
-| SDXL (and Pony, Illustrious, NoobAI) | 2023 | U-Net | ~2.6B | CLIP ViT-L + OpenCLIP ViT-bigG | 4 | OpenRAIL++-M |
-| SD 3.5 Large / Medium | 2024 | MMDiT | 8.1B / 2.5B | CLIP-L + CLIP-G + T5-XXL | 16 | Stability Community |
-| FLUX.1 [dev] / [schnell] | 2024 | MMDiT + single-stream DiT | 12B | CLIP-L + T5-XXL | 16 | Non-commercial / Apache 2.0 |
-| FLUX.2 [dev] | Nov 2025 | DiT | 32B | Mistral Small 3.x (24B) | New FLUX.2 VAE | Non-commercial |
-| FLUX.2 [klein] | Jan 2026 | DiT | 4B / 9B | Qwen3 | FLUX.2 VAE | 4B: Apache 2.0; 9B: non-commercial |
-| Qwen-Image | Aug 2025 | MMDiT | 20B | Qwen2.5-VL 7B | 16 | Apache 2.0 |
-| Z-Image (Turbo) | Late 2025 | Single-stream DiT | 6B | Qwen3-4B | 16 | Apache 2.0 |
+| Family | Denoiser | Text encoder(s) | VAE | Latent channels |
+|---|---|---|---|---|
+| SD 1.5 | 0.86B U-Net | CLIP ViT-L | SD | 4 |
+| SDXL, Pony V6, Illustrious, NoobAI | 2.6B U-Net | CLIP ViT-L + OpenCLIP bigG | SDXL | 4 |
+| SD 3.5 Large / Medium | 8.1B / 2.5B MMDiT | CLIP-L + bigG + T5-XXL | SD3 | 16 |
+| FLUX.1 | 12B MMDiT | CLIP-L + T5-XXL | FLUX.1 | 16 |
+| Qwen-Image, up to 2512 | 20B MMDiT | Qwen2.5-VL-7B | Qwen-Image | 16 |
+| Z-Image | 6B single-stream DiT | Qwen3-4B | FLUX.1 | 16 |
+| FLUX.2 [dev] | 32B DiT | Mistral Small 3 (24B) | FLUX.2 | 32 |
+| FLUX.2 [klein] 4B / 9B | 4B / 9B DiT | Qwen3-4B / Qwen3-8B | FLUX.2 | 32 |
+| Krea 2 | 12B DiT | Qwen3-VL-4B | Qwen-Image | 16 |
+| Qwen-Image-2.1 | 7B single-stream DiT | Qwen3-VL-8B | Qwen-Image-2.1 | 64, at 1/16 size |
+| FLUX 3 Image Klein | 5.6B | Qwen3-VL-4B | FLUX.2 | 32 |
 
-Parameter counts are for the denoiser only. Check each model card for exact license terms, which vary between variants. Pony Diffusion V6, Illustrious-XL, and NoobAI-XL are SDXL-architecture fine-tunes: they load anywhere SDXL loads, but their LoRAs work best within their own lineage. See [Pony and Fine-Tunes](pony-and-finetunes.html), [SDXL](sdxl-guide.html), [SD3](sd3-guide.html), [FLUX](flux-guide.html), and [Base Models Comparison](base-models-comparison.html) for per-family guidance.
+Two patterns are worth knowing. Encoders and VAEs are shared across families, so one Qwen3-4B file serves both Z-Image and FLUX.2 [klein] 4B. And sharing a VAE does not make two models compatible: Z-Image uses the FLUX.1 VAE, but a FLUX.1 LoRA does nothing for it.
 
-### Choosing a base model by content
-
-| Goal | Good starting points |
-|------|----------------------|
-| General-purpose, prompt adherence | FLUX.1 [dev], FLUX.2, Qwen-Image |
-| Legible text in images, layouts, posters | Qwen-Image, FLUX.2, Z-Image |
-| Photorealism on consumer GPUs | Z-Image Turbo, FLUX.1 fine-tunes, SDXL photo fine-tunes (e.g. Juggernaut XL, RealVisXL) |
-| Anime / illustration | Illustrious-XL and NoobAI-XL derivatives, Pony V6 |
-| Low VRAM (6-8 GB), huge LoRA ecosystem | SDXL fine-tunes; SD 1.5 for very old hardware |
-| Instruction-based editing | FLUX.1 Kontext [dev], Qwen-Image-Edit, FLUX.2 (multi-reference) |
+For release dates, licences, quality ratings and a guide to choosing, see [Base Models Compared](base-models-comparison.html).
 
 ## File Formats and Precision Variants
 
@@ -85,7 +74,7 @@ Parameter counts are for the denoiser only. Check each model card for exact lice
 
 ### Single-file vs. split components
 
-SD 1.5 and SDXL are usually shared as one all-in-one checkpoint. FLUX, SD 3.5, Qwen-Image, Z-Image, and video models such as Wan are usually shared as **separate files**: a diffusion-model file, one or more text-encoder files, and a VAE file. In ComfyUI these go in different folders and use different loader nodes, such as *Load Diffusion Model*, *Load CLIP* / *DualCLIPLoader*, and *Load VAE*.
+SD 1.5 and SDXL usually come as one all-in-one **checkpoint** holding denoiser, encoders and VAE. Later models come as **separate files**, because the encoder is often larger than a whole SDXL checkpoint, is shared between models, and is usually swapped for a quantized copy. In ComfyUI the parts load through *Load Diffusion Model*, *Load CLIP* (or *DualCLIPLoader*) and *Load VAE*.
 
 ### Precision variants
 
@@ -95,6 +84,7 @@ The same model is often published at several precisions. Smaller variants need l
 |---------|-----------------|---------------|--------------|-------|
 | `bf16` / `fp16` | 16 | 1x | Any modern GPU | Reference quality |
 | `fp8_e4m3fn` (and "scaled" fp8) | 8 | ~0.5x | Ada, Hopper, Blackwell (older GPUs upcast) | The most common way to fit FLUX-class models |
+| `int8` (ComfyUI names it `int8_convrot`) | 8 | ~0.5x | Most recent GPUs | Common in 2026 releases |
 | GGUF `Q8_0` | ~8.5 | ~0.53x | Any GPU (dequantized on the fly) | Close to bf16 quality |
 | GGUF `Q5_K` / `Q4_K` | ~5.5 / ~4.5 | ~0.35x / ~0.3x | Any GPU | Lets 12B-20B models run on 8-12 GB cards |
 | NVFP4 / SVDQuant (Nunchaku) | ~4 | ~0.28x | Blackwell (FP4); SVDQuant INT4 on older GPUs | Also *faster*, not just smaller |
@@ -109,26 +99,29 @@ The text encoder decides how well a model understands the prompt. Each generatio
 |---------|---------|------------|-------------------|
 | CLIP ViT-L/14 | SD 1.5 (and SDXL, SD3, FLUX.1 as a second encoder) | 77 per chunk | Comma-separated tags and short phrases |
 | OpenCLIP ViT-bigG | SDXL, SD 3.5 (as "CLIP-G") | 77 per chunk | Tags plus short sentences |
-| T5-XXL (encoder only, ~4.7B) | SD 3.5, FLUX.1 | 256 (schnell) / 512 (dev) | Full natural-language descriptions |
-| LLM / VLM encoders | FLUX.2 (Mistral Small), Qwen-Image (Qwen2.5-VL), Z-Image and FLUX.2 [klein] (Qwen3) | Long | Detailed natural language; understands layout, counting, and text to render |
+| T5-XXL (encoder only, ~4.7B) | SD 3.5, FLUX.1, Chroma | 256 (schnell) / 512 (dev) | Full natural-language descriptions |
+| LLM / VLM encoders | FLUX.2 (Mistral Small 3), Qwen-Image (Qwen2.5-VL), Z-Image and FLUX.2 [klein] (Qwen3), FLUX 3 and Qwen-Image-2.1 (Qwen3-VL) | Long | Detailed natural language; understands layout, counting, and text to render |
 
 - **The 77-token limit** belongs to CLIP. UIs such as ComfyUI and A1111 work around it by splitting long prompts into 77-token chunks and concatenating the embeddings, which works but weakens attention to later chunks.
 - **CLIP skip** takes the embedding from an earlier CLIP layer. Many anime fine-tunes of SD 1.5 were trained with CLIP skip 2 and look worse without it. SDXL fine-tunes vary, so follow the model card. CLIP skip has no meaning for T5 or LLM encoders.
 - **Prompt weighting** syntax such as `(word:1.3)` was designed around CLIP embeddings. Its effect on T5 and LLM encoders is weaker and less predictable.
-- **Encoder size matters for VRAM.** FLUX.1's T5-XXL is ~9.5 GB in bf16, and FLUX.2's 24B text encoder is larger than its entire denoiser was a generation ago. Loading the encoder in fp8 or GGUF, or offloading it after encoding, is often the cheapest VRAM win. The encoder runs only once per prompt, so offloading it costs almost nothing.
+- **Encoder size matters for VRAM.** FLUX.1's T5-XXL is 9.8 GB in 16-bit, and the encoder of Qwen-Image-2.1 (17.5 GB) is larger than its denoiser. An fp8 or int8 encoder, or one moved off the GPU after encoding, is often the cheapest saving available, because it runs only once per prompt.
+- **Prompt upsamplers are a separate model.** FLUX 3 Image Klein and Qwen-Image-2.1 come with an optional 9B language model that rewrites a short request into the long caption style they were trained on. It needs its own memory, or can run elsewhere.
 
 ## VAE (Variational Autoencoder)
 
-The **VAE** compresses images into the latent space the denoiser works in, and decodes the result back to pixels. Every family has its own VAE, and a latent from one family's denoiser cannot be decoded by another family's VAE.
+The **VAE** compresses images into the latent space where the denoiser works, and decodes the result back to pixels. A latent is only meaningful to the VAE that made it.
 
-| VAE | Used by | Latent channels | Notes |
-|-----|---------|-----------------|-------|
-| SD 1.x VAE (`kl-f8`), `vae-ft-mse-840000-ema` | SD 1.5 | 4 | The fine-tuned MSE version gives cleaner faces; baked into most fine-tunes |
-| SDXL VAE, `sdxl-vae-fp16-fix` | SDXL, Pony, Illustrious | 4 | The original produces NaNs (black images) in fp16; use the fp16-fix or run the VAE in fp32/bf16 |
-| SD3 / FLUX.1 VAE | SD 3.5, FLUX.1 | 16 | More channels keep far more fine detail and text |
-| FLUX.2 VAE | FLUX.2 | New design | Retrained autoencoder, Apache 2.0 licensed |
+| VAE | Used by | Channels | Size reduction per side | Notes |
+|---|---|---|---|---|
+| SD 1.x, `vae-ft-mse-840000-ema` | SD 1.5 | 4 | 8× | The MSE fine-tune gives cleaner faces; built into most fine-tunes |
+| SDXL, `sdxl-vae-fp16-fix` | SDXL family | 4 | 8× | The original overflows in fp16 and gives black images; use the fix, or decode in bf16 or fp32 |
+| SD3; FLUX.1 | SD 3.5; FLUX.1, Z-Image | 16 | 8× | Two separate VAEs with the same shape |
+| Qwen-Image | Qwen-Image, Krea 2 | 16 | 8× | |
+| FLUX.2 | FLUX.2, FLUX 3 Klein, ERNIE-Image | 32 | 8× | Apache-2.0 |
+| Qwen-Image-2.1 | Qwen-Image-2.1 | 64 | 16× | Takes RGBA, which is how the model produces transparency |
 
-More latent channels means less information is lost in compression. That is a large part of why the 16-channel models render small text and textures so much better than SD 1.5/SDXL.
+Compare them by how many numbers describe one 8×8 pixel patch, which starts as 192 values. SDXL keeps 4. FLUX.1 keeps 16, FLUX.2 keeps 32, and Qwen-Image-2.1, with 64 for a 16×16 patch, also keeps 16. More numbers mean less detail lost, and a harder job for the denoiser. The [figure in Diffusion Fundamentals](stable-diffusion-fundamentals.html#working-in-latents) shows the sizes to scale.
 
 **When to change the VAE.** Consider it for faded or desaturated colors (common with SD 1.5 fine-tunes that shipped without a baked VAE), for black or NaN images from SDXL in fp16, or for a VAE mismatch after merging models. Otherwise, use the VAE that ships with the model.
 
@@ -137,6 +130,27 @@ More latent channels means less information is lost in compression. That is a la
 ## LoRA and LyCORIS
 
 A **LoRA** (Low-Rank Adaptation) stores a learned *difference* to some of the denoiser's weight matrices (and optionally the text encoder's) as the product of two thin matrices. At load time the difference is added to the base weights, scaled by a user-chosen strength. This makes LoRAs small and stackable, and it also means they only fit the architecture they were trained on. How LoRAs are trained is covered in [LoRA Training](lora-training.html).
+
+<figure class="fig">
+<svg viewBox="0 0 720 276" role="img" aria-label="A 1280 by 1280 weight matrix next to the two thin rank 16 matrices of a LoRA, drawn to the same scale">
+  <rect class="w1" x="30" y="40" width="217.6" height="217.6"/>
+  <text class="ti" x="138.8" y="148.8" text-anchor="middle">W</text>
+  <text class="t2" x="138.8" y="170.8" text-anchor="middle">1280 × 1280</text>
+  <text class="t2" x="138.8" y="188.8" text-anchor="middle">1,638,400 numbers</text>
+  <text class="th" x="273.6" y="154.8" text-anchor="middle">+</text>
+  <text x="305.6" y="153.8" text-anchor="middle">s ·</text>
+  <rect class="f2" x="330" y="40" width="2.7" height="217.6"/>
+  <text class="t2" x="322" y="30">B: 1280 × 16</text>
+  <text class="th" x="352" y="153.8" text-anchor="middle">×</text>
+  <rect class="f2" x="372" y="147.4" width="217.6" height="2.7"/>
+  <text class="t2" x="372" y="134.8">A: 16 × 1280</text>
+  <text class="t2" x="372" y="178.8">40,960 numbers in B and A together:</text>
+  <text class="th" x="372" y="196.8">2.5% of W</text>
+</svg>
+<figcaption>A rank-16 LoRA on one SDXL attention matrix, drawn to scale. The base weight W stays as it is; the product BA, multiplied by your chosen strength s, is added to it.</figcaption>
+</figure>
+
+The parameter count follows from the shapes. Two matrices of size $d \times r$ hold $2dr$ numbers against $d^2$ in the original, a fraction $2r/d$. With $d = 1280$ and $r = 16$ that is $32/1280 = 2.5\%$. Over all the attention layers of SDXL this comes to files of tens to hundreds of megabytes.
 
 ### Using LoRAs
 
@@ -173,7 +187,10 @@ A LoRA works only with the architecture it was trained for:
 | SDXL | SDXL, Pony, Illustrious, NoobAI (best within the same lineage) |
 | SD 3.5 Large / Medium | The same SD 3.5 size only |
 | FLUX.1 [dev] | FLUX.1 [dev], [schnell], and FLUX.1 fine-tunes (quality varies on schnell) |
-| FLUX.2, Qwen-Image, Z-Image | Only the same model family (and usually the same size) |
+| FLUX.2 [dev], [klein] 4B, [klein] 9B | The same size only; a LoRA trained on a Klein Base also works on its distilled version |
+| Z-Image | Z-Image and Z-Image Turbo (lower the strength on Turbo) |
+| Qwen-Image | The 20B line; not Qwen-Image-2.1 |
+| FLUX 3 Image Klein Base | Base and distilled; BFL suggests a strength of 0.5 to 1.0 on distilled |
 
 Loading a LoRA on the wrong architecture fails outright ("keys not found" or shape mismatch) or does nothing. Loading an SDXL LoRA on a *distant* SDXL fine-tune loads fine but can give weak or odd results.
 
@@ -202,7 +219,7 @@ Several kinds of model let a *reference image* steer generation. They differ in 
 | Image-prompt adapters | IP-Adapter (Plus, FaceID), FLUX.1 Redux | Style, subject, overall look, via image embeddings in extra cross-attention |
 | Identity adapters | InstantID, PuLID | A specific face, kept consistent across poses |
 | Instruction editing models | FLUX.1 Kontext, Qwen-Image-Edit | Whole image, changed according to a text instruction ("make it night", "replace the text") |
-| Native multi-reference | FLUX.2 | Several reference images combined in one generation |
+| Native multi-reference | FLUX.2, FLUX 3 Image Klein, Qwen-Image-2.1 | Several reference images combined in one generation |
 
 **Adapters vs. ControlNet.** An image adapter says what the output should *look like* (style, identity, content). A ControlNet says where things should *be* (structure). They combine well: IP-Adapter for style plus OpenPose for pose gives a specific character in a specific pose.
 
@@ -243,30 +260,99 @@ Merging is empirical. Results are hard to predict, and a merged model's license 
 | SDXL-Turbo, SD-Turbo | Checkpoint | 1-4 | SDXL / SD 2.1 |
 | SDXL-Lightning, Hyper-SD, DMD2 | LoRA or checkpoint | 1-8 | SDXL (Hyper-SD also FLUX.1) |
 | FLUX.1 [schnell] | Checkpoint | 1-4 | FLUX.1 |
-| FLUX.2 [klein] (distilled) | Checkpoint | ~4 | FLUX.2 |
-| Z-Image Turbo | Checkpoint | ~8 | Z-Image |
+| FLUX.2 [klein] (distilled) | Checkpoint | 4 | FLUX.2 |
+| Z-Image Turbo | Checkpoint | 8 | Z-Image |
+| Qwen-Image-2.1-Turbo | Checkpoint | 8 | Qwen-Image-2.1 |
+| FLUX 3 Image Klein (distilled) | Checkpoint | 16 | FLUX 3 Image Klein Base |
 | Lightning/turbo LoRAs for Qwen-Image, Wan | LoRA | 4-8 | Respective family |
 
 *Guidance-distilled* models such as FLUX.1 [dev] are a separate case. They take guidance as an input and run one pass per step instead of two, but they still need about 20-30 steps. See [Optimization & Performance](optimization-guide.html#fewer-steps-distilled-models-and-caching).
 
 ## Memory Requirements
 
-Approximate weight sizes. Peak VRAM is higher because activations add to it, and it depends on resolution and batch size.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 380" role="img" aria-label="Stacked bars of 16-bit weight sizes for nine models, split into denoiser, text encoder and VAE">
+  <path class="grid" d="M160 34V352"/>
+  <text class="t2" x="160" y="370" text-anchor="middle">0 GB</text>
+  <path class="grid" d="M264 34V352"/>
+  <text class="t2" x="264" y="370" text-anchor="middle">24 GB</text>
+  <path class="grid" d="M368 34V352"/>
+  <text class="t2" x="368" y="370" text-anchor="middle">48 GB</text>
+  <path class="grid" d="M472 34V352"/>
+  <text class="t2" x="472" y="370" text-anchor="middle">72 GB</text>
+  <path class="grid" d="M576 34V352"/>
+  <text class="t2" x="576" y="370" text-anchor="middle">96 GB</text>
+  <path class="grid" d="M680 34V352"/>
+  <text class="t2" x="680" y="370" text-anchor="middle">120 GB</text>
+  <rect class="w1" x="160" y="8" width="14" height="14" rx="2"/>
+  <text class="t2" x="180" y="20">denoiser</text>
+  <rect class="w2" x="256" y="8" width="14" height="14" rx="2"/>
+  <text class="t2" x="276" y="20">text encoder(s)</text>
+  <rect class="w4" x="384" y="8" width="14" height="14" rx="2"/>
+  <text class="t2" x="404" y="20">VAE, under 1 GB each</text>
+  <text x="152" y="59" text-anchor="end">SDXL</text>
+  <rect class="w1" x="160" y="42" width="22.3" height="24"/>
+  <rect class="w2" x="182.3" y="42" width="7.1" height="24"/>
+  <rect class="w4" x="189.4" y="42" width="1.2" height="24"/>
+  <text class="t2" x="198.117" y="59">6.9 GB</text>
+  <text x="152" y="93.5" text-anchor="end">SD 3.5 Large</text>
+  <rect class="w1" x="160" y="76.5" width="70.6" height="24"/>
+  <rect class="w2" x="230.6" y="76.5" width="49.5" height="24"/>
+  <rect class="w4" x="280.2" y="76.5" width="1.2" height="24"/>
+  <text class="t2" x="288.9" y="93.5">28 GB</text>
+  <text x="152" y="128" text-anchor="end">FLUX.1 [dev]</text>
+  <rect class="w1" x="160" y="111" width="103.1" height="24"/>
+  <rect class="w2" x="263.1" y="111" width="43.5" height="24"/>
+  <rect class="w4" x="306.6" y="111" width="1.5" height="24"/>
+  <text class="t2" x="316.113" y="128">34 GB</text>
+  <text x="152" y="162.5" text-anchor="end">Qwen-Image-2512</text>
+  <rect class="w1" x="160" y="145.5" width="177.2" height="24"/>
+  <rect class="w2" x="337.2" y="145.5" width="71.9" height="24"/>
+  <rect class="w4" x="409.2" y="145.5" width="1.2" height="24"/>
+  <text class="t2" x="418.25" y="162.5">58 GB</text>
+  <text x="152" y="197" text-anchor="end">Z-Image</text>
+  <rect class="w1" x="160" y="180" width="53.3" height="24"/>
+  <rect class="w2" x="213.3" y="180" width="34.8" height="24"/>
+  <rect class="w4" x="248.1" y="180" width="1.5" height="24"/>
+  <text class="t2" x="257.613" y="197">21 GB</text>
+  <text x="152" y="231.5" text-anchor="end">FLUX.2 [dev]</text>
+  <rect class="w1" x="160" y="214.5" width="279.1" height="24"/>
+  <rect class="w2" x="439.1" y="214.5" width="208" height="24"/>
+  <rect class="w4" x="647.1" y="214.5" width="1.5" height="24"/>
+  <text x="640.54" y="231.5" text-anchor="end">113 GB</text>
+  <text x="152" y="266" text-anchor="end">FLUX.2 [klein] 4B</text>
+  <rect class="w1" x="160" y="249" width="33.6" height="24"/>
+  <rect class="w2" x="193.6" y="249" width="34.8" height="24"/>
+  <rect class="w4" x="228.4" y="249" width="1.5" height="24"/>
+  <text class="t2" x="237.897" y="266">16.1 GB</text>
+  <text x="152" y="300.5" text-anchor="end">Qwen-Image-2.1</text>
+  <rect class="w1" x="160" y="283.5" width="61.5" height="24"/>
+  <rect class="w2" x="221.5" y="283.5" width="75.8" height="24"/>
+  <rect class="w4" x="297.4" y="283.5" width="2.9" height="24"/>
+  <text class="t2" x="308.313" y="300.5">32 GB</text>
+  <text x="152" y="335" text-anchor="end">FLUX 3 Image Klein</text>
+  <rect class="w1" x="160" y="318" width="48.1" height="24"/>
+  <rect class="w2" x="208.1" y="318" width="38.5" height="24"/>
+  <rect class="w4" x="246.6" y="318" width="1.5" height="24"/>
+  <text class="t2" x="256.053" y="335">20 GB</text>
+</svg>
+<figcaption>Size of the 16-bit weights, from the published files. In the small 2026 models the text encoder is about as large as the denoiser, or larger. It runs once per prompt, so moving it off the GPU after encoding costs little and frees that share of the memory.</figcaption>
+</figure>
 
-| Model | bf16 / fp16 | fp8 / Q8 | ~4-bit (GGUF Q4 / NVFP4) |
-|-------|-------------|----------|---------------------------|
-| SD 1.5 (all-in-one) | ~2 GB | - | - |
-| SDXL (all-in-one) | ~6.5 GB | ~3.5 GB | - |
-| SD 3.5 Large (denoiser) | ~16 GB | ~8 GB | ~5 GB |
-| FLUX.1 [dev] (denoiser) | ~24 GB | ~12 GB | ~7 GB |
-| T5-XXL encoder | ~9.5 GB | ~4.9 GB | ~3 GB |
-| Qwen-Image (denoiser) | ~41 GB | ~20 GB | ~12 GB |
-| Z-Image (denoiser) | ~12 GB | ~6 GB | ~4 GB |
-| FLUX.2 [dev] (denoiser) | ~64 GB | ~32 GB | ~18 GB |
-| LoRA | 5-500 MB | | |
-| ControlNet (SDXL / FLUX.1) | 1.2-3.5 GB | | |
+The parts run one after another, so they need not be on the GPU together. ComfyUI and diffusers move out whatever is idle. What has to fit is the largest single part plus working memory, which grows with resolution and batch size. That is how a 12 GB card runs FLUX.1 [dev]: a 12 GB fp8 denoiser, part of it streamed from system memory, or a 7 GB 4-bit one entirely on the card.
 
-The weights don't all need to be on the GPU at once. The text encoder, denoiser, and VAE run one after another, and ComfyUI and diffusers offload whichever component is idle. That is how a 12 GB card runs FLUX.1 [dev] in fp8. See [Optimization & Performance](optimization-guide.html) for offloading and other VRAM tactics.
+Quantized sizes, in GB, for the denoisers people most often shrink:
+
+| Denoiser | 16-bit | 8-bit | about 4-bit |
+|---|---|---|---|
+| Z-Image Turbo | 12.3 | 6.2 | 4.5 (NVFP4) |
+| FLUX 3 Image Klein | 11.1 | 5.8 | 5.3 (NVFP4) |
+| Krea 2 | 26.3 | 13.1 | 7.7 (NVFP4) |
+| Qwen-Image-2.1 | 14.2 | 7.3 | |
+| Qwen-Image-2512 | 40.9 | 20.4 | about 12 (GGUF Q4) |
+| FLUX.1 [dev] | 23.8 | about 12 | about 7 (GGUF Q4) |
+
+Add-ons are smaller: a LoRA is 5 MB to about 1 GB, and a ControlNet for SDXL or FLUX.1 is 1.2 to 3.5 GB. See [Optimization](optimization-guide.html) for offloading and the speed cost of each option.
 
 ## Organizing Model Files
 
@@ -275,7 +361,7 @@ ComfyUI's default layout, which other tools largely mirror:
 ```
 models/
 ├── checkpoints/       # All-in-one SD 1.5 / SDXL checkpoints
-├── diffusion_models/  # Standalone denoisers: FLUX, SD 3.5, Qwen-Image, Z-Image, Wan
+├── diffusion_models/  # Standalone denoisers: FLUX, Qwen-Image, Z-Image, Wan
 │                      #   (older name: unet/)
 ├── text_encoders/     # CLIP-L, CLIP-G, T5-XXL, Qwen, Mistral encoders (older name: clip/)
 ├── vae/               # Standalone VAEs
@@ -290,32 +376,19 @@ Put the family and precision in filenames (for example `detailer_lora_sdxl.safet
 
 ## Choosing Components
 
-Start with a base model that fits your content and hardware, and add components only when a specific need comes up:
+Start with the bare base model and add one thing at a time, in this order. Each step has a cost, and the prompt is free.
 
-```mermaid
-flowchart TD
-    Start["Pick a base model<br/>(content + VRAM)"] --> Q1{"Specific style or<br/>character needed?"}
-    Q1 -->|Yes| LoRA["Add LoRA(s)<br/>matching the family"]
-    Q1 -->|No| Q2
-    LoRA --> Q2{"Exact pose or<br/>layout needed?"}
-    Q2 -->|Yes| CN["Add ControlNet"]
-    Q2 -->|No| Q3
-    CN --> Q3{"Have a reference image<br/>for style / identity?"}
-    Q3 -->|Yes| IP["Image adapter<br/>or edit model"]
-    Q3 -->|No| Q4
-    IP --> Q4{"Too slow or<br/>out of memory?"}
-    Q4 -->|Yes| Opt["Quantized variant,<br/>distilled / turbo model,<br/>offloading"]
-    Q4 -->|No| Gen["Generate"]
-    Opt --> Gen
-```
+| If the picture lacks | Add |
+|---|---|
+| A particular style or character | A LoRA made for the family |
+| An exact pose or layout | A ControlNet, or bounding boxes on models that accept them |
+| The look or identity of a reference image | An image adapter, or a model that edits |
+| Speed, or room in memory | A distilled version, a quantized build, or offloading |
 
-## See Also
+## See also
 
-- [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html) - How latent diffusion works
-- [Base Models Comparison](base-models-comparison.html) - Family-by-family comparison
-- [FLUX Guide](flux-guide.html) - FLUX.1 and FLUX.2 in detail
-- [LoRA Training](lora-training.html) - Training your own LoRAs
-- [ControlNet](controlnet.html) - Structural control in depth
-- [ComfyUI Guide](comfyui-guide.html) - Wiring these components together in node workflows
-- [Model Compression](model-compression.html) - How quantized variants are produced
-- [AI/ML Documentation Hub](./) - Complete AI/ML documentation index
+- [Base Models Compared](base-models-comparison.html): which family to choose
+- [Diffusion Fundamentals](stable-diffusion-fundamentals.html): what the denoiser does
+- [ComfyUI](comfyui-guide.html): wiring these parts together
+- [LoRA Training](lora-training.html): making your own
+- [Model Compression](model-compression.html): how the smaller builds are made

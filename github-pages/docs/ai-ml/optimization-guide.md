@@ -1,173 +1,191 @@
 ---
 layout: docs
 title: "AI/ML: Optimization & Performance"
-description: "Fitting and speeding up diffusion and LLM inference: memory budgeting, precision and quantization formats, attention kernels, offloading, compilation, step distillation and caching, speculative decoding, and batching."
+description: "Making image, video and language models fit on a GPU and run faster: finding the bottleneck, memory arithmetic, quantized formats, offloading, attention kernels, compilation and step reduction."
 permalink: /docs/ai-ml/optimization-guide.html
 ---
 
-This page is a practical reference for two questions about running generative models: *how do I make it fit in memory?* and *how do I make it faster?* It covers diffusion image and video models and large language models (LLMs). Topics include how to estimate a memory budget, numeric precision and quantization formats, memory-reduction techniques (efficient attention, tiling, offloading, KV-cache management), speed techniques (compilation, optimized runtimes, step distillation, caching, speculative decoding), and batching for throughput. Training-time compression methods such as pruning, distillation, and QAT are covered in [Model Compression](model-compression.html).
+Two questions cover most work on running generative models: how do I make it fit, and how do I make it faster? After this page you should be able to answer the first with arithmetic before downloading anything, and to pick the right technique for the second by knowing which resource is running out. It treats diffusion models in depth and language models on your own machine. Serving a language model to many users is covered in [Inference & Serving](../llm/inference.html), and methods that change the model itself in [Model Compression](model-compression.html).
 
 ## Diagnosing the Bottleneck
 
-Nearly every performance problem comes down to one of three limits:
+Every performance problem is one of three:
 
-| Limit | Symptom | Typical workloads | Levers |
-|-------|---------|-------------------|--------|
-| **Memory capacity** | Out-of-memory (OOM) error | Large models on consumer GPUs; long LLM contexts | Quantize, offload, tile, shrink the KV cache |
-| **Memory bandwidth** | GPU "busy" but tensor cores mostly idle | LLM token generation (decode) at small batch sizes | Fewer bytes per weight (quantization), batching, speculative decoding |
-| **Compute** | Tensor cores saturated | Diffusion denoising, LLM prompt processing (prefill), large batches | Lower-precision math (FP8/FP4), fewer steps, caching, compilation |
+| What runs out | Symptom | Typical case | What helps |
+|---------------|---------|--------------|------------|
+| **Memory capacity** | Out-of-memory error, or a sudden tenfold slowdown as weights spill to system RAM | A large model on a consumer card | Fewer bits, offloading, tiling |
+| **Memory bandwidth** | GPU shows 100% busy but draws little power | A language model writing one reply | Fewer bytes per weight, batching, speculative decoding |
+| **Compute** | GPU busy at full power | Diffusion sampling, reading long prompts | Fewer steps, low-precision math, compilation |
 
-The order of work is **make it fit, then make it fast**. A model that doesn't fit has no latency to optimize. Once it fits, measure before changing anything. `torch.cuda.max_memory_allocated()`, `nvidia-smi`, and a profiler (PyTorch Profiler, Nsight Systems) tell you which limit you are actually hitting.
+The distinction decides what works. Storing weights in 4 bits and unpacking them to 16 for the arithmetic makes a language model about 2.5 times faster, because it was waiting for memory. The same trick makes a diffusion model slightly *slower*, because it was waiting for the arithmetic and now has unpacking to do as well.
 
-```mermaid
-flowchart TD
-    Start["Model won't run,<br/>or runs too slowly"] --> Fit{"Fits in VRAM?"}
-    Fit -->|No| Mem["Reduce footprint<br/>quantize -> efficient attention -> tile -> offload"]
-    Mem --> Fit
-    Fit -->|Yes| Fast{"Fast enough?"}
-    Fast -->|No| Kind{"Bottleneck?"}
-    Kind -->|"bandwidth<br/>(LLM decode)"| BW["Quantize weights, batch requests,<br/>speculative decoding"]
-    Kind -->|"compute<br/>(diffusion, prefill)"| CP["FP8/FP4 math, compile,<br/>fewer steps, step caching"]
-    BW --> Fast
-    CP --> Fast
-    Fast -->|Yes| Done["Ship it"]
-```
+Make it fit first, then make it fast, and measure in between. `torch.cuda.max_memory_allocated()` gives the memory peak and the PyTorch Profiler shows where time goes. The "GPU utilization" in `nvidia-smi` only says that some kernel was running, so read the power draw beside it.
 
 ### Estimating memory
 
-The main memory cost is the weights:
+Weights dominate:
 
 $$
 M_{\text{weights}} \approx N_{\text{params}} \times \frac{b}{8} \text{ bytes}
 $$
 
-where $b$ is bits per weight. A 12B-parameter model needs about 24 GB in BF16, 12 GB in FP8, and about 7 GB at 4.5 bits per weight. For LLMs the **KV cache** comes on top. It stores keys and values for every past token in every layer:
+with $b$ bits per weight. A 12-billion-parameter model takes 24 GB at 16 bits, 12 GB at 8 and about 7 GB at 4.5. Add working memory for activations, which grows with resolution and batch size, and about 1 GB for the driver and allocator.
 
-$$
-M_{\text{KV}} = 2 \times L \times H_{\text{kv}} \times d_{\text{head}} \times T \times B \times \text{bytes per element}
-$$
-
-for $L$ layers, $H_{\text{kv}}$ key/value heads, head dimension $d_{\text{head}}$, context length $T$, and batch size $B$. Take Llama 3.1 8B ($L = 32$, $H_{\text{kv}} = 8$, $d_{\text{head}} = 128$) in BF16. That is 128 KiB per token, so a single 128K-token context needs about 16 GiB of KV cache, which is more than the 8B weights themselves. Activations, the CUDA context, and allocator fragmentation add a further 10-30%.
+A language model also keeps a **KV cache**, two vectors per layer for every token in the context. Llama 3.1 8B uses 128 KiB per token at 16 bits, so a full 128K-token context takes 16 GiB, as much as the weights. [The KV cache](../llm/inference.html#the-kv-cache) derives this.
 
 ### Estimating LLM decode speed
 
-When generating one token at a time, every weight has to be read from memory once per token. At batch size 1 this gives an upper bound on speed:
+Writing one token means reading every weight once. At batch size 1 that gives an upper bound:
 
 $$
 \text{tokens/s} \lesssim \frac{\text{memory bandwidth}}{M_{\text{weights}}}
 $$
 
-An 8B model at ~4.5 bits per weight (~4.5 GB) on a GPU with 1 TB/s of bandwidth tops out near 220 tokens/s. The same model on a dual-channel DDR5 desktop CPU (~80 GB/s) tops out near 18 tokens/s. This is why quantization speeds up local LLMs even though it adds arithmetic, and why offloading layers to system RAM slows them down so sharply.
+An 8B model at 4.9 bits is 4.9 GB. On a GPU with 1 TB/s the limit is about 200 tokens per second; on a desktop CPU with 80 GB/s it is 16. Measurements follow the rule closely:
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 330" role="img" aria-label="Milliseconds per generated token against model file size for eight quantization levels of Llama 3.1 8B">
+  <path class="grid" d="M60 280.0H700"/>
+  <text class="t2" x="52" y="284" text-anchor="end">0</text>
+  <path class="grid" d="M60 210.6H700"/>
+  <text class="t2" x="52" y="214.6" text-anchor="end">10</text>
+  <path class="grid" d="M60 141.1H700"/>
+  <text class="t2" x="52" y="145.1" text-anchor="end">20</text>
+  <path class="grid" d="M60 71.7H700"/>
+  <text class="t2" x="52" y="75.67" text-anchor="end">30</text>
+  <text class="t2" x="60" y="298" text-anchor="middle">0</text>
+  <text class="t2" x="220" y="298" text-anchor="middle">4</text>
+  <text class="t2" x="380" y="298" text-anchor="middle">8</text>
+  <text class="t2" x="540" y="298" text-anchor="middle">12</text>
+  <text class="t2" x="700" y="298" text-anchor="middle">16</text>
+  <text class="t2" x="380" y="322" text-anchor="middle">weights (GiB)</text>
+  <text class="t2" x="8" y="18">milliseconds per token</text>
+  <path class="s4 dash" d="M60.0 248.5L700.0 28.8"/>
+  <circle class="f1" cx="156.8" cy="191.01" r="5"/>
+  <text x="148.8" y="177" text-anchor="middle">IQ2_XS: 78</text>
+  <circle class="f1" cx="178" cy="193.03" r="5"/>
+  <circle class="f1" cx="209.6" cy="183.12" r="5"/>
+  <circle class="f1" cx="243.2" cy="183.46" r="5"/>
+  <text x="247.2" y="207.5" text-anchor="start">Q4_K_M: 72</text>
+  <circle class="f1" cx="273.2" cy="176.71" r="5"/>
+  <circle class="f1" cx="305.6" cy="161.64" r="5"/>
+  <text x="295.6" y="153.6" text-anchor="end">Q6_K: 59 tokens/s</text>
+  <circle class="f1" cx="378" cy="143.65" r="5"/>
+  <text x="368" y="135.6" text-anchor="end">Q8_0: 51 tokens/s</text>
+  <circle class="f1" cx="658.4" cy="41.932" r="5"/>
+  <text x="648.4" y="33.93" text-anchor="end">F16: 29 tokens/s</text>
+</svg>
+<figcaption>Llama 3.1 8B at eight quantization levels, from the <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md">llama.cpp benchmark table</a>. From F16 to Q4 the time per token falls along a straight line (fitted: 4.5 ms fixed cost plus 2.0 ms per GiB read). Below about 4 GiB the points leave the line: unpacking the more elaborate formats now costs as much as the reading they save.</figcaption>
+</figure>
+
+The fitted slope corresponds to about 540 GB/s of effective bandwidth.
 
 ## Numeric Precision and Quantization
 
-Storing each number in fewer bits shrinks the model. On hardware with native low-precision tensor cores, it also speeds up the math. The cost is rounding error, which is negligible at 16 and 8 bits and noticeable, depending on the method, at 4 bits and below.
+[Model Compression](model-compression.html#quantization) explains how quantization works and draws the [number formats](model-compression.html#number-formats). This section is about choosing one to run.
 
-### Floating-point formats
+What a format does for speed depends on whether the GPU can multiply in it directly:
 
-| Format | Bits (sign/exp/mantissa) | Dynamic range | Native tensor-core support (NVIDIA) | Typical use |
-|--------|--------------------------|---------------|-------------------------------------|-------------|
-| FP32 | 1/8/23 | Wide | All | Master weights, optimizer state, reductions |
-| TF32 | 1/8/10 (in a 32-bit slot) | FP32 range | Ampere+ | Transparent FP32-matmul speedup |
-| FP16 | 1/5/10 | Narrow (max 65504) | Volta+ | Inference; training needs loss scaling |
-| BF16 | 1/8/7 | FP32 range | Ampere+ | The default for training and inference |
-| FP8 E4M3 / E5M2 | 1/4/3, 1/5/2 | Narrow, needs scaling | Ada, Hopper, Blackwell | Inference weights and activations; FP8 training |
-| FP4 E2M1 (MXFP4, NVFP4) | 1/2/1 + block scale | Needs per-block scale | Blackwell | 4-bit inference with native FP4 math |
+| Format | Native matrix math on NVIDIA from | Otherwise |
+|--------|-----------------------------------|-----------|
+| BF16 | Ampere (RTX 30, A100) | Use FP16 |
+| INT8 | Turing (RTX 20) | |
+| FP8 | Ada, Hopper (RTX 40, H100) | Saves memory only; unpacked to 16 bits to compute |
+| MXFP4, NVFP4 | Blackwell (RTX 50, B200) | Saves memory only |
 
-- **FP16 vs. BF16.** Both halve memory compared with FP32. FP16 has more mantissa bits but overflows easily, so large activations become `inf` or `NaN`. This is the cause of the well-known black images from the SDXL VAE in FP16. BF16 keeps FP32's exponent range, rarely overflows, and is the right default on Ampere and newer GPUs.
-- **FP8.** E4M3 (more precision) is used for weights and activations, and E5M2 (more range) for gradients. FP8 needs a scale factor per tensor, channel, or block. On Ada, Hopper, and Blackwell, FP8 matmuls run at about twice BF16 throughput. On older GPUs, FP8 weights save memory but are upcast before computing.
-- **FP4 microscaling.** MXFP4 (OCP standard: 32-element blocks, power-of-two scale) and NVIDIA's NVFP4 (16-element blocks, FP8 scale) store 4-bit values that share a scale per block. Blackwell tensor cores compute on them directly, so FP4 is both smaller and faster there. The format details are in [Model Compression](model-compression.html#number-formats).
-
-### How integer quantization works
-
-A value $x$ is stored as an integer $q$ with a scale $s$ and optional zero-point $z$:
-
-$$
-q = \mathrm{round}\!\left(\frac{x}{s}\right) + z, \qquad \hat{x} = s\,(q - z)
-$$
-
-The difference $x - \hat{x}$ is the quantization error. The main design choice is **granularity**. One scale for the whole tensor lets a single outlier waste most of the range. Per-channel scales, or per-group scales over blocks of 32-128 weights, track local magnitude much better, and every modern 4-bit scheme uses them. Most models you download were quantized **post-training** (PTQ). **Quantization-aware training** (QAT) gives better 4-bit quality but needs a training run, and some model families now ship official QAT checkpoints.
+FP16 has the same size as BF16 but overflows above 65,504. That is the cause of the black images some VAEs produce in FP16, notably SDXL's.
 
 ### LLM quantization formats
 
-| Format | Typical bits | How scales are chosen | Runs on | Main tooling |
-|--------|--------------|-----------------------|---------|--------------|
-| **GGUF** (k-quants, i-quants) | 1.5-8 | Block-wise; optional importance matrix (imatrix) from calibration text | CPU, Apple Silicon, CUDA/ROCm/Vulkan GPUs | llama.cpp, Ollama, LM Studio |
-| **GPTQ** | 3-4 (8) | Layer-wise error compensation using second-order (Hessian) information | GPU | vLLM, SGLang, transformers; created with LLM Compressor / GPTQModel |
-| **AWQ** | 4 | Rescales salient channels (those that see large activations) before rounding | GPU | vLLM, SGLang, TensorRT-LLM |
-| **bitsandbytes NF4 / int8** | 4 / 8 | NormalFloat4 codebook + double quantization; quantized at load time | GPU | transformers; QLoRA fine-tuning |
-| **FP8 (W8A8)** | 8 | Per-tensor or per-channel scales, dynamic per-token activations | Ada / Hopper / Blackwell | vLLM, SGLang, TensorRT-LLM |
-| **MXFP4 / NVFP4** | 4 | Hardware block scaling | Blackwell (MXFP4 also AMD MI350) | vLLM, SGLang, TensorRT-LLM |
-| **EXL3** | 1.5-8 | Trellis-coded quantization (from QTIP) | NVIDIA GPU | ExLlamaV3, TabbyAPI |
+| Format | Bits | How it keeps quality | Use it with |
+|--------|------|----------------------|-------------|
+| **GGUF** | 2 to 8 | Small blocks; important tensors get more bits; optional importance matrix from sample text | llama.cpp, Ollama, LM Studio, on GPU, CPU or both |
+| **AWQ, GPTQ** | 4 | Calibrated on a few hundred samples to protect the weights that matter | vLLM, SGLang |
+| **bitsandbytes NF4** | 4 | Levels spaced for bell-shaped weights; quantizes at load time | transformers, diffusers, QLoRA training |
+| **FP8** | 8 | Scales per channel | vLLM, SGLang, TensorRT-LLM on RTX 40 / H100 or newer |
+| **NVFP4, MXFP4** | 4 | A scale per 16 or 32 weights, in hardware | The same, on Blackwell |
+| **EXL3** | 1.5 to 8 | Trellis-coded quantization | ExLlamaV3 on NVIDIA |
 
-- **GGUF** is the single-file container used by **llama.cpp** and everything built on it. K-quants such as `Q4_K_M` and `Q5_K_M` quantize in small blocks and keep sensitive tensors at higher precision. I-quants (`IQ2_XS` to `IQ4_XS`) use lattice codebooks for better quality below 4 bits, especially with an imatrix. GGUF's main strength is **partial offload**: `-ngl` / `n_gpu_layers` puts as many layers on the GPU as fit and runs the rest on the CPU.
-- **GPTQ and AWQ** are the standard GPU formats for data-center serving. Their accuracy at 4-bit is similar. AWQ is simpler and needs less calibration.
-- **bitsandbytes NF4** quantizes when the model is loaded, with no calibration file. It is the basis of **QLoRA**, where a frozen NF4 base plus BF16 LoRA adapters allowed fine-tuning a 65B model on a single 48 GB GPU in the original paper.
+#### Choosing a GGUF level
 
-#### Choosing a GGUF quant level
+Sizes are measured for Llama 3.1 8B by the llama.cpp project. The quality column is a rule of thumb; small models lose more than large ones, so test on your own task.
 
-| Quant | Approx. bits/weight | Size vs. FP16 | Quality |
-|-------|---------------------|---------------|---------|
-| `Q8_0` | 8.5 | ~53% | Practically lossless |
-| `Q6_K` | 6.6 | ~41% | Indistinguishable in most use |
-| `Q5_K_M` | 5.7 | ~36% | Excellent |
-| `Q4_K_M` | 4.8 | ~30% | Very good; the usual default |
-| `IQ3_M` / `Q3_K_M` | 3.7-3.9 | ~24% | Noticeable loss; prefer a smaller model at 4-bit if one exists |
-| `IQ2_XS` / `Q2_K` | 2.3-3.0 | ~16-19% | Large loss; last resort for very large models |
+| Level | Bits per weight | Size against F16 | Quality |
+|-------|-----------------|------------------|---------|
+| `Q8_0` | 8.5 | 53% | Practically lossless |
+| `Q6_K` | 6.6 | 41% | Hard to tell apart |
+| `Q5_K_M` | 5.7 | 36% | Very good |
+| `Q4_K_M` | 4.9 | 31% | Good; the usual default |
+| `Q3_K_M`, `IQ3_M` | 4.0, 3.8 | 24 to 25% | Noticeable loss |
+| `Q2_K`, `IQ2_XS` | 3.2, 2.6 | 16 to 20% | Large loss; last resort |
 
-Quality falls off steeply below about 4 bits per weight, and small models lose more than large ones. A larger model at 4-bit usually beats a smaller model at 8-bit for the same memory, down to about 3 bits.
+For a fixed amount of memory, a larger model at 4 bits usually beats a smaller one at 8. Below about 3 bits that stops being true.
 
 ### Quantization for diffusion models
 
-Diffusion models use the same ideas with their own conventions:
+- **FP8** halves the denoiser with almost no visible change, and on RTX 40 cards and newer it can also run faster. It is the default choice when it fits. "Scaled" FP8 files carry a scale per tensor and keep more quality than a plain cast.
+- **GGUF** (`Q8_0` to `Q4`) goes smaller and runs on any GPU through the ComfyUI-GGUF nodes. It saves memory, not time, because the weights are unpacked at every step. Low levels first damage fine texture and small lettering.
+- **Native 4-bit math** saves both. NVFP4 checkpoints do this on Blackwell. **SVDQuant**, run by the Nunchaku engine, also does it with INT4 on older RTX cards: it puts the hardest-to-quantize part of each layer in a small 16-bit side branch. Its [paper](https://arxiv.org/abs/2411.05007) reports 3.5 times less memory for FLUX.1 and three times the speed of ordinary 4-bit weights on a laptop RTX 4090.
+- **The text encoder** is often as large as the denoiser and runs once per prompt. Quantize it or move it off the GPU before touching the denoiser.
 
-- **FP8** (`fp8_e4m3fn`, including "scaled" variants with per-tensor scales) is the most common diffusion quantization. It halves the denoiser with almost no visible change and runs faster on Ada, Hopper, and Blackwell.
-- **GGUF** (`Q8_0` down to `Q3_K`) makes 12B-32B models such as FLUX.1, FLUX.2, and Qwen-Image usable on 8-16 GB cards through ComfyUI-GGUF. It is a memory saving, not a speedup, because weights are dequantized on the fly. Lower levels soften fine texture and small text.
-- **4-bit compute formats.** **SVDQuant** (served by the Nunchaku engine) quantizes both weights and activations to 4 bits. It moves outliers into a small 16-bit low-rank branch and runs real 4-bit kernels: INT4 on RTX 30/40-series, NVFP4 on Blackwell. For FLUX.1 it reports about 3.5x less memory and about 3x speedup over an NF4 weight-only baseline on an RTX 4090. ComfyUI also loads NVFP4 checkpoints natively on Blackwell.
-- **Text encoders.** T5-XXL (FLUX.1, SD 3.5) and the LLM encoders of FLUX.2 (24B Mistral Small), Qwen-Image, and Z-Image are large. Quantizing the encoder to FP8 or GGUF, or offloading it after encoding, often frees more VRAM than quantizing the denoiser. The encoder runs once per prompt.
-
-In diffusers, the same backends are available through `PipelineQuantizationConfig` / `BitsAndBytesConfig` / `TorchAoConfig` at load time, and FP8 storage with BF16 compute through layerwise casting (see [Offloading](#offloading-and-layerwise-casting)).
+[Model Types](model-types.html#memory-requirements) lists the actual sizes per model.
 
 ## Reducing Memory
 
-These techniques shrink everything other than the weight bits: attention buffers, activations, and the cost of keeping every component on the GPU at once. Most of them **trade speed for memory**.
-
-### Efficient attention kernels
-
-Standard attention builds an $N \times N$ score matrix for $N$ tokens or image patches. At 1024x1024 a FLUX-class model attends over 4096 image tokens plus text tokens, and video models attend over tens of thousands. **FlashAttention** tiles the computation, fuses the softmax into the matmuls, and never stores the full matrix. Memory then grows *linearly* with sequence length, and it also runs faster because it makes fewer trips to memory.
-
-| Kernel | Hardware | Notes |
-|--------|----------|-------|
-| PyTorch SDPA (`scaled_dot_product_attention`) | Any | Built-in dispatcher; picks FlashAttention-2, memory-efficient, or cuDNN backends automatically. On by default in diffusers and transformers |
-| FlashAttention-2 | Ampere+ | `flash-attn` package; `attn_implementation="flash_attention_2"` in transformers |
-| FlashAttention-3 | Hopper | Uses Hopper asynchrony and supports FP8 |
-| FlashAttention-4 | Hopper, Blackwell | Written in CuTe DSL; up to ~1.3x over cuDNN on B200 in BF16 |
-| SageAttention 2 / 3 | Ampere+ / Blackwell (v3, FP4) | *Quantized* attention (INT8/FP8, or FP4 in v3); 2-5x faster than FlashAttention with small quality impact; popular for FLUX and video models in ComfyUI |
-| xFormers | Older stacks | Largely superseded by SDPA |
-
-**Attention slicing** (`pipe.enable_attention_slicing()`) computes attention a few rows at a time. It dates from before memory-efficient kernels were common, and with SDPA it usually just makes things slower. Use it only as a last resort on very old stacks.
-
-### Tiled VAE and tiled diffusion
-
-Decoding latents to pixels multiplies the spatial size by 8 in each dimension, so the **VAE decode** is often the memory peak at high resolution, and even more so for video. Tiled decoding processes overlapping tiles:
-
-```python
-pipe.vae.enable_tiling()     # decode in overlapping tiles: the standard high-res OOM fix
-pipe.vae.enable_slicing()    # decode a batch one image at a time
-```
-
-**Tiled diffusion** (MultiDiffusion, Mixture of Diffusers, Ultimate SD Upscale) applies the same idea to the denoising loop. It generates large images tile by tile and blends the overlaps. This is the usual basis for upscaling well past a model's native resolution (see [Advanced Techniques](advanced-techniques.html)).
-
 ### Offloading and layerwise casting
 
-When the weights don't fit, keep idle parts in system RAM and move them to the GPU only when needed. Diffusers offers several granularities:
+A diffusion pipeline is several models that run one after another, so they need not be in GPU memory together.
 
-| Method | What moves | Speed cost | When to use |
-|--------|-----------|------------|-------------|
-| `pipe.enable_model_cpu_offload()` | Whole components (text encoder, denoiser, VAE) around their use | Small | Slightly VRAM-bound; the usual default |
-| `model.enable_group_offload(..., use_stream=True)` | Groups of layers, prefetched on a CUDA stream so transfers overlap compute | Moderate | Denoiser alone doesn't fit; much faster than sequential |
-| `pipe.enable_sequential_cpu_offload()` | Individual layers, synchronously | Large | Last resort for tiny VRAM |
-| `model.enable_layerwise_casting(storage_dtype=torch.float8_e4m3fn, compute_dtype=torch.bfloat16)` | Nothing; weights are *stored* in FP8 and upcast per layer | Small | Halve weight memory on GPUs without FP8 math |
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 330" role="img" aria-label="GPU memory held over the three stages of a FLUX.1 dev run under three loading policies">
+  <text class="t2" x="190" y="18" text-anchor="middle">encode prompt</text>
+  <text class="t2" x="420" y="18" text-anchor="middle">denoise (28 steps)</text>
+  <text class="t2" x="645" y="18" text-anchor="middle">decode</text>
+  <rect class="w1" x="131" y="57.28" width="118" height="57.12"/>
+  <rect class="w2" x="131" y="33.28" width="118" height="24"/>
+  <rect class="w4" x="131" y="31.28" width="118" height="2"/>
+  <rect class="w1" x="251" y="57.28" width="338" height="57.12"/>
+  <rect class="w2" x="251" y="33.28" width="338" height="24"/>
+  <rect class="w4" x="251" y="31.28" width="338" height="2"/>
+  <rect class="w1" x="591" y="57.28" width="108" height="57.12"/>
+  <rect class="w2" x="591" y="33.28" width="108" height="24"/>
+  <rect class="w4" x="591" y="31.28" width="108" height="2"/>
+  <path class="axis" d="M130 114.39999999999999H700"/>
+  <path class="sa dash" d="M130 56.8H700"/>
+  <text class="th" x="120" y="84.4" text-anchor="end">All resident</text>
+  <text class="t2" x="120" y="102.4" text-anchor="end">peak 34 GB</text>
+  <text x="420" y="90.4" text-anchor="middle">transformer 23.8</text>
+  <text x="420" y="50.2" text-anchor="middle">text encoders 10.0</text>
+  <rect class="w2" x="131" y="188.8" width="118" height="24"/>
+  <rect class="w1" x="251" y="155.68" width="338" height="57.12"/>
+  <rect class="w4" x="591" y="210.8" width="108" height="2"/>
+  <path class="axis" d="M130 212.79999999999998H700"/>
+  <path class="sa dash" d="M130 155.2H700"/>
+  <text class="th" x="120" y="182.8" text-anchor="end">Component offload</text>
+  <text class="t2" x="120" y="200.8" text-anchor="end">peak 24 GB</text>
+  <text x="420" y="188.8" text-anchor="middle">transformer 23.8</text>
+  <text x="190" y="204.4" text-anchor="middle">encoders</text>
+  <rect class="w2" x="131" y="299.2" width="118" height="12"/>
+  <rect class="w1" x="251" y="282.64" width="338" height="28.56"/>
+  <rect class="w4" x="591" y="309.2" width="108" height="2"/>
+  <path class="axis" d="M130 311.2H700"/>
+  <path class="sa dash" d="M130 253.6H700"/>
+  <text class="th" x="120" y="281.2" text-anchor="end">Offload + FP8</text>
+  <text class="t2" x="120" y="299.2" text-anchor="end">peak 12 GB</text>
+  <text x="420" y="301.6" text-anchor="middle">transformer 11.9</text>
+  <text class="t2" x="700" y="248.6" text-anchor="end">24 GB</text>
+</svg>
+<figcaption>Weights held on the GPU during one FLUX.1 [dev] image, drawn to scale (dashed line: 24 GB). The parts never run at the same moment, so the peak can be the largest part rather than the sum. Working memory, a few GB more, is not drawn, and the 23.8 GB transformer still does not quite fit a 24 GB card.</figcaption>
+</figure>
+
+Diffusers offers this at several granularities:
+
+| Method | What moves | Cost |
+|--------|-----------|------|
+| `pipe.enable_model_cpu_offload()` | Whole components | A few transfers per image |
+| `transformer.enable_group_offload(..., use_stream=True)` | Groups of layers, prefetched while the previous group computes | Moderate; for when the denoiser alone is too big |
+| `pipe.enable_sequential_cpu_offload()` | One layer at a time | Very slow; last resort |
+| `transformer.enable_layerwise_casting(...)` | Nothing; stores FP8, computes in BF16 | Small |
 
 ```python
 import torch
@@ -177,212 +195,203 @@ pipe = FluxPipeline.from_pretrained("black-forest-labs/FLUX.1-dev", torch_dtype=
 pipe.transformer.enable_layerwise_casting(
     storage_dtype=torch.float8_e4m3fn, compute_dtype=torch.bfloat16
 )
-pipe.enable_model_cpu_offload()   # text encoders, transformer, and VAE take turns on the GPU
+pipe.enable_model_cpu_offload()   # encoders, transformer and VAE take turns on the GPU
 pipe.vae.enable_tiling()
 ```
 
-**ComfyUI** manages this automatically. It loads models to the GPU on demand, evicts or partially loads them under memory pressure, and exposes `--lowvram`, `--novram`, and `--reserve-vram` flags for manual control.
+Measured on one model and one GPU, the options look like this:
 
-For **LLMs**, the equivalent is **layer offload**: llama.cpp's `-ngl`, or `device_map="auto"` with `max_memory` in transformers/accelerate, which puts leftover layers on the CPU or disk. Throughput then depends on the layers running on the slow device, because each token has to wait for them. Offload as few layers as possible, and prefer a smaller quant that fits entirely.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 350" role="img" aria-label="Seconds per image against peak memory for seven configurations of FLUX.1 dev on one H100">
+  <path class="grid" d="M105.7 30V300"/>
+  <text class="t2" x="105.7" y="318" text-anchor="middle">10</text>
+  <path class="grid" d="M220.0 30V300"/>
+  <text class="t2" x="220" y="318" text-anchor="middle">15</text>
+  <path class="grid" d="M334.3 30V300"/>
+  <text class="t2" x="334.3" y="318" text-anchor="middle">20</text>
+  <path class="grid" d="M448.6 30V300"/>
+  <text class="t2" x="448.6" y="318" text-anchor="middle">25</text>
+  <path class="grid" d="M562.9 30V300"/>
+  <text class="t2" x="562.9" y="318" text-anchor="middle">30</text>
+  <path class="grid" d="M677.1 30V300"/>
+  <text class="t2" x="677.1" y="318" text-anchor="middle">35</text>
+  <path class="grid" d="M60 300.0H700"/>
+  <text class="t2" x="52" y="304" text-anchor="end">0</text>
+  <path class="grid" d="M60 243.8H700"/>
+  <text class="t2" x="52" y="247.8" text-anchor="end">5</text>
+  <path class="grid" d="M60 187.5H700"/>
+  <text class="t2" x="52" y="191.5" text-anchor="end">10</text>
+  <path class="grid" d="M60 131.2H700"/>
+  <text class="t2" x="52" y="135.2" text-anchor="end">15</text>
+  <path class="grid" d="M60 75.0H700"/>
+  <text class="t2" x="52" y="79" text-anchor="end">20</text>
+  <text class="t2" x="380" y="342" text-anchor="middle">peak GPU memory (GB)</text>
+  <text class="t2" x="8" y="18">seconds per image (lower is better)</text>
+  <path class="edge" d="M631.4 224.6V249.4"/>
+  <circle class="f2" cx="631.43" cy="224.62" r="5"/>
+  <circle class="f1" cx="631.43" cy="249.38" r="5"/>
+  <text x="631.4" y="212.6" text-anchor="end">BF16, all on GPU</text>
+  <path class="edge" d="M396.0 58.1V89.6"/>
+  <circle class="f2" cx="396" cy="58.125" r="5"/>
+  <circle class="f1" cx="396" cy="89.625" r="5"/>
+  <text x="396" y="46.12" text-anchor="middle">BF16 + model offload</text>
+  <path class="edge" d="M156.0 162.8V189.8"/>
+  <circle class="f2" cx="156" cy="162.75" r="5"/>
+  <circle class="f1" cx="156" cy="189.75" r="5"/>
+  <text x="156" y="150.8" text-anchor="middle">NF4 + model offload</text>
+  <path class="edge" d="M220.0 218.1V243.2"/>
+  <circle class="f2" cx="220" cy="218.11" r="5"/>
+  <circle class="f1" cx="220" cy="243.21" r="5"/>
+  <text x="220" y="206.1" text-anchor="middle">NF4, all on GPU</text>
+  <text class="t2" x="641.4" y="228.6">plain</text>
+  <text class="t2" x="641.4" y="257.4">compiled</text>
+</svg>
+<figcaption>FLUX.1 [dev], 28 steps, on one H100, plotted from the <a href="https://pytorch.org/blog/torch-compile-and-diffusers-a-hands-on-guide-to-peak-performance/">PyTorch and diffusers team’s measurements</a> (July 2025). Offload saves 10 GB and triples the time. Four-bit weights save 18 GB and cost 9%. Compiled 4-bit is both smaller and faster than plain BF16.</figcaption>
+</figure>
 
-### KV-cache and context memory (LLMs)
+The lesson is general: if quantizing makes the model fit, do that before offloading. Moving 24 GB across the PCIe bus for every image costs more than the arithmetic it feeds. A server that keeps the model loaded and makes several images per prompt spreads that cost.
 
-At long contexts the KV cache can be larger than the weights (see the [estimate above](#estimating-memory)).
+**ComfyUI** manages all this by itself. Its dynamic VRAM mode loads what fits and streams the rest, and where that mode is active `--lowvram` no longer has any effect. `--reserve-vram 2` keeps 2 GB free for other programs.
 
-- **Architecture.** Grouped-query attention (GQA) shares each K/V head across several query heads, cutting the cache 4-8x compared with full multi-head attention. DeepSeek's multi-head latent attention (MLA) compresses K/V into a low-rank latent. Sliding-window or hybrid attention layers cap the cache for part of the network. These are properties of the model, so check them before you pick a model for long-context work.
-- **KV-cache quantization.** FP8 KV cache (`--kv-cache-dtype fp8` in vLLM) halves cache memory with little quality loss. llama.cpp supports `q8_0` and `q4_0` cache types.
-- **PagedAttention.** vLLM stores the cache in fixed-size pages, the way an operating system handles virtual memory. This avoids fragmentation and over-reservation and lets requests share pages for common prefixes.
-- **Prefix caching.** Reusing the KV cache for a shared system prompt or document (vLLM automatic prefix caching, SGLang RadixAttention) saves both memory and prefill compute.
+### Splitting a language model across GPU and CPU
+
+llama.cpp and its relatives can keep some layers in GPU memory and run the others from system RAM. Every token has to wait for both parts, and system RAM is about ten times slower, so the slow part dominates long before it is large.
+
+{% include lab.html id="gpu-offload" title="What the last few layers cost" caption="By default only 8 of 64 layers spill to system RAM, yet they take 60% of the time and halve the speed. Switch to Q4_K_M: now everything fits and the speed more than doubles. Then lengthen the context and watch the cache push layers off again. These are upper limits from bandwidth alone; real speeds are lower, in similar proportion." %}
+
+So choose the largest quantization that fits *entirely*, with its context, before considering a split. Recent llama.cpp versions pick the number of GPU layers automatically (`-ngl auto`). Mixture-of-experts models are the exception to the rule: each token uses only a few experts, so keeping the expert weights in system RAM (`--n-cpu-moe`) and the rest on the GPU costs far less than the same number of gigabytes in a dense model.
+
+### KV-cache and context memory
+
+Before anything else, set the context length you need rather than the model's maximum, since local runtimes may allocate the whole cache at start. After that, an 8-bit cache halves it with little quality loss (`--cache-type-k q8_0 --cache-type-v q8_0` in llama.cpp, `--kv-cache-dtype fp8` in vLLM). [Inference & Serving](../llm/inference.html#the-kv-cache) covers paging, prefix sharing and the architectures that shrink the cache.
+
+### Tiled VAE and tiled diffusion
+
+The VAE decoder works at full pixel resolution, so at high resolution, and in video, its activations can be the memory peak of the whole pipeline although its weights are tiny. `pipe.vae.enable_tiling()` (or *VAE Decode (Tiled)* in ComfyUI) decodes overlapping tiles and blends them, so memory depends on the tile instead of the image. The price is a little time and, rarely, a faint seam or tone shift.
+
+Tiled *diffusion* applies the idea to sampling itself, for upscaling beyond the size a model was trained on. See [Advanced Techniques](advanced-techniques.html#progressive-upscaling).
 
 ### Training-time levers
 
-- **Gradient checkpointing** recomputes activations during the backward pass instead of storing them. It cuts activation memory a lot for roughly 20-30% more compute, and it is standard for LoRA training on consumer GPUs.
-- **8-bit and paged optimizers** (bitsandbytes `AdamW8bit`, `PagedAdamW8bit`) quantize Adam's two moment buffers, which otherwise take twice the parameter memory in FP32.
-- **Mixed precision** (BF16 autocast with FP32 master weights) is standard. FP8 training is used in large-scale pretraining on Hopper and Blackwell.
-- **Batch size** scales activation memory linearly. It is the first thing to lower on OOM, and gradient accumulation keeps the effective batch size. See [LoRA Training](lora-training.html).
+- **Gradient checkpointing** discards most activations in the forward pass and recomputes them in the backward pass. It trades roughly one extra forward pass, about a third more compute, for a large cut in memory.
+- **8-bit optimizers** (`AdamW8bit`) shrink Adam's two moment buffers, which at 32 bits take twice the memory of the 32-bit weights.
+- **Smaller batches with gradient accumulation** keep the effective batch size while holding only one small batch at a time.
+
+[LoRA Training](lora-training.html#vram) applies these to consumer cards.
 
 ## Speeding Up Inference
 
-Once the model fits, the goal becomes latency or throughput. These techniques trade a one-time cost, some memory, or a little quality for speed.
+### Efficient attention kernels
+
+Attention compares every token with every other. Computed naively, it stores an $N \times N$ matrix per head. At 1024 × 1024 a FLUX-class model has 4,096 image tokens plus the text, and video models have tens of thousands. **FlashAttention** computes the same result in blocks and never writes the matrix to GPU memory. Memory grows linearly with length, and it is also faster, because the matrix was mostly memory traffic.
+
+You already have this: PyTorch's `scaled_dot_product_attention` picks a fused kernel automatically, and diffusers, transformers and ComfyUI all use it. Alternatives are worth trying in this order:
+
+| Kernel | Runs on | Note |
+|--------|---------|------|
+| SDPA (the default) | Everything | FlashAttention-2, cuDNN or a memory-efficient fallback |
+| FlashAttention-3 | Hopper | Asynchronous execution, FP8 support |
+| FlashAttention-4 | Blackwell, Hopper | Its [paper](https://arxiv.org/abs/2603.05451) reports up to 1.3 times cuDNN on a B200 |
+| SageAttention | Ampere and newer | *Quantized* attention, so slightly approximate; large gains on video. ComfyUI: `--use-sage-attention` |
+
+In diffusers, `pipe.transformer.set_attention_backend("flash_4_hub")` or `"sage_hub"` switches kernels without other changes. The old memory savers, attention slicing and xFormers, have no use on a current stack.
 
 ### torch.compile
 
-`torch.compile` captures the model into a graph and generates fused kernels, which removes Python overhead and extra memory traffic. It is usually 1.2-1.5x faster for diffusion transformers after warm-up. It combines well with quantization and is required for torchao's quantized kernels to reach full speed.
+`torch.compile` turns the model into fused kernels, removing Python overhead and intermediate memory traffic. For FLUX.1 [dev] on an H100 it cut an image from 6.7 to 4.5 seconds. The cost is the first call: 67 seconds to compile the whole transformer, or under 10 to compile one block and reuse it for all the identical ones, with the same final speed:
 
 ```python
-# Diffusion: compile only the repeated transformer block ("regional compilation").
-# Same runtime gain as compiling the whole model, with several times shorter compile time.
 pipe.transformer.compile_repeated_blocks(fullgraph=True)
-
-# Whole-model compile (LLMs, U-Nets)
-model = torch.compile(model, mode="max-autotune")
 ```
 
-A change in input shape (resolution, batch size) triggers a recompile unless you mark dimensions as dynamic. `mode="reduce-overhead"` uses CUDA graphs to cut kernel-launch overhead at small batch sizes, and `max-autotune` searches kernel configurations at the cost of a longer compile. `fullgraph=True` raises an error on graph breaks, which is a good way to find them.
-
-### Optimized runtimes and serving engines
-
-| Runtime | Best for | Notes |
-|---------|----------|-------|
-| **vLLM** | General LLM serving | PagedAttention, continuous batching, prefix caching, speculative decoding, broad quantization and hardware support |
-| **SGLang** | LLM serving with shared prefixes, structured output, agents | RadixAttention prefix cache; performance comparable to vLLM |
-| **TensorRT-LLM** | Highest throughput on NVIDIA | Ahead-of-time engines with FP8/NVFP4, in-flight batching; more setup |
-| **llama.cpp / Ollama / LM Studio** | Local, single-user, CPU and Apple Silicon | GGUF; partial GPU offload |
-| **TensorRT** (diffusion) | Fixed-shape production diffusion on NVIDIA | Engine built per GPU and shape range; minutes to build |
-| **ONNX Runtime** | Cross-vendor, CPU, DirectML, NPUs | Broadest portability |
-
-Hugging Face **TGI** (text-generation-inference) entered maintenance mode in December 2025, and Hugging Face now recommends vLLM or SGLang for new deployments.
+A new resolution or batch size triggers a new compilation, unless you pass `dynamic=True`. Compile for long-running services and big batches, not for a single image. `fullgraph=True` raises an error where the compiler would otherwise silently split the graph and lose the benefit.
 
 ### Fewer steps: distilled models and caching
 
-For diffusion, total cost is roughly *steps x cost per step*, and CFG doubles the cost per step. There are three ways to cut it.
+The cost of an image is *steps × passes per step × cost of a pass*. Quantization and kernels attack the last factor and win tens of percent. The first two can win a factor of ten.
 
-**1. Step-distilled models** reach a usable image in 1-8 steps:
+**Guidance distillation** removes the second pass that classifier-free guidance needs, which halves the cost (FLUX.1 [dev]). **Step distillation** trains a student to cover the whole path in 1 to 8 steps:
 
-| Method | Steps | CFG | Form |
-|--------|-------|-----|------|
-| LCM / LCM-LoRA, TCD | 4-8 | ~1-2 | LoRA for SD 1.5 / SDXL |
-| SDXL-Turbo (ADD) | 1-4 | off | Checkpoint |
-| SDXL-Lightning, Hyper-SD, DMD2 | 1-8 | off or low | LoRA or checkpoint |
-| FLUX.1 [schnell] | 1-4 | off | Checkpoint |
-| FLUX.2 [klein] (distilled), Z-Image Turbo | ~4-8 | off | Checkpoint |
-| Lightning LoRAs for Qwen-Image, Wan | 4-8 | off | LoRA |
+| Model or add-on | Steps | CFG |
+|-----------------|-------|-----|
+| SDXL-Turbo, FLUX.1 [schnell] | 1 to 4 | Off |
+| SDXL-Lightning, Hyper-SD, DMD2 (LoRA or checkpoint) | 1 to 8 | Off or low |
+| LCM-LoRA | 4 to 8 | 1 to 2 |
+| Z-Image Turbo, FLUX.2 [klein] distilled | 4 to 8 | Off |
+| Lightning LoRAs for Qwen-Image and Wan | 4 to 8 | Off |
 
-*Consistency distillation* (LCM, TCD) trains the model to map any point on a denoising trajectory directly to the same clean endpoint. *Adversarial* and *distribution-matching* distillation (ADD/LADD, DMD2) add a discriminator or a distribution-level loss so that one- or few-step outputs stay sharp. These methods lose some diversity and fine detail. **Guidance distillation** (FLUX.1 [dev]) is different: it folds CFG into a single forward pass, halving the cost per step without reducing the number of steps. Background is in [Advanced Techniques](advanced-techniques.html).
+These lose some variety between seeds and some fine detail. [Few-Step Generation](advanced-techniques.html#few-step-generation) explains how they are trained and lets you try the effect.
 
-**2. Step caching** exploits the fact that a diffusion transformer's internal features change little between neighboring steps. It skips most blocks on some steps and reuses cached residuals. These methods need no training and give roughly 1.5-2x speedups, with a quality threshold you tune:
+**Step caching** needs no new model. Neighboring steps of a diffusion transformer compute nearly the same thing, so when a cheap test says little has changed, the expensive blocks are skipped and the previous result is reused:
 
-| Method | Skip decision |
-|--------|---------------|
-| TeaCache | Change in timestep-modulated input exceeds a threshold |
-| First Block Cache | Change in the first block's output is small, so the rest are reused |
-| MagCache | Accumulated residual-magnitude error budget |
-| TaylorSeer | Predicts skipped features with a Taylor expansion |
+| Method | The cheap test |
+|--------|----------------|
+| TeaCache | Accumulated change in the timestep-modulated input |
+| First Block Cache | Change in the output of the first block |
+| MagCache | An error budget from precomputed residual magnitudes |
+| TaylorSeer | No test: extrapolates the skipped features from recent ones |
 
 ```python
 from diffusers.hooks import apply_first_block_cache, FirstBlockCacheConfig
-apply_first_block_cache(pipe.transformer, FirstBlockCacheConfig(threshold=0.2))
+
+apply_first_block_cache(pipe.transformer, FirstBlockCacheConfig(threshold=0.08))
 ```
 
-ComfyUI exposes the same ideas through nodes (built-in *EasyCache*, TeaCache, and WaveSpeed First Block Cache custom nodes).
+The threshold trades detail for speed. The library default is a cautious 0.05; compare a few seeds at each setting before going higher. Caching helps long schedules most. It does almost nothing for a 4-step model, whose steps have nothing in common to reuse, so choose one or the other.
 
-**3. Token merging (ToMe)** reduces the number of tokens that attention has to process in U-Net models by merging similar ones. It gives a moderate speedup at ratios around 0.3-0.5 and matters less for modern DiTs, where caching is more effective.
+### Speculative decoding
 
-### Speculative decoding (LLMs)
+The LLM counterpart of skipping work: a small draft model, or a small extra head on the large one, proposes several tokens, and the large model checks them all in one pass. The output distribution is unchanged. It helps when one user is waiting on an otherwise idle GPU, and fades as batches grow. [Inference & Serving](../llm/inference.html#speculative-decoding) has the arithmetic and a simulation.
 
-At small batch sizes, LLM decoding is limited by memory bandwidth and leaves compute idle. **Speculative decoding** uses that idle compute. A cheap *drafter* proposes $k$ tokens, and the target model checks all of them in one forward pass, accepting the longest correct prefix. The acceptance rule preserves the target model's output distribution exactly, so quality is unchanged.
+### Engines
 
-```mermaid
-sequenceDiagram
-    participant D as Drafter (cheap)
-    participant T as Target model
-    loop until done
-        D->>D: propose k tokens autoregressively
-        D->>T: k candidate tokens
-        T->>T: one forward pass scores all k positions
-        T-->>D: accept longest valid prefix + 1 corrected token
-    end
-```
-
-| Drafter | Extra memory | Notes |
-|---------|--------------|-------|
-| Separate small model (same tokenizer) | High | Simple; needs a well-matched small model |
-| EAGLE-3 head | Moderate | Light head trained on the target's hidden states; among the best speedups (often 2-3x) |
-| MTP (multi-token prediction) heads | Low | Built into some models (e.g. DeepSeek-V3, Qwen3-Next) |
-| N-gram / prompt lookup | None | Copies from the prompt; strong for editing, RAG, and code |
-
-The speedup shrinks as batch size grows, because compute stops being idle. Speculative decoding helps latency-sensitive, low-concurrency serving the most.
+| Engine | Choose it for |
+|--------|---------------|
+| llama.cpp, Ollama, LM Studio | One user, any hardware, models larger than the GPU |
+| vLLM, SGLang | Many users on data-center GPUs |
+| TensorRT-LLM | The most throughput on NVIDIA hardware. Since version 1.0 it runs models through PyTorch, without the ahead-of-time engine build older guides describe |
+| Nunchaku | 4-bit diffusion on RTX cards |
+| TensorRT (diffusion) | One model, fixed shapes, one GPU type |
+| ONNX Runtime | Non-NVIDIA hardware, desktop applications |
 
 ## Batching and Throughput
 
-Latency is the time for one result. Throughput is results per second across many requests. **Batching** trades a little latency for a lot of throughput, because GPUs are wide and one request rarely fills them.
+Batching raises throughput at the expense of each request's latency. For images, `num_images_per_prompt=4` shares the text encoding and fills the GPU better, so time per image falls until the GPU is saturated. Beyond that point the batch only uses more memory. Diffusion is compute-bound, so the gain is modest.
 
-### Static batching (diffusion)
-
-Generating several images in one call shares the model's memory traffic across the batch:
-
-```python
-images = pipe(prompt, num_images_per_prompt=4).images
-```
-
-Time per image falls as the batch grows until compute is saturated, and memory grows linearly. This is the right mode for bulk or offline generation. It also makes best-of-N selection cheap: generate a batch and keep the best image.
-
-### Continuous batching (LLM serving)
-
-LLM requests vary a lot in length. With a static batch, finished requests leave their slots idle until the longest one ends. **Continuous batching** (also called in-flight batching) schedules at the level of individual iterations: when a request finishes, a waiting one takes its slot on the next step.
-
-| Batch slot | t1 | t2 | t3 | t4 | t5 | t6 |
-|------------|----|----|----|----|----|----|
-| **Static**, slot 1 | A | A | idle | idle | idle | idle |
-| **Static**, slot 2 | B | B | B | B | B | B |
-| **Continuous**, slot 1 | A | A | C | C | D | D |
-| **Continuous**, slot 2 | B | B | B | B | B | B |
-
-Serving engines combine continuous batching with **chunked prefill**, which splits long prompts so they don't stall ongoing decodes, PagedAttention, and prefix caching. Together these give many times the throughput of a naive `generate()` loop. For any multi-user LLM deployment, running a real serving engine (vLLM, SGLang, TensorRT-LLM) is the most important optimization.
-
-### Choosing a strategy
-
-| Workload | Strategy |
-|----------|----------|
-| Bulk image or video generation | Large static batch, FP8 or 4-bit weights, step caching |
-| Interactive image generation | Batch of 1, distilled model, compiled denoiser |
-| Multi-user LLM serving | vLLM or SGLang, continuous batching, FP8 weights and KV cache, prefix caching |
-| Single-user local LLM | Largest quant that fits fully in VRAM, speculative decoding if supported |
+For language models it is dramatic, because a single request leaves most of the arithmetic units idle. Requests differ in length, so serving engines batch at the level of single tokens and fill a slot as soon as a request ends. [Batching](../llm/inference.html#batching) compares the two policies interactively. If several people use your model, moving from a `generate()` loop to vLLM or SGLang will do more than everything else on this page.
 
 ## Worked Recipes
 
-**FLUX.1 [dev] on a 12 GB GPU:**
-- FP8 (or GGUF `Q5_K`/`Q6_K`) transformer and FP8 T5-XXL text encoder.
-- Model CPU offload so the text encoder and VAE don't sit next to the transformer on the GPU. VAE tiling for anything above about 1.5 MP.
-- SDPA by default, or SageAttention in ComfyUI. Optionally First Block Cache or TeaCache for about 1.5x more speed.
-- On RTX 30/40/50-series, Nunchaku's 4-bit SVDQuant model is both smaller and roughly 3x faster.
+**FLUX.1 [dev] on a 12 GB card.** The transformer is 23.8 GB at 16 bits, so 8 bits (11.9 GB) leaves nothing for activations and 4 bits (about 7 GB) fits. On an RTX 30, 40 or 50 card use the SVDQuant 4-bit model, which is also the fastest option. Otherwise use GGUF `Q4` to `Q6`. Offload the text encoders after use and tile the VAE. If quality suffers, use FP8 and let ComfyUI stream the part that does not fit.
 
-**Interactive SDXL preview:**
-- SDXL fine-tune plus a DMD2 or Lightning LoRA, 4-8 steps, CFG 1, the matching sampler.
-- Keep the pipeline resident, cache prompt embeddings, and compile the U-Net with `mode="reduce-overhead"`.
+**Interactive SDXL.** A fine-tune with a DMD2 or Lightning LoRA, 4 to 8 steps, CFG 1. That is 4 to 8 passes instead of 60. Keep everything resident, cache the prompt embeddings, and compile the U-Net once the resolution is settled.
 
-**70B LLM on local hardware:**
-- `Q4_K_M` weights are about 42 GB, so a single 24 GB GPU can't hold them. On one 24 GB card, either offload about half the layers to CPU (expect single-digit tokens/s) or drop to `IQ2_XS`/`IQ3` and accept the quality loss.
-- Two 24 GB GPUs or one 48 GB GPU hold a 4-bit 70B model with room for 8K-32K of context using an 8-bit KV cache. Unified-memory machines (Apple Silicon, AMD Strix Halo) fit it at lower bandwidth.
-- In many cases a newer 27B-32B model at `Q5`/`Q6` fits entirely on one 24 GB card and is faster and just as capable. Compare against the tasks you actually run.
+**A 70B language model at home.** `Q4_K_M` is 43 GB. One 24 GB card holds about half the layers, and at DDR5 speed the other half alone takes a quarter of a second per token, so expect at most 4 tokens per second. Two 24 GB cards hold it with an 8K context and little room to spare. Machines with large unified memory (Apple silicon, AMD Strix Halo) also hold it, at their own bandwidth. Compare first with a model of about 30B that fits on one card entirely: it will be roughly ten times faster, and for many tasks as good.
 
-**Multi-user LLM serving on one data-center GPU:**
-- vLLM or SGLang with FP8 (Hopper) or NVFP4 (Blackwell) weights, FP8 KV cache, prefix caching on, and EAGLE-3 speculative decoding for latency-sensitive traffic.
-
-**LoRA training on 8-12 GB:**
-- BF16 mixed precision, gradient checkpointing, `AdamW8bit`. Load the base model in FP8 or NF4 (QLoRA-style) for large models such as FLUX.
-- Batch size 1-2 with gradient accumulation. Cache latents and text embeddings to disk. See [LoRA Training](lora-training.html).
+**LoRA training on 12 GB.** BF16, gradient checkpointing, `AdamW8bit`, batch size 1 with accumulation, latents and text embeddings cached to disk so that the VAE and encoder never load, and the base model in FP8 or NF4 if it is FLUX-sized.
 
 ## Trade-Off Summary
 
-| Technique | Saves | Costs | Quality impact |
-|-----------|-------|-------|----------------|
-| BF16/FP16 instead of FP32 | ~50% memory, time | - | Negligible |
-| FP8 weights (+ activations on Ada+) | ~50% memory; time on Ada+ | - | Negligible to minor |
-| 4-bit weights (GGUF, AWQ, GPTQ, NF4) | ~70% memory; decode time | Slower compute-bound work unless native FP4/INT4 | Minor to moderate |
-| FP4 / SVDQuant W4A4 | ~70% memory and time | Needs supported GPU/kernels | Minor to moderate |
-| Efficient attention (Flash / SDPA) | Memory and time | - | None |
-| Quantized attention (SageAttention) | Time | - | Small |
-| VAE / diffusion tiling | Peak memory | Slight time | Rare seams |
-| Model / group offload | Memory | Small to moderate time | None |
-| Sequential / layer offload to CPU | Much memory | Much time | None |
-| KV-cache FP8, PagedAttention | Memory at long context | - | Negligible |
-| Gradient checkpointing | Training memory | ~20-30% compute | None |
-| `torch.compile` | Time | Compile warm-up | None |
-| TensorRT / TensorRT-LLM | Time | Flexibility, build time | None or calibrated |
-| Step distillation | Much time | Diversity, fine detail | Minor to moderate |
-| Step caching | Time | - | Tunable, minor |
-| Speculative decoding | Latency at low concurrency | Drafter memory | None (exact) |
-| Static / continuous batching | Throughput | Per-request latency, memory | None |
+| Technique | Gains | Costs | Changes the output? |
+|-----------|-------|-------|---------------------|
+| FP8 weights | Half the memory; time too on RTX 40 / H100 and newer | | Barely |
+| 4-bit weights, unpacked to compute | About 70% of the memory; LLM decoding speed | Slightly slower diffusion | Somewhat |
+| Native 4-bit math (NVFP4, SVDQuant) | Memory and time | Specific GPUs and models | Somewhat |
+| Fused attention | Memory and time | | No |
+| Quantized attention | Time | | Slightly |
+| Component offload | Memory down to the largest part | Transfer time per image | No |
+| Layers on the CPU | Runs what otherwise would not | Most of the speed | No |
+| VAE tiling | Peak memory | A little time | Rare seams |
+| `torch.compile` | About a third less time | Compilation at first use | No |
+| Step distillation | Up to ten times less time | A different checkpoint or LoRA | Yes: less variety |
+| Step caching | Time, on long schedules | | Slightly, tunable |
+| Speculative decoding | Latency for a single user | Memory for the drafter | No |
+| Batching | Throughput | Latency, memory | No |
 
-## See Also
+## See also
 
-- [Model Compression](model-compression.html) - Pruning, distillation, quantization theory, and deployment runtimes
-- [Advanced Techniques](advanced-techniques.html) - Distillation, flow matching, and multi-stage upscaling in depth
-- [LoRA Training](lora-training.html) - Memory-efficient fine-tuning
-- [Model Types](model-types.html) - Checkpoint formats, precision variants, and component sizes
-- [Base Models Comparison](base-models-comparison.html) - VRAM budgets per model family
-- [ComfyUI Guide](comfyui-guide.html) - Applying offload, tiling, and caching in node workflows
-- [GPU Optimization](../optimization/gpu-optimization.html) - GPU architecture and kernel-level performance
-- [MLOps & Production](mlops-production.html) - Serving and operating models in production
-- [AI/ML Documentation Hub](./) - Complete AI/ML documentation index
+- [Model Compression](model-compression.html): how quantization, pruning and distillation work
+- [Inference & Serving](../llm/inference.html): capacity planning, batching and caching for language models
+- [Advanced Techniques](advanced-techniques.html): few-step methods and upscaling in depth
+- [Model Types](model-types.html): file formats and the size of every common model
+- [GPU Optimization](../optimization/gpu-optimization.html): the hardware underneath, and the roofline model

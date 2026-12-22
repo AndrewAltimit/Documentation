@@ -1,23 +1,28 @@
 ---
 layout: docs
-title: "AI/ML: SDXL Guide"
-description: "Stable Diffusion XL in depth: dual text encoders, size and crop conditioning, native resolutions, the refiner, recommended settings, and the fine-tune ecosystem."
+title: "Image Generation: SDXL"
+description: "How Stable Diffusion XL works, the settings it expects, and why it is still in daily use three years after release."
 permalink: /docs/ai-ml/sdxl-guide.html
 ---
 
-**Stable Diffusion XL (SDXL)** is a latent diffusion text-to-image model released by Stability AI in July 2023. It keeps the U-Net design of SD 1.5 but scales it roughly threefold, reads the prompt with two text encoders, conditions on image size and crop geometry, and generates natively at about one megapixel. This page covers how the architecture works, the settings it expects, the optional refiner stage, and the fine-tunes (Pony V6, Illustrious, NoobAI) built on it. For choosing between SDXL and other base models, see the [Base Models Comparison](base-models-comparison.html); for the underlying diffusion process, see [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html).
+SDXL (Stability AI, July 2023) is the last and largest of the U-Net image models, and still one of the most downloaded. Newer models follow complicated prompts and spell words far better. SDXL holds on because it fits on an 8 GB GPU, draws an image in 4 to 30 steps, and has a larger collection of LoRAs, ControlNets and fine-tunes than any newer architecture. Most anime and illustration work with open models still runs on it, through Illustrious XL and NoobAI XL.
 
-## Position in 2026
+After reading this page you should be able to set it up correctly the first time, understand its two odd features (size conditioning and the refiner), and know which fine-tune conventions apply. To compare it with other models, see [Base Models Compared](base-models-comparison.html).
 
-SDXL is no longer the most capable open image model. FLUX.1 (2024) and FLUX.2 (November 2025), Qwen-Image, and Z-Image all follow complex prompts and render text more reliably, using transformer backbones and rectified-flow training. SDXL is still widely used for three reasons:
+## Quick settings
 
-| Reason | Detail |
-|--------|--------|
-| Hardware | Runs well on 8 GB GPUs at fp16. Current flagship models need 16-24 GB or heavy quantization. |
-| Ecosystem | Has the largest collection of LoRAs, ControlNets, IP-Adapters, and full fine-tunes of any architecture after SD 1.5. |
-| Speed | A 1024×1024 image takes about 30 U-Net steps, or 4-8 steps with a distilled variant (Lightning, Hyper-SD, DMD2). |
+| Setting | Value | Why |
+|---|---|---|
+| Resolution | One of the [1 MP buckets](#resolutions-and-aspect-ratios) | Other sizes repeat or crop subjects |
+| Steps | 25-35 | Little gain past 40 with DPM++ |
+| CFG | 5-7 | 8 or more burns colours |
+| Sampler and scheduler | `dpmpp_2m` or `dpmpp_2m_sde`, `karras` | Euler a for many anime fine-tunes |
+| CLIP skip | Leave alone | SDXL already reads the second-to-last layer. "Clip skip 2" on a model card means this default |
+| Negative prompt | Short and specific | Long SD 1.5 lists help little |
+| VAE | fp16-fix, or decode in bf16 or fp32 | The original overflows in fp16 |
+| Crop conditioning | (0, 0) | Whole subject in frame |
 
-The anime and illustration community in particular still works mostly on SDXL, through Illustrious XL and NoobAI XL. The Pony line is the exception: Pony Diffusion V7 (November 2025) moved from SDXL to the AuraFlow architecture, so V6 is the last SDXL-based Pony.
+These suit base SDXL and photographic fine-tunes. If a fine-tune's model card says otherwise, follow the card.
 
 ## Architecture
 
@@ -25,7 +30,7 @@ The anime and illustration community in particular still works mostly on SDXL, t
 
 | Property | Value |
 |----------|-------|
-| Backbone | U-Net with transformer blocks, ~2.6B parameters |
+| Backbone | U-Net with 70 transformer blocks, 2.6B parameters |
 | Total base model | ~3.5B parameters (U-Net + both text encoders + VAE) |
 | Refiner | Separate ~2.3B U-Net; ~6.6B parameters for base + refiner together |
 | Text encoders | CLIP ViT-L/14 (hidden size 768) + OpenCLIP ViT-bigG/14 (hidden size 1280) |
@@ -35,11 +40,11 @@ The anime and illustration community in particular still works mostly on SDXL, t
 | Training objective | ε-prediction (noise prediction), discrete DDPM schedule |
 | Native resolution | ~1024×1024, multi-aspect buckets |
 | Checkpoint size | ~6.9 GB base, ~6.1 GB refiner (fp16 safetensors) |
-| License | CreativeML Open RAIL++-M |
+| License | CreativeML OpenRAIL++-M (commercial use allowed, with use restrictions) |
 
 ### Data Flow
 
-SDXL is a latent diffusion model. It denoises a compressed latent rather than pixels and decodes to an image only once, at the end. Both text encoders feed the U-Net's cross-attention layers. A separate global vector, which carries the pooled text embedding and the geometry values, is added to the timestep embedding.
+Both text encoders feed the U-Net's cross-attention layers. A separate global vector carries the pooled text embedding and the geometry values, and is added to the timestep embedding.
 
 ```mermaid
 flowchart TD
@@ -62,13 +67,59 @@ flowchart TD
 
 ### U-Net Changes Relative to SD 1.5
 
-The extra parameters are not spread evenly across the network. SDXL rebalances where computation happens:
+SDXL has three times the parameters of SD 1.5, and they are not spread evenly.
 
-- **Three resolution levels instead of four.** The lowest level (8× downsampling inside the U-Net) is removed.
-- **No attention at the highest resolution.** The first level has only convolutional blocks. The second and third levels contain 2 and 10 transformer blocks respectively, so most attention runs on small feature maps, where it is cheap.
-- **Larger context.** Cross-attention reads a 2048-channel context, compared with 768 in SD 1.5.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 304" role="img" aria-label="Resolution levels of the SD 1.5 and SDXL U-Nets with their transformer depth">
+  <text class="th" x="10" y="22">SD 1.5: 0.86B parameters</text>
+  <text class="t2" x="10" y="40">512 px input; 16 transformer blocks in total</text>
+  <rect class="w1" x="10" y="54" width="92.8" height="40" rx="3"/>
+  <text class="t2" x="112.8" y="71">64×64, 320 channels</text>
+  <rect class="f2" x="112.8" y="78" width="7" height="12"/>
+  <text class="t2" x="126.8" y="89">1 per attention block</text>
+  <rect class="w1" x="10" y="106" width="46.4" height="40" rx="3"/>
+  <text class="t2" x="66.4" y="123">32×32, 640 channels</text>
+  <rect class="f2" x="66.4" y="130" width="7" height="12"/>
+  <text class="t2" x="80.4" y="141">1 per attention block</text>
+  <rect class="w1" x="10" y="158" width="23.2" height="40" rx="3"/>
+  <text class="t2" x="43.2" y="175">16×16, 1280 channels</text>
+  <rect class="f2" x="43.2" y="182" width="7" height="12"/>
+  <text class="t2" x="57.2" y="193">1 per attention block</text>
+  <rect class="box" x="10" y="210" width="11.6" height="40" rx="3"/>
+  <text class="t2" x="31.6" y="227">8×8, 1280 channels</text>
+  <text class="t2" x="31.6" y="245">convolutions only</text>
+  <rect class="w3" x="10" y="262" width="11.6" height="30" rx="3"/>
+  <text class="t2" x="31.6" y="282">middle: 1 transformer block</text>
+  <text class="th" x="330" y="22">SDXL: 2.6B parameters</text>
+  <text class="t2" x="330" y="40">1024 px input; 70 transformer blocks in total</text>
+  <rect class="box" x="330" y="54" width="185.6" height="40" rx="3"/>
+  <text class="t2" x="525.6" y="71">128×128, 320 channels</text>
+  <text class="t2" x="525.6" y="89">convolutions only</text>
+  <rect class="w1" x="330" y="106" width="92.8" height="40" rx="3"/>
+  <text class="t2" x="432.8" y="123">64×64, 640 channels</text>
+  <rect class="f2" x="432.8" y="130" width="7" height="12"/>
+  <rect class="f2" x="441.8" y="130" width="7" height="12"/>
+  <text class="t2" x="455.8" y="141">2 per attention block</text>
+  <rect class="w1" x="330" y="158" width="46.4" height="40" rx="3"/>
+  <text class="t2" x="386.4" y="175">32×32, 1280 channels</text>
+  <rect class="f2" x="386.4" y="182" width="7" height="12"/>
+  <rect class="f2" x="395.4" y="182" width="7" height="12"/>
+  <rect class="f2" x="404.4" y="182" width="7" height="12"/>
+  <rect class="f2" x="413.4" y="182" width="7" height="12"/>
+  <rect class="f2" x="422.4" y="182" width="7" height="12"/>
+  <rect class="f2" x="431.4" y="182" width="7" height="12"/>
+  <rect class="f2" x="440.4" y="182" width="7" height="12"/>
+  <rect class="f2" x="449.4" y="182" width="7" height="12"/>
+  <rect class="f2" x="458.4" y="182" width="7" height="12"/>
+  <rect class="f2" x="467.4" y="182" width="7" height="12"/>
+  <text class="t2" x="481.4" y="193">10 per attention block</text>
+  <rect class="w3" x="330" y="210" width="46.4" height="30" rx="3"/>
+  <text class="t2" x="386.4" y="230">middle: 10 transformer blocks</text>
+</svg>
+<figcaption>The levels of each U-Net at its native image size. Bar length is the width of the feature map; each small mark is one transformer block in an attention block at that level (the downsampling path has two attention blocks per level, the upsampling path three). SDXL removes attention from its largest map and stacks it ten deep on the 32×32 map, where it is cheap.</figcaption>
+</figure>
 
-At 1024×1024 the U-Net processes a 128×128×4 latent. That is four times the latent area of SD 1.5 at 512×512, and it is the main reason SDXL is slower and needs more VRAM.
+Attention compares every position with every other, so its cost grows with the fourth power of the side length. One layer on a 128×128 map would cost 256 times as much as on a 32×32 map. SDXL therefore leaves its largest map to convolutions and puts most of its transformer blocks on the smallest. Those blocks also read a wider text context, 2048 channels against 768.
 
 ## Dual Text Encoders
 
@@ -102,7 +153,39 @@ The U-Net reads $c$ in every cross-attention layer and adds $v$ to its timestep 
 
 ## Size and Crop Conditioning
 
-Earlier Stable Diffusion models had two training problems. Images below the training resolution were either discarded, which wasted data, or upscaled, which taught the model that blur is normal. Random crops also taught it to produce framing with subjects cut off at the edge, which is the source of SD 1.5's cropped heads. SDXL addresses both by passing each training image's geometry to the model as conditioning. At inference time you choose the values.
+Earlier models learned two bad habits from their data. Small images were either thrown away or upscaled, which taught the model that blur is normal. Random crops taught it that heads are often cut off. SDXL keeps the imperfect images but tells the model what was done to each, as six numbers. At generation time you supply the numbers of a good image.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 242" role="img" aria-label="A training crop that cuts through a figure, the six numbers recorded with it, and the numbers used at generation time">
+  <defs><marker id="ah-crop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="20" y="24">Training image, 1536×1024</text>
+  <rect class="box" x="20" y="36" width="288" height="192" rx="3"/>
+  <rect class="hot" x="112" y="36" width="192" height="192"/>
+  <circle class="w2" cx="96" cy="92" r="26"/>
+  <path class="w2" d="M52 228V170Q52 126 96 126Q140 126 140 170V228z"/>
+  <text class="t2" x="208" y="60" text-anchor="middle">random crop</text>
+  <text class="t2" x="208" y="220" text-anchor="middle">1024×1024</text>
+  <path class="edge" d="M316 132H352" marker-end="url(#ah-crop)"/>
+  <rect class="hot" x="364" y="36" width="150" height="192" rx="3"/>
+  <text class="th" x="439" y="62" text-anchor="middle">What the U-Net sees</text>
+  <text class="t2" x="439" y="96" text-anchor="middle">the cropped pixels:</text>
+  <text class="t2" x="439" y="114" text-anchor="middle">head cut off at the left</text>
+  <text class="t2" x="439" y="150" text-anchor="middle">and six integers:</text>
+  <text class="tm" x="439" y="170" text-anchor="middle">(1024, 1536)</text>
+  <text class="tm" x="439" y="190" text-anchor="middle">(0, 491)</text>
+  <text class="tm" x="439" y="210" text-anchor="middle">(1024, 1024)</text>
+  <path class="edge" d="M522 132H552" marker-end="url(#ah-crop)"/>
+  <rect class="box" x="564" y="36" width="146" height="192" rx="3"/>
+  <text class="th" x="637" y="62" text-anchor="middle">When you generate</text>
+  <text class="t2" x="637" y="96" text-anchor="middle">ask for the numbers</text>
+  <text class="t2" x="637" y="114" text-anchor="middle">of a good picture:</text>
+  <text class="tm" x="637" y="150" text-anchor="middle">(1024, 1024)</text>
+  <text class="tm" x="637" y="170" text-anchor="middle">(0, 0)</text>
+  <text class="tm" x="637" y="190" text-anchor="middle">(1024, 1024)</text>
+  <text class="t2" x="637" y="214" text-anchor="middle">large, uncropped</text>
+</svg>
+<figcaption>Size and crop conditioning. Because the damaged crop always arrived with the numbers that explain it, the model can attribute the cut-off head to those numbers instead of learning that heads are cut off.</figcaption>
+</figure>
 
 | Signal | Meaning during training | Effect at inference |
 |--------|------------------------|---------------------|
@@ -110,7 +193,7 @@ Earlier Stable Diffusion models had two training problems. Images below the trai
 | `crops_coords_top_left` (top, left) | Pixel offset of the random crop | `(0, 0)` gives centered, uncropped framing. Non-zero values produce subjects cut off at the edges. |
 | `target_size` (h, w) | Output bucket resolution | Set it to the resolution you are generating. |
 
-Because the model learned to treat "this image was cropped" or "this image was upscaled" as separate from content, you can ask for clean, well-framed, sharp output independently of the prompt. For normal use, set `original_size` and `target_size` to your working resolution (or `original_size` somewhat larger) and leave the crop at `(0, 0)`.
+For normal use, set `original_size` and `target_size` to the size you are generating and leave the crop at `(0, 0)`.
 
 Where these values are set:
 
@@ -120,15 +203,45 @@ Where these values are set:
 
 ## Resolutions and Aspect Ratios
 
-SDXL was trained with **multi-aspect bucketing**. Images were grouped into buckets of different aspect ratios that all hold about 1024² ≈ 1.05 megapixels, with both sides a multiple of 64. Generating at one of these buckets gives the cleanest results.
+SDXL was trained on **buckets**: groups of images with different shapes but about the same area, 1024² ≈ 1.05 megapixels, with sides that are multiples of 64. Generating at a bucket size gives the cleanest results.
 
-| Aspect ratio | Width × height | Typical use |
-|--------------|----------------|-------------|
-| 1:1 | 1024×1024 | General purpose |
-| 9:7 / 7:9 | 1152×896 / 896×1152 | Standard landscape / portrait |
-| 19:13 / 13:19 | 1216×832 / 832×1216 | Photographic 3:2-like |
-| 7:4 / 4:7 | 1344×768 / 768×1344 | Widescreen / phone |
-| 12:5 / 5:12 | 1536×640 / 640×1536 | Ultrawide / banners |
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 170" role="img" aria-label="SDXL landscape resolution buckets drawn to a common scale beside the SD 1.5 canvas">
+  <rect class="box" x="12" y="81.6" width="40.4" height="40.4" rx="2"/>
+  <text class="t2" x="32.224" y="106.776" text-anchor="middle">SD 1.5</text>
+  <text class="t2" x="32.224" y="142" text-anchor="middle">512×512</text>
+  <text class="t2" x="32.224" y="160" text-anchor="middle">0.26 MP</text>
+  <rect class="w1" x="86.4" y="41.1" width="80.9" height="80.9" rx="2"/>
+  <text class="th" x="126.896" y="86.552" text-anchor="middle">1:1</text>
+  <text class="t2" x="126.896" y="142" text-anchor="middle">1024×1024</text>
+  <text class="t2" x="126.896" y="160" text-anchor="middle">1.05 MP</text>
+  <rect class="w1" x="193.3" y="51.2" width="91" height="70.8" rx="2"/>
+  <text class="th" x="238.848" y="91.608" text-anchor="middle">9:7</text>
+  <text class="t2" x="238.848" y="142" text-anchor="middle">1152×896</text>
+  <text class="t2" x="238.848" y="160" text-anchor="middle">1.03 MP</text>
+  <rect class="w1" x="310.4" y="56.3" width="96.1" height="65.7" rx="2"/>
+  <text class="th" x="358.384" y="94.136" text-anchor="middle">19:13</text>
+  <text class="t2" x="358.384" y="142" text-anchor="middle">1216×832</text>
+  <text class="t2" x="358.384" y="160" text-anchor="middle">1.01 MP</text>
+  <rect class="w1" x="432.4" y="61.3" width="106.2" height="60.7" rx="2"/>
+  <text class="th" x="485.504" y="96.664" text-anchor="middle">7:4</text>
+  <text class="t2" x="485.504" y="142" text-anchor="middle">1344×768</text>
+  <text class="t2" x="485.504" y="160" text-anchor="middle">1.03 MP</text>
+  <rect class="w1" x="564.6" y="71.4" width="121.3" height="50.6" rx="2"/>
+  <text class="th" x="625.264" y="101.72" text-anchor="middle">12:5</text>
+  <text class="t2" x="625.264" y="142" text-anchor="middle">1536×640</text>
+  <text class="t2" x="625.264" y="160" text-anchor="middle">0.98 MP</text>
+</svg>
+<figcaption>Five SDXL buckets and the SD 1.5 canvas at the same scale. The shape changes and the area barely does. Swap width and height for portrait.</figcaption>
+</figure>
+
+| Ratio | Landscape | Portrait | Typical use |
+|---|---|---|---|
+| 1:1 | 1024×1024 | | General |
+| 9:7 | 1152×896 | 896×1152 | Standard photo, portrait |
+| 19:13 | 1216×832 | 832×1216 | Close to 3:2 film |
+| 7:4 | 1344×768 | 768×1344 | Close to 16:9 |
+| 12:5 | 1536×640 | 640×1536 | Banner |
 
 Practical rules:
 
@@ -136,20 +249,9 @@ Practical rules:
 - **Use multiples of 64.** Other sizes work but may be padded or cropped internally, and they fall between trained buckets.
 - **Upscale in a second pass for large output.** Generate at a native bucket, then upscale and run img2img at low denoise (about 0.3-0.45), or use a tiled upscaler with a tile ControlNet. See [Advanced Techniques](advanced-techniques.html) for multi-stage workflows.
 
-## Recommended Settings
+## VAE and Prediction Type
 
-These values are for base SDXL and most photographic fine-tunes. Anime fine-tunes publish their own recommendations, and those take precedence.
-
-| Setting | Recommended | Notes |
-|---------|-------------|-------|
-| Resolution | A native bucket (table above) | |
-| Steps | 25-35 | Beyond ~40 there is little gain with DPM++ samplers |
-| CFG scale | 5-7 | Lower than SD 1.5. Values of 8 or more oversaturate and "fry" the image. |
-| Sampler | DPM++ 2M or DPM++ 2M SDE; Euler a for anime fine-tunes | |
-| Scheduler | Karras | Or `exponential` / `sgm_uniform` for distilled models |
-| CLIP skip | Not applicable to base SDXL | SDXL already uses penultimate-layer states. Some anime fine-tunes recommend `clip skip 2`, which in A1111 means the same thing. |
-| Negative prompt | Short and specific | Long SD 1.5-style negative lists help little |
-| VAE precision | fp32, bf16, or the `sdxl-vae-fp16-fix` VAE | The original SDXL VAE overflows in fp16 and produces black or NaN images |
+Two settings cause most "broken model" reports.
 
 ### VAE Precision
 
@@ -157,11 +259,11 @@ The SDXL VAE has the same architecture as the SD 1.x VAE but was retrained, and 
 
 ### ε-Prediction vs v-Prediction Checkpoints
 
-Base SDXL predicts noise (ε). Some later fine-tunes, notably the **NoobAI XL V-Pred** series and later Illustrious v-pred releases, were retrained to predict *velocity* (v-prediction), often with a zero-terminal-SNR schedule. This extends the tonal range to true blacks and brights and fixes the washed-out mid-gray bias of ε-models. A v-pred checkpoint loaded as an ε-model produces gray, noisy garbage. In ComfyUI, add a `ModelSamplingDiscrete` node set to `v_prediction` (with `zsnr` if the model card says so). Forge and recent A1111 builds detect it from checkpoint metadata. LoRAs usually transfer between ε and v-pred models of the same family, but not always cleanly.
+Base SDXL predicts noise (ε). Some later fine-tunes, notably the **NoobAI XL V-Pred** series, were retrained to predict *velocity* (v-prediction), often with a zero-terminal-SNR schedule. This extends the tonal range to true blacks and brights and fixes the washed-out mid-gray bias of ε-models. A v-pred checkpoint loaded as an ε-model produces gray, noisy garbage. In ComfyUI, add a `ModelSamplingDiscrete` node set to `v_prediction` (with `zsnr` if the model card says so). Forge and recent A1111 builds detect it from checkpoint metadata. LoRAs usually transfer between ε and v-pred models of the same family, but not always cleanly.
 
 ## The Refiner
 
-SDXL 1.0 shipped a second model, the **refiner**. It is a U-Net trained only on the low-noise end of the schedule, the last ~20% of timesteps, where fine texture is resolved. It differs from the base model in three ways: it uses only the OpenCLIP bigG encoder, it has a different channel layout, and it adds an **aesthetic-score** conditioning input (diffusers defaults: 6.0 positive, 2.5 negative).
+SDXL 1.0 shipped with a second model, the **refiner**. Few people use it now, but it introduced an idea that later video models such as Wan 2.2 took up: different networks for different noise levels. It is a U-Net trained only on the low-noise end of the schedule, the last ~20% of timesteps, where fine texture is resolved. It differs from the base model in three ways: it uses only the OpenCLIP bigG encoder, it has a different channel layout, and it adds an **aesthetic-score** conditioning input (diffusers defaults: 6.0 positive, 2.5 negative).
 
 ### Handoff
 
@@ -225,7 +327,7 @@ Several distillation methods produce SDXL checkpoints or LoRAs that need far few
 | Variant | Method | Steps | Notes |
 |---------|--------|-------|-------|
 | LCM / LCM-LoRA (2023) | Latent consistency distillation | 4-8 | Available as a LoRA that plugs into any SDXL fine-tune; softer detail |
-| SDXL Turbo (Nov 2023) | Adversarial diffusion distillation (ADD) | 1-4 | Trained at 512×512; non-commercial license |
+| SDXL Turbo (Nov 2023) | Adversarial diffusion distillation (ADD) | 1-4 | Trained at 512×512; commercial use needs a Stability AI license |
 | SDXL Lightning (Feb 2024, ByteDance) | Progressive + adversarial distillation | 1, 2, 4, 8 | Full checkpoints and LoRAs; 1024px; good quality retention |
 | Hyper-SD (2024, ByteDance) | Trajectory-segmented consistency + human feedback | 1-8 | LoRAs for SDXL, some CFG-preserving |
 | DMD2 (2024) | Distribution matching distillation | 4 | Often the sharpest 4-step SDXL option; available as a LoRA |
@@ -261,7 +363,7 @@ flowchart TD
 | Fine-tune | Prompt convention | Notes |
 |-----------|-------------------|-------|
 | Pony Diffusion V6 XL | `score_9, score_8_up, score_7_up, ...` prefix plus `source_*` tags | Huge LoRA library; separate LoRA ecosystem that only partly transfers to other SDXL models |
-| Illustrious XL (v0.1 → v2.x; later v3.x v-pred) | Danbooru tags plus quality tags | Strong character and artist recall. v1.0 and later add higher native resolutions; v2.0 was released untuned as a training base. |
+| Illustrious XL (v0.1 to v2.0) | Danbooru tags plus quality tags | Strong character and artist recall. v1.0 and later add higher native resolutions. |
 | NoobAI XL (ε and V-Pred 1.0) | Danbooru and e621 tags | Continued pretraining of Illustrious by Laxhar Lab (from November 2024); strong tag comprehension |
 
 Pony's quirk is **score-based prompting**: it learned a quality ladder (`score_9` down to `score_4`) that you prepend to steer toward higher-rated output. Illustrious and NoobAI use plain danbooru tags with conventional quality tags instead. See the [Pony & Fine-Tunes guide](pony-and-finetunes.html) for tag conventions and settings.
@@ -303,16 +405,10 @@ VAE:         fp16-fix (or decode in bf16/fp32)
 
 To go larger, upscale the result 1.5-2× with an ESRGAN-family model, then run img2img at denoise 0.35 with the same prompt. A tile ControlNet keeps composition locked while detail is added.
 
-## See Also
+## See also
 
-- [Base Models Comparison](base-models-comparison.html) - SDXL against SD 1.5, SD3, FLUX, and others
-- [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html) - The diffusion process SDXL is built on
-- [Pony & Fine-Tunes](pony-and-finetunes.html) - Pony, Illustrious, and NoobAI prompting in detail
-- [FLUX Guide](flux-guide.html) and [SD3 Guide](sd3-guide.html) - The transformer and flow-matching successors
-- [Model Types](model-types.html) - LoRAs, VAEs, and embeddings
-- [ComfyUI Guide](comfyui-guide.html) - Building SDXL workflows visually
-- [LoRA Training](lora-training.html) - Training SDXL LoRAs
-- [ControlNet](controlnet.html) - Structural control for SDXL
-- [Optimization Guide](optimization-guide.html) - VRAM and speed techniques
-- [Advanced Techniques](advanced-techniques.html) - Upscaling and multi-stage workflows
-- [AI/ML Documentation Hub](./) - Complete AI/ML documentation index
+- [Base Models Compared](base-models-comparison.html): SDXL against newer models
+- [Community Fine-Tunes](pony-and-finetunes.html): Pony, Illustrious and NoobAI prompting
+- [Diffusion Fundamentals](stable-diffusion-fundamentals.html): samplers, schedules and guidance
+- [LoRA Training](lora-training.html): training SDXL LoRAs
+- [ControlNet](controlnet.html): pose, depth and edge control

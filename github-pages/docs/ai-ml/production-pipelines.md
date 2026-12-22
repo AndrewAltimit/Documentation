@@ -1,40 +1,35 @@
 ---
 layout: docs
 title: "AI/ML: Production Pipelines & Automation"
+description: "Running ComfyUI unattended: the API workflow format, a client that survives lost connections and restarts, sweeps, queue control, provenance, and one worker per GPU."
 permalink: /docs/ai-ml/production-pipelines.html
 ---
 
-A workflow that produces one good image by hand is a prototype. A **production pipeline** turns it into a service: it accepts parameters, runs unattended, sweeps variations, survives failures, and files every output with enough metadata to reproduce it. This page covers that automation layer for ComfyUI: the API-format workflow, the HTTP and WebSocket interface, batch and sweep patterns, queue control, error handling, asset management, and scaling to several GPUs. It assumes you can build workflows in the [ComfyUI Guide](comfyui-guide.html) and know the sampling parameters from [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html).
+A workflow that makes one good image by hand is a prototype. A production pipeline takes a list of jobs, runs them unattended, survives failures, and files every output with enough information to make it again. This page builds one for ComfyUI: a client of about 80 lines, the reasons behind its less obvious parts, and what changes when you add more GPUs. It assumes you can build a workflow in the [ComfyUI Guide](comfyui-guide.html), which also has a minimal one-shot client if that is all you need.
 
-## Architecture Overview
-
-Every pipeline on this page has the same shape: a client holds a workflow template, fills in parameters per job, submits the job to a ComfyUI server, follows its progress, and post-processes the results.
+Endpoint behavior described here was checked against the ComfyUI source in December 2026 (version 0.50).
 
 ```mermaid
 flowchart LR
     subgraph Client["Pipeline client"]
-        Src["Job source<br/>CSV / sweep / API"] --> Fill["Fill template<br/>(prompt, seed, cfg...)"]
-        Fill --> Sub["Submit with retry<br/>(bounded in-flight)"]
-        Res["Fetch outputs"] --> Post["Sidecar, derivatives,<br/>manifest"]
+        Src["Job list<br/>CSV, sweep, API"] --> Fill["Fill template,<br/>derive job id"]
+        Fill --> Sub["Submit<br/>(few in flight)"]
+        Res["Fetch outputs"] --> Post["Sidecar,<br/>manifest"]
     end
     subgraph Server["ComfyUI server"]
-        Q["FIFO queue"] --> Exec["Graph executor<br/>(with cache)"]
+        Q["Queue"] --> Exec["Graph executor<br/>(with cache)"]
         Exec --> Hist["History"]
-        Exec --> Files["output/ folder"]
     end
     Sub -->|POST /prompt| Q
     Exec -.->|WebSocket events| Res
-    Hist -->|GET /history/id| Res
-    Files -->|GET /view| Res
+    Hist -->|GET /history, /view| Res
 ```
 
-ComfyUI is the most common execution engine for this because the same graph you design interactively is the thing you deploy. A pipeline built directly on the Hugging Face **diffusers** library is the main alternative. It is easier to embed in an existing Python service and to unit-test, but you rebuild each workflow in code instead of exporting it.
+The alternative is to write the pipeline directly on Hugging Face **diffusers**. That is easier to embed in a Python service and to unit-test, but each workflow has to be rebuilt in code instead of exported.
 
 ## The API-Format Workflow
 
-The ComfyUI UI saves workflows in a **UI format** that records node positions, links, groups, and widget layout. The `/prompt` endpoint accepts a different **API format**: a flat JSON object keyed by node id, where each node lists its `class_type` and `inputs`.
-
-To export it in the current frontend, choose **Export (API)** from the top-left workflow menu (labelled File in some frontend versions). Older builds hid this behind a "dev mode" setting; it is now a standard menu entry. The result looks like this:
+ComfyUI saves workflows in a UI format that records positions, links and widget layout. The `/prompt` endpoint takes a different **API format**: a flat JSON object keyed by node id. Export it with **Export (API)** in the workflow menu.
 
 ```json
 {
@@ -46,325 +41,286 @@ To export it in the current frontend, choose **Export (API)** from the top-left 
       "model": ["4", 0], "positive": ["6", 0],
       "negative": ["7", 0], "latent_image": ["5", 0]
     },
-    "_meta": { "title": "KSampler" }
+    "_meta": { "title": "Main Sampler" }
   },
-  "4": { "class_type": "CheckpointLoaderSimple",
-         "inputs": { "ckpt_name": "sdxl_base.safetensors" },
-         "_meta": { "title": "Load Checkpoint" } },
-  "5": { "class_type": "EmptyLatentImage",
-         "inputs": { "width": 1024, "height": 1024, "batch_size": 1 } },
-  "6": { "class_type": "CLIPTextEncode",
-         "inputs": { "text": "a serene mountain lake at dawn", "clip": ["4", 1] },
-         "_meta": { "title": "Positive" } },
-  "7": { "class_type": "CLIPTextEncode",
-         "inputs": { "text": "blurry, low quality", "clip": ["4", 1] },
-         "_meta": { "title": "Negative" } },
-  "8": { "class_type": "VAEDecode", "inputs": { "samples": ["3", 0], "vae": ["4", 2] } },
-  "9": { "class_type": "SaveImage",
-         "inputs": { "filename_prefix": "prod", "images": ["8", 0] } }
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "inputs": { "text": "a mountain lake at dawn", "clip": ["4", 1] },
+    "_meta": { "title": "Positive" }
+  }
 }
 ```
 
-Three properties make the format scriptable:
-
-- **Inputs are either literals or links.** A literal (`"steps": 30`) is what you parameterize. A link (`"model": ["4", 0]`) is a `[node_id, output_index]` pair; leave links alone unless you are rewiring the graph.
-- **Node ids are stable strings** within an exported file, so you can address the positive prompt as node `"6"`.
-- **`_meta.title` carries the node's display title.** Renaming nodes in the UI ("Positive", "Main Sampler") and looking them up by title makes scripts survive re-exports that renumber nodes.
-
-```python
-def node_by_title(workflow: dict, title: str) -> dict:
-    """Return the node whose _meta.title matches; raise if missing or ambiguous."""
-    hits = [n for n in workflow.values() if n.get("_meta", {}).get("title") == title]
-    if len(hits) != 1:
-        raise KeyError(f"expected one node titled {title!r}, found {len(hits)}")
-    return hits[0]
-```
-
-The rest of this page uses literal ids for brevity. In real pipelines, prefer title lookup.
-
-## The ComfyUI Server API
-
-ComfyUI serves HTTP and WebSocket on the same port as the UI (default `8188`). Every route is also available under an `/api` prefix (for example `/api/prompt`), which is convenient when a reverse proxy routes by path.
-
-| Endpoint | Method | Purpose |
-|----------|--------|---------|
-| `/prompt` | POST | Enqueue a workflow; returns `prompt_id`, queue `number`, and `node_errors` |
-| `/prompt` | GET | Queue size and exec info |
-| `/queue` | GET | Running and pending items |
-| `/queue` | POST | `{"clear": true}` or `{"delete": [prompt_id, ...]}` for pending items |
-| `/interrupt` | POST | Stop execution; optional `{"prompt_id": ...}` interrupts only if that prompt is running |
-| `/history` | GET | Completed runs keyed by `prompt_id` (supports `max_items`) |
-| `/history/{prompt_id}` | GET | Outputs and status for one run |
-| `/history` | POST | `{"clear": true}` or `{"delete": [...]}` to prune history |
-| `/view` | GET | Download an output (`filename`, `subfolder`, `type`) |
-| `/upload/image`, `/upload/mask` | POST | Upload inputs for img2img, inpainting, ControlNet |
-| `/object_info`, `/object_info/{class}` | GET | Node schemas: inputs, types, defaults, enum values |
-| `/models`, `/models/{folder}` | GET | Installed model files per folder |
-| `/system_stats` | GET | Python/ComfyUI versions, devices, VRAM |
-| `/free` | POST | `{"unload_models": true, "free_memory": true}` to release VRAM |
-| `/ws?clientId=...` | WebSocket | Execution and progress events |
-
-Recent releases also add a **jobs API** (`GET /api/jobs` with status filtering and pagination, `GET /api/jobs/{id}`, `POST /api/jobs/{id}/cancel`) that unifies the queue and history into one job view. Check `/system_stats` for the server version before depending on it.
-
-### Request Lifecycle
-
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant S as ComfyUI server
-    C->>S: WebSocket connect /ws?clientId=C1
-    C->>S: POST /prompt {prompt, client_id: C1}
-    S-->>C: 200 {prompt_id, number, node_errors: {}}
-    S-->>C: ws: execution_start
-    S-->>C: ws: execution_cached (nodes reused)
-    loop each node
-        S-->>C: ws: executing {node}
-        S-->>C: ws: progress {value, max}
-        S-->>C: ws: executed {node, output}
-    end
-    S-->>C: ws: execution_success
-    C->>S: GET /history/{prompt_id}
-    S-->>C: outputs (filenames, subfolders)
-    C->>S: GET /view?filename=...
-    S-->>C: image bytes
-```
-
-### Submitting a Prompt
-
-The POST body carries the workflow and a `client_id`, which tags WebSocket events for this client. It also accepts several optional fields:
-
-| Field | Effect |
-|-------|--------|
-| `client_id` | Routes execution events to your WebSocket |
-| `prompt_id` | Client-chosen id (canonical lowercase UUID); lets you record the id *before* submitting, which makes retries idempotent |
-| `front` | `true` places the job at the front of the queue |
-| `number` | Explicit queue priority (lower runs first) |
-| `extra_data` | Passed through to execution (for example, workflow metadata to embed in outputs) |
-| `partial_execution_targets` | Run only the listed output nodes |
-
-```python
-import json
-import uuid
-import urllib.error
-import urllib.request
-
-SERVER = "http://127.0.0.1:8188"
-CLIENT_ID = str(uuid.uuid4())
-
-class GraphError(Exception):
-    """The server rejected the workflow (HTTP 400 with node_errors)."""
-
-def queue_prompt(workflow: dict, prompt_id: str | None = None,
-                 front: bool = False) -> str:
-    payload = {"prompt": workflow, "client_id": CLIENT_ID, "front": front}
-    if prompt_id:
-        payload["prompt_id"] = prompt_id
-    req = urllib.request.Request(
-        f"{SERVER}/prompt", data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req) as resp:
-            return json.load(resp)["prompt_id"]
-    except urllib.error.HTTPError as e:
-        if e.code == 400:
-            raise GraphError(e.read().decode()) from e
-        raise
-```
-
-A **400** response means validation failed: a missing link, an out-of-range value, an unknown node class, or a model file that does not exist. The body contains an `error` object and a `node_errors` map naming the offending node and input. Surface it verbatim, and do not retry, since the same graph will fail the same way.
-
-### Tracking Progress
-
-Polling `/history` works but adds latency and load. The WebSocket streams events for your `client_id`:
-
-| Event `type` | Meaning |
-|--------------|---------|
-| `status` | Queue length changed (`exec_info.queue_remaining`) |
-| `execution_start` | Your prompt began executing |
-| `execution_cached` | Nodes whose outputs were reused from cache |
-| `executing` | A node started; `node: null` is the legacy "prompt finished" signal |
-| `progress` | Step `value`/`max` for the active node (samplers) |
-| `executed` | A node produced UI output (image filenames appear here) |
-| `execution_success` | All nodes finished successfully |
-| `execution_error` | A node raised; includes node id, exception type and message, traceback |
-| `execution_interrupted` | Stopped by `/interrupt` or a cancel |
-| binary frame | Live preview image (when previews are enabled) |
-
-Wait for one of the three terminal events rather than `executing` with `node: null`:
-
-```python
-import websocket  # pip install websocket-client
-
-TERMINAL = {"execution_success", "execution_error", "execution_interrupted"}
-
-def wait_for(prompt_id: str, ws: websocket.WebSocket) -> dict:
-    """Block until prompt_id finishes; return the terminal event."""
-    while True:
-        msg = ws.recv()
-        if not isinstance(msg, str):
-            continue  # binary preview frame
-        event = json.loads(msg)
-        data = event.get("data", {})
-        if data.get("prompt_id") != prompt_id:
-            continue
-        if event["type"] == "progress":
-            print(f"  node {data['node']}: {data['value']}/{data['max']}")
-        elif event["type"] in TERMINAL:
-            return event
-
-ws = websocket.WebSocket()
-ws.connect(f"ws://127.0.0.1:8188/ws?clientId={CLIENT_ID}")
-```
-
-Open the WebSocket **before** submitting, or a fast (fully cached) prompt can finish before you are listening. For robustness, treat the WebSocket as a latency optimization and fall back to polling `/history/{prompt_id}` if the connection drops.
-
-### Retrieving Outputs
-
-`/history/{prompt_id}` lists each output node's files; download them from `/view`:
-
-```python
-from urllib.parse import urlencode
-
-def fetch_outputs(prompt_id: str) -> list[tuple[dict, bytes]]:
-    with urllib.request.urlopen(f"{SERVER}/history/{prompt_id}") as r:
-        entry = json.load(r)[prompt_id]
-    results = []
-    for node_out in entry["outputs"].values():
-        for f in node_out.get("images", []):  # video/audio nodes use other keys
-            qs = urlencode({"filename": f["filename"],
-                            "subfolder": f["subfolder"], "type": f["type"]})
-            with urllib.request.urlopen(f"{SERVER}/view?{qs}") as r:
-                results.append((f, r.read()))
-    return results
-```
-
-Use `urlencode` rather than string concatenation: filenames and subfolders can contain spaces and other characters that must be escaped. The history entry's `status` field also records whether the run completed and the messages it produced, which is useful when reconciling after a client crash.
-
-### Validating Against Node Schemas
-
-`/object_info` returns every installed node's inputs, types, defaults, and valid enum values, including the actual list of installed checkpoints, samplers, and schedulers. Read it once at startup and validate jobs locally, so a typo fails immediately rather than after queueing:
-
-```python
-with urllib.request.urlopen(f"{SERVER}/object_info") as r:
-    info = json.load(r)
-ks = info["KSampler"]["input"]["required"]
-VALID = {
-    "sampler_name": set(ks["sampler_name"][0]),
-    "scheduler": set(ks["scheduler"][0]),
-    "ckpt_name": set(info["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"][0]),
-}
-
-def validate(job: dict) -> list[str]:
-    return [f"{k}={job[k]!r} not installed/valid"
-            for k, allowed in VALID.items() if k in job and job[k] not in allowed]
-```
-
-## Batch Generation
-
-ComfyUI caches node outputs by their inputs. When only the seed changes between jobs, the loaded model and the encoded prompts are reused, so everything after the first job costs only sampling and decoding.
-
-There are two levels of batching, and they compose:
-
-| Level | Mechanism | Pros | Cons |
-|-------|-----------|------|------|
-| In-graph | `EmptyLatentImage.batch_size = N` | Best GPU utilization per image | One prompt for all N; whole batch must fit in VRAM |
-| Job-level | N separate `/prompt` submissions | Every job can differ; flat VRAM use | More per-job overhead |
-
-A small helper deep-copies the template per job and sets only the fields that vary:
+An input is either a **literal** (`"steps": 30`), which you can parameterize, or a **link** (`"model": ["4", 0]`, meaning output 0 of node 4), which you leave alone unless you are rewiring the graph. Node ids are renumbered when a workflow is rebuilt, but `_meta.title` is whatever you named the node in the editor. Name the nodes you intend to change and look them up by title:
 
 ```python
 import copy
-import random
 
-def build_job(template: dict, job: dict) -> dict:
-    wf = copy.deepcopy(template)  # never mutate the shared template
-    wf["6"]["inputs"]["text"] = job["prompt"]
-    wf["3"]["inputs"]["seed"] = job.get("seed") or random.randint(0, 2**63 - 1)
-    wf["3"]["inputs"]["cfg"] = job.get("cfg", 7.0)
-    wf["9"]["inputs"]["filename_prefix"] = f"{job.get('project', 'batch')}/{job['name']}"
-    return wf
+def set_inputs(template: dict, changes: dict) -> dict:
+    """changes maps (node title, input name) to a value. Returns a new workflow."""
+    workflow = copy.deepcopy(template)          # never mutate the shared template
+    for (title, name), value in changes.items():
+        hits = [n for n in workflow.values() if n.get("_meta", {}).get("title") == title]
+        if len(hits) != 1 or name not in hits[0]["inputs"]:
+            raise KeyError(f"{title!r}.{name}: {len(hits)} matching nodes")
+        hits[0]["inputs"][name] = value
+    return workflow
 ```
 
-Always **record the seed you actually sent**. A random seed chosen client-side is reproducible only if it is logged; `-1` or "randomize" widgets in the UI do not apply to the API, where the literal value in the JSON is used.
+## The ComfyUI Server API
 
-Job lists should come from data, not code, so that non-programmers can edit them:
+HTTP and WebSocket share the UI's port, 8188 by default. Every route is also served under an `/api` prefix.
+
+| Endpoint | Purpose |
+|----------|---------|
+| `POST /prompt` | Queue a workflow; returns `prompt_id`, `number` and `node_errors` |
+| `GET /ws?clientId=...` | Execution and progress events |
+| `GET /api/jobs/{id}` | One job, whatever its state; 404 if the server has never heard of it |
+| `GET /api/jobs` | All jobs, with `status`, `sort_by`, `limit` and `offset` |
+| `POST /api/jobs/{id}/cancel` | Cancel a job whether pending or running |
+| `GET /history/{id}` | Output files and messages of a finished job |
+| `GET /view` | Download a file (`filename`, `subfolder`, `type`) |
+| `POST /upload/image`, `/upload/mask` | Upload inputs |
+| `GET /object_info` | Inputs, types, defaults and allowed values of every installed node |
+| `GET /system_stats` | Versions, devices, VRAM |
+| `POST /free` | `{"unload_models": true, "free_memory": true}` releases VRAM |
+
+The jobs routes are recent. Older clients do the same work with `GET /queue`, `POST /queue` with `{"delete": [id]}` for pending jobs, and `POST /interrupt` for the running one.
+
+### Submitting a Prompt
+
+Besides `prompt` and `client_id`, the body of `POST /prompt` accepts:
+
+| Field | Effect |
+|-------|--------|
+| `prompt_id` | Your own job id, a lowercase hyphenated UUID |
+| `front` | `true` puts the job at the head of the queue |
+| `number` | Explicit priority; lower runs first |
+| `extra_data` | Passed to execution, for example metadata to embed in outputs |
+| `partial_execution_targets` | Run only these output nodes |
+
+A **400** means validation failed: a missing link, a value out of range, an unknown node class, or a model file that is not installed. `node_errors` names the node and input. The same graph will fail the same way again, so report it and do not retry.
+
+Anything else that goes wrong is ambiguous. If the connection drops after you send the request, you cannot tell whether the job was queued.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 330" role="img" aria-label="Two sequences after a lost response: a blind retry runs the job twice, a check by job id does not">
+  <defs><marker id="rt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="30" y="18">Blind retry</text>
+  <text class="t2" x="70" y="44" text-anchor="middle">client</text>
+  <text class="t2" x="300" y="44" text-anchor="middle">ComfyUI</text>
+  <path class="edge" d="M70 52V300"/>
+  <path class="edge" d="M300 52V300"/>
+  <path class="s1" d="M74 82H286" marker-end="url(#rt-a)"/>
+  <text x="185" y="75" text-anchor="middle">POST /prompt, id 7f3…</text>
+  <rect class="w1" x="292" y="82" width="16" height="70" rx="2"/>
+  <path class="s2 dash" d="M286 112H190"/>
+  <text class="th" x="180" y="116" text-anchor="middle">×</text>
+  <text class="t2" x="86" y="136">response lost, timeout</text>
+  <path class="s1" d="M74 172H286" marker-end="url(#rt-a)"/>
+  <text x="185" y="165" text-anchor="middle">POST /prompt, id 7f3…</text>
+  <rect class="w2" x="292" y="172" width="16" height="70" rx="2"/>
+  <text class="t2" x="284" y="214" text-anchor="end">queued and run again</text>
+  <text class="t2" x="30" y="320">Two runs, two sets of files, one id.</text>
+  <text class="th" x="390" y="18">Look, then retry</text>
+  <text class="t2" x="430" y="44" text-anchor="middle">client</text>
+  <text class="t2" x="660" y="44" text-anchor="middle">ComfyUI</text>
+  <path class="edge" d="M430 52V300"/>
+  <path class="edge" d="M660 52V300"/>
+  <path class="s1" d="M434 82H646" marker-end="url(#rt-a)"/>
+  <text x="545" y="75" text-anchor="middle">POST /prompt, id 7f3…</text>
+  <rect class="w1" x="652" y="82" width="16" height="160" rx="2"/>
+  <path class="s2 dash" d="M646 112H550"/>
+  <text class="th" x="540" y="116" text-anchor="middle">×</text>
+  <text class="t2" x="446" y="136">response lost, timeout</text>
+  <path class="s1" d="M434 172H646" marker-end="url(#rt-a)"/>
+  <text x="545" y="165" text-anchor="middle">GET /api/jobs/7f3…</text>
+  <path class="s1" d="M646 204H434" marker-end="url(#rt-a)"/>
+  <text x="545" y="197" text-anchor="middle">200, status in_progress</text>
+  <text class="t2" x="644" y="232" text-anchor="end">nothing resubmitted</text>
+  <text class="t2" x="390" y="320">404 would mean: never arrived, safe to send.</text>
+</svg>
+<figcaption>A client-chosen <code>prompt_id</code> does not make <code>POST /prompt</code> idempotent. The server queues whatever arrives, including a second job with the same id. What the id buys you is the ability to ask first.</figcaption>
+</figure>
+
+### Tracking Progress
+
+The WebSocket streams events for your `client_id`:
+
+| Event | Meaning |
+|-------|---------|
+| `execution_start`, `execution_cached` | Started; which nodes were reused from cache |
+| `executing` | A node started. With `node: null`, the job has finished and its history is written |
+| `progress` | Step `value` of `max` in the active node |
+| `executed` | A node produced output; file names appear here |
+| `execution_success`, `execution_error`, `execution_interrupted` | How the job ended |
+| binary frame | Live preview image |
+
+Three details cause most of the bugs in home-made clients:
+
+- **Connect before you submit.** A fully cached job can finish before a late connection opens.
+- **Wait for both endings.** `execution_success` tells you the outcome, but the server sends it *before* it writes the history entry. A client that reads `/history/{id}` at that moment sometimes finds nothing. The `executing` event with `node: null` follows after the write. Take the outcome from the first and the go-ahead from the second.
+- **Do not trust the socket alone.** Events sent while you are disconnected are lost. After a reconnect, or after a long silence, ask `GET /api/jobs/{id}` for each job you think is running.
+
+### A complete client
 
 ```python
-import csv
+import json
+import random
+import time
+import urllib.error
+import urllib.request
+import uuid
+from collections import deque
+from urllib.parse import urlencode
 
-def jobs_from_csv(path: str) -> list[dict]:
-    with open(path, newline="") as f:
-        return [
-            {"name": row["name"],
-             "prompt": row["prompt"],
-             "seed": int(row["seed"]) if row.get("seed") else None,
-             "cfg": float(row["cfg"]) if row.get("cfg") else 7.0}
-            for row in csv.DictReader(f)
-        ]
+import websocket  # pip install websocket-client
+
+SERVER = "127.0.0.1:8188"
+CLIENT_ID = str(uuid.uuid4())
+ENDINGS = {"execution_success", "execution_error", "execution_interrupted"}
+
+
+class GraphError(Exception):
+    """The server rejected the workflow. Retrying cannot help."""
+
+
+def call(path: str, payload: dict | None = None) -> bytes:
+    body = None if payload is None else json.dumps(payload).encode()
+    request = urllib.request.Request(f"http://{SERVER}{path}", data=body,
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return response.read()
+
+
+def job_id_for(params: dict) -> str:
+    """The same parameters always give the same id, even in another process."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(params, sort_keys=True)))
+
+
+def is_known(job_id: str) -> bool:
+    try:
+        call(f"/api/jobs/{job_id}")
+        return True
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return False
+        raise
+
+
+def submit(workflow: dict, job_id: str, attempts: int = 5) -> None:
+    for i in range(attempts):
+        try:
+            if i > 0 and is_known(job_id):      # the lost request did arrive
+                return
+            call("/prompt", {"prompt": workflow, "client_id": CLIENT_ID, "prompt_id": job_id})
+            return
+        except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+            if isinstance(e, urllib.error.HTTPError) and e.code == 400:
+                raise GraphError(e.read().decode()) from e
+            if i == attempts - 1:
+                raise
+            time.sleep(random.uniform(0, min(30, 2 ** i)))   # backoff with full jitter
+
+
+def run(jobs: dict[str, dict], max_in_flight: int = 3):
+    """Yield (job id, ending, detail) as each job finishes."""
+    ws = websocket.create_connection(f"ws://{SERVER}/ws?clientId={CLIENT_ID}", timeout=600)
+    waiting, active = deque(jobs), {}
+    while waiting or active:
+        while waiting and len(active) < max_in_flight:
+            job_id = waiting.popleft()
+            active[job_id] = ("unknown", {})
+            try:
+                submit(jobs[job_id], job_id)
+            except GraphError as e:
+                del active[job_id]
+                yield job_id, "rejected", {"error": str(e)}
+        if not active:
+            continue
+        message = ws.recv()
+        if isinstance(message, bytes):          # preview image
+            continue
+        event = json.loads(message)
+        data = event.get("data", {})
+        job_id = data.get("prompt_id")
+        if job_id not in active:
+            continue
+        if event["type"] in ENDINGS:
+            active[job_id] = (event["type"], data)
+        elif event["type"] == "executing" and data["node"] is None:
+            yield job_id, *active.pop(job_id)   # history is written: safe to fetch
+
+
+def outputs(job_id: str):
+    """Yield (file record, bytes) for every file the job saved."""
+    entry = json.loads(call(f"/history/{job_id}"))[job_id]
+    for node in entry["outputs"].values():
+        for group in node.values():             # "images", "audio", ...
+            for f in group if isinstance(group, list) else []:
+                if isinstance(f, dict) and "filename" in f:
+                    query = urlencode({k: f[k] for k in ("filename", "subfolder", "type")})
+                    yield f, call(f"/view?{query}")
 ```
 
-## Parameter Sweeps and Grids
+`ws.recv()` gives up after ten minutes of silence. Treat that exception as "reconcile", not "failed": look up every active job, then carry on.
 
-A **sweep** generates every combination of chosen parameter values so the differences can be compared side by side. It is the headless, arbitrary-axis version of Automatic1111's XY plot. With M CFG values, N samplers, and K seeds, a sweep produces $M \cdot N \cdot K$ images, so choose axes deliberately.
+### Validating Against Node Schemas
+
+`/object_info` lists the allowed values of every input, including the checkpoints, samplers and schedulers actually installed. Read it once at startup, and a typo in row 400 of a job list is reported before row 1 runs:
+
+```python
+info = json.loads(call("/object_info"))
+
+def allowed(node_class: str, name: str) -> set:
+    spec = info[node_class]["input"]["required"][name]
+    return set(spec[1]["options"] if spec[0] == "COMBO" else spec[0])   # new and old style
+
+ok = allowed("CheckpointLoaderSimple", "ckpt_name")
+```
+
+## Batches and Sweeps {#batch-generation}
+
+There are two ways to make many images. **In-graph** batching (`batch_size` on the empty latent) uses the GPU best, but all images share one prompt and must fit in memory together. **Job-level** batching submits separate jobs that can differ in every parameter. ComfyUI's node cache makes the second nearly free of overhead when only the seed changes, because the model and the encoded prompts are reused.
+
+A sweep runs every combination of a few values:
 
 ```python
 from itertools import product
 
-FIELD_MAP = {  # sweep axis -> (node id, input name)
-    "cfg": ("3", "cfg"), "steps": ("3", "steps"),
-    "sampler_name": ("3", "sampler_name"), "scheduler": ("3", "scheduler"),
-    "seed": ("3", "seed"), "prompt": ("6", "text"),
-}
+axes = {("Main Sampler", "cfg"): [4, 6, 8, 10],
+        ("Main Sampler", "sampler_name"): ["euler", "dpmpp_2m", "uni_pc"],
+        ("Main Sampler", "seed"): [42, 43]}
 
-def sweep(template: dict, axes: dict) -> list[tuple[dict, dict]]:
-    names = list(axes)
-    cells = []
-    for values in product(*(axes[n] for n in names)):
-        combo = dict(zip(names, values))
-        wf = copy.deepcopy(template)
-        for k, v in combo.items():
-            node, field = FIELD_MAP[k]
-            wf[node]["inputs"][field] = v
-        tag = "_".join(f"{k}-{v}" for k, v in combo.items() if k != "prompt")
-        wf["9"]["inputs"]["filename_prefix"] = f"sweep/{tag}"
-        cells.append((combo, wf))
-    return cells
-
-cells = sweep(template, {
-    "cfg": [4, 6, 8, 10],
-    "sampler_name": ["euler", "dpmpp_2m", "dpmpp_3m_sde"],
-    "seed": [42],  # fixed: CFG and sampler are the only variables
-})
+jobs = {}
+for values in product(*axes.values()):
+    changes = dict(zip(axes, values))
+    params = {f"{title}.{name}": v for (title, name), v in changes.items()}
+    jobs[job_id_for(params)] = set_inputs(template, changes)     # 4 x 3 x 2 = 24 jobs
 ```
 
-### Designing a Sweep
+Two rules make the result readable. **Hold the seeds fixed across every other axis**, so that a difference between two cells comes from the setting and not from the starting noise. **Repeat the winner on several new seeds**, because a setting chosen on one seed is often just a lucky image. A coarse pass over a wide range followed by a fine pass around the best cell needs far fewer images than one dense grid.
 
-Change one thing at a time. Fixing the seed across a CFG sweep means every visible difference comes from CFG, not from a different starting noise. Then repeat the winning settings across several seeds to confirm the result is not one lucky roll.
+| Axis | Range worth trying | What it shows |
+|------|--------------------|---------------|
+| CFG | 3 to 11 for SD 1.5 and SDXL; 3 to 5 for SD 3.5 | Prompt adherence against oversaturation |
+| FLUX.1 guidance | 2 to 5 on `FluxGuidance`, with KSampler `cfg` at 1 | The same trade for guidance-distilled models |
+| Steps | 10, 20, 30, 50 | Where extra steps stop changing the image |
+| LoRA strength | 0.4 to 1.0 in steps of 0.2 | Style strength against artifacts |
+| Denoise (image to image) | 0.3 to 0.8 | Fidelity to the source against freedom |
 
-| Axis | Useful range | What it reveals |
-|------|--------------|-----------------|
-| CFG | 3-11 for SD 1.5/SDXL; 3-5 for SD3.5 | Prompt adherence vs. oversaturation |
-| FLUX guidance | 2-5 via `FluxGuidance`, with KSampler cfg fixed at 1 | Same trade-off for guidance-distilled models |
-| Steps | 10, 20, 30, 50 | Point of diminishing returns |
-| Sampler | euler, dpmpp_2m, dpmpp_3m_sde, uni_pc | Texture and convergence behavior |
-| Scheduler | normal, karras, exponential, sgm_uniform, beta | Effect of noise schedule on detail |
-| Seed | 4-8 fixed seeds | Variance: separates the settings from luck |
-| LoRA strength | 0.4-1.0 in 0.2 steps | Style strength vs. artifacts |
-| Denoise (img2img) | 0.3-0.8 | Fidelity to source vs. freedom |
-
-A coarse pass (wide range, few points) followed by a fine pass around the best cell finds the optimum with far fewer renders than a dense grid. Four CFG values × three samplers × five seeds is already 60 images.
+The seed that matters is the one in the JSON you sent. The "randomize" control next to the seed widget lives in the browser and has no effect on the API.
 
 ### Contact Sheets
 
-A sweep is useful only when all its cells are visible at once. Tile outputs into a labeled grid:
+A sweep is useful only when all cells are visible at once:
 
 ```python
 from PIL import Image, ImageDraw
 
-def contact_sheet(images: list[Image.Image], cols: int,
-                  labels: list[str], pad: int = 28) -> Image.Image:
+def contact_sheet(images: list[Image.Image], labels: list[str], cols: int, pad: int = 28):
     w, h = images[0].size
-    rows = -(-len(images) // cols)  # ceiling division
+    rows = -(-len(images) // cols)                       # ceiling division
     sheet = Image.new("RGB", (w * cols, (h + pad) * rows), "white")
     draw = ImageDraw.Draw(sheet)
     for i, (img, label) in enumerate(zip(images, labels)):
@@ -376,205 +332,186 @@ def contact_sheet(images: list[Image.Image], cols: int,
 
 ## Queue Management
 
-ComfyUI runs **one execution queue per server process**: prompts execute one at a time on one GPU, ordered by queue number. A pipeline submitting hundreds of jobs should control that queue deliberately.
+By default one server process runs one workflow at a time, in order of queue number. (`--max-concurrent-workflows` raises the limit, but the extra workflows only proceed while an earlier one is waiting on asynchronous nodes such as API calls. It does not make one GPU sample two images at once.) How you feed that queue matters more than it seems.
 
-| Strategy | How it works | Use when |
-|----------|--------------|----------|
-| Fire-and-track | Submit everything, collect by `prompt_id` | Small and medium batches |
-| Bounded in-flight | Keep at most K jobs queued; submit more as jobs finish | Large sweeps; clean cancellation; sharing the server |
-| Drip | Submit one, wait, repeat | Strict ordering or a GPU shared with interactive users |
+**Keep it short.** Submitting 500 jobs at once works, until someone needs an urgent image or you want to cancel. Two or three jobs in flight keep the GPU busy, because the next job is always waiting when one ends, and leave the rest under your control. That is the `max_in_flight` argument above.
 
-The bounded strategy is the right default. A small K (2-4) keeps the GPU busy while leaving the queue short enough that other users, urgent jobs, and cancellations are not stuck behind hundreds of items:
+**Sort by model.** Loading a checkpoint can take longer than making an image. A queue that alternates between models reloads for every job once the models no longer fit in memory together.
 
-```python
-from collections import deque
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 240" role="img" aria-label="Two schedules of the same twelve jobs: interleaved models need twelve loads, sorted jobs need three">
+  <text class="t2" x="8" y="18">12 jobs over 3 checkpoints; loading takes 20 s, an image 8 s</text>
+  <text class="th" x="100" y="56" text-anchor="end">As submitted</text>
+  <text class="t2" x="100" y="74" text-anchor="end">interleaved</text>
+  <rect class="box" x="110" y="38" width="33.71" height="40" rx="1"/>
+  <rect class="w1" x="144.71" y="38" width="12.88" height="40" rx="1"/>
+  <text x="151.6" y="63" text-anchor="middle">A</text>
+  <rect class="box" x="158.59" y="38" width="33.71" height="40" rx="1"/>
+  <rect class="w2" x="193.29" y="38" width="12.88" height="40" rx="1"/>
+  <text x="200.2" y="63" text-anchor="middle">B</text>
+  <rect class="box" x="207.18" y="38" width="33.71" height="40" rx="1"/>
+  <rect class="w3" x="241.88" y="38" width="12.88" height="40" rx="1"/>
+  <text x="248.8" y="63" text-anchor="middle">C</text>
+  <rect class="box" x="255.76" y="38" width="33.71" height="40" rx="1"/>
+  <rect class="w1" x="290.47" y="38" width="12.88" height="40" rx="1"/>
+  <text x="297.4" y="63" text-anchor="middle">A</text>
+  <rect class="box" x="304.35" y="38" width="33.71" height="40" rx="1"/>
+  <rect class="w2" x="339.06" y="38" width="12.88" height="40" rx="1"/>
+  <text x="346" y="63" text-anchor="middle">B</text>
+  <rect class="box" x="352.94" y="38" width="33.71" height="40" rx="1"/>
+  <rect class="w3" x="387.65" y="38" width="12.88" height="40" rx="1"/>
+  <text x="394.6" y="63" text-anchor="middle">C</text>
+  <rect class="box" x="401.53" y="38" width="33.71" height="40" rx="1"/>
+  <rect class="w1" x="436.24" y="38" width="12.88" height="40" rx="1"/>
+  <text x="443.2" y="63" text-anchor="middle">A</text>
+  <rect class="box" x="450.12" y="38" width="33.71" height="40" rx="1"/>
+  <rect class="w2" x="484.82" y="38" width="12.88" height="40" rx="1"/>
+  <text x="491.8" y="63" text-anchor="middle">B</text>
+  <rect class="box" x="498.71" y="38" width="33.71" height="40" rx="1"/>
+  <rect class="w3" x="533.41" y="38" width="12.88" height="40" rx="1"/>
+  <text x="540.4" y="63" text-anchor="middle">C</text>
+  <rect class="box" x="547.29" y="38" width="33.71" height="40" rx="1"/>
+  <rect class="w1" x="582" y="38" width="12.88" height="40" rx="1"/>
+  <text x="588.9" y="63" text-anchor="middle">A</text>
+  <rect class="box" x="595.88" y="38" width="33.71" height="40" rx="1"/>
+  <rect class="w2" x="630.59" y="38" width="12.88" height="40" rx="1"/>
+  <text x="637.5" y="63" text-anchor="middle">B</text>
+  <rect class="box" x="644.47" y="38" width="33.71" height="40" rx="1"/>
+  <rect class="w3" x="679.18" y="38" width="12.88" height="40" rx="1"/>
+  <text x="686.1" y="63" text-anchor="middle">C</text>
+  <text x="693.1" y="94" text-anchor="end">336 s, 12 loads</text>
+  <text class="th" x="100" y="136" text-anchor="end">Sorted</text>
+  <text class="t2" x="100" y="154" text-anchor="end">by checkpoint</text>
+  <rect class="box" x="110" y="118" width="33.71" height="40" rx="1"/>
+  <rect class="w1" x="144.71" y="118" width="12.88" height="40" rx="1"/>
+  <text x="151.6" y="143" text-anchor="middle">A</text>
+  <rect class="w1" x="158.59" y="118" width="12.88" height="40" rx="1"/>
+  <text x="165.5" y="143" text-anchor="middle">A</text>
+  <rect class="w1" x="172.47" y="118" width="12.88" height="40" rx="1"/>
+  <text x="179.4" y="143" text-anchor="middle">A</text>
+  <rect class="w1" x="186.35" y="118" width="12.88" height="40" rx="1"/>
+  <text x="193.3" y="143" text-anchor="middle">A</text>
+  <rect class="box" x="200.24" y="118" width="33.71" height="40" rx="1"/>
+  <rect class="w2" x="234.94" y="118" width="12.88" height="40" rx="1"/>
+  <text x="241.9" y="143" text-anchor="middle">B</text>
+  <rect class="w2" x="248.82" y="118" width="12.88" height="40" rx="1"/>
+  <text x="255.8" y="143" text-anchor="middle">B</text>
+  <rect class="w2" x="262.71" y="118" width="12.88" height="40" rx="1"/>
+  <text x="269.6" y="143" text-anchor="middle">B</text>
+  <rect class="w2" x="276.59" y="118" width="12.88" height="40" rx="1"/>
+  <text x="283.5" y="143" text-anchor="middle">B</text>
+  <rect class="box" x="290.47" y="118" width="33.71" height="40" rx="1"/>
+  <rect class="w3" x="325.18" y="118" width="12.88" height="40" rx="1"/>
+  <text x="332.1" y="143" text-anchor="middle">C</text>
+  <rect class="w3" x="339.06" y="118" width="12.88" height="40" rx="1"/>
+  <text x="346" y="143" text-anchor="middle">C</text>
+  <rect class="w3" x="352.94" y="118" width="12.88" height="40" rx="1"/>
+  <text x="359.9" y="143" text-anchor="middle">C</text>
+  <rect class="w3" x="366.82" y="118" width="12.88" height="40" rx="1"/>
+  <text x="373.8" y="143" text-anchor="middle">C</text>
+  <text x="388.7" y="143" text-anchor="start">156 s, 3 loads</text>
+  <path class="axis" d="M110 190H700"/>
+  <path class="axis" d="M110.0 190v5"/>
+  <text class="t2" x="110" y="210" text-anchor="middle">0 s</text>
+  <path class="axis" d="M214.1 190v5"/>
+  <text class="t2" x="214.1" y="210" text-anchor="middle">60 s</text>
+  <path class="axis" d="M318.2 190v5"/>
+  <text class="t2" x="318.2" y="210" text-anchor="middle">120 s</text>
+  <path class="axis" d="M422.4 190v5"/>
+  <text class="t2" x="422.4" y="210" text-anchor="middle">180 s</text>
+  <path class="axis" d="M526.5 190v5"/>
+  <text class="t2" x="526.5" y="210" text-anchor="middle">240 s</text>
+  <path class="axis" d="M630.6 190v5"/>
+  <text class="t2" x="630.6" y="210" text-anchor="middle">300 s</text>
+  <rect class="box" x="110" y="220" width="14" height="14"/>
+  <text class="t2" x="130" y="232">loading a checkpoint</text>
+</svg>
+<figcaption>Grouping by model turns 336 seconds into 156 without touching the GPU work. The 20 and 8 second figures are illustrative; measure yours. The gain is largest when jobs are short, as they are with few-step models.</figcaption>
+</figure>
 
-def run_bounded(workflows: list[dict], ws, max_in_flight: int = 3) -> dict:
-    pending = deque(workflows)
-    in_flight: set[str] = set()
-    results: dict[str, str] = {}
-    while pending or in_flight:
-        while pending and len(in_flight) < max_in_flight:
-            in_flight.add(queue_prompt(pending.popleft()))
-        event = json.loads(recv_text(ws))  # next text frame
-        pid = event.get("data", {}).get("prompt_id")
-        if pid in in_flight and event["type"] in TERMINAL:
-            in_flight.discard(pid)
-            results[pid] = event["type"]
-    return results
-
-def recv_text(ws):
-    while True:
-        msg = ws.recv()
-        if isinstance(msg, str):
-            return msg
-```
-
-### Controlling the Queue
-
-- **Cancel the running job:** `POST /interrupt` with `{"prompt_id": id}`. Execution stops at the next interruptible point and emits `execution_interrupted`. Without a `prompt_id` it interrupts whatever is running.
-- **Remove pending jobs:** `POST /queue` with `{"delete": [id, ...]}`, or `{"clear": true}` to empty the pending queue.
-- **Priority:** submit with `"front": true` to jump the queue, or pass an explicit `number`.
-- **Free VRAM** between phases that use different models: `POST /free` with `{"unload_models": true, "free_memory": true}`.
-
-### Model Loading and VRAM
-
-In mixed batches, **model loading** often costs more than denoising. ComfyUI keeps loaded models resident until memory pressure forces an unload, so **sort jobs by checkpoint (and LoRA set)** so that each model loads once. Launch flags such as `--highvram`, `--normalvram`, and `--lowvram` control how aggressively models are offloaded to system RAM, and `--reserve-vram` holds back headroom for other processes.
+Sort jobs by checkpoint first, then by LoRA set, then by prompt, which is the order in which the caches are expensive to rebuild. Between phases that use different models, `POST /free` releases the VRAM explicitly.
 
 ## Error Handling and Reliability
 
-An unattended run will hit failures. Classify them, because the right response differs:
+| Failure | How it appears | Response |
+|---------|----------------|----------|
+| Invalid graph | HTTP 400 with `node_errors` | Never retry. Report the node and move on |
+| A node raised | `execution_error`, with the traceback | Log it, mark the job failed, continue the batch |
+| Out of memory | `execution_error` with an out-of-memory exception type | `POST /free`, then one retry at a smaller size |
+| Connection lost | Exception from HTTP or the socket | Back off, ask for the job by id, resubmit only on 404 |
+| Server restarted | 404 for a job you know you submitted | Check whether its output was already saved, then resubmit |
 
-| Failure | Symptom | Response |
-|---------|---------|----------|
-| Invalid graph | HTTP 400 with `node_errors` | Do not retry; fix the job; validate against `/object_info` first |
-| Node exception | `execution_error` event | Log the traceback, mark failed, continue the batch |
-| Out of memory | `execution_error` with an OOM exception type | Retry once at a smaller batch or resolution, or after `/free` |
-| Server unreachable | Connection refused, WebSocket drop | Retry with exponential backoff and jitter |
-| Server restarted mid-job | Job missing from queue and history | Resubmit (safe if the job is idempotent) |
-
-```mermaid
-stateDiagram-v2
-    [*] --> Pending: job created (id, seed fixed)
-    Pending --> Submitted: POST /prompt OK
-    Pending --> Rejected: 400 node_errors
-    Submitted --> Running: execution_start
-    Running --> Succeeded: execution_success
-    Running --> Failed: execution_error
-    Running --> Cancelled: execution_interrupted
-    Failed --> Pending: retryable (OOM, transient) and attempts left
-    Submitted --> Pending: server lost job
-    Succeeded --> Archived: outputs fetched, sidecar and manifest written
-    Rejected --> [*]
-    Cancelled --> [*]
-    Archived --> [*]
-```
-
-The two reliability primitives are **idempotent jobs** and **bounded retries**:
-
-- A job is idempotent when its parameters, including the seed, are fixed before submission, and its output path is deterministic. Submitting with a client-generated `prompt_id` also lets you check `/history/{prompt_id}` after a crash to see whether the job already ran.
-- Retries use exponential backoff with jitter and a cap, so one poison job cannot stall the batch.
+The last row is a trap. The queue and the history live in the server's memory, so a restart erases both, while files already written stay on disk. The only durable record of what has been done is the one you keep. Append a line to a manifest after each job's files are safely stored, and skip jobs whose id is already in it:
 
 ```python
-import random
-import time
+from pathlib import Path
 
-def submit_with_retry(workflow: dict, prompt_id: str, attempts: int = 4) -> str | None:
-    for i in range(attempts):
-        try:
-            return queue_prompt(workflow, prompt_id=prompt_id)
-        except GraphError:
-            raise                      # permanent: do not retry
-        except (urllib.error.URLError, ConnectionError, TimeoutError):
-            if i == attempts - 1:
-                return None
-            time.sleep(min(30, 2 ** i) + random.random())  # backoff + jitter
+MANIFEST = Path("manifest.jsonl")
+done = set()
+if MANIFEST.exists():
+    done = {json.loads(line)["job_id"] for line in MANIFEST.open(encoding="utf-8")}
+
+todo = {job_id: wf for job_id, wf in jobs.items() if job_id not in done}
+for job_id, ending, detail in run(todo):
+    if ending != "execution_success":
+        print(job_id, ending, detail.get("exception_message", detail.get("error", "")))
+        continue
+    files = []
+    for record, blob in outputs(job_id):
+        path = Path("archive") / f"{job_id}_{record['filename']}"
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(blob)
+        files.append(str(path))
+    with MANIFEST.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"job_id": job_id, "files": files}) + "\n")
 ```
 
-Checkpoint progress to disk: append a manifest row as each job completes, and on restart skip any job whose output already exists. A crashed overnight run then resumes instead of starting over.
+Because the id is derived from the parameters, running the script again after a crash resumes the batch, and adding rows to the job list runs only the new ones. A crash between saving the files and writing the line repeats one job, which costs seconds. The opposite order would lose one.
 
 ## Asset Management
 
-The last step turns a folder of PNGs into a usable library: consistent naming, embedded provenance, derived delivery formats, and a queryable index. For file formats and metadata standards in more depth, see [Output Formats](output-formats.html).
-
 ### Naming and Folders
 
-`SaveImage.filename_prefix` accepts subfolders, so structure can be encoded directly. The `%date:yyyy-MM-dd%` style tokens you may use in the UI are expanded by the browser frontend, not the server, so an API client should build the date and other path parts itself:
-
-```text
-output/
-  catalog-q3/
-    2026-09-22/
-      portrait_cfg-7_euler_seed-42_00001_.png
-      portrait_cfg-7_euler_seed-42_00001_.json
-```
-
-A scheme like `{project}/{date}/{variant}_{key-params}_{counter}` makes outputs sortable, greppable, and self-describing without opening a database.
+`filename_prefix` on `SaveImage` accepts subfolders. The server expands `%year%`, `%month%`, `%day%`, `%hour%`, `%minute%`, `%second%`, `%width%` and `%height%`. The richer `%date:yyyy-MM-dd%` and `%Node.widget%` forms are expanded by the browser, so an API client that sends them gets the text literally. Building the whole prefix in the client avoids the question. The server always adds a counter (`_00001_`), which goes up on every rerun, so do not use the file name as an identity.
 
 ### Provenance
 
-By default ComfyUI embeds both the API prompt and the UI workflow as PNG text chunks. Dragging such a PNG back into ComfyUI restores the graph. That metadata is lost on re-encoding to JPEG or WebP and is stripped by most social platforms, so also write a **JSON sidecar**:
+By default ComfyUI writes the graph into each PNG as text chunks, and dropping such a file into the editor restores the workflow. The chunks do not survive conversion to JPEG or an upload to most platforms, so store a JSON sidecar or manifest record too. It should hold:
 
-```python
-import hashlib
-import json
-from pathlib import Path
+- prompt, negative prompt, seed, steps, sampler, scheduler, guidance and size
+- the **hashes** of the checkpoint, LoRAs and VAE, since file names get reused
+- the full API workflow and the ComfyUI and custom-node versions
+- the SHA-256 of the output, which ties the record to the file
 
-def write_sidecar(image_path: Path, job: dict, prompt_id: str, server_version: str):
-    meta = {
-        "prompt_id": prompt_id,
-        "parameters": job,        # prompt, negative, seed, cfg, sampler, scheduler, size
-        "workflow_sha256": hashlib.sha256(
-            json.dumps(job.get("workflow", {}), sort_keys=True).encode()).hexdigest(),
-        "tool": f"ComfyUI {server_version}",
-        "sha256": hashlib.sha256(image_path.read_bytes()).hexdigest(),
-    }
-    image_path.with_suffix(".json").write_text(json.dumps(meta, indent=2))
-```
+Keep one lossless master and derive JPEG, WebP and thumbnails from it. Strip private metadata from delivery copies on purpose, or start the server with `--disable-metadata`.
 
-Record at minimum the prompt and negative prompt; the model, LoRAs, and VAE with their hashes; sampler, scheduler, steps, CFG or guidance, seed, and resolution; and the tool version, plus the workflow itself. If outputs are published, also consider signed **C2PA Content Credentials**. The EU AI Act's transparency obligations for providers of generative systems (machine-readable marking of AI-generated content) apply from August 2026; see [Output Formats](output-formats.html#provenance-and-ai-disclosure).
-
-### Derivatives and Indexing
-
-Keep one **lossless master** and derive every delivery format from it rather than regenerating:
-
-```python
-from PIL import Image
-
-def derive(master: Path, manifest: Path, meta: dict):
-    img = Image.open(master)
-    img.save(master.with_suffix(".webp"), quality=90, method=6)
-    img.convert("RGB").save(master.with_suffix(".jpg"), quality=85, progressive=True)
-    thumb = img.copy()
-    thumb.thumbnail((256, 256))
-    thumb.save(master.with_name(master.stem + "_thumb.webp"), quality=80)
-    with manifest.open("a") as f:
-        f.write(json.dumps({"master": str(master), **meta}) + "\n")
-```
-
-A JSONL manifest (one record per line) is enough to power search, deduplication by hash, and a gallery, and loads easily into a database later.
+If you publish the output in the EU, the transparency rules of the AI Act now apply: from 2 August 2026, and from 2 December 2026 for generators that were on the market before August. [Output Formats](output-formats.html#provenance-and-ai-disclosure) covers those duties, Content Credentials, and file formats.
 
 ## Scaling and Deployment
 
-One ComfyUI process drives one GPU. To scale out, run **one server per GPU** (each pinned with `CUDA_VISIBLE_DEVICES` or `--cuda-device`) behind a dispatcher that assigns jobs and tracks each server's WebSocket. Because jobs are idempotent and servers keep no state between prompts beyond caches, this needs no coordination beyond the dispatcher.
+Run **one server per GPU**, each pinned with `--cuda-device`, behind a dispatcher that owns the job list.
 
 ```mermaid
 flowchart LR
-    API["Job API /<br/>message queue"] --> D["Dispatcher<br/>(bounded per worker,<br/>model-affinity routing)"]
+    API["Job API or<br/>message queue"] --> D["Dispatcher<br/>few in flight per worker,<br/>routes by loaded model"]
     D --> W1["ComfyUI :8188<br/>GPU 0"]
     D --> W2["ComfyUI :8189<br/>GPU 1"]
-    D --> W3["ComfyUI :8190<br/>GPU 2"]
-    M[("Shared models<br/>read-only volume")] --- W1
+    M[("Models<br/>read-only volume")] --- W1
     M --- W2
-    M --- W3
     W1 --> O[("Object storage<br/>masters + sidecars")]
     W2 --> O
-    W3 --> O
 ```
 
-| Concern | Single server | Horizontal scale |
-|---------|---------------|------------------|
-| Throughput | One prompt at a time | N prompts on N GPUs |
-| Dispatch | Built-in queue | External dispatcher; route jobs to the worker that already has the model loaded |
-| Failure isolation | A crash stops the batch | Reschedule to another worker |
-| Models | Local disk | Shared read-only volume, or pre-baked into the image |
-| Custom nodes | Installed by hand | Pinned versions in the container image (for example with `comfy-cli`) |
+The sorting argument carries over: send a job to a worker that already has its checkpoint loaded, and to an idle worker only when the wait would exceed the load time. If a worker dies, its unfinished jobs go to another. No coordination between workers is needed, since the dispatcher's manifest is the only state that matters.
 
-Operational notes:
+- **Security.** ComfyUI has no authentication, and custom nodes run arbitrary Python. Keep workers on localhost (the default) or a private network, expose only the dispatcher, and pin custom nodes to versions you have reviewed.
+- **Reproducibility.** Pin the versions of ComfyUI, custom nodes, PyTorch and CUDA, ideally in one container image. Even then the same seed can give slightly different pixels on a different GPU model, because kernels differ in the order they add numbers. Regenerate important assets on the hardware that made them.
+- **Hosted services.** Several providers run ComfyUI workflows for you and accept the API format. Read their job API first, since routes and id rules differ from the local server.
 
-- **Security.** ComfyUI has no authentication and custom nodes execute arbitrary Python. Bind workers to localhost or a private network (the default `--listen 127.0.0.1`), expose only your dispatcher, and install custom nodes only from sources you trust, pinned to reviewed versions.
-- **Reproducibility across workers.** Pin the ComfyUI version, custom-node commits, PyTorch/CUDA versions, and model hashes. Identical seeds can still produce slightly different pixels across GPU models or driver versions because of non-deterministic kernels, so reproduce critical assets on the same hardware class.
-- **Managed options.** If you would rather not run GPUs yourself, serverless GPU platforms and hosted ComfyUI services accept the same API-format workflow; the retry, sidecar, and manifest logic above still applies.
+## See also
 
-For a containerized single-node setup, the [ComfyUI Guide](comfyui-guide.html) shows the `docker compose` entry point. For model serving and monitoring beyond image generation, see [MLOps in Production](mlops-production.html).
-
-## See Also
-
-- [ComfyUI Guide](comfyui-guide.html) - Build the workflows this pipeline automates
-- [Output Formats](output-formats.html) - Export formats, metadata, and provenance
-- [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html) - The parameters you sweep over
-- [Optimization Guide](optimization-guide.html) - Speed and VRAM tuning per job
-- [Advanced Techniques](advanced-techniques.html) - Multi-stage and few-step methods worth automating
-- [Base Models Comparison](base-models-comparison.html) - Per-model settings that change sweep ranges
-- [MLOps in Production](mlops-production.html) - Serving, monitoring, and deployment practices
-- [AI/ML Documentation Hub](./) - Complete AI/ML documentation index
+- [ComfyUI Guide](comfyui-guide.html): building the workflows this pipeline runs
+- [Optimization](optimization-guide.html): making each job faster and smaller
+- [Output Formats](output-formats.html): formats, metadata and disclosure
+- [MLOps](mlops-production.html): versioning, rollout and monitoring for models in general
+- [Message Brokers](../event-driven/message-brokers.html): the queue in front of the dispatcher
