@@ -1,7 +1,7 @@
 ---
 layout: docs
-title: "Docker: Registries & Supply-Chain Security"
-description: "How OCI registries store and address images, tags versus digests, choosing and operating a registry, and the supply-chain controls that prove what you ship: signing with cosign and Notation, SBOMs, vulnerability scanning, and SLSA provenance."
+title: "Docker: Registries & Supply Chain"
+description: "How registries store images by digest, why tags are not enough, and how signatures, SBOMs, scans and provenance prove that an image is the one you built."
 permalink: /docs/technology/docker/registry.html
 ---
 
@@ -16,22 +16,73 @@ A registry is an HTTP service implementing the [OCI Distribution Specification](
 
 A multi-platform image adds an **image index** (Docker calls it a *manifest list*): a manifest whose entries point to per-platform manifests such as `linux/amd64` and `linux/arm64`. The client selects the entry matching its platform. A **tag** is the only mutable object: a name in a repository that currently points to some manifest or index digest.
 
-```mermaid
-flowchart LR
-    T["Tag<br/>web-api:1.4.2<br/>(mutable pointer)"] --> IX["Image index<br/>sha256:a1b2...<br/>(immutable)"]
-    IX -->|linux/amd64| M1["Manifest<br/>sha256:c3d4..."]
-    IX -->|linux/arm64| M2["Manifest<br/>sha256:e5f6..."]
-    M1 --> C1["Config blob"]
-    M1 --> BL1["Layer: base OS"]
-    M1 --> BL2["Layer: app"]
-    M2 --> C2["Config blob"]
-    M2 --> BL3["Layer: base OS (arm64)"]
-    M2 --> BL2
+<figure class="fig">
+<svg viewBox="0 0 720 424" role="img" aria-label="The objects behind python:3.13-slim. A tag points to an index of 10,373 bytes, which lists 8 platform manifests; the amd64 manifest of 1,746 bytes lists one config and four layers, the first of which is also used by nginx:1.30.">
+  <defs><marker id="ra1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="w2" x="14" y="14" width="190" height="48" rx="24"/>
+  <text class="th" x="109" y="35" text-anchor="middle">python:3.13-slim</text>
+  <text class="t2" x="109" y="52" text-anchor="middle">tag: a mutable name</text>
+  <path class="edge" d="M204 38H256" marker-end="url(#ra1)"/>
+  <rect class="box" x="262" y="8" width="250" height="60" rx="5"/>
+  <text class="th" x="274" y="28">Image index</text>
+  <text class="tm" x="274" y="45">sha256:608ead88b4be</text>
+  <text class="t2" x="274" y="61">10,373 bytes, 8 platforms</text>
+  <path class="edge" d="M330 68V100" marker-end="url(#ra1)"/>
+  <path class="edge" d="M480 68V84H606V100" marker-end="url(#ra1)"/>
+  <rect class="w1" x="196" y="106" width="268" height="60" rx="5"/>
+  <text class="th" x="208" y="126">Manifest, linux/amd64</text>
+  <text class="tm" x="208" y="143">sha256:493c6c74ffc9</text>
+  <text class="t2" x="208" y="159">1,746 bytes</text>
+  <rect class="box" x="512" y="106" width="194" height="60" rx="5"/>
+  <text class="th" x="524" y="126">Manifest, linux/arm64</text>
+  <text class="tm" x="524" y="143">sha256:fef1bf0551bb</text>
+  <text class="t2" x="524" y="159">plus 6 more platforms</text>
+  <path class="edge" d="M196 136H100V200" marker-end="url(#ra1)"/>
+  <rect class="box" x="14" y="206" width="172" height="60" rx="5"/>
+  <text class="th" x="26" y="226">Config (JSON)</text>
+  <text class="tm" x="26" y="243">sha256:1aa6f25f1b9e</text>
+  <text class="t2" x="26" y="259">5,664 bytes</text>
+  <path class="edge" d="M330 166V200" marker-end="url(#ra1)"/>
+  <text class="th" x="262" y="222">Layers (compressed blobs), bar length to scale</text>
+  <text class="tm" x="214" y="251">95e67d9a68c4</text>
+  <rect class="f3" x="312" y="236" width="230.0" height="22" rx="2"/>
+  <text class="t2" x="550.0" y="252">29.9 MB  debian:trixie-slim base</text>
+  <text class="tm" x="214" y="287">44740977dfa3</text>
+  <rect class="f1" x="312" y="272" width="9.6" height="22" rx="2"/>
+  <text class="t2" x="329.6" y="288">1.2 MB  ca-certificates, tzdata</text>
+  <text class="tm" x="214" y="323">6412bac4b93d</text>
+  <rect class="f1" x="312" y="308" width="91.7" height="22" rx="2"/>
+  <text class="t2" x="411.7" y="324">11.9 MB  CPython</text>
+  <text class="tm" x="214" y="359">4eff9693f143</text>
+  <rect class="f1" x="312" y="344" width="2" height="22" rx="2"/>
+  <text class="t2" x="322" y="360">249 bytes  python3 symlinks</text>
+  <rect class="w2" x="14" y="384" width="172" height="32" rx="16"/>
+  <text class="th" x="100" y="405" text-anchor="middle">nginx:1.30</text>
+  <path class="edge dash" d="M186 400H198V246H206" marker-end="url(#ra1)"/>
+  <text class="t2" x="214" y="406">A different image whose manifest lists the same first digest: stored and pulled once.</text>
+</svg>
+<figcaption>What <code>python:3.13-slim</code> resolved to on Docker Hub on 22 December 2026. Every arrow except the first is a digest, so the 64 hex characters of the index digest fix all 43 MB beneath it. The green layer is shared with <code>nginx:1.30</code>.</figcaption>
+</figure>
+
+You can walk the same graph from a terminal:
+
+```bash
+docker buildx imagetools inspect python:3.13-slim --raw | jq .    # the index
+docker buildx imagetools inspect --raw \
+  python@sha256:493c6c74ffc9a9c235ac232846b1fef2820e08dcdf3ac3218b31a9ca074ff66d | jq .layers
 ```
+
+Half the entries in a real index have the platform `unknown/unknown`. Those are BuildKit attestations (SBOM and provenance), one per platform, not broken builds.
 
 Push and pull both reduce to exchanging blobs and manifests by digest. The client uploads only blobs the registry does not already have, the registry deduplicates layers shared across images, and the client verifies every byte it downloads against the digest that named it.
 
 The digest of the top-level manifest or index therefore pins the entire image transitively: it covers the config and every layer, because they are referenced by their own digests. Change anything inside the image and the top-level digest changes. That property is what makes deploying by digest trustworthy.
+
+> **Two digests per layer.** The manifest names the digest of the *compressed* blob. The config lists the `diff_id`, the digest of the *uncompressed* tar. They never match, and recompressing a layer changes the first but not the second, which is why the layers in a manifest look nothing like the `RootFS.Layers` list in `docker image inspect`.
+
+{% include lab.html id="image-digests" title="What notices a changed image?" caption="A miniature image with real SHA-256 digests. Pick a scenario and compare the three ways a host can decide what to run. Objects whose bytes changed are marked, and the change climbs as far as someone recomputes it." %}
+
+Two results are worth remembering. Corrupting a blob without touching the manifest is caught by every client, even one that pulls by tag, because the bytes no longer hash to the name they were requested under. Pushing a whole new image over a tag is caught by nothing except a pinned digest or a signature check.
 
 ### Artifacts and the Referrers API
 
@@ -52,11 +103,24 @@ Registries without referrers support fall back to a tag-naming convention (for e
 
 ### Image Reference Anatomy
 
-```text
-ghcr.io/acme/web-api:1.4.2@sha256:9f86d08...
-└──┬──┘ └───┬──────┘ └─┬─┘ └──────┬───────┘
-  host   repository    tag       digest
-```
+<figure class="fig">
+<svg viewBox="0 0 720 112" role="img" aria-label="Anatomy of an image reference: host ghcr.io, repository acme/web-api, tag 1.4.2, digest sha256 9f86d08.">
+  <defs><marker id="ra2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="box" x="14" y="14" width="108" height="44" rx="5"/>
+  <text class="tm" x="68.0" y="41" text-anchor="middle">ghcr.io</text>
+  <text class="th" x="68.0" y="82" text-anchor="middle">host</text>
+  <rect class="w1" x="123" y="14" width="152" height="44" rx="5"/>
+  <text class="tm" x="199.0" y="41" text-anchor="middle">/acme/web-api</text>
+  <text class="th" x="199.0" y="82" text-anchor="middle">repository</text>
+  <rect class="w2" x="276" y="14" width="98" height="44" rx="5"/>
+  <text class="tm" x="325.0" y="41" text-anchor="middle">:1.4.2</text>
+  <text class="th" x="325.0" y="82" text-anchor="middle">tag, mutable</text>
+  <rect class="w3" x="375" y="14" width="330" height="44" rx="5"/>
+  <text class="tm" x="540.0" y="41" text-anchor="middle">@sha256:9f86d081884c7d65...</text>
+  <text class="th" x="540.0" y="82" text-anchor="middle">digest, immutable</text>
+</svg>
+<figcaption>An image reference. Everything but the repository name is optional.</figcaption>
+</figure>
 
 | Part | Example | Notes |
 |------|---------|-------|
@@ -109,10 +173,10 @@ docker push us-docker.pkg.dev/my-project/my-repo/myapp:1.4.2
 
 ### Docker Hub Rate Limits and Mirrors
 
-Docker Hub limits image pulls per 6-hour window: 100 for unauthenticated clients (counted per IPv4 address or IPv6 /64 subnet) and 200 for authenticated Personal accounts, with higher limits on paid plans. CI fleets behind a shared NAT address exhaust the anonymous limit quickly. The usual mitigations are:
+Docker Hub limits image pulls per 6-hour window: 100 for unauthenticated clients (counted per IPv4 address or IPv6 /64 subnet) and 200 for authenticated Personal accounts, with higher limits on paid plans. CI fleets behind a shared NAT address exhaust the anonymous limit quickly. A blocked pull returns HTTP 429. The usual mitigations are (limits as of December 2026):
 
 - **Authenticate** every pull in CI, even for public images.
-- **Use a pull-through cache**: Harbor proxy projects, ECR pull-through cache rules, Artifact Registry remote repositories, or a self-hosted `registry:2` in proxy mode. The Docker daemon's `registry-mirrors` setting in `daemon.json` redirects Docker Hub pulls (only) to such a mirror.
+- **Use a pull-through cache**: Harbor proxy projects, ECR pull-through cache rules, Artifact Registry remote repositories, or a self-hosted `registry:3` in proxy mode. The Docker daemon's `registry-mirrors` setting in `daemon.json` redirects Docker Hub pulls (only) to such a mirror.
 - **Copy critical base images** into your own registry with `crane copy` or `skopeo copy`, which also protects builds from upstream outages and deletions.
 
 ### Harbor
@@ -180,7 +244,82 @@ crane digest ghcr.io/acme/myapp:1.4.2          # equivalent, with go-containerre
 
 ## The Software Supply Chain Problem
 
-A pinned digest proves the bytes have not changed since you recorded it. It does not prove who built the image, from what source, or whether it contains known-vulnerable components. Attacks such as the SolarWinds build compromise, the Codecov uploader tampering, and hijacked GitHub Action tags all targeted exactly those gaps. Supply-chain controls add verifiable answers, each as a separate attestation:
+A pinned digest proves the bytes have not changed since you recorded it. It does not prove who built the image, from what source, or whether it contains known-vulnerable components. Real attacks target exactly those gaps. In March 2026 an intruder with stolen credentials [force-pushed 76 of the 77 version tags](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23) of `aquasecurity/trivy-action`, so pipelines that ran a *security scanner* by tag ran a credential stealer instead (CVE-2026-33634). Pipelines pinned to a commit SHA were unaffected.
+
+Each control closes a different gap, and none closes all of them:
+
+<figure class="fig">
+<svg viewBox="0 0 720 340" role="img" aria-label="Which supply-chain control stops which attack. Source review covers malicious commits, provenance covers build tampering partly and stolen push credentials, signatures cover stolen credentials and swapped tags, digests cover swapped tags, scanning covers known vulnerable dependencies.">
+  <defs><marker id="ra3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="box" x="213" y="10" width="90" height="28" rx="5"/>
+  <text class="th" x="258" y="29" text-anchor="middle">Commit</text>
+  <text class="t2" x="258" y="56" text-anchor="middle">malicious code</text>
+  <text class="t2" x="258" y="71" text-anchor="middle">merged</text>
+  <path class="edge" d="M303 24H311"/>
+  <rect class="box" x="313" y="10" width="90" height="28" rx="5"/>
+  <text class="th" x="358" y="29" text-anchor="middle">Build</text>
+  <text class="t2" x="358" y="56" text-anchor="middle">step altered</text>
+  <text class="t2" x="358" y="71" text-anchor="middle">mid-build</text>
+  <path class="edge" d="M403 24H411"/>
+  <rect class="box" x="413" y="10" width="90" height="28" rx="5"/>
+  <text class="th" x="458" y="29" text-anchor="middle">Push</text>
+  <text class="t2" x="458" y="56" text-anchor="middle">image pushed with</text>
+  <text class="t2" x="458" y="71" text-anchor="middle">stolen token</text>
+  <path class="edge" d="M503 24H511"/>
+  <rect class="box" x="513" y="10" width="90" height="28" rx="5"/>
+  <text class="th" x="558" y="29" text-anchor="middle">Registry</text>
+  <text class="t2" x="558" y="56" text-anchor="middle">tag moved to</text>
+  <text class="t2" x="558" y="71" text-anchor="middle">another image</text>
+  <path class="edge" d="M603 24H611"/>
+  <rect class="box" x="613" y="10" width="90" height="28" rx="5"/>
+  <text class="th" x="658" y="29" text-anchor="middle">Contents</text>
+  <text class="t2" x="658" y="56" text-anchor="middle">dependency with</text>
+  <text class="t2" x="658" y="71" text-anchor="middle">a known CVE</text>
+  <path class="grid" d="M14 84H706"/>
+  <text x="14" y="111">Code review, protected branches</text>
+  <circle class="f1" cx="258" cy="105" r="9"/>
+  <path class="axis" d="M354 105H362"/>
+  <path class="axis" d="M454 105H462"/>
+  <path class="axis" d="M554 105H562"/>
+  <path class="axis" d="M654 105H662"/>
+  <path class="grid" d="M14 126H706"/>
+  <text x="14" y="153">Digest pinning</text>
+  <path class="axis" d="M254 147H262"/>
+  <path class="axis" d="M354 147H362"/>
+  <path class="axis" d="M454 147H462"/>
+  <circle class="f1" cx="558" cy="147" r="9"/>
+  <path class="axis" d="M654 147H662"/>
+  <path class="grid" d="M14 168H706"/>
+  <text x="14" y="195">Signature, identity checked</text>
+  <path class="axis" d="M254 189H262"/>
+  <path class="axis" d="M354 189H362"/>
+  <circle class="f1" cx="458" cy="189" r="9"/>
+  <circle class="f1" cx="558" cy="189" r="9"/>
+  <path class="axis" d="M654 189H662"/>
+  <path class="grid" d="M14 210H706"/>
+  <text x="14" y="237">Provenance, source checked</text>
+  <path class="axis" d="M254 231H262"/>
+  <circle class="s1" cx="358" cy="231" r="8"/>
+  <path class="f1" d="M358 223A8 8 0 0 0 358 239z"/>
+  <circle class="f1" cx="458" cy="231" r="9"/>
+  <circle class="f1" cx="558" cy="231" r="9"/>
+  <path class="axis" d="M654 231H662"/>
+  <path class="grid" d="M14 252H706"/>
+  <text x="14" y="279">SBOM + vulnerability scan</text>
+  <path class="axis" d="M254 273H262"/>
+  <path class="axis" d="M354 273H362"/>
+  <path class="axis" d="M454 273H462"/>
+  <path class="axis" d="M554 273H562"/>
+  <circle class="f1" cx="658" cy="273" r="9"/>
+  <path class="grid" d="M14 294H706"/>
+  <circle class="f1" cx="22" cy="318" r="8"/>
+  <text class="t2" x="38" y="323">stops it</text>
+  <circle class="s1" cx="120" cy="318" r="7"/>
+  <path class="f1" d="M120 311A7 7 0 0 0 120 325z"/>
+  <text class="t2" x="136" y="323">partly: SLSA Build L3 isolates builds, but a malicious step in the real workflow still gets real provenance</text>
+</svg>
+<figcaption>Attack points from commit to running container (columns) against controls (rows). Digest pinning alone proves only that nothing changed since you looked. The useful combination is provenance or a signature with the identity checked, plus scanning.</figcaption>
+</figure>
 
 | Control | Question it answers | Common tools |
 |---------|---------------------|--------------|
@@ -190,24 +329,11 @@ A pinned digest proves the bytes have not changed since you recorded it. It does
 | **Vulnerability scan** | Do those components have known CVEs, and do they matter? | Trivy, Grype, Docker Scout, registry scanners |
 | **Provenance** | Which source, builder, and parameters produced it? | SLSA provenance via BuildKit, GitHub artifact attestations |
 
-```mermaid
-flowchart LR
-    SRC["Source commit"] --> BUILD["Hosted build<br/>(BuildKit in CI)"]
-    BUILD -->|push| REG[("Registry")]
-    BUILD -. "SBOM + provenance<br/>attestations" .-> REG
-    BUILD --> SCAN["Scan gate<br/>(Trivy / Grype)"]
-    SCAN --> SIGN["Keyless sign<br/>(cosign + OIDC)"]
-    SIGN -. "signature" .-> REG
-    REG --> ADM{"Admission policy<br/>(Kyverno, policy-controller)"}
-    ADM -->|"signed by expected identity,<br/>provenance present"| RUN["Runs in cluster"]
-    ADM -->|otherwise| REJ["Rejected"]
-```
-
-The controls are independent and composable. A mature pipeline produces all of them as OCI artifacts stored next to the image, and enforces them at deploy time.
+A mature pipeline produces all of these as OCI artifacts stored next to the image and enforces them at deploy time. The rest of this page takes them in turn and then assembles the pipeline.
 
 ## Image Signing
 
-Signing binds a cryptographic identity to an image **digest**, so a verifier can reject anything not signed by an expected identity. Always sign and verify digests, never tags.
+Signing binds a cryptographic identity to an image **digest**, so a verifier can reject anything not signed by an expected identity. Always sign and verify digests, never tags. For a multi-platform image, `cosign sign` covers the index digest. Add `--recursive` if anything downstream verifies the per-platform manifests.
 
 ### cosign (Sigstore)
 
@@ -235,7 +361,7 @@ cosign sign --key cosign.key ghcr.io/acme/myapp@sha256:9f86d08...
 cosign verify --key cosign.pub ghcr.io/acme/myapp@sha256:9f86d08...
 ```
 
-cosign 3.x (current as of late 2026) writes signatures in the standardized **Sigstore bundle** format by default, logs to Rekor v2, and still verifies legacy-format signatures. Several older flags are deprecated ahead of a future v4. In GitHub Actions, `sigstore/cosign-installer@v4` or later is required to install cosign 3.x.
+cosign 3.x (3.1.7 as of December 2026) writes and reads the standardized **Sigstore bundle** format by default. The 2.x line still receives fixes. In GitHub Actions, `sigstore/cosign-installer@v4` or later is required to install cosign 3.x.
 
 ### Notation (Notary Project)
 
@@ -248,21 +374,17 @@ notation verify $REGISTRY/myapp@sha256:9f86d08...   # evaluated against trustpol
 
 ### Docker Content Trust (retired)
 
-Docker Content Trust (DCT), built on Notary v1 and The Update Framework, signed **tags** rather than digests and stored trust data on a separate Notary server. It has been retired: Docker Engine 29 (November 2025) removed DCT from the Docker CLI, so `DOCKER_CONTENT_TRUST=1` no longer signs or verifies anything with the stock CLI, and Docker has announced that the Notary v1 service at `notary.docker.io` shuts down on December 8, 2026. Existing DCT users should migrate to cosign or Notation.
+Docker Content Trust (DCT), built on Notary v1 and The Update Framework, signed **tags** rather than digests and stored trust data on a separate Notary server. It has been retired: Docker Engine 29 (November 2025) removed DCT from the Docker CLI, so `DOCKER_CONTENT_TRUST=1` no longer signs or verifies anything with the stock CLI, and the Notary v1 service at `notary.docker.io` was scheduled to shut down on 8 December 2026 (it answered `410 Gone` when checked on 22 December). A pull that still runs with `DOCKER_CONTENT_TRUST=1` on an older CLI therefore fails; unset it, and move signing to cosign or Notation.
 
 ### Choosing a Signer
 
-| Tool | Trust root | Signature storage | Choose it when |
-|------|-----------|-------------------|----------------|
-| **cosign** | Keyless (Fulcio + OIDC + Rekor) or keys / KMS | OCI artifact or referrer | You want keyless CI signing and the broadest ecosystem support |
-| **Notation** | X.509 certificates from your own CA / KMS | OCI referrer | You already operate PKI and want CA-rooted trust policies |
-| **Docker Content Trust** | TUF / Notary v1 | Separate Notary server | Not for any new work; retired |
+Use **cosign** for keyless signing from CI and the broadest tool support. Use **Notation** if you already operate a certificate authority or KMS and want trust policies rooted in it.
 
 ## Software Bill of Materials (SBOM)
 
 An SBOM is a machine-readable inventory of an image's contents: OS packages, language dependencies, versions, licenses, and file locations. It turns "do we use log4j anywhere?" into a query: image `sha256:9f86...` contains `log4j-core 2.14.1` in `/app/lib`. When a new CVE is published, you search stored SBOMs instead of re-scanning every image.
 
-Two formats dominate: **SPDX** (Linux Foundation; ISO/IEC 5962) and **CycloneDX** (OWASP; also standardized as ECMA-424). Most tools emit both. Regulatory pressure is growing: US Executive Order 14028 pushed SBOMs into federal software procurement, and the EU Cyber Resilience Act requires manufacturers to maintain SBOMs for products with digital elements.
+Two formats dominate: **SPDX** (Linux Foundation; ISO/IEC 5962) and **CycloneDX** (OWASP; also standardized as ECMA-424). Most tools emit both. Regulation is uneven. In the EU, the Cyber Resilience Act requires manufacturers to draw up an SBOM for products with digital elements; its main obligations apply from 11 December 2027, and reporting of exploited vulnerabilities has applied since 11 September 2026. In the US, [OMB memo M-26-05](https://www.whitehouse.gov/wp-content/uploads/2026/01/M-26-05-Adopting-a-Risk-based-Approach-to-Software-and-Hardware-Security.pdf) (January 2026) withdrew the government-wide attestation requirement and left SBOMs to each agency.
 
 ### Generating an SBOM
 
@@ -351,7 +473,7 @@ gh attestation verify oci://ghcr.io/acme/myapp:1.4.2 --owner acme
 
 ## Putting It Together: a Hardened Pipeline
 
-The workflow below builds a multi-platform image with BuildKit SBOM and provenance attestations, gates on a vulnerability scan, keyless-signs the digest with cosign, and publishes a GitHub build-provenance attestation. Action versions are current as of September 2026; in production, pin third-party actions to full commit SHAs, since tags can be moved by whoever controls the action's repository.
+The workflow below builds a multi-platform image with BuildKit SBOM and provenance attestations, gates on a vulnerability scan, keyless-signs the digest with cosign, and publishes a GitHub build-provenance attestation. Action versions are current as of December 2026. They are shown as tags for readability; in production pin every one to a full commit SHA, for the reason the trivy-action incident demonstrates.
 
 ```yaml
 # .github/workflows/release.yml
@@ -420,7 +542,9 @@ jobs:
           push-to-registry: true
 ```
 
-At deploy time an admission controller, such as Kyverno's `verifyImages` rules or Sigstore's policy-controller in [Kubernetes](../kubernetes/), checks the signature identity, issuer, and required attestations before a pod may start, and can rewrite tags to digests. The check is equivalent to:
+Note the order. The image is already in the registry, under its release tag, before the scan runs, because attestations and multi-platform indexes need a push. What a failed scan withholds is the *signature*. That is only a gate if something refuses unsigned images.
+
+At deploy time an admission controller, such as Kyverno's `ImageValidatingPolicy` (which replaced the `verifyImages` rules of the `ClusterPolicy` type retired in Kyverno 1.20) or Sigstore's policy-controller in [Kubernetes](../kubernetes/), checks the signature identity, issuer, and required attestations before a pod may start, and can rewrite tags to digests. The check is equivalent to:
 
 ```bash
 cosign verify ghcr.io/acme/myapp@sha256:9f86d08... \
@@ -428,15 +552,9 @@ cosign verify ghcr.io/acme/myapp@sha256:9f86d08... \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-The result is a verifiable chain: a digest that cannot change, a signature only this workflow could produce, an SBOM listing every component, a scan gating on real risk, and provenance tying the artifact to a specific commit and builder.
+## See also
 
----
-
-## See Also
-
-- [Fundamentals](fundamentals.html) - Images, layers, and the content-addressed model behind digests
-- [Storage &amp; Security](storage-security.html) - Runtime hardening and secrets management
-- [Dockerfiles &amp; CI/CD](dockerfiles.html) - Minimal base images and build pipelines
-- [CI/CD Security and Operations](../ci-cd/security-and-operations.html) - Pipeline hardening beyond the image
-- [Kubernetes](../kubernetes/) - Admission control and deploy-time verification
-- [Cloud and Container Security](../cybersecurity/cloud-and-container-security.html) - Broader container security context
+- [Dockerfiles &amp; CI/CD](dockerfiles.html): building small images in the first place
+- [Storage &amp; Security](storage-security.html): hardening the container once it runs
+- [CI/CD Security and Operations](../ci-cd/security-and-operations.html): protecting the pipeline that holds the signing identity
+- [Cryptography](../../advanced/cryptography/): why a hash can stand in for 43 MB

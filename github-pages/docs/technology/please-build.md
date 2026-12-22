@@ -1,15 +1,13 @@
 ---
 layout: docs
-title: Please Build
-description: "Please (plz), Thought Machine's Bazel-style build system for polyglot monorepos: build graph and labels, plugins, configuration, BUILD rules, testing, CI, remote caching and execution, querying, and migration."
+title: "Please Build"
+description: "Please (plz), a Bazel-style build system for polyglot monorepos: the build model, BUILD files, testing, CI, remote caching and graph queries."
 permalink: /docs/technology/please-build.html
 ---
 
-**Please** (command `plz`) is an open-source build system from Thought Machine. It follows the model of Google's Blaze/Bazel: every target declares its inputs and dependencies in a `BUILD` file, Please assembles those declarations into a dependency graph, and it rebuilds only the targets whose inputs have changed. Each action runs in its own isolated directory, and outputs are cached by the hash of their inputs. Language support comes from versioned **plugins** (Go, Python, Java, C/C++, protobuf, and more), so one tool builds and tests a polyglot monorepo. Please is written in Go, ships as a single self-updating binary, and runs on Linux and macOS.
+**Please** (command `plz`) is an open-source build system from Thought Machine, modelled on Google's Blaze/Bazel. Every target declares its inputs and dependencies in a `BUILD` file, and Please rebuilds only the targets whose inputs have changed. Language support comes from versioned **plugins** (Go, Python, Java, C/C++, protobuf and more), so one tool builds and tests a mixed-language repository. It is written in Go, ships as a single self-updating binary, and runs on Linux and macOS.
 
-This page covers the model, setup, configuration, rules, testing, CI, remote builds, and graph queries. For how Please compares with Nx, Turborepo, Bazel, Buck2, and Pants, see [Monorepo Tooling](../advanced/monorepo-tooling/).
-
-*Versions cited are current as of September 2026 (Please v17.33).*
+This page explains the model, then works through setup, `BUILD` files, testing, CI and debugging. It describes Please 17.37 (December 2026). [Monorepo Tooling](../advanced/monorepo-tooling/) compares it with the alternatives.
 
 ## When to use it
 
@@ -20,7 +18,7 @@ A graph-based build system pays for itself when several of the following are tru
 - Reproducibility matters. The same commit should produce the same outputs on every laptop and CI runner.
 - A team-wide remote cache would save substantial compute.
 
-For a single-language repository, the language's own tool (`go build`, `cargo`, `uv`, Gradle) is simpler and usually good enough. Every build system in this category makes you declare dependencies explicitly, and that is an ongoing cost as well as the source of its correctness.
+For a single-language repository, the language's own tool (`go build`, `cargo`, `uv`, Gradle) is simpler and usually good enough. Declaring dependencies explicitly is an ongoing cost as well as the source of the correctness.
 
 ## Core concepts
 
@@ -49,7 +47,7 @@ flowchart BT
     REQ["//third_party/python:requests<br/>(pip_library)"] --> APP
 ```
 
-Arrows point from a dependency to the target that uses it. A change to `utils` invalidates `lib`, `app`, and `lib_test`. A change to `lib_test.py` reruns only that test. Targets that don't depend on each other build in parallel.
+Arrows point from a dependency to the target that uses it. A change to `utils` rebuilds `lib`, and then `app` and `lib_test` if the output of `lib` changed. A change to `lib_test.py` reruns only that test. Targets that don't depend on each other build in parallel.
 
 ### How a target is built
 
@@ -64,10 +62,44 @@ flowchart LR
     S --> O
 ```
 
+<figure class="fig fig--wide">
+<svg viewBox="0 0 726 228" role="img" aria-label="Declared files are linked from the source tree into a temporary build directory; an undeclared schema file is absent">
+  <defs><marker id="pl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="20" y="20">Your source tree</text>
+  <rect class="box" x="20" y="32" width="214" height="182" rx="6"/>
+  <text class="tm" x="34" y="58">src/BUILD</text>
+  <text class="tm" x="34" y="86">src/gen.py</text>
+  <text class="tm" x="34" y="114">src/api.yaml</text>
+  <text class="tm" x="34" y="142">src/types.yaml</text>
+  <text class="tm" x="34" y="170">common/utils.py</text>
+  <text class="tm" x="34" y="198">… 4,000 other files</text>
+  <text class="tm" x="290" y="20">plz-out/tmp/src/client._build/</text>
+  <rect class="hot" x="290" y="32" width="214" height="182" rx="6"/>
+  <text class="tm" x="304" y="86">src/gen.py</text>
+  <text class="tm" x="304" y="114">src/api.yaml</text>
+  <text class="tm" x="304" y="170">common/utils.py</text>
+  <path class="edge" d="M140 82H298" marker-end="url(#pl-a)"/>
+  <path class="edge" d="M170 110H298" marker-end="url(#pl-a)"/>
+  <path class="edge" d="M170 166H298" marker-end="url(#pl-a)"/>
+  <path class="s2 dash" d="M190 138H250"/>
+  <text class="th" x="255" y="143">✕</text>
+  <text class="t2" x="304" y="143">not declared, not here</text>
+  <rect class="w1" x="566" y="64" width="142" height="50" rx="6"/>
+  <text x="637" y="85" text-anchor="middle">hash the outputs</text>
+  <text class="t2" x="637" y="103" text-anchor="middle">store in the cache</text>
+  <rect class="w1" x="566" y="140" width="142" height="50" rx="6"/>
+  <text class="tm" x="637" y="161" text-anchor="middle">plz-out/bin, gen</text>
+  <text class="t2" x="637" y="179" text-anchor="middle">linked for you</text>
+  <path class="edge" d="M504 120L565 94" marker-end="url(#pl-a)"/>
+  <path class="edge" d="M637 114V139" marker-end="url(#pl-a)"/>
+</svg>
+<figcaption>What a build action sees. Please links only declared inputs into a fresh directory and runs the command there, so a code generator that opens <code>types.yaml</code> fails until the file is listed in <code>srcs</code>.</figcaption>
+</figure>
+
 Two consequences follow:
 
 - **Undeclared inputs fail loudly.** A command can see only the files listed in `srcs`, `deps`, and `tools`. A build that works with `go build` but fails under Please is almost always reading a file it never declared.
-- **Caching is safe.** The cache key covers the rule's command and attributes as well as its inputs, so editing a `BUILD` file invalidates exactly the targets whose definitions changed.
+- **Definitions are inputs too.** The cache key covers the rule's command and attributes, so editing a `BUILD` file invalidates exactly the targets whose definitions changed.
 
 The temporary directory keeps a target from seeing *files* it did not declare. On Linux, Please can also put each build or test action in a **sandbox** that cuts it off from the network, IPC, and the rest of the repository's filesystem. Sandboxing is off by default. Turn it on with `[sandbox]` (see [Configuration](#configuration)), and opt individual targets out with `sandbox = False`. On macOS the temporary directory is the only isolation.
 
@@ -147,7 +179,7 @@ Any single value can also be overridden on the command line with `-o section.key
 
 ```ini
 [please]
-version = 17.33.0              ; pinned; pleasew and selfupdate honour this
+version = 17.37.0              ; pinned; pleasew and selfupdate honour this
 
 [parse]
 ; make plugin rules available in every BUILD file without a subinclude()
@@ -163,7 +195,7 @@ build = true                   ; Linux only; off by default
 test = true
 
 [cache]
-dir = ~/.cache/please          ; local directory cache
+dir = ~/.cache/please          ; local directory cache; unused entries expire after a week
 
 [Plugin "go"]
 Target = //plugins:go
@@ -372,18 +404,18 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0              # `query changes` needs the merge base
 
       - name: Test affected targets
         run: |
           ./pleasew query changes --since origin/${GITHUB_BASE_REF} --level=-1 \
-            | ./pleasew test --profile ci -
+            | ./pleasew test -
 
       - name: Publish test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results
           path: |
@@ -391,18 +423,22 @@ jobs:
             plz-out/log/coverage.xml
 ```
 
-`query changes` compares the working tree with the given revision and prints the affected targets. `--level=-1` adds every transitive dependent, so a library change also retests its consumers. The trailing `-` makes `plz test` read its targets from stdin. On pushes to `main`, run a full `./pleasew test //...` instead, which also refreshes the cache.
+`query changes` compares the working tree with the given revision and prints the affected targets. `--level=-1` adds every transitive dependent, so a library change also retests its consumers; without it you get only the directly changed targets. The trailing `-` makes `plz test` read its targets from stdin. On pushes to `main`, run a full `./pleasew test --profile ci //...` instead, which also fills the cache.
 
 ### Remote cache
 
 ```ini
-; .plzconfig.ci
+; .plzconfig: everyone reads
 [cache]
 httpurl = https://please-cache.example.com
-httpwriteable = true            ; CI populates the cache; developers usually read-only
+httpwriteable = false           ; the default is true, so say so
+
+; .plzconfig.ci: trunk CI also writes
+[cache]
+httpwriteable = true
 ```
 
-The HTTP cache is a simple content-addressed GET/PUT store, and any service that speaks the protocol works. A common arrangement lets CI write and developers only read. That way, a bad local environment cannot poison the shared cache.
+The HTTP cache is a plain GET/PUT store addressed by hash. Let trunk CI write and everyone else read, so that neither a bad local environment nor a pull request can poison it. Enforce that with credentials on the server as well: a client-side setting stops accidents, not attackers. In the workflow above, pull-request jobs should therefore use a profile that does not write.
 
 ## Remote execution
 
@@ -447,9 +483,9 @@ Please's documentation still labels remote execution as experimental. Every tool
 | Python test failing | `plz test -d //x:test` drops into the debugger on failure |
 | Binary under a debugger | `plz debug //x:bin` (for rule types that support it) |
 | Suspect stale state | `plz clean //x` or `plz clean` (the whole `plz-out`) |
-| Unused targets piling up | `plz gc` lists targets that nothing depends on |
+| Unused targets piling up | `plz gc -n` lists targets that nothing needs; without `-n` it offers to delete them |
 
-`plz fmt` (alias of `plz format`) formats `BUILD` files consistently. `plz watch //x` rebuilds or retests whenever a target's sources change.
+`plz fmt -w` (alias of `plz format`) rewrites `BUILD` files in the standard style; without `-w` it only prints the corrections. `plz watch //x` rebuilds or retests whenever a target's sources change.
 
 ## Migrating to Please
 
@@ -501,10 +537,8 @@ cc_binary(
 - [Build language reference](https://please.build/language.html)
 - [Please FAQ](https://please.build/faq.html)
 
-## See Also
+## See also
 
-- [Monorepos](../advanced/monorepo/) and [Monorepo Tooling](../advanced/monorepo-tooling/): where graph-based build systems fit
-- [CI/CD](ci-cd/): pipeline design around incremental builds
-- [Git Version Control](git/): large-repository practices
-- [Docker](docker/): packaging build outputs as images
-- [Kubernetes](kubernetes/): deploying the services Please builds
+- [Tooling & Build Systems](../advanced/monorepo-tooling/): how Please's alternatives compare
+- [Scaling & Engineering](../advanced/monorepo-scaling/): affected analysis, caching and remote execution in general
+- [CI/CD Platforms & Pipeline Design](ci-cd/platforms-and-pipelines.html): the pipeline around the build

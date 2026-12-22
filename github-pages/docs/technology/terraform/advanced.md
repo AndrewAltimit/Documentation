@@ -1,49 +1,74 @@
 ---
 layout: docs
 title: "Terraform: Advanced Topics"
-description: "Refactoring with moved/import/removed blocks, dynamic blocks, checks, ephemeral and write-only values, actions and terraform query, troubleshooting, and the Terraform/OpenTofu release history through 2026."
+description: "Keeping secrets out of state, actions and queries, dynamic blocks and checks, troubleshooting, and what each Terraform and OpenTofu release added."
 permalink: /docs/technology/terraform/advanced.html
 ---
 
-This page covers the parts of Terraform you need once the basics are routine. These are the configuration-driven refactoring blocks, the language features for generating and asserting configuration, and the newer features for keeping secrets out of state and working outside the create/read/update/delete (CRUD) model. It then gives a troubleshooting guide for common failures and a release history of Terraform and OpenTofu, current as of September 2026.
+These are the parts of Terraform you need once the basics are routine: secrets that never touch disk, operations that are not create, update or delete, assertions about running systems, and a guide to what goes wrong. The page ends with a release history of Terraform and OpenTofu, current as of December 2026. Renaming, importing and releasing resources is covered in [State & Modules](state-modules.html#changing-state-safely).
 
-## Refactoring with configuration blocks
+## Ephemeral values and write-only arguments
 
-Early Terraform refactoring meant running `terraform state mv`, `terraform import`, and `terraform state rm` by hand, against production state, with no review. Terraform 1.1 through 1.7 replaced each of these commands with a block that goes through the normal plan, review, and apply cycle.
+Before Terraform 1.10, any value that passed through a resource argument, variable or output ended up in plan files and state. Marking it `sensitive` only hid it on screen. Two features now let a secret pass through a run without being stored:
 
-| Block | Replaces | Since | Effect |
-|-------|----------|-------|--------|
-| `moved` | `terraform state mv` | 1.1 | Renames an address in state; the plan shows "has moved to" instead of destroy/create |
-| `import` | `terraform import` | 1.5 (`for_each` in 1.7; inside modules in 1.16) | Adopts an existing object into state during apply |
-| `removed` | `terraform state rm` | 1.7 | Drops an object from state, optionally without destroying it |
+- **Ephemeral values** (Terraform 1.10, OpenTofu 1.11): `ephemeral` resource blocks, plus variables and outputs marked `ephemeral = true`, exist only in memory. They are opened again in each phase, so a generated password differs between plan and apply. They may be used only in provider configuration, other ephemeral values, and write-only arguments.
+- **Write-only arguments** (Terraform 1.11, OpenTofu 1.11): resource arguments, usually suffixed `_wo`, that the provider sends to the API and Terraform never records. Since nothing is recorded, Terraform cannot tell when the value changes. A companion argument such as `password_wo_version` does that job: increase it to push a new value.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 760 292" role="img" aria-label="Where a database password ends up. A plain value is visible in CLI output, the plan file and state; a sensitive variable is hidden only in CLI output; an ephemeral value sent to a write-only argument appears in none of them">
+  <text class="th" x="300" y="24" text-anchor="middle">CLI output</text>
+  <text class="th" x="430" y="24" text-anchor="middle">Plan file</text>
+  <text class="th" x="560" y="24" text-anchor="middle">State</text>
+  <text class="th" x="690" y="24" text-anchor="middle">Cloud API</text>
+  <path class="axis" d="M10 38H750"/>
+  <path class="grid" d="M10 122H750M10 206H750"/>
+  <text class="th" x="10" y="68">Plain value</text><text class="tm" x="10" y="92">password = var.pw</text>
+  <text class="th" x="10" y="152">Sensitive variable</text><text class="tm" x="10" y="176">sensitive = true</text>
+  <text class="th" x="10" y="236">Ephemeral, write-only</text><text class="tm" x="10" y="260">password_wo = var.pw</text>
+  <rect class="w8" x="245" y="58" width="110" height="44" rx="6"/><text class="tm" x="300" y="85" text-anchor="middle">hunter2</text>
+  <rect class="w8" x="375" y="58" width="110" height="44" rx="6"/><text class="tm" x="430" y="85" text-anchor="middle">hunter2</text>
+  <rect class="w8" x="505" y="58" width="110" height="44" rx="6"/><text class="tm" x="560" y="85" text-anchor="middle">hunter2</text>
+  <rect class="box" x="635" y="58" width="110" height="44" rx="6"/><text class="tm" x="690" y="85" text-anchor="middle">hunter2</text>
+  <rect class="box" x="245" y="142" width="110" height="44" rx="6"/><text class="t2" x="300" y="169" text-anchor="middle">(sensitive)</text>
+  <rect class="w8" x="375" y="142" width="110" height="44" rx="6"/><text class="tm" x="430" y="169" text-anchor="middle">hunter2</text>
+  <rect class="w8" x="505" y="142" width="110" height="44" rx="6"/><text class="tm" x="560" y="169" text-anchor="middle">hunter2</text>
+  <rect class="box" x="635" y="142" width="110" height="44" rx="6"/><text class="tm" x="690" y="169" text-anchor="middle">hunter2</text>
+  <rect class="box" x="245" y="226" width="110" height="44" rx="6"/><text class="t2" x="300" y="253" text-anchor="middle">(write-only)</text>
+  <rect class="box" x="375" y="226" width="110" height="44" rx="6"/><text class="t2" x="430" y="253" text-anchor="middle">null</text>
+  <rect class="box" x="505" y="226" width="110" height="44" rx="6"/><text class="t2" x="560" y="253" text-anchor="middle">null</text>
+  <rect class="box" x="635" y="226" width="110" height="44" rx="6"/><text class="tm" x="690" y="253" text-anchor="middle">hunter2</text>
+</svg>
+<figcaption>Where the password can be read afterwards; red cells are leaks. Providers mark many password arguments sensitive themselves, which moves the first row to the second. The API must receive it in every case. Only the last row keeps it out of files that get copied into buckets and CI artifacts.</figcaption>
+</figure>
 
 ```hcl
-# Renamed a resource, or moved it into a module: no replacement
-moved {
-  from = aws_instance.web
-  to   = module.web.aws_instance.this
+ephemeral "random_password" "db" {
+  length           = 32
+  override_special = "!#$%&*()-_=+[]{}<>:?" # RDS rejects / @ " and spaces
 }
 
-# Adopt existing buckets; `plan -generate-config-out=generated.tf` writes starter config
-import {
-  for_each = toset(["legacy-logs", "legacy-assets"])
-  to       = aws_s3_bucket.legacy[each.key]
-  id       = each.key
+resource "aws_db_instance" "main" {
+  identifier          = "app"
+  engine              = "postgres"
+  instance_class      = "db.t4g.medium"
+  allocated_storage   = 50
+  username            = "app_admin"
+  password_wo         = ephemeral.random_password.db.result
+  password_wo_version = 2 # bump to rotate
 }
 
-# Stop managing a resource without deleting it
-removed {
-  from = aws_db_instance.old_reporting
-
-  lifecycle {
-    destroy = false
-  }
+# The same value, from the same phase, stored where the application can read it
+resource "aws_secretsmanager_secret_version" "db" {
+  secret_id                = aws_secretsmanager_secret.db.id
+  secret_string_wo         = ephemeral.random_password.db.result
+  secret_string_wo_version = 2 # bump together with the database
 }
 ```
 
-Keep `moved` blocks in shared modules for at least one major version, so that every caller has a chance to apply them. Delete `import` blocks after they have been applied. Since 1.8, `moved` can also move state between *different* resource types when the provider supports it, for example from `aws_s3_bucket_object` to `aws_s3_object`.
+A generated ephemeral password is not stored anywhere, so write it to a secret store in the same run, as above, or generate it in the store and read it with an `ephemeral` block. For RDS, `manage_master_user_password = true` avoids handling the password at all.
 
-To import at scale, Terraform 1.14 added **list resources** and `terraform query`. A `*.tfquery.hcl` file declares `list` blocks that ask a provider to enumerate existing objects, filtered by tags or other criteria. `terraform query -generate-config-out=FILE` then writes `import` blocks and matching resource configuration for everything it found. This removes the need to list IDs by hand.
+> **`terraform_data` with a `store` block is the opposite tool.** Added in Terraform 1.16, it accepts an ephemeral value and deliberately saves it in state so that later runs can use it. That is useful for values that must stay stable, but it puts a secret back into the file you were keeping it out of.
+{: .warning }
 
 ## Generating configuration
 
@@ -84,9 +109,9 @@ When HCL's expressions stop being enough, teams generate Terraform instead of wr
 
 - **Terragrunt** generates backend and provider blocks and wires the dependencies between stacks.
 - **JSON configuration** (`*.tf.json`) is a complete alternative syntax for HCL. Any language can emit it.
-- **Pulumi** or the AWS CDK replace HCL with a general-purpose language entirely. **CDK for Terraform** filled the same role for Terraform, but HashiCorp archived it on 10 December 2025.
+- **Pulumi** or the AWS CDK replace HCL with a general-purpose language entirely.
 
-Terraform 1.15 also allows variables and locals in module `source` and `version` arguments. Before 1.15, generating module sources was a common reason to add a wrapper tool at all. OpenTofu has supported this since 1.8 through early evaluation.
+Terraform 1.15 also allows variables and locals in module `source` and `version` arguments. Terraform 1.17 extended this to provider requirements. Computing versions like these used to be a common reason to add a wrapper tool. OpenTofu introduced the idea in 1.8, for module sources and backend settings.
 
 ## Validating assumptions
 
@@ -110,49 +135,6 @@ check "site_is_up" {
   }
 }
 ```
-
-## Ephemeral values and write-only arguments
-
-Before 1.10, any value that passed through a resource argument, variable, or output ended up in plan files and state. Two features now let secrets flow through a configuration without being stored:
-
-- **Ephemeral** (1.10): `ephemeral` resource blocks, plus variables and outputs marked `ephemeral = true`, produce values that exist only during a single run. They are opened fresh in each phase and never written to plan or state. An ephemeral value may only be used in ephemeral contexts: provider configuration, other ephemeral values, and write-only arguments.
-- **Write-only arguments** (1.11): resource arguments, conventionally suffixed `_wo`, that the provider sends to the API but never stores. The provider cannot see whether the value has changed, so each write-only argument has a companion version argument (`_wo_version`). Incrementing the version triggers an update.
-
-```mermaid
-sequenceDiagram
-    participant TF as Terraform
-    participant EPH as ephemeral random_password
-    participant P as aws provider
-    participant API as RDS API
-    participant S as State
-    TF->>EPH: open (plan and apply)
-    EPH-->>TF: password (memory only)
-    TF->>P: apply aws_db_instance (password_wo, password_wo_version = 2)
-    P->>API: CreateDBInstance / ModifyDBInstance
-    P-->>TF: new state (password_wo = null)
-    TF->>S: write attributes, no secret
-```
-
-```hcl
-ephemeral "random_password" "db" {
-  length  = 32
-  special = true
-}
-
-resource "aws_db_instance" "main" {
-  identifier          = "app"
-  engine              = "postgres"
-  instance_class      = "db.t4g.medium"
-  allocated_storage   = 50
-  username            = "app_admin"
-  password_wo         = ephemeral.random_password.db.result
-  password_wo_version = 2 # bump to rotate
-}
-```
-
-A generated ephemeral password is never stored, so nothing else can read it later. In practice, either write it to a secret store in the same run (for example through a secret resource's own write-only argument), or read it from one (`ephemeral "aws_secretsmanager_secret_version"`, or Vault's ephemeral resources). For RDS specifically, `manage_master_user_password = true` avoids handling the password at all.
-
-Terraform 1.16 adds a `store` block on `terraform_data` for carrying ephemeral and sensitive values from plan to apply. OpenTofu added ephemeral values in 1.11.
 
 ## Actions
 
@@ -183,28 +165,43 @@ resource "aws_ecs_service" "app" {
 terraform apply -invoke=action.aws_lambda_invoke.warm_cache
 ```
 
-Actions do not change state. They replace most uses of `local-exec` provisioners and `null_resource` triggers for "do something after X" logic, and unlike those, they appear in the plan. Terraform 1.16 added `on_failure = halt | taint | continue` to action triggers. Actions are not available in OpenTofu.
+Actions do not change state. They replace most uses of `local-exec` provisioners and `null_resource` triggers for "do something after X" logic, and unlike those, they appear in the plan. Terraform 1.16 added `before_destroy` and `after_destroy` events, and `on_failure = halt | taint | continue`. OpenTofu has no actions.
+
+## Finding unmanaged resources: `terraform query`
+
+To bring an existing estate under management you first need to know what is there. Since Terraform 1.14, a `*.tfquery.hcl` file can declare `list` blocks that ask a provider to enumerate objects, filtered by tags or other criteria:
+
+```hcl
+# legacy.tfquery.hcl
+list "aws_instance" "unmanaged" {
+  provider = aws
+
+  config {
+    filter {
+      name   = "tag:Team"
+      values = ["payments"]
+    }
+  }
+}
+```
+
+`terraform query` prints what it finds. `terraform query -generate-config-out=found.tf` also writes [`import` blocks](state-modules.html#adopting-existing-resources-import) and matching resource configuration for each object, ready to tidy and apply. The provider has to implement list support for each resource type. OpenTofu has no equivalent.
 
 ## Troubleshooting
 
-```mermaid
-flowchart TD
-    Start["Something failed"] --> Where{"Which phase?"}
-    Where -- init --> I["Provider/module download or backend config:<br/>check network, registry mirror,<br/>credentials for the backend,<br/>lock file checksums (init -upgrade)"]
-    Where -- validate/plan --> P{"Error type"}
-    P -- syntax / type --> P1["terraform validate;<br/>terraform console to test expressions"]
-    P -- "auth / 403" --> P2["Which identity? aws sts get-caller-identity;<br/>check assume_role and OIDC trust"]
-    P -- "cycle / unknown for_each" --> P3["See dependency cycles<br/>and for_each keys below"]
-    Where -- apply --> A{"Partially applied?"}
-    A -- yes --> A1["Fix cause, re-run plan:<br/>created objects are already in state,<br/>failed creates are marked tainted"]
-    A -- no --> A2["Fix configuration or permissions, re-plan"]
-    Where -- "lock" --> L["Is a run actually in progress?<br/>If not: terraform force-unlock LOCK_ID"]
-    Where -- "unexpected diff" --> D["plan -refresh-only to see drift;<br/>check ignore_changes and provider upgrades"]
-```
+Start from the phase that failed, because each phase can only fail in a few ways:
+
+| Phase | Usual cause | First move |
+|-------|-------------|------------|
+| `init` | Registry or network access, backend credentials, lock file checksums | Check which identity and mirror are in use; `init -upgrade` if constraints changed |
+| `validate`, `plan` | Type errors, a cycle, or a `for_each` key that is not known yet | `terraform console` for expressions; see the sections below |
+| `plan`, access denied | Wrong account or role | `aws sts get-caller-identity`, then `assume_role` and the OIDC trust policy |
+| `apply` | Permissions, quotas, name conflicts, or a rule of the cloud API that the graph cannot see | Fix the cause and plan again; finished work is already in state |
+| Any, state lock | Another run, or one that crashed | Find the run named in the error before you unlock |
 
 ### State problems
 
-Terraform has no transactions. An apply that fails partway leaves every successful operation recorded in state. Objects whose creation started but did not finish are marked **tainted** and will be replaced on the next apply. The fix is almost always to correct the cause and run `plan`/`apply` again, not to edit state.
+Terraform has no transactions. An apply that fails partway leaves every successful operation recorded in state. Objects that were created but whose setup then failed are marked **tainted** and will be replaced on the next apply. The fix is almost always to correct the cause and run `plan`/`apply` again, not to edit state.
 
 | Situation | Response |
 |-----------|----------|
@@ -215,22 +212,6 @@ Terraform has no transactions. An apply that fails partway leaves every successf
 | Object must be recreated even though its configuration is unchanged | `terraform apply -replace=ADDRESS` (the older `terraform taint` is deprecated) |
 | Drift you want to accept into state | `terraform apply -refresh-only` (replaces the deprecated `terraform refresh`) |
 | State corrupted or mangled | Restore a previous object version from the backend bucket (enable versioning), or `terraform state push` a backup taken with `state pull` |
-
-The recommended S3 backend no longer needs a DynamoDB table. S3-native locking (`use_lockfile`, GA in 1.11) writes a `.tflock` object using S3 conditional writes. DynamoDB-based locking is deprecated and will be removed in a future minor version. OpenTofu has supported `use_lockfile` since 1.10.
-
-```hcl
-terraform {
-  backend "s3" {
-    bucket       = "acme-terraform-state"
-    key          = "network/prod.tfstate"
-    region       = "us-east-1"
-    encrypt      = true
-    use_lockfile = true
-  }
-}
-```
-
-To migrate, set both `use_lockfile = true` and the old `dynamodb_table` for one release cycle, so that locks are taken in both places, then remove `dynamodb_table`.
 
 ### Dependency cycles
 
@@ -258,6 +239,29 @@ resource "aws_security_group" "app" {
 ```
 
 To break the cycle, create the groups without rules and attach each rule as its own resource. The rules depend on both groups, but the groups no longer depend on each other:
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 760 226" role="img" aria-label="Left: web and app security groups reference each other, forming a cycle. Right: two rule resources each reference both groups, and the groups reference nothing">
+  <defs><marker id="adv-a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L8 4L0 8z"/></marker></defs>
+  <text class="th" x="10" y="22">Inline rules: a cycle</text>
+  <text class="th" x="376" y="22">Separate rules: no cycle</text>
+  <rect class="w8" x="10" y="92" width="110" height="46" rx="6"/><text class="tm" x="65" y="120" text-anchor="middle">sg web</text>
+  <rect class="w8" x="206" y="92" width="110" height="46" rx="6"/><text class="tm" x="261" y="120" text-anchor="middle">sg app</text>
+  <path class="edge" d="M65 92C75 46 251 46 260 88" marker-end="url(#adv-a)"/>
+  <path class="edge" d="M261 138C251 184 75 184 66 142" marker-end="url(#adv-a)"/>
+  <text class="t2" x="163" y="54" text-anchor="middle">ingress refers to app</text>
+  <text class="t2" x="163" y="190" text-anchor="middle">egress refers to web</text>
+  <rect class="w2" x="376" y="46" width="170" height="46" rx="6"/><text class="tm" x="461" y="74" text-anchor="middle">rule app_from_web</text>
+  <rect class="w2" x="580" y="46" width="170" height="46" rx="6"/><text class="tm" x="665" y="74" text-anchor="middle">rule web_to_app</text>
+  <rect class="w1" x="406" y="164" width="110" height="46" rx="6"/><text class="tm" x="461" y="192" text-anchor="middle">sg web</text>
+  <rect class="w1" x="610" y="164" width="110" height="46" rx="6"/><text class="tm" x="665" y="192" text-anchor="middle">sg app</text>
+  <path class="edge" d="M441 92V160" marker-end="url(#adv-a)"/>
+  <path class="edge" d="M491 92L632 160" marker-end="url(#adv-a)"/>
+  <path class="edge" d="M635 92L494 160" marker-end="url(#adv-a)"/>
+  <path class="edge" d="M685 92V160" marker-end="url(#adv-a)"/>
+</svg>
+<figcaption>Arrows mean "refers to". On the left neither group can be created first. On the right both groups come first, in parallel, and then both rules.</figcaption>
+</figure>
 
 ```hcl
 resource "aws_security_group" "web" {
@@ -326,7 +330,8 @@ terraform console
 "10.0.1.0/24"
 
 # Machine-readable plan and state for jq / policy tools
-terraform plan -out=tfplan && terraform show -json tfplan | jq '.resource_changes[] | select(.change.actions != ["no-op"]) | .address'
+terraform plan -out=tfplan
+terraform show -json tfplan | jq -r '.resource_changes[] | select(.change.actions != ["no-op"]) | .address'
 terraform state show -json aws_instance.web   # -json added in 1.16
 
 # Dependency graph (DOT; render with Graphviz)
@@ -351,8 +356,9 @@ terraform graph | dot -Tsvg > graph.svg
 | 1.14 | November 2025 | Actions; list resources and `terraform query` |
 | 1.15 | April 2026 | `deprecated` attribute on variables and outputs; variables and locals in module `source`/`version`; `convert` function; `validate` checks the backend block; S3 backend supports `aws login`; Windows ARM64 builds |
 | 1.16 | August 2026 | `import` inside modules; `store` block on `terraform_data`; `lifecycle { destroy = false }`; action trigger `on_failure`; `-json` for `state show` and `workspace list`; Mermaid output from `terraform graph`; `console -scope` |
+| 1.17 | October 2026 | Terraform Policy generally available (`-policies`); `-minimal-refresh`; variables and locals in provider requirements; mocked ephemeral resources in tests |
 
-Terraform 1.17 was in beta in September 2026. Outside the CLI, HCP Terraform Stacks reached general availability, and HashiCorp publishes an official Terraform MCP server. The MCP server lets AI coding assistants query the registry and HCP Terraform workspaces, so that generated configuration is based on current provider schemas rather than on training data.
+Outside the CLI, HCP Terraform Stacks is generally available. HashiCorp also publishes a Terraform MCP server, which lets AI coding assistants look up current provider schemas and HCP Terraform workspaces instead of relying on training data.
 
 ### OpenTofu
 
@@ -365,32 +371,28 @@ OpenTofu forked from Terraform 1.5 and has diverged since then. Features that fi
 | 1.8 | July 2024 | Early evaluation: variables and locals in backend config and module sources; `.tofu` files that override `.tf` for dual-tool modules |
 | 1.9 | January 2025 | `for_each` on provider blocks; `-exclude` flag (the inverse of `-target`) |
 | 1.10 | June 2025 | Providers and modules distributed through OCI registries; S3 native locking |
-| 1.11 | December 2025 | Ephemeral values; `enabled` meta-argument as a clearer alternative to `count = cond ? 1 : 0` |
-| 1.12 | May 2026 | `prevent_destroy` can reference variables; `destroy = false` lifecycle option; import by resource identity; faster, fully checksummed provider installs |
-| 1.13 | release candidate, September 2026 | Built-in linting (experimental); `convert` function; Windows ARM64; WinRM provisioner connection removed |
+| 1.11 | December 2025 | Ephemeral values; `enabled` meta-argument (inside `lifecycle`) as a clearer alternative to `count = cond ? 1 : 0` |
+| 1.12 | May 2026 | `prevent_destroy` can reference variables; `destroy = false` lifecycle option; import by resource identity; `init` records checksums for every platform |
+| 1.13 | September 2026 | `-lint` and symbol libraries of reusable functions and types (both experimental); `convert` function; Windows ARM64; WinRM provisioner connection removed. Supported until 1 August 2027 |
 
 ### Provider major versions
 
 Large providers ship breaking changes only in major releases, roughly yearly. Read the upgrade guide before raising a `~>` constraint:
 
-| Provider | Latest major (Sept 2026) | Notable change in that major |
-|----------|--------------------------|------------------------------|
-| `hashicorp/aws` | 6.x (6.0 in June 2025) | Per-resource `region` argument, which removes most per-region provider aliases |
-| `hashicorp/azurerm` | 5.x | See the provider's 5.0 upgrade guide |
-| `hashicorp/google` | 8.x | See the provider's 8.0 upgrade guide |
+| Provider | Current major | Released |
+|----------|---------------|----------|
+| `hashicorp/aws` | 6.x: per-resource `region` argument, which removes most per-region provider aliases | June 2025 |
+| `hashicorp/azurerm` | 5.x | July 2026 |
+| `hashicorp/google` | 8.x | August 2026 |
 
 ## Further reading
 
-- Kief Morris, *Infrastructure as Code: Dynamic Systems for the Cloud Age* (O'Reilly)
 - Yevgeniy Brikman, *Terraform: Up & Running* (3rd edition, O'Reilly, 2022)
-- Terraform language documentation and per-version upgrade guides: developer.hashicorp.com/terraform
-- OpenTofu documentation and "What's new" pages: opentofu.org/docs
+- Kief Morris, *Infrastructure as Code* (3rd edition, O'Reilly, 2025)
+- [Terraform documentation](https://developer.hashicorp.com/terraform) and [OpenTofu documentation](https://opentofu.org/docs/), including the upgrade guide for each version
 
-## See Also
+## See also
 
-- [Core Concepts](core-concepts.html): workflow, plan actions, meta-arguments
-- [State & Modules](state-modules.html): backends, state commands, module design
+- [Core Concepts](core-concepts.html): plan actions, ordering, and meta-arguments
+- [State & Modules](state-modules.html): backends, `moved` and `import`, module design
 - [Enterprise Patterns](patterns.html): stack layout, CI/CD, policy, testing
-- [AWS Infrastructure as Code](../aws/iac.html): CloudFormation and CDK
-- [CI/CD](../ci-cd/): running infrastructure changes from pipelines
-- [Distributed Systems](../../distributed-systems/): consistency and locking concepts behind remote state

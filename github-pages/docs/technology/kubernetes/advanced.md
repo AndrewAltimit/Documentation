@@ -1,11 +1,11 @@
 ---
 layout: docs
 title: "Kubernetes: Advanced Topics"
-description: "Extending Kubernetes with CRDs, operators and admission policies; service mesh and GitOps; multi-tenancy; advanced scheduling and accelerators; cluster lifecycle, high availability, control-plane tuning and security hardening."
+description: "Extending Kubernetes with custom resources, operators and admission policy; service mesh and GitOps; multi-tenancy; scheduling and GPUs; running clusters reliably."
 permalink: /docs/technology/kubernetes/advanced.html
 ---
 
-This page covers what comes after running workloads: extending the Kubernetes API with custom resources, operators and admission policies; managing traffic with a service mesh; delivering changes through GitOps; sharing clusters between teams; controlling where Pods land, including on GPUs; and running the clusters themselves reliably and securely. It assumes familiarity with the [fundamentals](fundamentals.html), [networking](fundamentals-networking.html) and [operations](operations.html) pages. Version notes are current as of Kubernetes v1.37 (August 2026).
+This page covers what comes after running workloads: teaching the API new object types, enforcing policy, choosing a mesh architecture, sharing clusters between teams, controlling where Pods land (including on GPUs), and keeping the control plane healthy. It assumes the [core objects](fundamentals.html), [networking](fundamentals-networking.html) and [operations](operations.html) pages. Feature stages are current as of Kubernetes v1.38 (December 2026).
 
 ## Extending the API
 
@@ -94,7 +94,7 @@ spec:
                     observedGeneration: {type: integer}
 ```
 
-When a CRD gains a new version, a conversion webhook translates between versions, and storage version migration (enabled by default and GA in v1.37) rewrites stored objects to the new storage version.
+When a CRD gains a new version, a conversion webhook translates between versions, and a `StorageVersionMigration` object (`storagemigration.k8s.io/v1`, stable since v1.37) has the control plane rewrite stored objects in the new storage version. Only then can the old version be dropped from the CRD.
 
 ### Operators and the Reconcile Loop
 
@@ -221,44 +221,71 @@ spec:
 
 ### Pod Security Admission
 
-The built-in **Pod Security Admission** controller enforces the three [Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/) (`privileged`, `baseline`, `restricted`) per namespace, through labels. Each label sets one mode: `enforce` rejects non-compliant Pods, `warn` returns a warning to the client, and `audit` records the violation in the audit log. A common rollout is to start with `warn` and `audit`, fix the offenders, then turn on `enforce`.
-
-```yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: production
-  labels:
-    pod-security.kubernetes.io/enforce: restricted
-    pod-security.kubernetes.io/enforce-version: latest
-    pod-security.kubernetes.io/warn: restricted
-    pod-security.kubernetes.io/audit: restricted
-```
-
-PodSecurityPolicy, its predecessor, was removed in v1.25.
+The three [Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/) (`privileged`, `baseline`, `restricted`) are enforced per namespace by a built-in admission controller, through labels. They need no policy engine and should be the first control you turn on. Profiles, rollout modes and a compliant Pod spec are in [Workloads & Storage](workloads.html#pod-security-standards).
 
 ## Service Mesh
 
 A service mesh moves cross-cutting concerns of service-to-service traffic (mutual TLS, retries, timeouts, traffic splitting, telemetry) out of application code and into the infrastructure. Istio and Linkerd are the most widely used; Cilium offers mesh features built on its eBPF data plane.
 
-Meshes now come in two architectures:
+There are two architectures, and the difference is where the proxy runs:
 
-```mermaid
-flowchart TB
-    subgraph Sidecar["Sidecar mode"]
-        direction LR
-        A1["App A"] <--> PA["Envoy sidecar"]
-        PA <-->|"mTLS, L7 policy"| PB["Envoy sidecar"]
-        PB <--> B1["App B"]
-    end
-    subgraph Ambient["Istio ambient mode"]
-        direction LR
-        A2["App A"] --> ZA["ztunnel<br/>per node, L4 mTLS"]
-        ZA -->|"HBONE tunnel"| WP["Waypoint proxy<br/>optional, L7 per namespace or service"]
-        WP --> ZB["ztunnel"]
-        ZB --> B2["App B"]
-    end
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 330" role="img" aria-label="Sidecar mesh with a proxy in every Pod compared with ambient mode with one ztunnel per node and an optional waypoint proxy">
+  <defs><marker id="ka-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="4" y="16">Sidecar mode: one proxy per Pod</text>
+  <rect class="box" x="4" y="26" width="312" height="112" rx="8"/>
+  <text class="t2" x="16" y="44">node 1</text>
+  <rect class="w1" x="16" y="54" width="140" height="72" rx="5"/>
+  <text x="86" y="74" text-anchor="middle">app A</text>
+  <rect class="w2" x="28" y="86" width="116" height="28" rx="4"/>
+  <text class="t2" x="86" y="105" text-anchor="middle">Envoy L4+L7</text>
+  <rect class="w1" x="164" y="54" width="140" height="72" rx="5"/>
+  <text x="234" y="74" text-anchor="middle">app C</text>
+  <rect class="w2" x="176" y="86" width="116" height="28" rx="4"/>
+  <text class="t2" x="234" y="105" text-anchor="middle">Envoy L4+L7</text>
+  <rect class="box" x="404" y="26" width="312" height="112" rx="8"/>
+  <text class="t2" x="416" y="44">node 2</text>
+  <rect class="w1" x="416" y="54" width="140" height="72" rx="5"/>
+  <text x="486" y="74" text-anchor="middle">app B</text>
+  <rect class="w2" x="428" y="86" width="116" height="28" rx="4"/>
+  <text class="t2" x="486" y="105" text-anchor="middle">Envoy L4+L7</text>
+  <rect class="w1" x="564" y="54" width="140" height="72" rx="5"/>
+  <text x="634" y="74" text-anchor="middle">app D</text>
+  <rect class="w2" x="576" y="86" width="116" height="28" rx="4"/>
+  <text class="t2" x="634" y="105" text-anchor="middle">Envoy L4+L7</text>
+  <path class="s2" d="M304 100H414" marker-end="url(#ka-a)"/>
+  <text class="t2" x="360" y="90" text-anchor="middle">mTLS</text>
+  <text class="th" x="4" y="168">Ambient mode: L4 per node, L7 only where needed</text>
+  <rect class="box" x="4" y="178" width="232" height="140" rx="8"/>
+  <text class="t2" x="16" y="196">node 1</text>
+  <rect class="w1" x="16" y="206" width="100" height="32" rx="5"/>
+  <text x="66" y="227" text-anchor="middle">app A</text>
+  <path class="edge" d="M66 238V262"/>
+  <rect class="w1" x="122" y="206" width="100" height="32" rx="5"/>
+  <text x="172" y="227" text-anchor="middle">app C</text>
+  <path class="edge" d="M172 238V262"/>
+  <rect class="w3" x="16" y="264" width="206" height="32" rx="4"/>
+  <text class="t2" x="119" y="285" text-anchor="middle">ztunnel (L4, mTLS)</text>
+  <rect class="box" x="484" y="178" width="232" height="140" rx="8"/>
+  <text class="t2" x="496" y="196">node 2</text>
+  <rect class="w1" x="496" y="206" width="100" height="32" rx="5"/>
+  <text x="546" y="227" text-anchor="middle">app B</text>
+  <path class="edge" d="M546 238V262"/>
+  <rect class="w1" x="602" y="206" width="100" height="32" rx="5"/>
+  <text x="652" y="227" text-anchor="middle">app D</text>
+  <path class="edge" d="M652 238V262"/>
+  <rect class="w3" x="496" y="264" width="206" height="32" rx="4"/>
+  <text class="t2" x="599" y="285" text-anchor="middle">ztunnel (L4, mTLS)</text>
+  <rect class="w2" x="288" y="206" width="144" height="50" rx="5"/>
+  <text x="360" y="226" text-anchor="middle">waypoint proxy</text>
+  <text class="t2" x="360" y="244" text-anchor="middle">optional, L7</text>
+  <path class="s3" d="M222 282H492" marker-end="url(#ka-a)"/>
+  <text class="t2" x="360" y="300" text-anchor="middle">HBONE tunnel (mTLS)</text>
+  <path class="s2 dash" d="M222 268L300 258"/>
+  <path class="s2 dash" d="M420 258L494 268" marker-end="url(#ka-a)"/>
+</svg>
+<figcaption>Four Pods need four Envoy proxies in sidecar mode. In ambient mode they share two ztunnels, and only traffic to services that need HTTP routing or L7 policy takes the detour (dashed) through a waypoint.</figcaption>
+</figure>
 
 | | Sidecar | Ambient (Istio, GA since 1.24) |
 |---|---|---|
@@ -267,7 +294,7 @@ flowchart TB
 | **Adoption** | Pods must be restarted to inject the sidecar | Label a namespace; no Pod restart |
 | **L7 features** | Always available | Only where a waypoint is deployed |
 
-Kubernetes' native sidecar containers (init containers with `restartPolicy: Always`, stable since v1.33) fixed the classic sidecar lifecycle problems: the proxy now starts before the application and stops after it, so Jobs complete and early outbound connections succeed.
+In sidecar mode, make sure the mesh injects the proxy as a [native sidecar](operations.html#native-sidecars), so that it starts before the application and does not block Jobs.
 
 ### Traffic Management
 
@@ -342,7 +369,7 @@ spec:
     labels: {version: v2}
 ```
 
-`outlierDetection` removes an endpoint from the load-balancing pool for `baseEjectionTime` after five consecutive 5xx responses, while never ejecting more than half of the pool. The older `consecutiveErrors` field is deprecated in favour of `consecutive5xxErrors` and `consecutiveGatewayErrors`.
+`outlierDetection` removes an endpoint from the load-balancing pool for `baseEjectionTime` after five consecutive 5xx responses, while never ejecting more than half of the pool.
 
 A mesh is not free: it adds operational components, latency (small, but not zero) and a new failure domain. For clusters that only need encryption in transit, CNI-level encryption (WireGuard in Cilium or Calico) may be enough.
 
@@ -478,7 +505,54 @@ spec:
         image: registry.example.com/shop/web:3.2.0
 ```
 
-`maxSkew: 1` means no zone may hold more than one replica more than the least-loaded zone. `matchLabelKeys` with `pod-template-hash` prevents the old and new ReplicaSets of a rolling update from being counted together, which would otherwise skew placement during rollouts.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 226" role="img" aria-label="Topology spread with maxSkew 1: a new Pod may only go to the emptiest zones, whereas maxSkew 2 allows more">
+  <text class="th" x="4" y="18">maxSkew: 1</text>
+  <rect class="box" x="4" y="30" width="106" height="132" rx="6"/>
+  <rect class="w1" x="22" y="130" width="70" height="22" rx="3"/>
+  <rect class="w1" x="22" y="103" width="70" height="22" rx="3"/>
+  <rect class="w2 dash" x="22" y="76" width="70" height="22" rx="3"/>
+  <text class="t2" x="57" y="92" text-anchor="middle">refused</text>
+  <text class="t2" x="57" y="180" text-anchor="middle">zone a: 2</text>
+  <text class="t2" x="57" y="198" text-anchor="middle">skew would be 2</text>
+  <rect class="box" x="118" y="30" width="106" height="132" rx="6"/>
+  <rect class="w1" x="136" y="130" width="70" height="22" rx="3"/>
+  <rect class="w3 dash" x="136" y="103" width="70" height="22" rx="3"/>
+  <text class="t2" x="171" y="119" text-anchor="middle">allowed</text>
+  <text class="t2" x="171" y="180" text-anchor="middle">zone b: 1</text>
+  <text class="t2" x="171" y="198" text-anchor="middle">skew would be 1</text>
+  <rect class="box" x="232" y="30" width="106" height="132" rx="6"/>
+  <rect class="w1" x="250" y="130" width="70" height="22" rx="3"/>
+  <rect class="w3 dash" x="250" y="103" width="70" height="22" rx="3"/>
+  <text class="t2" x="285" y="119" text-anchor="middle">allowed</text>
+  <text class="t2" x="285" y="180" text-anchor="middle">zone c: 1</text>
+  <text class="t2" x="285" y="198" text-anchor="middle">skew would be 1</text>
+  <text class="th" x="376" y="18">maxSkew: 2</text>
+  <rect class="box" x="376" y="30" width="106" height="132" rx="6"/>
+  <rect class="w1" x="394" y="130" width="70" height="22" rx="3"/>
+  <rect class="w1" x="394" y="103" width="70" height="22" rx="3"/>
+  <rect class="w3 dash" x="394" y="76" width="70" height="22" rx="3"/>
+  <text class="t2" x="429" y="92" text-anchor="middle">allowed</text>
+  <text class="t2" x="429" y="180" text-anchor="middle">zone a: 2</text>
+  <text class="t2" x="429" y="198" text-anchor="middle">skew would be 2</text>
+  <rect class="box" x="490" y="30" width="106" height="132" rx="6"/>
+  <rect class="w1" x="508" y="130" width="70" height="22" rx="3"/>
+  <rect class="w3 dash" x="508" y="103" width="70" height="22" rx="3"/>
+  <text class="t2" x="543" y="119" text-anchor="middle">allowed</text>
+  <text class="t2" x="543" y="180" text-anchor="middle">zone b: 1</text>
+  <text class="t2" x="543" y="198" text-anchor="middle">skew would be 1</text>
+  <rect class="box" x="604" y="30" width="106" height="132" rx="6"/>
+  <rect class="w1" x="622" y="130" width="70" height="22" rx="3"/>
+  <rect class="w3 dash" x="622" y="103" width="70" height="22" rx="3"/>
+  <text class="t2" x="657" y="119" text-anchor="middle">allowed</text>
+  <text class="t2" x="657" y="180" text-anchor="middle">zone c: 1</text>
+  <text class="t2" x="657" y="198" text-anchor="middle">skew would be 1</text>
+  <text class="t2" x="4" y="220">skew = matching Pods in the zone, new one included, minus the smallest count in any zone</text>
+</svg>
+<figcaption>Where the next replica may go when three zones hold 2, 1 and 1. The scheduler computes the skew that placing the Pod would create and drops nodes in zones above <code>maxSkew</code>.</figcaption>
+</figure>
+
+`matchLabelKeys` with `pod-template-hash` prevents the old and new ReplicaSets of a rolling update from being counted together, which would otherwise skew placement during rollouts.
 
 ### Priority and Preemption
 
@@ -498,13 +572,67 @@ Keep the number of classes small (for example critical, default and batch), and 
 
 ### Scheduler Profiles
 
-A single scheduler binary can run several **profiles**, each with its own plugin configuration, and Pods pick one with `spec.schedulerName`. A common use is bin-packing batch work onto as few nodes as possible so the cluster autoscaler can remove idle nodes:
+A single scheduler binary can run several **profiles**, each with its own plugin configuration, and Pods pick one with `spec.schedulerName`. A common use is bin-packing batch work onto as few nodes as possible, so that the node autoscaler can remove idle ones:
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 236" role="img" aria-label="LeastAllocated scoring spreads six 2-CPU Pods over four 8-CPU nodes; MostAllocated packs them on two and leaves two empty">
+  <text class="th" x="4" y="18">LeastAllocated (default)</text>
+  <text class="t2" x="4" y="36">prefer the emptiest node</text>
+  <rect class="box" x="4" y="48" width="78" height="140" rx="5"/>
+  <rect class="w1" x="10" y="154" width="66" height="30" rx="3"/>
+  <text class="t2" x="43" y="174" text-anchor="middle">2 CPU</text>
+  <rect class="w1" x="10" y="120" width="66" height="30" rx="3"/>
+  <text class="t2" x="43" y="140" text-anchor="middle">2 CPU</text>
+  <text class="t2" x="43" y="206" text-anchor="middle">4/8 CPU</text>
+  <rect class="box" x="90" y="48" width="78" height="140" rx="5"/>
+  <rect class="w1" x="96" y="154" width="66" height="30" rx="3"/>
+  <text class="t2" x="129" y="174" text-anchor="middle">2 CPU</text>
+  <rect class="w1" x="96" y="120" width="66" height="30" rx="3"/>
+  <text class="t2" x="129" y="140" text-anchor="middle">2 CPU</text>
+  <text class="t2" x="129" y="206" text-anchor="middle">4/8 CPU</text>
+  <rect class="box" x="176" y="48" width="78" height="140" rx="5"/>
+  <rect class="w1" x="182" y="154" width="66" height="30" rx="3"/>
+  <text class="t2" x="215" y="174" text-anchor="middle">2 CPU</text>
+  <text class="t2" x="215" y="206" text-anchor="middle">2/8 CPU</text>
+  <rect class="box" x="262" y="48" width="78" height="140" rx="5"/>
+  <rect class="w1" x="268" y="154" width="66" height="30" rx="3"/>
+  <text class="t2" x="301" y="174" text-anchor="middle">2 CPU</text>
+  <text class="t2" x="301" y="206" text-anchor="middle">2/8 CPU</text>
+  <text class="t2" x="4" y="228">All four nodes stay busy; none can be removed.</text>
+  <text class="th" x="376" y="18">MostAllocated</text>
+  <text class="t2" x="376" y="36">prefer the fullest node that fits</text>
+  <rect class="box" x="376" y="48" width="78" height="140" rx="5"/>
+  <rect class="w1" x="382" y="154" width="66" height="30" rx="3"/>
+  <text class="t2" x="415" y="174" text-anchor="middle">2 CPU</text>
+  <rect class="w1" x="382" y="120" width="66" height="30" rx="3"/>
+  <text class="t2" x="415" y="140" text-anchor="middle">2 CPU</text>
+  <rect class="w1" x="382" y="86" width="66" height="30" rx="3"/>
+  <text class="t2" x="415" y="106" text-anchor="middle">2 CPU</text>
+  <rect class="w1" x="382" y="52" width="66" height="30" rx="3"/>
+  <text class="t2" x="415" y="72" text-anchor="middle">2 CPU</text>
+  <text class="t2" x="415" y="206" text-anchor="middle">8/8 CPU</text>
+  <rect class="box" x="462" y="48" width="78" height="140" rx="5"/>
+  <rect class="w1" x="468" y="154" width="66" height="30" rx="3"/>
+  <text class="t2" x="501" y="174" text-anchor="middle">2 CPU</text>
+  <rect class="w1" x="468" y="120" width="66" height="30" rx="3"/>
+  <text class="t2" x="501" y="140" text-anchor="middle">2 CPU</text>
+  <text class="t2" x="501" y="206" text-anchor="middle">4/8 CPU</text>
+  <rect class="box" x="548" y="48" width="78" height="140" rx="5"/>
+  <text class="t2" x="587" y="120" text-anchor="middle">empty</text>
+  <text class="t2" x="587" y="206" text-anchor="middle">0/8 CPU</text>
+  <rect class="box" x="634" y="48" width="78" height="140" rx="5"/>
+  <text class="t2" x="673" y="120" text-anchor="middle">empty</text>
+  <text class="t2" x="673" y="206" text-anchor="middle">0/8 CPU</text>
+  <text class="t2" x="376" y="228">Two nodes can be drained and returned.</text>
+</svg>
+<figcaption>The same six Pods under the two scoring strategies. Spreading limits the damage of a node failure; packing lowers the bill.</figcaption>
+</figure>
 
 ```yaml
 apiVersion: kubescheduler.config.k8s.io/v1
 kind: KubeSchedulerConfiguration
 profiles:
-- schedulerName: default-scheduler          # unchanged: spread-oriented scoring
+- schedulerName: default-scheduler          # unchanged: LeastAllocated
 - schedulerName: bin-packing
   pluginConfig:
   - name: NodeResourcesFit
@@ -524,8 +652,8 @@ On managed services the scheduler configuration is usually not editable; there, 
 
 The default scheduler places Pods one at a time. Distributed training and other tightly coupled jobs need all of their Pods to start together, or none of them (*gang scheduling*), and clusters shared by many batch users need queueing and fair sharing. Current options:
 
-- **Kueue**, a Kubernetes SIG project, adds job queueing, quotas shared across teams and all-or-nothing admission on top of the default scheduler.
-- **Workload-aware scheduling** in the core scheduler, introduced as an alpha feature in v1.35 and extended since, adds a `Workload` API so the scheduler can treat a group of Pods as one unit.
+- **Kueue**, a Kubernetes SIG project, adds job queueing, quotas shared across teams and all-or-nothing admission on top of the default scheduler. It is the established choice.
+- **Workload-aware scheduling** puts the same ideas in the core scheduler. `Workload` and `PodGroup` objects let it place a group of Pods all or nothing, within one network topology domain, and preempt it as a unit. Gang scheduling and group preemption have been beta since v1.37, topology-aware placement and `spec.scheduling` on Jobs since v1.38. All of it is off by default (feature gate `GenericWorkload` and related gates), with general availability targeted for v1.39.
 - **JobSet** and **LeaderWorkerSet** describe multi-Pod training and inference workloads with a leader and workers.
 
 ## GPUs and Other Accelerators
@@ -536,7 +664,7 @@ Kubernetes offers two ways to hand hardware devices to Pods.
 |---|---|---|
 | **Status** | Stable for years | Core API (`resource.k8s.io/v1`) stable since v1.34 |
 | **Request model** | A countable extended resource, such as `nvidia.com/gpu: 2` | A `ResourceClaim` that selects devices by attributes with CEL expressions |
-| **Sharing and partitioning** | Whole devices only, unless the vendor plugin implements time-slicing or MIG profiles out of band | Claims can be shared between containers and Pods; partitionable and consumable-capacity devices are modelled in the API |
+| **Sharing and partitioning** | Whole devices only, unless the vendor plugin implements time-slicing or MIG profiles out of band | Claims can be shared between containers and Pods. Partitions created on demand, and shares of one device given to separate claims, are stable since v1.38 |
 | **Selection** | Any device of that resource name | Filter by model, memory, driver version or topology |
 
 The device-plugin form is still the most common:
@@ -621,15 +749,11 @@ spec:
     name: prod-eu-1
 ```
 
-The `v1beta2` API (Cluster API v1.11 and later) references related objects by `apiGroup` and `kind` rather than a full `apiVersion`. For fleets, **ClusterClass** defines a reusable cluster shape, and each `Cluster` then sets only `spec.topology` (version, replica counts and variables). Cluster API v1.12 added in-place machine updates and chained upgrades across several minor versions.
+The `v1beta2` API (Cluster API v1.11 and later) references related objects by `apiGroup` and `kind` rather than a full `apiVersion`. For fleets, **ClusterClass** defines a reusable cluster shape, and each `Cluster` then sets only `spec.topology` (version, replica counts and variables). Since v1.12, Cluster API can update machines in place (through update extensions) and chain upgrades across several minor versions. The current release is v1.15 (December 2026).
 
 ### Upgrades and Version Skew
 
-Kubernetes releases a minor version roughly every four months and supports the three most recent minors for about a year each (v1.35 to v1.37 as of September 2026). Plan for at least one minor upgrade per quarter or two.
-
-- Upgrade the control plane **one minor version at a time**; the kubelet may lag the API server by up to three minor versions, so nodes can follow later.
-- Read the release's deprecation notes and check for removed APIs before upgrading (`kubectl convert`, or tools such as Pluto and kubent that scan manifests and live clusters).
-- Recent upgrades with node-level impact: containerd 1.x is unsupported after v1.35, the kubelet no longer starts on cgroup v1 hosts by default from v1.35, and kube-proxy's `ipvs` mode is deprecated.
+The support windows, the skew rules, the upgrade sequence and the per-release checklist are in [Operations](operations.html#cluster-upgrades). In short: the control plane goes first and one minor at a time, and kubelets may trail it by up to three.
 
 ## Running Production Clusters
 
@@ -645,45 +769,13 @@ The control plane's durability comes from **etcd**, which uses Raft and needs a 
 
 - Run three control-plane nodes (five for very large or critical clusters) spread across availability zones. An even number adds no fault tolerance.
 - Put the API servers behind a load balancer; kubelets and clients use its address.
-- For workloads, combine replicas, topology spread across zones, readiness probes and **PodDisruptionBudgets**, so node drains during upgrades never take out too many replicas at once.
-
-```yaml
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: web
-spec:
-  maxUnavailable: 1                 # during voluntary disruptions such as drains
-  selector:
-    matchLabels:
-      app: web
-  unhealthyPodEvictionPolicy: AlwaysAllow   # do not let crash-looping Pods block drains
-```
+- For workloads, combine replicas, topology spread across zones, readiness probes and [PodDisruptionBudgets](operations.html#node-maintenance), so that neither a zone outage nor a drain takes out too many replicas at once.
 
 ### Capacity and Cost
 
-| Layer | Tool | What it adjusts |
-|-------|------|-----------------|
-| Pod count | HorizontalPodAutoscaler, KEDA | Replicas from CPU, memory, custom or event-source metrics. KEDA can scale to zero; HPA scale-to-zero is beta in v1.37 |
-| Pod size | VerticalPodAutoscaler | Requests from observed usage. `updateMode: InPlaceOrRecreate` uses in-place resize (stable since v1.35) and falls back to eviction; `Off` only produces recommendations |
-| Node count | Cluster Autoscaler, Karpenter | Adds nodes for pending Pods and removes underused ones; Karpenter also picks instance types and consolidates workloads onto cheaper nodes |
-| Spend | OpenCost and commercial tools | Allocates cost to namespaces, labels and teams |
+Scaling Pods, resizing them and adding nodes are covered in [Workloads & Storage](workloads.html#scaling-workloads). What remains is the price of the nodes and who pays for them. OpenCost and commercial tools allocate spend to namespaces, labels and teams; the usual finding is that requests far exceed usage.
 
-```yaml
-apiVersion: autoscaling.k8s.io/v1
-kind: VerticalPodAutoscaler
-metadata:
-  name: api
-spec:
-  targetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: api
-  updatePolicy:
-    updateMode: "Off"     # recommendations only; "Auto" is deprecated in favour of explicit modes
-```
-
-Spot or preemptible nodes cut compute costs for fault-tolerant work. Taint them so only workloads that tolerate interruption land there, and keep enough on-demand capacity for PodDisruptionBudgets to hold:
+Spot or preemptible nodes cut compute costs for fault-tolerant work. Taint them so that only workloads that tolerate interruption land there, and keep enough on-demand capacity for the service to survive losing all of them:
 
 ```yaml
 tolerations:
@@ -739,9 +831,7 @@ spec:
         namespace: shop
 ```
 
-Karmada and Open Cluster Management add policy-driven placement and failover across clusters. The older KubeFed project is retired. Stateful services need their own cross-region replication; see [Stateful Workloads & Persistence](persistence.html).
-
-Test restores regularly. An untested backup is an assumption, not a recovery plan.
+Karmada and Open Cluster Management add policy-driven placement and failover across clusters. The older KubeFed project is retired. Stateful services need their own cross-region replication; see [Stateful Workloads](persistence.html#snapshots-backup-and-disaster-recovery).
 
 ### Control-Plane Performance
 
@@ -782,7 +872,7 @@ apiServer:
     value: "1h"
 ```
 
-**Clients.** Controllers should use informers (a cached list followed by a watch) rather than polling, and avoid unpaginated lists of large resource types. Recent releases reduce the cost of lists further by serving them from the API server's watch cache and by streaming large lists.
+**Clients.** Controllers should use informers (a cached list followed by a watch) rather than polling, and avoid unpaginated lists of large resource types. Informers built with a current client library open with a streamed list served from the API server's watch cache (stable since v1.38), which removes most of the memory spikes that large lists used to cause.
 
 ### Security Hardening
 
@@ -800,21 +890,24 @@ See [Cloud & Container Security](../cybersecurity/cloud-and-container-security.h
 
 ## Recent Capabilities
 
-Kubernetes ships three minor releases a year. These recently stabilised features change how common problems are solved:
+Features that recently became stable and change how common problems are solved:
 
 | Capability | Stable since | What it changes |
 |------------|:------------:|-----------------|
-| ValidatingAdmissionPolicy | v1.30 | CEL-based validation without running a webhook |
 | Native sidecar containers | v1.33 | Sidecars start before and stop after the main containers |
-| kube-proxy nftables mode | v1.33 | Faster, more scalable Service implementation; `ipvs` deprecated in v1.35 |
+| kube-proxy nftables mode | v1.33 | Faster, more scalable Service implementation; `ipvs` goes away in v1.40 |
 | Dynamic Resource Allocation | v1.34 | Attribute-based requests for GPUs and other devices |
-| In-place Pod resize | v1.35 | Change CPU and memory requests and limits without restarting the Pod |
+| VolumeAttributesClass | v1.34 | Change a live volume's IOPS and throughput through the API |
+| In-place Pod resize | v1.35 | Change CPU and memory without recreating the Pod |
 | MutatingAdmissionPolicy | v1.36 | CEL-based mutation without a webhook |
 | User namespaces | v1.36 | Root inside the container maps to an unprivileged user on the host |
-| Storage version migration | v1.37 | Automatic rewrite of stored objects after a resource's storage version changes |
-| Gateway API v1.6 | August 2026 | TCPRoute and UDPRoute join the standard channel |
+| Volume group snapshots | v1.36 | Consistent snapshots across several volumes |
+| Storage version migration | v1.37 | Rewrite stored objects after a storage version or encryption key changes |
+| Per-HPA tolerance | v1.37 | Tune the autoscaler's dead band per workload |
+| Pod-level resources | v1.38 | One CPU and memory budget for all containers of a Pod, resizable in place |
+| DRA partitionable devices and consumable capacity | v1.38 | Schedule GPU partitions and shares |
 
-The [Kubernetes blog](https://kubernetes.io/blog/) publishes a detailed announcement and a deprecations summary for each release.
+Outside the core release, Gateway API v1.6 (June 2026) moved TCPRoute and UDPRoute to the standard channel, and v1.7 (October 2026) added HTTPRoute retries. The [Kubernetes blog](https://kubernetes.io/blog/) announces each release with its deprecations.
 
 ## Ecosystem
 
@@ -834,16 +927,13 @@ The [Kubernetes blog](https://kubernetes.io/blog/) publishes a detailed announce
 
 ### When Kubernetes Is the Wrong Tool
 
-Kubernetes pays off when there are many services, several teams, a need for portability across environments, or a requirement for its extension ecosystem. For a handful of stateless services, managed container platforms (AWS ECS or App Runner, Google Cloud Run, Azure Container Apps) or HashiCorp Nomad remove most of the operational burden, and a managed Kubernetes service (EKS, GKE, AKS) is almost always preferable to running the control plane yourself.
+Kubernetes pays off when there are many services, several teams, a need for portability across environments, or a requirement for its extension ecosystem. For a handful of stateless services, managed container platforms (Amazon ECS, Google Cloud Run, Azure Container Apps) or HashiCorp Nomad remove most of the operational burden, and a managed Kubernetes service (EKS, GKE, AKS) is almost always preferable to running the control plane yourself.
 
-## See Also
+## See also
 
-- [Fundamentals](fundamentals.html): architecture, core objects and the reconciliation loop
-- [Networking & Configuration](fundamentals-networking.html): Services, Gateway API, NetworkPolicies and RBAC
-- [Health & Resource Management](fundamentals-resources.html): probes, requests and limits, basic scheduling and the HPA
-- [Stateful Workloads & Persistence](persistence.html): StatefulSets, storage and backups
-- [Operations](operations.html): kubectl, Helm, observability and troubleshooting
-- [CI/CD](../ci-cd/): pipelines, GitOps and deployment strategies
-- [Docker](../docker/): container fundamentals
-- [Terraform](../terraform/): provisioning clusters and cloud infrastructure as code
-- [AWS](../aws/): managed Kubernetes with EKS
+- [Health & Resources](fundamentals-resources.html): taints, affinity, and the scheduler basics this page builds on
+- [Operations](operations.html): upgrades, disruption budgets, and troubleshooting
+- [Stateful Workloads](persistence.html): what database operators manage for you
+- [CI/CD Deployment](../ci-cd/deployment.html): GitOps pipelines and progressive delivery
+- [Cloud & Container Security](../cybersecurity/cloud-and-container-security.html): the wider threat model
+- [Terraform](../terraform/): provisioning clusters as code

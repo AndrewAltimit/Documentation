@@ -1,7 +1,7 @@
 ---
 layout: docs
 title: "Git: Conflict Resolution & Recovery"
-description: "Resolving merge, rebase and cherry-pick conflicts; undoing bad rebases and force-pushes; recovering commits, branches and stashes with the reflog and fsck; repairing corrupt repositories."
+description: "Resolve merge and rebase conflicts, undo a bad force-push, and find commits, branches and stashes that seem to be gone."
 permalink: /docs/technology/git/conflict-and-recovery.html
 ---
 
@@ -13,7 +13,7 @@ Git is an immutable, content-addressed object store under a thin layer of mutabl
 
 1. **Commits are never edited.** Amending, rebasing or resetting creates new commits and moves a pointer; the old commits stay in `.git/objects`.
 2. **Pointer moves are logged.** Every update to `HEAD` or a branch appends an entry to that ref's **reflog**, recording where it pointed before.
-3. **Unreferenced objects survive until pruned.** An object that nothing references stays on disk until `git gc` (or `git maintenance`) prunes it, and pruning only removes loose objects older than `gc.pruneExpire`.
+3. **Unreferenced objects survive until pruned.** An object that nothing references stays on disk until `git gc` or `git maintenance` runs, and then only if it is older than `gc.pruneExpire`.
 
 ```mermaid
 flowchart LR
@@ -35,9 +35,53 @@ In the diagram, `main` was reset from `D2` back to `C2` and then moved on to `C3
 |---------|---------|----------|
 | `gc.reflogExpire` | 90 days | Age at which reflog entries still reachable from the ref's tip are expired |
 | `gc.reflogExpireUnreachable` | 30 days | Age at which reflog entries *not* reachable from the tip (typical after `amend`, `rebase`, `reset`) are expired |
-| `gc.pruneExpire` | 2 weeks | Minimum age before an unreferenced loose object is deleted |
+| `gc.pruneExpire` | 2 weeks | Minimum age, by the object's own modification time, before an unreferenced object is deleted |
 
-So the practical window for a commit abandoned by a rebase is about 30 days via the reflog, plus up to two more weeks during which `fsck` can still find it. Recovery almost always comes down to one step: **find the hash of the lost commit, then point a ref at it.** The reflog finds it if a ref recently pointed there; `git fsck` finds it if nothing did.
+<figure class="fig">
+<svg viewBox="0 0 720 244" role="img" aria-label="Time line of how long abandoned work stays recoverable with default settings">
+  <path class="grid" d="M150 34V196"/>
+  <text class="t2" x="150" y="214" text-anchor="middle">0</text>
+  <path class="grid" d="M203 34V196"/>
+  <text class="t2" x="203" y="214" text-anchor="middle">10</text>
+  <path class="grid" d="M256 34V196"/>
+  <text class="t2" x="256" y="214" text-anchor="middle">20</text>
+  <path class="grid" d="M309 34V196"/>
+  <text class="t2" x="309" y="214" text-anchor="middle">30</text>
+  <path class="grid" d="M362 34V196"/>
+  <text class="t2" x="362" y="214" text-anchor="middle">40</text>
+  <path class="grid" d="M415 34V196"/>
+  <text class="t2" x="415" y="214" text-anchor="middle">50</text>
+  <path class="grid" d="M468 34V196"/>
+  <text class="t2" x="468" y="214" text-anchor="middle">60</text>
+  <path class="grid" d="M521 34V196"/>
+  <text class="t2" x="521" y="214" text-anchor="middle">70</text>
+  <path class="grid" d="M574 34V196"/>
+  <text class="t2" x="574" y="214" text-anchor="middle">80</text>
+  <path class="grid" d="M627 34V196"/>
+  <text class="t2" x="627" y="214" text-anchor="middle">90</text>
+  <path class="grid" d="M680 34V196"/>
+  <text class="t2" x="680" y="214" text-anchor="middle">100</text>
+  <text class="t2" x="415" y="234" text-anchor="middle">days since you abandoned the commit</text>
+  <text class="th" x="8" y="62">Named branch</text>
+  <rect class="w1" x="150" y="44" width="530" height="28" rx="4"/>
+  <text class="t2" x="160.6" y="63">permanent: on a branch or tag</text>
+  <text class="th" x="8" y="106">Reflog</text>
+  <rect class="w1" x="150" y="88" width="159" height="28" rx="4"/>
+  <text class="t2" x="160.6" y="107">git reflog finds it</text>
+  <text class="t2" x="314.3" y="107">entry expires at the next gc after day 30</text>
+  <text class="th" x="8" y="150">fsck only</text>
+  <rect class="w2" x="309" y="132" width="74.2" height="28" rx="4"/>
+  <text class="t2" x="388.5" y="151">up to 14 more days, but often none</text>
+  <text class="th" x="8" y="186">Never committed</text>
+  <path class="s2" d="M150 172V190"/>
+  <text class="t2" x="160.6" y="186">restore and reset --hard destroy it at once</text>
+</svg>
+<figcaption>Default expiry times, for a commit dropped by <code>reset</code>, <code>rebase</code> or <code>--amend</code>. Nothing is deleted by the clock alone: a gc has to run. Treat 30 days as the deadline.</figcaption>
+</figure>
+
+The second window is unreliable because `gc.pruneExpire` looks at when the object was *written*, not when it became unreachable. A loose commit more than two weeks old goes in the same `gc` that expires its last reflog entry. One that sat in a recently written pack is moved to a *cruft pack* and lasts up to two weeks longer.
+
+Recovery almost always comes down to one step: **find the hash of the lost commit, then point a ref at it.** The reflog finds it if a ref recently pointed there; `git fsck` finds it if nothing did.
 
 Uncommitted edits are the exception. Changes that were never staged exist only in the working tree, and `reset --hard`, `checkout -- file` or `restore file` destroy them permanently. Changes that were staged at some point left blobs behind that `fsck` can sometimes find.
 
@@ -109,6 +153,7 @@ git restore --merge  path/to/file        # same as: git checkout -m path/to/file
 
 # 3. Mark it resolved (for a modify/delete conflict, use git rm to accept the deletion)
 git add path/to/file
+git add --resolved                       # Git 2.56+: all of them; refuses if markers remain
 
 # 4. Conclude
 git merge --continue                     # or: git commit
@@ -123,6 +168,53 @@ git merge --abort
 
 The labels refer to positions in the underlying three-way merge, not to who wrote the code, so they swap depending on the operation:
 
+<figure class="fig">
+<svg viewBox="0 0 720 238" role="img" aria-label="Which commit is called ours and which theirs during a merge and during a rebase of the same branch">
+  <defs><marker id="crA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="10" y="20">git merge main</text>
+  <text class="t2" x="10" y="39">run on feature</text>
+  <text class="t2" x="10" y="88">main</text>
+  <text class="t2" x="10" y="168">feature</text>
+  <text class="th" x="380" y="20">git rebase main</text>
+  <text class="t2" x="380" y="39">run on feature</text>
+  <text class="t2" x="380" y="88">main</text>
+  <text class="t2" x="380" y="168">feature</text>
+  <path class="edge" d="M112.0 84.0L158.0 84.0"/>
+  <path class="edge" d="M107.0 96.0L163.0 152.0"/>
+  <circle class="box" cx="95" cy="84" r="16"/>
+  <text class="t2" x="95" y="88.5" text-anchor="middle">O</text>
+  <circle class="w2" cx="175" cy="84" r="16"/>
+  <text class="t2" x="175" y="88.5" text-anchor="middle">M</text>
+  <circle class="w1" cx="175" cy="164" r="16"/>
+  <text class="t2" x="175" y="168.5" text-anchor="middle">F</text>
+  <path class="edge dash" d="M190.5 90.9L249.5 117.1"/>
+  <path class="edge dash" d="M190.5 157.1L249.5 130.9"/>
+  <circle class="hot" cx="265" cy="124" r="16"/>
+  <text class="th" x="265" y="129" text-anchor="middle">?</text>
+  <text class="t2" x="175" y="60" text-anchor="middle">theirs (stage 3)</text>
+  <text class="t2" x="175" y="198" text-anchor="middle">ours (stage 2)</text>
+  <text class="t2" x="95" y="60" text-anchor="middle">base (1)</text>
+  <path class="edge" d="M482.0 84.0L528.0 84.0"/>
+  <path class="edge" d="M477.0 96.0L533.0 152.0"/>
+  <circle class="box" cx="465" cy="84" r="16"/>
+  <text class="t2" x="465" y="88.5" text-anchor="middle">O</text>
+  <circle class="w2" cx="545" cy="84" r="16"/>
+  <text class="t2" x="545" y="88.5" text-anchor="middle">M</text>
+  <circle class="w1" cx="545" cy="164" r="16"/>
+  <text class="t2" x="545" y="168.5" text-anchor="middle">F</text>
+  <path class="edge dash" d="M562.0 84.0L618.0 84.0"/>
+  <path class="edge dash" d="M562 154L623 97" marker-end="url(#crA)"/>
+  <circle class="hot" cx="635" cy="84" r="16"/>
+  <text class="th" x="635" y="89" text-anchor="middle">?</text>
+  <text class="t2" x="545" y="60" text-anchor="middle">ours (stage 2)</text>
+  <text class="t2" x="545" y="198" text-anchor="middle">theirs (stage 3)</text>
+  <text class="t2" x="465" y="60" text-anchor="middle">base (1)</text>
+  <text class="t2" x="180" y="226" text-anchor="middle">"Ours" is your own commit F</text>
+  <text class="t2" x="550" y="226" text-anchor="middle">"Theirs" is your own commit F</text>
+</svg>
+<figcaption>The same two branches with the same conflict. "Ours" is always whatever <code>HEAD</code> is at. A merge leaves <code>HEAD</code> on your branch. A rebase first moves it to <code>main</code>, then brings your commit in from outside.</figcaption>
+</figure>
+
 | Operation | `--ours` / stage 2 | `--theirs` / stage 3 |
 |-----------|--------------------|-----------------------|
 | `git merge feature` | Your current branch | `feature` |
@@ -131,7 +223,7 @@ The labels refer to positions in the underlying three-way merge, not to who wrot
 | `git revert X` | Your current branch | The inverse of `X` |
 | `git stash pop` / `apply` | Your current branch | The stashed changes |
 
-Rebase is the one that surprises people: your own work is "theirs". When in doubt, look at the stages with `git show :2:path` and `:3:path` and resolve by content rather than by label.
+When in doubt, look at the stages with `git show :2:path` and `:3:path` and resolve by content rather than by label.
 
 ### Tools that reduce conflict work
 
@@ -160,7 +252,7 @@ sequenceDiagram
     U->>G: git rebase --continue
     G->>G: commit resolved 2, replay 3 to 5
     G-->>U: done, branch moved to new tip
-    Note over U,G: at any stop: --skip drops the current commit,<br/>--abort restores the original branch from ORIG_HEAD
+    Note over U,G: at any stop: --skip drops the current commit,<br/>--abort restores the original branch
 ```
 
 ```bash
@@ -193,7 +285,7 @@ git reflog show feature          # entries like "feature@{3}: rebase (finish): .
 git log --oneline feature@{4}    # inspect the pre-rebase tip before trusting it
 
 git reset --hard feature@{4}     # put the branch back
-# or, straight after the rebase: git reset --hard ORIG_HEAD
+# straight after the rebase, with nothing run since: git reset --hard ORIG_HEAD
 ```
 
 Then publish the corrected branch without overwriting anything you have not seen:
@@ -268,7 +360,7 @@ git rebase -i --autosquash main       # entries are pre-sorted and pre-marked
 git config --global rebase.autoSquash true
 ```
 
-For a single edit to an older commit on a linear branch, the experimental `git history reword` and `git history fixup` commands do the same without an editor or a working-tree replay; see [`replay` and `history`](algorithms-and-operations.html#rewriting-without-a-working-tree-replay-and-history).
+For a single edit to an older commit on a linear branch, the experimental `git history` command (`reword`, `fixup`, `drop`, `squash`) does the same without a todo list; see [`replay` and `history`](algorithms-and-operations.html#rewriting-without-a-working-tree-replay-and-history).
 
 ## Cherry-pick with conflicts
 
@@ -437,26 +529,20 @@ The last habit is the cheapest. A branch costs one small ref, and it turns "wher
 
 ## Decision guide
 
-```mermaid
-flowchart TD
-    A["Commits seem lost"] --> B{"Did a local ref point at them<br/>in the last ~30 days?"}
-    B -- "Yes: reset, rebase, amend, branch -D" --> C["git reflog, then git branch rescue SHA"]
-    B -- "No, or reflog expired" --> D["git fsck --no-reflogs --dangling,<br/>then git branch rescue SHA"]
-    E["Bad history was force-pushed"] --> F{"Local reflog or ORIG_HEAD<br/>has the old tip?"}
-    F -- Yes --> G["git reset --hard old-tip,<br/>push --force-with-lease"]
-    F -- No --> H["Take the old tip from a teammate's<br/>origin/branch reflog or the forge's PR history"]
-    I["Repository will not open"] --> J["Back up .git, run git fsck --full"]
-    J --> K{"Healthy remote or clone?"}
-    K -- Yes --> L["Fetch missing objects or re-clone,<br/>re-apply uncommitted work"]
-    K -- No --> M["Remove empty objects, rebuild index and refs,<br/>salvage packs with unpack-objects -r"]
-```
+| What happened | First move | If that fails |
+|---------------|------------|---------------|
+| Commits vanished after a reset, rebase, amend or `branch -D` | `git reflog`, then `git branch rescue <sha>` | `git fsck --no-reflogs --dangling` |
+| A stash was dropped | `git fsck --no-reflogs --dangling`, then `git stash apply <sha>` | It has been pruned |
+| Staged changes were discarded | `git fsck --lost-found`, then search `.git/lost-found/other/` | Editor history or a backup |
+| Your own force-push was wrong | `git reset --hard <old-tip>` from the reflog, then `git push --force-with-lease` | A teammate's `origin/<branch>` reflog |
+| Someone else's force-push overwrote work | `git reflog show origin/<branch>` in any clone that had fetched it | The pull request timeline or audit log on the forge |
+| The repository will not open | Copy `.git`, then `git fsck --full` | Re-clone and re-apply uncommitted work |
+| It will not open and no healthy copy exists | Remove empty objects, rebuild the index and refs | `git unpack-objects -r` on each pack |
 
 ## See also
 
-- [Algorithms & Advanced Operations](algorithms-and-operations.html): the merge, rebase and stash mechanics behind these procedures
+- [Algorithms & Operations](algorithms-and-operations.html): the merge, rebase and stash mechanics behind these procedures
 - [Object Model & Storage](object-model.html): objects, refs and the reflog
-- [Protocols, Packs & Performance](protocols-and-performance.html): packs, `gc` and pruning, which decide how long unreferenced objects survive
+- [Protocols & Performance](protocols-and-performance.html): packs, `gc` and pruning, which decide how long unreferenced objects survive
 - [Branching Strategies](../branching.html): workflows that reduce hard conflicts
 - [Git Command Reference](../git-reference.html): syntax for `reflog`, `rebase`, `cherry-pick`, `fsck` and `reset`
-
-**Previous:** [Algorithms & Advanced Operations](algorithms-and-operations.html) · **Next:** [Authentication & Access Control](auth-and-access-control.html)

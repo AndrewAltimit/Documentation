@@ -1,23 +1,13 @@
 ---
 layout: docs
 title: "Terraform: Core Concepts"
-description: "Terraform fundamentals: HCL blocks, the init/plan/apply workflow, how plans are computed, the dependency graph, providers and lock files, meta-arguments, variables, and expressions."
+description: "How to write Terraform configuration, read a plan, and predict what will be created, changed, replaced or destroyed, and in what order."
 permalink: /docs/technology/terraform/core-concepts.html
 ---
 
-This page covers the ideas the rest of the Terraform section builds on. It explains how a configuration is structured, what `init`, `plan`, and `apply` actually do, how Terraform orders operations, how providers are installed and pinned, and the language features used in almost every configuration: meta-arguments, variables, locals, and expressions. Examples target Terraform 1.16 and AWS provider 6.x. Unless a note says otherwise, they also work unchanged with OpenTofu (`tofu` in place of `terraform`).
+By the end of this page you should be able to read a Terraform configuration, predict what `plan` will say about a change to it, and spot the plans that would hurt. Examples target Terraform 1.17 and AWS provider 6.x, and unless a note says otherwise they work unchanged with OpenTofu (`tofu` in place of `terraform`).
 
-## Installation
-
-Terraform is a single static binary. Install it from HashiCorp's package repositories or releases page, or use a version manager such as `tfenv` or `mise` so that each repository can pin its own version. Commit the pin to the repository, for example in a `.terraform-version` file or `mise.toml`.
-
-```bash
-terraform version
-# Terraform v1.16.3
-# on linux_arm64
-```
-
-For editing, the official HashiCorp Terraform extension for VS Code, or `terraform-ls` in any editor that speaks the Language Server Protocol, gives completion, validation, and go-to-definition.
+Terraform is a single binary. Install it from HashiCorp's packages, or with a version manager such as `tfenv` or `mise` so that each repository can pin its own version in a committed `.terraform-version` or `mise.toml` file. `terraform-ls`, or the official VS Code extension built on it, adds completion and go-to-definition.
 
 ## Declarative configuration
 
@@ -30,7 +20,7 @@ Terraform is **declarative**. You write down the end state you want, not the ste
 | A re-run may create duplicates unless every step checks first | Re-running is idempotent: no change means an empty plan |
 | After a partial failure, only the script's logs record what happened | State records exactly which objects were created |
 
-The price of this model is that Terraform only knows about objects recorded in its state. Anything created outside Terraform is invisible to it until you import it, and changes made outside Terraform show up as **drift**.
+The price of this model is that Terraform only knows about objects recorded in its state. Anything created outside Terraform is invisible to it until you [import it](state-modules.html#adopting-existing-resources-import), and changes made by hand to objects it does manage show up as **drift**.
 
 ## Configuration structure
 
@@ -49,8 +39,9 @@ HCL is built from **blocks** (a type, zero or more labels, and a body), **argume
 | `locals { }` | Named intermediate values |
 | `output "name" { }` | A value exposed to the caller or CLI |
 | `module "name" { }` | Calls a child module |
-| `moved`, `import`, `removed` | Refactor, adopt, or forget objects through code review (see [Advanced Topics](advanced.html)) |
+| `moved`, `import`, `removed` | Refactor, adopt, or forget objects through code review (see [State & Modules](state-modules.html#changing-state-safely)) |
 | `check "name" { }` | Assertions that warn without blocking the apply |
+| `action "type" "name" { }` | A provider operation outside create, update and delete (Terraform 1.14+; see [Actions](advanced.html#actions)) |
 
 Every resource has an **address**, `<type>.<name>`, such as `aws_s3_bucket.logs`. Resources inside modules or loops get extra parts: `module.net.aws_subnet.private["a"]`. Addresses are how you refer to objects in expressions, in the CLI (`terraform state show ADDRESS`), and in the plan output.
 
@@ -102,18 +93,6 @@ Since AWS provider v4, S3 bucket settings such as versioning, encryption, lifecy
 | `terraform apply` | Executes a plan: a freshly computed one after a confirmation prompt, or a saved `tfplan` with no prompt |
 | `terraform destroy` | Plans and applies the deletion of everything in state (the same as `apply -destroy`) |
 
-```mermaid
-flowchart LR
-    Write["Edit .tf files"] --> Init["init<br/>(backend, providers,<br/>modules, lock file)"]
-    Init --> Val["fmt / validate"]
-    Val --> Plan["plan -out=tfplan"]
-    Plan --> Review{"Plan as<br/>intended?"}
-    Review -- no --> Write
-    Review -- yes --> Apply["apply tfplan"]
-    Apply --> State[("State updated")]
-    State -. next change .-> Plan
-```
-
 In automation, always use a saved plan: `plan -out=tfplan` in one step and `apply tfplan` in a later one. Terraform refuses to apply a saved plan if state has changed since the plan was made, so the change a reviewer approved is exactly the change that runs.
 
 ## How a plan is computed
@@ -121,7 +100,7 @@ In automation, always use a saved plan: `plan -out=tfplan` in one step and `appl
 `terraform plan` runs in three phases:
 
 1. **Refresh.** For every resource in state, the provider reads the real object and Terraform updates its in-memory copy of state. This is how out-of-band changes (drift) are found.
-2. **Diff.** For every resource in configuration, Terraform compares the configured arguments with the refreshed state. The provider decides whether each difference can be applied in place or needs the object replaced. For example, changing an EC2 instance's `ami` forces replacement, while changing `instance_type` is an in-place update that stops and starts the instance.
+2. **Diff.** For every resource in configuration, Terraform compares the configured arguments with the refreshed state. The provider decides whether each difference can be applied in place or needs the object replaced. For example, changing an EC2 instance's `ami` forces replacement, while changing `instance_type` is an in-place update. "In place" does not mean harmless: that one stops and starts the machine.
 3. **Order.** The resulting actions are placed on the dependency graph.
 
 Each resource ends up with one action:
@@ -136,30 +115,53 @@ Each resource ends up with one action:
 | `<=` | read | A data source that can only be read during apply because it depends on unknown values |
 | (none) | no-op | Nothing to do |
 
-Values that won't be known until apply, such as an ID assigned by the cloud, appear as `(known after apply)`. Two related modes:
+Here is what a replacement looks like. The line to look for is `# forces replacement`: it names the argument that is costing you the object.
+
+```text
+  # aws_instance.web must be replaced
+-/+ resource "aws_instance" "web" {
+      ~ ami           = "ami-0aaa1111bbbb2222c" -> "ami-0ddd3333eeee4444f" # forces replacement
+      ~ id            = "i-0abc123def4567890" -> (known after apply)
+      ~ private_ip    = "10.0.1.17" -> (known after apply)
+        instance_type = "t3.micro"
+        # (unchanged attributes hidden)
+    }
+
+  # aws_route53_record.web will be updated in-place
+  ~ resource "aws_route53_record" "web" {
+        name    = "web.internal.example.com"
+      ~ records = ["10.0.1.17"] -> (known after apply)
+    }
+
+Plan: 1 to add, 1 to change, 1 to destroy.
+```
+
+A replacement counts once under "add" and once under "destroy". So a plan that reports anything to destroy when you expected none deserves a second look.
+
+Values that won't be known until apply, such as an ID assigned by the cloud, appear as `(known after apply)`. Three options change the refresh phase:
 
 - `terraform plan -refresh-only` shows drift only and proposes updating state to match reality without touching infrastructure. It replaces the deprecated `terraform refresh` command.
 - `terraform plan -refresh=false` skips the refresh phase. It is faster, but it cannot see drift.
+- `terraform plan -minimal-refresh` (1.17) plans from recorded state first, then refreshes only the objects that plan would change. It is a middle ground for large states, blind to drift in everything else.
 
 ## The dependency graph
 
 Terraform builds a directed acyclic graph (DAG) of resources, data sources, and modules. A reference such as `aws_subnet.app.id` adds an edge automatically. When a dependency can't be expressed as a reference, for example an IAM policy that must exist before a Lambda function is invoked, `depends_on` adds the edge explicitly.
 
-```mermaid
-flowchart TB
-    VPC["aws_vpc.main"] --> SubA["aws_subnet.a"]
-    VPC --> SubB["aws_subnet.b"]
-    VPC --> SG["aws_security_group.db"]
-    SubA --> DBSub["aws_db_subnet_group.main"]
-    SubB --> DBSub
-    DBSub --> DB["aws_db_instance.main"]
-    SG --> DB
-    DB --> App["aws_ecs_service.app<br/>(uses db endpoint)"]
-```
+On `apply`, Terraform walks the graph and runs any operation whose prerequisites are complete, up to 10 at a time by default (`-parallelism=N`). Creates and updates run dependency first, and destroys run in the opposite order. A replacement is both, which is where the ordering becomes interesting. Try it on a small web server:
 
-In this graph an arrow means "must exist first." On `apply`, Terraform walks the graph and runs any operations whose dependencies are complete, up to 10 at a time by default (`-parallelism=N`). The two subnets and the security group are created concurrently. On `destroy`, the graph is walked in reverse. A cycle, such as two security groups whose inline rules reference each other, is an error at plan time. [Advanced Topics](advanced.html#dependency-cycles) shows how to fix one.
+{% include lab.html id="terraform-plan" title="Plan and apply" caption="Edit the blocks and compare with what is already in state. Start with a new AMI and note how long the web server is gone, then turn on create_before_destroy. Next, set the AMI back to unchanged, turn the option off, and rename the security group. The ordering rules were checked against Terraform 1.17.3 and OpenTofu 1.13; the durations are illustrative." %}
 
-`terraform graph` prints the graph in DOT format for Graphviz. Terraform 1.16 can also produce Mermaid output.
+What to take from it:
+
+- **Changes cascade through unknown values.** A new subnet means a new `subnet_id`, which forces a new instance, which has a new private IP, which updates the DNS record. One edited line became four operations.
+- **The default replacement order has a gap.** Destroy first, then create, leaves nothing running in between. `create_before_destroy` closes the gap, and the old object is removed only after everything that pointed at it has moved over.
+- **A correct plan can still fail to apply.** Terraform orders operations by references in your configuration, but the cloud has rules of its own. AWS refuses to delete a security group that is attached to a running instance, so replacing the group with the default order stalls until it times out. The AWS provider documentation recommends `create_before_destroy` on security groups for this reason.
+- **`create_before_destroy` spreads.** Every dependency of a resource that has it inherits it, because otherwise the order would be circular. The setting is also remembered in state. If you delete such a resource's block in the same change that replaces one of its dependencies, apply stops with `Error: Cycle`. Split that into two changes.
+
+A true cycle, such as two security groups whose inline rules reference each other, is an error before anything runs. [Advanced Topics](advanced.html#dependency-cycles) shows how to break one.
+
+`terraform graph` prints the graph in DOT format for Graphviz, and since 1.16 as Mermaid with `-format=mermaid`.
 
 ## Providers
 
@@ -253,6 +255,37 @@ Both create several instances from one block. The difference is how instances ar
 | Removing a middle element | Shifts every later index, so those instances are replaced | Affects only that key |
 | Best for | "0 or 1" toggles (`count = var.enabled ? 1 : 0`), identical copies | Almost everything else |
 
+<figure class="fig fig--wide">
+<svg viewBox="0 0 760 320" role="img" aria-label="Removing subnet b from a list of three. With count, index 1 is replaced and index 2 destroyed. With for_each only the instance with key b is destroyed">
+  <text class="th" x="10" y="22">count: identity is the position</text>
+  <text class="th" x="400" y="22">for_each: identity is the key</text>
+  <text class="t2" x="110" y="48">before</text><text class="t2" x="236" y="48">after removing b</text>
+  <text class="t2" x="500" y="48">before</text><text class="t2" x="626" y="48">after removing b</text>
+  <text class="tm" x="10" y="85">[0]</text><text class="tm" x="10" y="145">[1]</text><text class="tm" x="10" y="205">[2]</text>
+  <rect class="box" x="60" y="60" width="126" height="40" rx="6"/><text class="tm" x="123" y="85" text-anchor="middle">a 10.0.1.0/24</text>
+  <rect class="box" x="60" y="120" width="126" height="40" rx="6"/><text class="tm" x="123" y="145" text-anchor="middle">b 10.0.2.0/24</text>
+  <rect class="box" x="60" y="180" width="126" height="40" rx="6"/><text class="tm" x="123" y="205" text-anchor="middle">c 10.0.3.0/24</text>
+  <rect class="box" x="226" y="60" width="126" height="40" rx="6"/><text class="tm" x="289" y="85" text-anchor="middle">a 10.0.1.0/24</text>
+  <rect class="w5" x="226" y="120" width="126" height="40" rx="6"/><text class="tm" x="289" y="145" text-anchor="middle">c 10.0.3.0/24</text>
+  <rect class="w8" x="226" y="180" width="126" height="40" rx="6"/><text class="tm" x="289" y="205" text-anchor="middle">nothing</text>
+  <path class="edge" d="M186 80H226M186 140H226M186 200H226"/>
+  <text class="t2" x="10" y="250"><tspan class="tm">-/+ [1]</tspan> new cidr_block forces replacement</text>
+  <text class="t2" x="10" y="272"><tspan class="tm">-   [2]</tspan> index no longer exists</text>
+  <text class="th" x="10" y="304">1 to add, 2 to destroy</text>
+  <text class="tm" x="400" y="85">["a"]</text><text class="tm" x="400" y="145">["b"]</text><text class="tm" x="400" y="205">["c"]</text>
+  <rect class="box" x="456" y="60" width="126" height="40" rx="6"/><text class="tm" x="519" y="85" text-anchor="middle">a 10.0.1.0/24</text>
+  <rect class="box" x="456" y="120" width="126" height="40" rx="6"/><text class="tm" x="519" y="145" text-anchor="middle">b 10.0.2.0/24</text>
+  <rect class="box" x="456" y="180" width="126" height="40" rx="6"/><text class="tm" x="519" y="205" text-anchor="middle">c 10.0.3.0/24</text>
+  <rect class="box" x="622" y="60" width="126" height="40" rx="6"/><text class="tm" x="685" y="85" text-anchor="middle">a 10.0.1.0/24</text>
+  <rect class="w8" x="622" y="120" width="126" height="40" rx="6"/><text class="tm" x="685" y="145" text-anchor="middle">nothing</text>
+  <rect class="box" x="622" y="180" width="126" height="40" rx="6"/><text class="tm" x="685" y="205" text-anchor="middle">c 10.0.3.0/24</text>
+  <path class="edge" d="M582 80H622M582 140H622M582 200H622"/>
+  <text class="t2" x="400" y="250"><tspan class="tm">-   ["b"]</tspan> key no longer exists</text>
+  <text class="th" x="400" y="304">0 to add, 1 to destroy</text>
+</svg>
+<figcaption>The same edit, deleting the middle of three subnets. With <code>count</code>, subnet c is destroyed and rebuilt along with everything in it, and its replacement may be rejected for overlapping the old one, which has not gone yet.</figcaption>
+</figure>
+
 ```hcl
 variable "subnets" {
   type = map(object({ cidr = string, az = string }))
@@ -333,8 +366,8 @@ variable "instance_type" {
 
 variable "db_password" {
   type      = string
-  sensitive = true # redacted in CLI output; still stored in state unless used only with ephemeral / write-only arguments
-  ephemeral = true # 1.10+: never written to plan or state
+  sensitive = true # redacted in CLI output, but on its own still stored in state
+  ephemeral = true # 1.10+: never written to plan or state; usable only in ephemeral contexts
 }
 ```
 
@@ -386,16 +419,15 @@ HCL expressions cover most of what configuration needs without a general-purpose
 
 ## Common mistakes
 
-- **Applying without reading the plan.** Most unintended deletions are visible in the plan as a `-` or `-/+` that nobody read. Pay special attention to replacements of stateful resources.
+- **Applying without reading the plan.** Most unintended deletions were visible as a `-` or `-/+` that nobody read. Look hardest at replacements of anything that holds data.
+- **Replacing a resource when you meant to rename it.** Changing a block's label looks like "delete one, create another". Add a [`moved` block](state-modules.html#renaming-and-moving-moved).
 - **Not committing `.terraform.lock.hcl`, or committing `.terraform/`.** The lock file belongs in version control. The `.terraform/` plugin cache and `*.tfstate` files do not.
 - **Unbounded provider constraints in root modules.** Without `~>` the next major provider release is picked up by the first `init -upgrade`, and major releases (AWS v5 to v6, for example) contain breaking changes.
-- **Secrets in configuration or state.** `sensitive = true` hides a value in output but does not keep it out of state. Use ephemeral values and write-only arguments, or let the platform generate and store the secret. Treat the state backend as sensitive in any case.
-- **Using `count` for collections.** Removing one element from a `count`-based list reshuffles indexes and replaces unrelated instances. Use `for_each` with stable keys.
+- **Trusting `sensitive = true` to protect a secret.** It hides the value in output but not in state. See [Ephemeral values](advanced.html#ephemeral-values-and-write-only-arguments).
+- **Using `count` for collections.** Use `for_each` with stable keys.
 
-## See Also
+## See also
 
 - [State & Modules](state-modules.html): remote state, locking, workspaces, and reusable modules
 - [Enterprise Patterns](patterns.html): layout, CI/CD, policy, and testing at team scale
-- [Advanced Topics](advanced.html): refactoring blocks, ephemeral values, actions, troubleshooting
-- [AWS Cloud Services](../aws/): the most common deployment target
-- [Kubernetes](../kubernetes/): provisioning clusters and workloads as code
+- [Advanced Topics](advanced.html): ephemeral values, actions, troubleshooting

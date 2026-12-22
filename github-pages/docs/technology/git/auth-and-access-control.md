@@ -1,7 +1,7 @@
 ---
 layout: docs
 title: "Git: Authentication & Access Control"
-description: "How Git authenticates to remotes (SSH keys, deploy keys, tokens, credential helpers), how commits are signed with GPG, SSH or Sigstore, how forges authorize access, and how to respond to leaked credentials."
+description: "Choosing and storing credentials for Git remotes, signing commits and tags, what the server enforces, and what to do when a secret leaks."
 permalink: /docs/technology/git/auth-and-access-control.html
 ---
 
@@ -19,15 +19,58 @@ The answers are independent. A commit can be pushed by an authenticated user but
 
 ```mermaid
 flowchart LR
-    Dev["Developer"] -- "SSH key or token" --> Auth["Transport authentication"]
-    Auth --> SSO["Organisation policy<br/>SSO, 2FA, IP allow list"]
-    SSO --> Authz["Authorization<br/>roles, rulesets, CODEOWNERS"]
-    Authz --> Hooks["Push checks<br/>pre-receive hooks, secret scanning,<br/>required signatures"]
+    Auth["Authenticate<br/>SSH key or token"] --> SSO["Organisation policy<br/>SSO, 2FA, allow list"]
+    SSO --> Authz["Authorize<br/>roles, rulesets"]
+    Authz --> Hooks["Check the push<br/>hooks, secret scan"]
     Hooks --> Repo[("Repository")]
-    Repo -. "anyone can verify later" .-> Verify["Signature verification"]
 ```
 
+The first four boxes are the server's work and happen once, at the push. Signatures travel with the commits, so anyone can check them later from any copy.
+
 ## Choosing a credential
+
+Two numbers decide how bad a leak is: how long the credential works, and how much it opens.
+
+<figure class="fig">
+<svg viewBox="0 0 720 310" role="img" aria-label="GitHub credentials arranged by maximum lifetime and by how much a stolen copy can reach">
+  <defs><marker id="auA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <path class="grid" d="M150.0 34V262"/>
+  <text class="t2" x="150" y="280" text-anchor="middle">1 hour</text>
+  <path class="grid" d="M300.5 34V262"/>
+  <text class="t2" x="300.537" y="280" text-anchor="middle">1 day</text>
+  <path class="grid" d="M461.6 34V262"/>
+  <text class="t2" x="461.643" y="280" text-anchor="middle">1 month</text>
+  <path class="grid" d="M580.0 34V262"/>
+  <text class="t2" x="580" y="280" text-anchor="middle">1 year</text>
+  <text class="t2" x="690" y="280" text-anchor="end">no expiry</text>
+  <text class="t2" x="365" y="302" text-anchor="middle">maximum lifetime of the credential (log scale)</text>
+  <text class="t2" x="8" y="20">What a stolen copy can reach</text>
+  <text class="th" x="8" y="67">Everything the</text>
+  <text class="th" x="8" y="85">user can reach</text>
+  <path class="grid" d="M8 108H712"/>
+  <text class="th" x="8" y="143">Repositories</text>
+  <text class="th" x="8" y="161">you select</text>
+  <path class="grid" d="M8 184H712"/>
+  <text class="th" x="8" y="219">One</text>
+  <text class="th" x="8" y="237">repository</text>
+  <rect class="w2" x="150" y="42" width="510" height="24" rx="3"/>
+  <text class="t2" x="158" y="59">User SSH key</text>
+  <path class="edge" d="M660 54H708" marker-end="url(#auA)"/>
+  <rect class="w2" x="150" y="72" width="510" height="24" rx="3"/>
+  <text class="t2" x="158" y="89">Classic personal access token</text>
+  <path class="edge" d="M660 84H708" marker-end="url(#auA)"/>
+  <rect class="w4" x="150" y="118" width="430" height="24" rx="3"/>
+  <text class="t2" x="158" y="135">Fine-grained personal access token: the expiry you set</text>
+  <rect class="w3" x="150" y="148" width="5" height="24" rx="2"/>
+  <text class="t2" x="163" y="165">App installation token: 1 hour</text>
+  <rect class="w4" x="150" y="194" width="510" height="24" rx="3"/>
+  <text class="t2" x="158" y="211">Deploy key</text>
+  <path class="edge" d="M660 206H708" marker-end="url(#auA)"/>
+  <rect class="w3" x="150" y="224" width="150.537" height="24" rx="3"/>
+  <text class="t2" x="308.537" y="241">GITHUB_TOKEN: ends with the job, 24 hours at most</text>
+</svg>
+<figcaption>GitHub credentials as of December 2026. Prefer the bottom left. The installation token is one hour, a sliver at this scale; keys have no expiry of their own, so they need a calendar.</figcaption>
+</figure>
 
 | Consumer | Recommended credential | Why |
 |----------|------------------------|-----|
@@ -175,7 +218,7 @@ On GitHub:
 | **Fine-grained personal access token** | One user or organisation; selected repositories; per-permission read or write | Recommended by GitHub where possible. Cannot span multiple organisations or act as an outside collaborator; at most 50 per user. Organisations can require approval. |
 | **Classic personal access token** | Coarse scopes such as `repo`, which covers every repository you can access | Needed only for the cases fine-grained tokens do not support. Unused classic tokens are removed automatically after a year. |
 | **GitHub App installation token** | The repositories and permissions the App was granted | Expires after one hour; the App's identity, not a person's, appears in audit logs |
-| **`GITHUB_TOKEN` in Actions** | The workflow's repository, with permissions set by the workflow's `permissions:` block | Created per job and revoked when the job ends |
+| **`GITHUB_TOKEN` in Actions** | The workflow's repository, with permissions set by the workflow's `permissions:` block | Created per job; expires when the job ends, and after 6 hours at most on hosted runners or 24 on self-hosted ones |
 
 GitLab offers the equivalent personal, project and group access tokens plus CI job tokens; Bitbucket uses API tokens and repository or workspace access tokens.
 
@@ -183,7 +226,7 @@ Good practice for any token:
 
 - Grant the minimum permissions and repositories, and set the shortest workable expiry.
 - Use one token per consumer so a revocation affects one thing and audit logs show which consumer acted.
-- Never put a token in a remote URL (`https://user:TOKEN@host/...`). It is written to `.git/config`, printed by `git remote -v`, and easily ends up in shell history and CI logs. Use a credential helper.
+- Never put a token in a remote URL (`https://user:TOKEN@host/...`). It is written to `.git/config`, printed by `git remote -v`, and easily ends up in shell history and CI logs. `http.extraHeader` has the same problem, and Git's documentation now warns against it. Use a credential helper.
 
 ### Credential helpers
 
@@ -220,6 +263,49 @@ With GCM or the forge's CLI acting as helper (`gh auth setup-git` configures the
 ### What a signature covers
 
 A commit object is a short text record: tree hash, parent hash(es), author, committer and message. Signing produces a signature over exactly those bytes and stores it in the commit's `gpgsig` header (`gpgsig-sha256` in SHA-256 repositories). Because the commit includes its tree and parent hashes, and each of those commits to its own contents (the Merkle property described in [Object Model & Storage](object-model.html)), a valid signature fixes the entire tree and history reachable from that commit. Changing any ancestor changes every descendant hash and invalidates the signature. Annotated tags are signed the same way, which is how release tags are usually vouched for.
+
+<figure class="fig">
+<svg viewBox="0 0 720 270" role="img" aria-label="A signed commit object with the signed lines and the signature header distinguished, and what each line vouches for">
+  <defs><marker id="auB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="10" y="20">The commit object</text>
+  <rect class="w1" x="10" y="32" width="390" height="28" rx="0"/>
+  <text class="tm" x="20" y="51">tree</text>
+  <text class="tm" x="104" y="51">d87b810b9bc6...</text>
+  <rect class="w1" x="10" y="60" width="390" height="28" rx="0"/>
+  <text class="tm" x="20" y="79">parent</text>
+  <text class="tm" x="104" y="79">9becb69f5512...</text>
+  <rect class="w1" x="10" y="88" width="390" height="28" rx="0"/>
+  <text class="tm" x="20" y="107">author</text>
+  <text class="tm" x="104" y="107">Jane Dev &lt;jane@...&gt; 1758531600 +0200</text>
+  <rect class="w1" x="10" y="116" width="390" height="28" rx="0"/>
+  <text class="tm" x="20" y="135">committer</text>
+  <text class="tm" x="104" y="135">Jane Dev &lt;jane@...&gt; 1758531600 +0200</text>
+  <rect class="w2" x="10" y="144" width="390" height="28" rx="0"/>
+  <text class="tm" x="20" y="163">gpgsig</text>
+  <text class="tm" x="104" y="163">-----BEGIN SSH SIGNATURE----- ...</text>
+  <rect class="w1" x="10" y="172" width="390" height="28" rx="0"/>
+  <rect class="w1" x="10" y="200" width="390" height="28" rx="0"/>
+  <text class="tm" x="20" y="219">Say hello</text>
+  <path class="edge" d="M400 46H438" marker-end="url(#auB)"/>
+  <text class="t2" x="446" y="42">every file in the snapshot,</text>
+  <text class="t2" x="446" y="58">through the tree IDs</text>
+  <path class="edge" d="M400 74H438" marker-end="url(#auB)"/>
+  <text class="t2" x="446" y="78">every ancestor, through parent IDs</text>
+  <text class="t2" x="446" y="110">only what the signer typed:</text>
+  <text class="t2" x="446" y="126">a claim, not checked by Git</text>
+  <path class="edge" d="M400 116H438" marker-end="url(#auB)"/>
+  <path class="edge" d="M400 158H438" marker-end="url(#auB)"/>
+  <text class="t2" x="446" y="154">the signature: added after signing,</text>
+  <text class="t2" x="446" y="170">so it is not covered by itself</text>
+  <path class="edge" d="M400 214H438" marker-end="url(#auB)"/>
+  <text class="t2" x="446" y="218">the message, blank line included</text>
+  <rect class="w1" x="10" y="246" width="16" height="14" rx="2"/>
+  <text class="t2" x="34" y="258">bytes that are signed</text>
+  <rect class="w2" x="190" y="246" width="16" height="14" rx="2"/>
+  <text class="t2" x="214" y="258">left out when signing, included in the commit ID</text>
+</svg>
+<figcaption>The signature covers the commit without its <code>gpgsig</code> header. The commit ID is then computed over everything, signature included, so re-signing a commit gives it a new ID.</figcaption>
+</figure>
 
 A signature proves that the key holder signed *these bytes*. It does not prove the key holder wrote the code, and any rewrite (rebase, amend, `filter-repo`, a forge's "rebase and merge" button) produces new commits that are unsigned or signed by whoever rewrote them.
 
@@ -265,6 +351,8 @@ you@example.com namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...
 ```bash
 git config --global gpg.ssh.allowedSignersFile ~/.config/git/allowed_signers
 ```
+
+Entries can carry `valid-after` and `valid-before` dates so that a retired key still verifies its old commits. Git compares them with the commit's own timestamp, which the signer chooses, so they help with rotation but do not stop someone who holds an old key from backdating.
 
 For a team, a tracked `allowed_signers` file in the repository gives every clone the same verification policy. Forges verify against the signing keys registered on each user's account.
 
@@ -361,11 +449,17 @@ Although Git has no access control, it does decide which repositories it trusts 
 | Setting | Default | Purpose |
 |---------|---------|---------|
 | `safe.directory` | Only repositories owned by the current user | Refuses to operate on a repository owned by another user (for example in a shared `/tmp` or a mounted volume), since its config could run code as you. Add trusted paths explicitly; container builds often need `git config --global --add safe.directory /workspace`. |
-| `safe.bareRepository` | `all` (planned to become `explicit` in Git 3.0) | With `explicit`, Git ignores bare repositories it discovers inside a working tree, closing an attack where a cloned project embeds a bare repository with malicious hooks. |
+| `safe.bareRepository` | `all` (planned to become `explicit` in Git 3.0) | With `explicit`, Git uses a bare repository only when `--git-dir` or `GIT_DIR` names it. This closes an attack where a cloned project embeds a bare repository with malicious hooks that fire as soon as you `cd` into it. |
 | `protocol.allow`, `protocol.<name>.allow` | `file` is limited to user-initiated operations | Restricts which transports submodules and other indirect operations may use. |
 | `transfer.fsckObjects` | `false` | Validate every object received on fetch and push. |
 
-Hooks in `.git/hooks` are never cloned, but project-provided tooling such as pre-commit configurations runs code from the repository once installed, so install it only for repositories you trust.
+Cloning an untrusted repository and reading it with `git log` is meant to be safe, because configuration and hooks are not copied. Unpacking an archive that contains a `.git` directory is not: its configuration can run commands. Make a clean copy first, without using the original:
+
+```bash
+git clone --no-local ./untrusted ./clean      # --no-local forces the real transport
+```
+
+`gitsecurityboundary(7)`, new in Git 2.98, sets out what Git does and does not promise here. Hooks in `.git/hooks` are never cloned, but project-provided tooling such as pre-commit configurations runs code from the repository once installed, so install it only for repositories you trust.
 
 ## Revocation, rotation and audit
 
@@ -419,14 +513,6 @@ exec gitleaks git --pre-commit --staged --redact --verbose
 
 A secret must be considered compromised from the moment it was pushed; automated scanners harvest public commits within minutes.
 
-```mermaid
-flowchart LR
-    A["1. Revoke and rotate<br/>the secret at its source"] --> B["2. Check audit logs<br/>for use during exposure"]
-    B --> C["3. Purge from history<br/>git filter-repo"]
-    C --> D["4. Force-push, have<br/>collaborators re-clone"]
-    D --> E["5. Ask the forge to purge<br/>cached views if needed"]
-```
-
 1. **Revoke and rotate first.** Removing a secret from history does nothing about copies already taken. Invalidate it at the issuing service.
 2. **Audit** the issuing service's logs for use during the exposure window.
 3. **Purge it from history** with `git filter-repo`, the tool the Git project recommends in place of `git filter-branch`:
@@ -446,11 +532,9 @@ Revocation is immediate and complete; history rewriting is slow, disruptive and 
 ## See also
 
 - [Object Model & Storage](object-model.html): why one signature covers all reachable history
-- [Algorithms & Advanced Operations](algorithms-and-operations.html#hooks): client and server hooks
-- [Protocols, Packs & Performance](protocols-and-performance.html): the SSH and HTTPS wire protocol these credentials authenticate
+- [Algorithms & Operations](algorithms-and-operations.html#hooks): client and server hooks
+- [Protocols & Performance](protocols-and-performance.html): the SSH and HTTPS wire protocol these credentials authenticate
 - [Git Command Reference](../git-reference.html#signing-commits-and-tags): signing and [removing sensitive data](../git-reference.html#removing-sensitive-data) command syntax
 - [Branching Strategies](../branching.html): branch protection and review in team workflows
 - [Cybersecurity](../cybersecurity/): secrets management and defence in depth
 - [CI/CD](../ci-cd/): short-lived credentials in pipelines
-
-**Previous:** [Conflict Resolution & Recovery](conflict-and-recovery.html) · **Back to** [Git Internals](./)

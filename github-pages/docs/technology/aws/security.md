@@ -1,15 +1,15 @@
 ---
 layout: docs
-title: AWS Security & Identity
-description: "Reference for securing AWS: account structure and organization policies, IAM and workload identity, KMS encryption, threat detection with GuardDuty and Security Hub, and edge protection with WAF and Shield."
+title: "AWS: Security & Identity"
+description: "How AWS decides whether a request is allowed, and how to set up accounts, credentials, encryption, detection and edge protection around that decision."
 permalink: /docs/technology/aws/security.html
 ---
 
-AWS security is mostly about controlling *who can call which API on which resource*, then proving that control holds over time. This page covers the layers in the order a request meets them: account boundaries and organization policies, IAM identities and policy evaluation, credentials for workloads, encryption with KMS, threat detection and posture management, and edge protection. A reference Terraform baseline closes the page.
+AWS security is mostly about controlling *who can call which API on which resource*, then proving that control holds over time. This page works outward from that decision: account boundaries, IAM and policy evaluation, credentials for workloads, encryption, detection, and edge protection.
 
 ## Shared responsibility
 
-AWS secures the infrastructure that runs the cloud: data centers, hardware, hypervisors and the global network. The customer secures everything configured *in* the cloud: identities, permissions, network rules, data classification, encryption settings, and application code. For managed services the line moves (AWS patches the RDS engine; you still own the database users and security groups), but identity and data are always on the customer side. Nearly every public AWS breach traces back to that side: a public bucket, a leaked access key, an `0.0.0.0/0` rule on an admin port, or an over-broad role.
+AWS secures the infrastructure that runs the cloud: data centers, hardware, hypervisors and the global network. The customer secures everything configured *in* the cloud: identities, permissions, network rules, data classification, encryption settings, and application code. For managed services the line moves (AWS patches the RDS engine; you still own the database users and security groups), but identity and data are always on the customer side. Most publicly documented AWS breaches trace back to that side: a public bucket, a leaked access key, an `0.0.0.0/0` rule on an admin port, or an over-broad role.
 
 The controls on this page map onto four questions:
 
@@ -49,10 +49,12 @@ Organization policies never grant permissions; they set the maximum that identit
 | Policy | Restricts | Typical use |
 |--------|-----------|-------------|
 | **Service control policy (SCP)** | What principals *in* member accounts can do | Deny leaving the org, disabling CloudTrail/GuardDuty, using unapproved Regions |
-| **Resource control policy (RCP)** | What *any* principal, including external ones, can do to resources in member accounts | Enforce a data perimeter: S3, KMS, SQS, Secrets Manager and STS resources reachable only by org identities |
+| **Resource control policy (RCP)** | What *any* principal, including external ones, can do to resources in member accounts | Enforce a data perimeter: buckets, keys, queues, secrets and roles reachable only by identities in the organization |
 | **Declarative policies** | Service configuration baselines (e.g. EC2 settings) | Block public AMI sharing, require IMDSv2 across the org |
 
-RCPs (introduced November 2024) close a gap SCPs could not: an SCP cannot stop a principal from *another* organization using a permissive bucket policy, but an RCP attached to your OU can. Neither SCPs nor RCPs affect the management account or service-linked roles.
+RCPs close a gap SCPs could not: an SCP cannot stop a principal from *another* organization using a permissive bucket policy, but an RCP attached to your OU can. They launched in November 2024 with five services and by December 2026 cover more than 80, including S3, KMS, SQS, SNS, DynamoDB, ECR, Secrets Manager and STS. Neither type affects the management account or service-linked roles.
+
+Both have hard size limits: 10,240 characters and ten attachments per root, OU or account for SCPs; 5,120 characters and five attachments (one taken by the mandatory `RCPFullAWSAccess`) for RCPs.
 
 ### Root user
 
@@ -83,24 +85,108 @@ The rule that prevents most incidents: **no long-lived access keys**. A role han
 
 ### Policy evaluation
 
-Every request starts denied. It is allowed only if some applicable policy allows it and nothing denies it; any explicit `Deny` anywhere wins. For a request within one account, the logic is:
+Two kinds of policy *grant*: identity policies, attached to the caller, and resource policies, attached to the thing being called. Everything else (SCPs, RCPs, permissions boundaries, session policies) only *caps* what a grant can achieve. So effective permission is an intersection, and an explicit `Deny` in any of them ends the matter.
 
-```mermaid
-flowchart TD
-    Start([Request]) --> D{Explicit Deny in any<br/>applicable policy?}
-    D -->|Yes| Deny[Denied]
-    D -->|No| O{SCPs and RCPs<br/>allow it?}
-    O -->|No| Deny
-    O -->|Yes| R{Resource policy<br/>allows it?}
-    R -->|Yes| Allow[Allowed]
-    R -->|No| I{Identity policy<br/>allows it?}
-    I -->|No| Deny
-    I -->|Yes| B{Permissions boundary and<br/>session policy allow it?}
-    B -->|No| Deny
-    B -->|Yes| Allow
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 726 294" role="img" aria-label="Matrix of six actions against four policy types; only s3 GetObject and kms Decrypt are allowed by every row">
+  <text class="t2" x="234" y="18" text-anchor="middle">s3:</text>
+  <text class="t2" x="234" y="34" text-anchor="middle">GetObject</text>
+  <text class="t2" x="322" y="18" text-anchor="middle">s3:</text>
+  <text class="t2" x="322" y="34" text-anchor="middle">PutObject</text>
+  <text class="t2" x="410" y="18" text-anchor="middle">sqs:</text>
+  <text class="t2" x="410" y="34" text-anchor="middle">SendMessage</text>
+  <text class="t2" x="498" y="18" text-anchor="middle">kms:</text>
+  <text class="t2" x="498" y="34" text-anchor="middle">Decrypt</text>
+  <text class="t2" x="586" y="18" text-anchor="middle">iam:</text>
+  <text class="t2" x="586" y="34" text-anchor="middle">CreateUser</text>
+  <text class="t2" x="674" y="18" text-anchor="middle">ec2:</text>
+  <text class="t2" x="674" y="34" text-anchor="middle">RunInstances</text>
+  <text class="th" x="8" y="64">Identity policy</text>
+  <text class="t2" x="8" y="80">grants</text>
+  <rect class="w1" x="193" y="46" width="82" height="40" rx="5"/>
+  <path class="s1" d="M227.0 66L232.0 72L242.0 59"/>
+  <rect class="w1" x="281" y="46" width="82" height="40" rx="5"/>
+  <path class="s1" d="M315.0 66L320.0 72L330.0 59"/>
+  <rect class="w1" x="369" y="46" width="82" height="40" rx="5"/>
+  <path class="s1" d="M403.0 66L408.0 72L418.0 59"/>
+  <rect class="w1" x="457" y="46" width="82" height="40" rx="5"/>
+  <path class="s1" d="M491.0 66L496.0 72L506.0 59"/>
+  <rect class="w1" x="545" y="46" width="82" height="40" rx="5"/>
+  <path class="s1" d="M579.0 66L584.0 72L594.0 59"/>
+  <rect class="box" x="633" y="46" width="82" height="40" rx="5"/>
+  <path class="s2" d="M668.0 60L680.0 72M680.0 60L668.0 72"/>
+  <text class="th" x="8" y="112">SCP</text>
+  <text class="t2" x="8" y="128">caps</text>
+  <rect class="w1" x="193" y="94" width="82" height="40" rx="5"/>
+  <path class="s1" d="M227.0 114L232.0 120L242.0 107"/>
+  <rect class="w1" x="281" y="94" width="82" height="40" rx="5"/>
+  <path class="s1" d="M315.0 114L320.0 120L330.0 107"/>
+  <rect class="w1" x="369" y="94" width="82" height="40" rx="5"/>
+  <path class="s1" d="M403.0 114L408.0 120L418.0 107"/>
+  <rect class="w1" x="457" y="94" width="82" height="40" rx="5"/>
+  <path class="s1" d="M491.0 114L496.0 120L506.0 107"/>
+  <rect class="box" x="545" y="94" width="82" height="40" rx="5"/>
+  <path class="s2" d="M580.0 108L592.0 120M592.0 108L580.0 120"/>
+  <rect class="w1" x="633" y="94" width="82" height="40" rx="5"/>
+  <path class="s1" d="M667.0 114L672.0 120L682.0 107"/>
+  <text class="th" x="8" y="160">Permissions boundary</text>
+  <text class="t2" x="8" y="176">caps</text>
+  <rect class="w1" x="193" y="142" width="82" height="40" rx="5"/>
+  <path class="s1" d="M227.0 162L232.0 168L242.0 155"/>
+  <rect class="w1" x="281" y="142" width="82" height="40" rx="5"/>
+  <path class="s1" d="M315.0 162L320.0 168L330.0 155"/>
+  <rect class="w1" x="369" y="142" width="82" height="40" rx="5"/>
+  <path class="s1" d="M403.0 162L408.0 168L418.0 155"/>
+  <rect class="w1" x="457" y="142" width="82" height="40" rx="5"/>
+  <path class="s1" d="M491.0 162L496.0 168L506.0 155"/>
+  <rect class="box" x="545" y="142" width="82" height="40" rx="5"/>
+  <path class="s2" d="M580.0 156L592.0 168M592.0 156L580.0 168"/>
+  <rect class="w1" x="633" y="142" width="82" height="40" rx="5"/>
+  <path class="s1" d="M667.0 162L672.0 168L682.0 155"/>
+  <text class="th" x="8" y="208">Session policy</text>
+  <text class="t2" x="8" y="224">caps</text>
+  <rect class="w1" x="193" y="190" width="82" height="40" rx="5"/>
+  <path class="s1" d="M227.0 210L232.0 216L242.0 203"/>
+  <rect class="box" x="281" y="190" width="82" height="40" rx="5"/>
+  <path class="s2" d="M316.0 204L328.0 216M328.0 204L316.0 216"/>
+  <rect class="box" x="369" y="190" width="82" height="40" rx="5"/>
+  <path class="s2" d="M404.0 204L416.0 216M416.0 204L404.0 216"/>
+  <rect class="w1" x="457" y="190" width="82" height="40" rx="5"/>
+  <path class="s1" d="M491.0 210L496.0 216L506.0 203"/>
+  <rect class="box" x="545" y="190" width="82" height="40" rx="5"/>
+  <path class="s2" d="M580.0 204L592.0 216M592.0 204L580.0 216"/>
+  <rect class="box" x="633" y="190" width="82" height="40" rx="5"/>
+  <path class="s2" d="M668.0 204L680.0 216M680.0 204L668.0 216"/>
+  <path class="axis" d="M8 240H718"/>
+  <text class="th" x="8" y="266">Effective</text>
+  <text class="t2" x="8" y="282">every row allows</text>
+  <rect class="hot" x="193" y="248" width="82" height="40" rx="5"/>
+  <path class="s1" d="M227.0 268L232.0 274L242.0 261"/>
+  <rect class="box" x="281" y="248" width="82" height="40" rx="5"/>
+  <path class="s2" d="M316.0 262L328.0 274M328.0 262L316.0 274"/>
+  <rect class="box" x="369" y="248" width="82" height="40" rx="5"/>
+  <path class="s2" d="M404.0 262L416.0 274M416.0 262L404.0 274"/>
+  <rect class="hot" x="457" y="248" width="82" height="40" rx="5"/>
+  <path class="s1" d="M491.0 268L496.0 274L506.0 261"/>
+  <rect class="box" x="545" y="248" width="82" height="40" rx="5"/>
+  <path class="s2" d="M580.0 262L592.0 274M592.0 262L580.0 274"/>
+  <rect class="box" x="633" y="248" width="82" height="40" rx="5"/>
+  <path class="s2" d="M668.0 262L680.0 274M680.0 262L668.0 274"/>
+</svg>
+<figcaption>One role session in one account, with no resource policy involved. Read each column downwards: the action survives only if every row allows it. The boundary and SCP allow <code>ec2:RunInstances</code>, but they are caps, so without a grant it stays denied.</figcaption>
+</figure>
 
-Cross-account requests are stricter: both the caller's identity policy **and** the target's resource policy must allow the action. (Within one account, a resource policy that names an IAM role or user as principal can grant access on its own; KMS key policies and role trust policies are exceptions that must always allow the principal explicitly.)
+Resource policies add the subtlety. Within one account a bucket or queue policy can grant access without help from the identity policy, and how far that grant reaches depends on which principal it names. Set the policies below and follow the decision.
+
+{% include lab.html id="iam-evaluation" title="Follow an IAM decision" caption="It opens on a classic surprise: the role's policy allows the action, but a permissions boundary that never mentions S3 still blocks it. Now set the resource policy to the role ARN (still denied), then to the session ARN (allowed). Then switch to different accounts and see which grants stop being enough." %}
+
+What to take from it:
+
+- **The principal in a resource policy matters.** Naming the account (`arn:aws:iam::111122223333:root`) grants nothing by itself; it lets that account's IAM policies decide. Naming the **role ARN** grants without an identity policy, but a boundary or session policy that does not allow the action still blocks it. Naming the **role session ARN**, or an IAM user, is a direct grant that only an explicit deny or an organization policy can stop.
+- **Across accounts, both sides must allow.** AWS evaluates the request once in the caller's account and once in the resource's account. SCPs apply on the caller's side, RCPs on the resource's side.
+- **KMS keys and role trust policies are exceptions.** Their resource policy must always allow the principal, even within one account. The default KMS key policy does this by naming the account, which is why IAM policies normally work for keys.
+
+The error message says which check failed; [Troubleshooting](troubleshooting.html#accessdenied-and-permission-errors) shows how to read it.
 
 ### Anatomy of a policy
 
@@ -192,6 +278,9 @@ The trust policy is where OIDC federation is secured. This one allows only the `
 
 Omitting or wildcarding the `sub` condition lets *any* repository on GitHub assume the role.
 
+> **The subject format changed in 2026.** Repositories created, renamed or transferred since 15 July 2026 send a subject with immutable numeric IDs: `repo:example-org@OWNER-ID/example-repo@REPO-ID:ref:refs/heads/main`. The name-only form above still applies to older repositories that have not opted in. A trust policy written for one form rejects the other, and the new form stops someone who re-registers a deleted organization name from inheriting its access.
+{: .warning }
+
 Application secrets that cannot be replaced by roles (database passwords, third-party API keys) belong in **Secrets Manager**, which supports automatic rotation, or in SSM Parameter Store `SecureString` parameters for simpler cases.
 
 ## Data protection and KMS
@@ -239,30 +328,26 @@ Prevention eventually fails, so the second half of AWS security is visibility. T
 
 | Service | Answers | Inputs |
 |---------|---------|--------|
-| **CloudTrail** | Who called which API, when, from where | Management events (always), data events (opt-in, e.g. S3 object reads, Lambda invokes) |
+| **CloudTrail** | Who called which API, when, from where | Management events (always, 90 days searchable free), data events (opt-in, e.g. S3 object reads, Lambda invokes) |
 | **Config** | What did this resource look like, and does it comply? | Resource configuration history evaluated against rules |
 | **GuardDuty** | Is something malicious happening? | CloudTrail, VPC flow logs, DNS logs, plus optional protection plans |
 | **Inspector** | Which workloads have known vulnerabilities? | Continuous CVE and network-reachability scanning of EC2, ECR images, Lambda |
 | **Macie** | Where is sensitive data stored? | Automated discovery and classification of S3 objects (PII, credentials) |
-| **Security Hub CSPM** | Do we meet a benchmark? | Config-based controls for AWS FSBP, CIS AWS Foundations (v5.0.0 is current), NIST SP 800-53/800-171, PCI DSS |
+| **Security Hub CSPM** | Do we meet a benchmark? | Config-based controls for AWS Foundational Security Best Practices, CIS AWS Foundations (up to v5.0.0), NIST SP 800-53 and 800-171, PCI DSS, and AI workloads |
 | **Security Hub** | What should we fix first? | Correlates GuardDuty, Inspector, Macie and CSPM findings into exposure findings and attack paths (OCSF format) |
 | **Detective** | What is the scope of this incident? | Graph of CloudTrail, flow logs and findings for investigation |
 
 In 2025 AWS relaunched **Security Hub** as a unified security operations service that correlates signals across GuardDuty, Inspector, Macie and posture checks, surfacing *exposure findings* (a vulnerable, internet-reachable instance with an over-privileged role is one prioritized issue rather than three unrelated alerts) and visual attack paths. The original compliance-checking service continues as **Security Hub CSPM**, which still produces ASFF control findings and a per-standard security score.
 
-GuardDuty's foundational analysis of CloudTrail, VPC flow logs and DNS logs needs no agents. Additional **protection plans** extend it: S3 Protection (data events), EKS audit-log monitoring, Runtime Monitoring (agent-based, for EKS, ECS/Fargate and EC2), Malware Protection for EC2 and for S3 uploads, RDS login-activity monitoring, and Lambda network activity. **Extended Threat Detection** correlates individual signals into multi-stage attack sequence findings.
+GuardDuty's foundational analysis of CloudTrail, VPC flow logs and DNS logs needs no agents. Additional **protection plans** extend it: S3 Protection (data events), EKS audit-log monitoring, Runtime Monitoring (agent-based, for EKS, ECS/Fargate and EC2), Malware Protection for EC2 and for S3 uploads, Malware Protection for AWS Backup, RDS login-activity monitoring, Lambda network activity, and AI Protection (Bedrock, Bedrock AgentCore and SageMaker AI). A newly enabled account gets every plan except Runtime Monitoring switched on for a 30-day trial, so decide what to keep before it ends; plans released later must be enabled by hand. **Extended Threat Detection** correlates individual signals into multi-stage attack sequence findings.
 
 ```mermaid
 flowchart LR
-    subgraph Sources
-      CT[CloudTrail]
-      Flow[VPC flow + DNS logs]
-      Res[Resource configs]
-      Wl[EC2 / ECR / Lambda]
-      S3d[S3 data]
-    end
-    CT --> GD[GuardDuty]
-    Flow --> GD
+    CT[CloudTrail] --> GD[GuardDuty]
+    Flow[VPC flow + DNS logs] --> GD
+    Res[Resource configs]
+    Wl[EC2 / ECR / Lambda]
+    S3d[S3 data]
     Res --> CFG[Config] --> CSPM[Security Hub CSPM]
     Wl --> INS[Inspector]
     S3d --> MAC[Macie]
@@ -270,13 +355,14 @@ flowchart LR
     INS --> SH
     MAC --> SH
     CSPM --> SH
-    SH --> EB[EventBridge] --> Resp[Ticketing, chat,<br/>automated remediation]
+    SH --> EB[EventBridge to<br/>tickets and chat]
 ```
 
 Operational practices that matter more than any individual service:
 
 - Enable an **organization trail** covering all Regions, delivered to the log-archive account with S3 Object Lock or restrictive bucket policies so an attacker cannot erase their tracks.
 - Enable GuardDuty, Security Hub and Inspector **organization-wide in every Region**, including Regions you do not use; attackers favor them. An SCP that denies unused Regions complements this.
+- To query CloudTrail beyond the 90-day event history, send events to CloudWatch Logs or query the trail's S3 bucket with Athena. **CloudTrail Lake** closed to new customers on 31 May 2026.
 - Use delegated administration so findings aggregate in the security account, and enable cross-Region aggregation.
 - Route high-severity findings through EventBridge to a human queue first; automate remediation only for well-understood, low-blast-radius fixes (revoking a public ACL, isolating an instance's security group).
 
@@ -284,7 +370,7 @@ Operational practices that matter more than any individual service:
 
 | Control | Protects against | Where it sits |
 |---------|------------------|---------------|
-| **AWS WAF** | Injection, XSS, bots, credential stuffing, request floods | CloudFront, ALB, API Gateway, AppSync, Cognito, App Runner, Verified Access |
+| **AWS WAF** | Injection, XSS, bots, credential stuffing, request floods | CloudFront, ALB, API Gateway (REST APIs), AppSync, Cognito, Amplify, Verified Access |
 | **Shield Standard** | Common layer 3/4 DDoS | All AWS edge and Regional endpoints, free and automatic |
 | **Shield Advanced** | Large or targeted DDoS; includes a response team and cost protection for scaling during attacks | Paid subscription per organization |
 | **Security groups** | Unwanted connections to an ENI | Stateful, allow-only, per network interface |
@@ -296,33 +382,32 @@ Start WAF with AWS managed rule groups (Core rule set, Known bad inputs, IP repu
 
 ## Defense in depth
 
-A request must clear every layer, and a failure in one is contained by the next:
+No layer is reliable alone. What matters is that the layers fail for *different* reasons, so one mistake does not open all of them. Three common incidents, and what still stands in the way:
 
-```mermaid
-flowchart TB
-    Req([Incoming request]) --> Edge["WAF + Shield<br/>filter malicious traffic"]
-    Edge --> SG["Security group<br/>only expected ports and sources"]
-    SG --> App["Application on EC2 / Lambda / containers"]
-    App --> IAM["IAM role<br/>scoped, temporary credentials"]
-    IAM --> Data["Data store<br/>KMS key policy, TLS in transit"]
-    Det["CloudTrail, GuardDuty,<br/>Security Hub"] -. observes .-> Edge
-    Det -. observes .-> App
-    Det -. observes .-> IAM
-    Det -. observes .-> Data
-```
+| | Leaked access key | Bucket policy opened to `*` | Remote code execution in the app |
+|---|---|---|---|
+| **Edge** (WAF) | No help: the call goes to the AWS API | No help | May block a known payload |
+| **Network** | An SCP or role condition on `aws:SourceVpce` or `aws:SourceIp` rejects calls from outside | Same condition in the bucket policy | Security group and egress rules limit where the process can connect |
+| **Identity** | Damage limited to that principal's permissions | No help: no identity is needed | Damage limited to the task role; credentials expire within hours |
+| **Organization** | SCP blocks unused Regions and disabling of logs | S3 Block Public Access or an RCP refuses the outsider | SCP as at left |
+| **Data** (KMS key policy) | `kms:Decrypt` needed as well | Anonymous callers cannot decrypt SSE-KMS objects | No help if the role can decrypt |
+| **Detection** | GuardDuty: use from an unusual location | Access Analyzer: external access finding | GuardDuty Runtime Monitoring |
 
-If WAF misses an exploit, the security group still limits what the compromised process can reach. If a credential leaks, IAM scoping limits the blast radius and organization policies cap it further. If data is copied out, it is encrypted under a key the attacker cannot use. Detection services watch every layer throughout.
+Read a column for its gaps. The last one is the hardest: an attacker inside the application holds the application's own rights, so the size of the task role decides how bad the day gets.
 
 ## Reference Terraform baseline
 
-The following Terraform (AWS provider v5 or later) enables the core detection services in a single account with current APIs. In an organization, run the equivalent from the delegated administrator account and use the organization-configuration resources (`aws_guardduty_organization_configuration`, `aws_securityhub_organization_configuration`) instead of per-account enablement.
+This enables the core detection services in a single account (AWS provider v6). In an organization, run the equivalent from the delegated administrator account with the organization-level resources (`aws_guardduty_organization_configuration`, `aws_securityhub_organization_configuration`). Protection plans and Inspector scan types are billed separately after their trials, so enable what your workloads need.
+
+<details markdown="1">
+<summary>Terraform listing: Security Hub CSPM, GuardDuty, Inspector, Access Analyzer, KMS, alerts, WAF</summary>
 
 ```hcl
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
 locals {
-  region = data.aws_region.current.name
+  region = data.aws_region.current.region
 }
 
 # --- Security Hub CSPM: subscribe to chosen standards explicitly ---
@@ -406,7 +491,7 @@ resource "aws_kms_key" "data" {
   # account's IAM administrators control of the key.
 }
 
-# --- Route high-severity findings to a responder ---
+# --- Route high-severity CSPM findings to a responder ---
 resource "aws_cloudwatch_event_rule" "high_findings" {
   name = "securityhub-high-findings"
   event_pattern = jsonencode({
@@ -482,14 +567,11 @@ resource "aws_wafv2_web_acl" "app" {
 }
 ```
 
-Protection plans and Inspector scan types vary by Region, and each carries its own charges after the free trial. Check which ones your workloads need rather than enabling every feature by default.
+</details>
 
 ## See also
 
-- [AWS Hub](./) - overview of all AWS documentation
 - [Networking & Content Delivery](networking.html) - VPC design, security groups, CloudFront
-- [Compute Services](compute.html) - instance profiles, Lambda execution roles
-- [Monitoring & Messaging](monitoring.html) - CloudWatch and CloudTrail operations
 - [Troubleshooting](troubleshooting.html) - diagnosing `AccessDenied` and connectivity failures
 - [Infrastructure as Code](iac.html) - managing security configuration as code
 - [Cloud and Container Security](../cybersecurity/cloud-and-container-security.html) - provider-neutral cloud security concepts

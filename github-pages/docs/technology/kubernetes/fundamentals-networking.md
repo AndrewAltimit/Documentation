@@ -1,11 +1,11 @@
 ---
 layout: docs
 title: "Kubernetes: Networking & Configuration"
-description: "The Kubernetes network model, Services and kube-proxy, cluster DNS, Ingress and the Gateway API, NetworkPolicies, ConfigMaps and Secrets, and RBAC with ServiceAccounts."
+description: "How pods get addresses, how Services and the Gateway API route traffic to them, how to restrict that traffic, and how configuration and API permissions reach a workload."
 permalink: /docs/technology/kubernetes/fundamentals-networking.html
 ---
 
-This page covers the layer that turns a set of [Pods and Deployments](fundamentals.html) into a working, secured application: how Pods get addresses, how Services give them stable names, how traffic enters the cluster through Ingress or the Gateway API, how NetworkPolicies restrict which Pods may talk to each other, how configuration and credentials reach a container, and how RBAC controls access to the Kubernetes API. Version notes are current as of Kubernetes v1.37 (August 2026).
+This page follows a request from outside the cluster to a container, then covers what may block it (NetworkPolicies), what configures the container when it gets there (ConfigMaps and Secrets), and what the container may do through the Kubernetes API (RBAC). It assumes you know what [Pods and Deployments](fundamentals.html) are. Version notes are current as of Kubernetes v1.38 (December 2026).
 
 ## The Kubernetes Network Model
 
@@ -26,7 +26,7 @@ Kubernetes defines this contract but does not implement it. A **CNI (Container N
 
 Pod IPs are routable but **ephemeral**: a restart, reschedule or scale event gives a Pod a new address. Nothing should depend on a Pod IP. The Service object exists to provide a stable address in front of a changing set of Pods.
 
-The diagram shows the path a request typically takes into and through a cluster; each hop is covered in a section below.
+An external request typically passes through these stages, each covered below:
 
 ```mermaid
 flowchart LR
@@ -59,14 +59,14 @@ spec:
 
 ### EndpointSlices and Readiness
 
-The Service controller continuously matches the `selector` against Pod labels and writes the resulting Pod IPs and ports into **EndpointSlice** objects (at most 100 endpoints per slice by default, so large Services are split across several slices). kube-proxy and other data planes program traffic from the EndpointSlices, not from the Service itself. The older `Endpoints` API has been deprecated since v1.33: it cannot represent dual-stack addresses or newer routing hints and is truncated at 1,000 endpoints.
+The EndpointSlice controller continuously matches the `selector` against Pod labels and writes the resulting Pod IPs and ports into **EndpointSlice** objects (at most 100 endpoints per slice by default, so large Services are split across several slices). kube-proxy and other data planes program traffic from the EndpointSlices, not from the Service itself. The older `Endpoints` API has been deprecated since v1.33: it cannot represent dual-stack addresses or newer routing hints and is truncated at 1,000 endpoints.
 
 ```bash
 kubectl get endpointslices -n shop -l kubernetes.io/service-name=web
 kubectl describe service web -n shop
 ```
 
-**If a Service has no ready endpoints, connections to it fail.** That almost always has one of two causes: the selector does not match the Pods' labels, or no Pod is passing its readiness probe. A failing readiness probe removes a Pod from the endpoints without restarting it, which is how rolling updates avoid sending traffic to Pods that are still starting. See [Health & Resource Management](fundamentals-resources.html) for probe design.
+**If a Service has no ready endpoints, connections to it fail**, usually with an immediate "connection refused" because kube-proxy installs a reject rule. That almost always has one of two causes: the selector does not match the Pods' labels, or no Pod is passing its readiness probe. A failing readiness probe removes a Pod from the endpoints without restarting it, which is how rolling updates avoid sending traffic to Pods that are still starting. See [Health & Resource Management](fundamentals-resources.html) for probe design.
 
 A Service without a selector is also valid. You then manage the EndpointSlices yourself, which is a way to give an external database or a service in another cluster an in-cluster name.
 
@@ -81,7 +81,16 @@ The cluster DNS server (CoreDNS in almost every distribution) serves records der
 | A / AAAA (StatefulSet Pod) | `db-0.db.shop.svc.cluster.local` | One specific Pod, via its headless Service |
 | SRV | `_http._tcp.web.shop.svc.cluster.local` | Port number and host for each named port |
 
-Each Pod's `/etc/resolv.conf` lists search domains (`shop.svc.cluster.local svc.cluster.local cluster.local`), so a Pod in namespace `shop` can use the short name `web`, and any Pod can use `web.shop`. The same file sets `options ndots:5`: any name with fewer than five dots is first tried against every search domain. A lookup of `api.example.com` therefore produces several failed queries before the real one. For latency-sensitive workloads that call external hosts, use fully qualified names with a trailing dot (`api.example.com.`), lower `ndots` through the Pod's `dnsConfig`, or run NodeLocal DNSCache to answer repeated queries on the node.
+Each Pod's `/etc/resolv.conf` lists search domains (`shop.svc.cluster.local svc.cluster.local cluster.local`), so a Pod in namespace `shop` can use the short name `web`, and any Pod can use `web.shop`. The same file sets `options ndots:5`: any name with fewer than five dots is first tried against every search domain. A lookup of `api.example.com` from namespace `shop` therefore becomes eight queries, six of them wasted:
+
+```text
+api.example.com.shop.svc.cluster.local   A, AAAA   NXDOMAIN
+api.example.com.svc.cluster.local        A, AAAA   NXDOMAIN
+api.example.com.cluster.local            A, AAAA   NXDOMAIN
+api.example.com                          A, AAAA   answer
+```
+
+For latency-sensitive workloads that call external hosts, use fully qualified names with a trailing dot (`api.example.com.`), lower `ndots` through the Pod's `dnsConfig`, or run NodeLocal DNSCache to answer repeated queries on the node.
 
 ### Service Types
 
@@ -113,25 +122,20 @@ By default a Service spreads connections across all ready endpoints in the clust
 
 A ClusterIP is not assigned to any network interface. **kube-proxy**, which runs on every node (usually as a DaemonSet), watches Services and EndpointSlices and programs the node's kernel so that a packet addressed to `ClusterIP:port` is rewritten (DNAT) to a chosen Pod's `IP:port`. kube-proxy is not in the data path; the kernel does the rewriting, which is why Services add almost no latency.
 
-```mermaid
-sequenceDiagram
-    participant App as Client Pod
-    participant DNS as CoreDNS
-    participant K as Node kernel (kube-proxy rules)
-    participant Pod as Backend Pod 10.1.2.7
-    App->>DNS: A? web.shop.svc.cluster.local
-    DNS-->>App: 10.96.14.20 (ClusterIP)
-    App->>K: SYN to 10.96.14.20:80
-    Note over K: match Service rule, pick an endpoint,<br/>DNAT to 10.1.2.7:8080, record in conntrack
-    K->>Pod: SYN to 10.1.2.7:8080
-    Pod-->>App: replies are un-NATed via conntrack
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 336" role="img" aria-label="The addresses on a packet at four points on its way from a client pod to a Service backed by a pod on another node. The destination changes from the ClusterIP to the pod address on the first node. On the wire an overlay wraps it in a node-to-node header. The receiving pod sees the original client address.">
+<defs><marker id="kn" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L8 4L0 8z"/></marker></defs><text class="th" x="90" y="20" text-anchor="middle">1. Pod sends</text><text class="th" x="270" y="20" text-anchor="middle">2. Kernel on node 1</text><text class="th" x="450" y="20" text-anchor="middle">3. Between nodes</text><text class="th" x="630" y="20" text-anchor="middle">4. Pod receives</text><rect class="box" x="2" y="34" width="354" height="150" rx="10"/><text class="t2" x="16" y="54">Node 1 (192.168.0.11)</text><rect class="box" x="542" y="34" width="176" height="150" rx="10"/><text class="t2" x="556" y="54">Node 2 (192.168.0.12)</text><rect class="w1" x="20" y="80" width="140" height="70" rx="6"/><text class="th" x="90" y="110" text-anchor="middle">Client pod</text><text class="tm" x="90" y="131" text-anchor="middle">10.244.1.5</text><rect class="w3" x="200" y="80" width="140" height="70" rx="6"/><text class="th" x="270" y="104" text-anchor="middle">Service rules</text><text class="t2" x="270" y="122" text-anchor="middle">pick an endpoint,</text><text class="t2" x="270" y="138" text-anchor="middle">rewrite dst (DNAT)</text><rect class="w2" x="560" y="80" width="140" height="70" rx="6"/><text class="th" x="630" y="110" text-anchor="middle">web pod</text><text class="tm" x="630" y="131" text-anchor="middle">10.244.2.9</text><path class="edge" d="M160 115H198" marker-end="url(#kn)"/><path class="edge" d="M340 115H558" marker-end="url(#kn)"/><text class="t2" x="449" y="102" text-anchor="middle">VXLAN tunnel</text><text class="t2" x="449" y="136" text-anchor="middle">or plain routing</text><rect class="box" x="8" y="206" width="164" height="46" rx="6"/><text class="tm" x="16" y="225">src 10.244.1.5</text><text class="tm" x="16" y="243">dst 10.96.14.20:80</text><rect class="box" x="188" y="206" width="164" height="46" rx="6"/><text class="tm" x="196" y="225">src 10.244.1.5</text><text class="tm" x="196" y="243">dst 10.244.2.9:8080</text><rect class="w5" x="366" y="198" width="168" height="108" rx="6"/><text class="tm" x="376" y="217">src 192.168.0.11</text><text class="tm" x="376" y="235">dst 192.168.0.12</text><rect class="box" x="368" y="250" width="164" height="46" rx="6"/><text class="tm" x="376" y="269">src 10.244.1.5</text><text class="tm" x="376" y="287">dst 10.244.2.9:8080</text><rect class="box" x="548" y="206" width="164" height="46" rx="6"/><text class="tm" x="556" y="225">src 10.244.1.5</text><text class="tm" x="556" y="243">dst 10.244.2.9:8080</text><text class="t2" x="90" y="274" text-anchor="middle">dst is the ClusterIP</text><text class="t2" x="270" y="274" text-anchor="middle">dst is now a pod</text><text class="t2" x="450" y="326" text-anchor="middle">outer header added, then removed</text><text class="t2" x="630" y="274" text-anchor="middle">src is the real client</text>
+</svg>
+<figcaption>The ClusterIP never leaves the sending node: it is replaced by a pod address before the packet reaches the wire. The backend sees the client pod's own IP, which is what lets NetworkPolicies match on it. Addresses are examples; with native routing the outer header in step 3 is absent.</figcaption>
+</figure>
 
-| Mode | Mechanism | Status (v1.37) |
+The endpoint is chosen once per connection, when the first packet arrives, and remembered in the connection-tracking table. Replies are translated back so the client sees them coming from the ClusterIP. This has a practical consequence: clients that hold long-lived connections, such as gRPC channels, stick to the pod they first reached, and scaling out does not rebalance them. Use a headless Service with client-side balancing, or a layer 7 proxy, for that traffic.
+
+| Mode | Mechanism | Status (v1.38) |
 |------|-----------|----------------|
 | **iptables** | Chains of DNAT rules; a random endpoint per connection | Default when no mode is configured. Rule updates and matching slow down with tens of thousands of endpoints |
 | **nftables** | The same model on the newer nftables kernel API, using maps and sets for lookups | Stable since v1.33 and the recommended mode on Linux; planned to become the default. Needs kernel 5.13 or newer |
-| **ipvs** | The kernel's IPVS load balancer with hash-table lookups | Deprecated in v1.35; migrate to nftables |
+| **ipvs** | The kernel's IPVS load balancer with hash-table lookups | Deprecated in v1.35, disabled by default from v1.40, removed in v1.43; migrate to nftables |
 | **kernelspace** | Windows HNS | The only mode on Windows nodes |
 | *(none)* | CNI replaces kube-proxy (Cilium, Calico eBPF) | eBPF programs attached at the socket or interface handle Service translation |
 
@@ -145,8 +149,8 @@ Both APIs are only configuration. Nothing happens until a **controller** that im
 
 | | Ingress (`networking.k8s.io/v1`) | Gateway API (`gateway.networking.k8s.io/v1`) |
 |---|---|---|
-| **Status** | Stable but frozen: no new features | Actively developed; v1.6 (August 2026) is current |
-| **Protocols** | HTTP and HTTPS | HTTP, HTTPS, gRPC, TLS passthrough, TCP and UDP |
+| **Status** | Stable but frozen: no new features | Actively developed; v1.7 (October 2026) is current. Installed as CRDs, separately from Kubernetes |
+| **Protocols** | HTTP and HTTPS | HTTP, HTTPS, gRPC, TLS passthrough; TCP and UDP routes stable since v1.6 |
 | **Ownership model** | One object mixes infrastructure and routing | Split by role: `GatewayClass` (provider), `Gateway` (cluster operator), routes (application teams) |
 | **Traffic splitting, header matching, mirroring, retries** | Only through controller-specific annotations | Part of the portable spec |
 | **Cross-namespace routing** | Not supported | Explicit, with `allowedRoutes` on the Gateway and `ReferenceGrant` for backends |
@@ -186,7 +190,7 @@ spec:
 
 `pathType: Exact` matches the path literally, and `ImplementationSpecific` leaves matching to the controller. Anything beyond host, path and TLS (rewrites, rate limits, authentication) is expressed through annotations that differ from one controller to the next, which is the main reason Ingress manifests are not portable.
 
-**The community `ingress-nginx` controller has been retired.** Kubernetes SIG Network ended its best-effort maintenance in March 2026; existing installations keep working but receive no further releases or security fixes. Clusters that still use it should move to another Ingress controller or, preferably, to a Gateway API implementation. The `ingress2gateway` tool (v1.0, March 2026) converts Ingress resources, including much of the `ingress-nginx`-specific annotation behaviour, into Gateway API objects. Commercially maintained NGINX-based controllers are separate projects and are not affected.
+**The community `ingress-nginx` controller has been retired.** Kubernetes ended its best-effort maintenance in March 2026; existing installations keep working but receive no further releases or security fixes. Clusters that still use it should move to another Ingress controller or, preferably, to a Gateway API implementation. The `ingress2gateway` tool (v1.0, March 2026) converts Ingress resources, including much of the `ingress-nginx`-specific annotation behaviour, into Gateway API objects. Commercially maintained NGINX-based controllers are separate projects and are not affected.
 
 ### Gateway API
 
@@ -302,16 +306,8 @@ spec:
 - NetworkPolicies are **allow lists that add up**. There is no deny rule.
 - A Pod that no policy selects allows all traffic.
 - As soon as any policy selects a Pod for a direction (`Ingress` or `Egress`), that direction becomes default-deny for the Pod, and only traffic that matches at least one policy is allowed.
-- Replies to allowed connections are always permitted; policies act on new connections.
-
-```mermaid
-flowchart TD
-    A["New connection to Pod P"] --> B{"Does any policy select P<br/>for Ingress?"}
-    B -->|No| ALLOW["Allowed"]
-    B -->|Yes| C{"Does any of those policies<br/>have a matching rule?"}
-    C -->|Yes| ALLOW
-    C -->|No| DENY["Dropped"]
-```
+- Replies on an allowed connection are always permitted. Whether tightening a policy also cuts connections that are already open depends on the CNI plugin.
+- For a connection between two pods to succeed, both the sender's egress policies and the receiver's ingress policies must allow it.
 
 The standard hardening pattern is a namespace-wide default-deny, followed by narrow allow policies:
 
@@ -328,29 +324,28 @@ spec:
 
 ### Selectors: AND versus OR
 
-Peers can be selected by Pod labels, namespace labels or CIDR blocks. The YAML structure decides whether selectors combine with AND or OR, and getting it wrong usually produces a policy that is more permissive than intended:
+Peers can be selected by Pod labels, namespace labels or CIDR blocks. A single dash decides whether two selectors combine with AND or OR:
 
 ```yaml
-ingress:
+# OR: two list items
 - from:
-  # Two list items: OR. Any Pod in a namespace labelled team=web,
-  # or any Pod labelled app=monitor in this policy's namespace.
-  - namespaceSelector:
-      matchLabels:
-        team: web
-  - podSelector:
-      matchLabels:
-        app: monitor
-- from:
-  # One list item with both selectors: AND.
-  # Only Pods labelled app=gateway in namespaces labelled team=web.
-  - namespaceSelector:
-      matchLabels:
-        team: web
-    podSelector:
-      matchLabels:
-        app: gateway
+  - namespaceSelector: {matchLabels: {team: web}}
+  - podSelector: {matchLabels: {app: gateway}}      # matches only in the policy's own namespace
 ```
+
+```yaml
+# AND: one list item with two selectors
+- from:
+  - namespaceSelector: {matchLabels: {team: web}}
+    podSelector: {matchLabels: {app: gateway}}
+```
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 670 276" role="img" aria-label="Which pods two similar policies admit. With two list items, every pod in namespaces labelled team=web and every pod labelled app=gateway in the policy namespace is admitted. With one combined item, only the app=gateway pod in the team=web namespace is admitted.">
+<text class="th" x="20" y="18">Two list items: OR</text><text class="t2" x="20" y="36">namespace team=web, or app=gateway here</text><rect class="box" x="20" y="50" width="250" height="64" rx="8"/><text class="th" x="30" y="70">gateway-prod</text><text class="t2" x="260" y="70" text-anchor="end">team=web</text><rect class="w3" x="30" y="79" width="112" height="27" rx="5"/><text x="86" y="97" text-anchor="middle">✓ app=gateway</text><rect class="w3" x="148" y="79" width="112" height="27" rx="5"/><text x="204" y="97" text-anchor="middle">✓ app=admin</text><rect class="box" x="20" y="124" width="250" height="64" rx="8"/><text class="th" x="30" y="144">shop</text><text class="t2" x="260" y="144" text-anchor="end">(no team label)</text><rect class="w3" x="30" y="153" width="112" height="27" rx="5"/><text x="86" y="171" text-anchor="middle">✓ app=gateway</text><rect class="box dash" x="148" y="153" width="112" height="27" rx="5"/><text class="t2" x="204" y="171" text-anchor="middle">app=worker</text><rect class="box" x="20" y="198" width="250" height="64" rx="8"/><text class="th" x="30" y="218">partner</text><text class="t2" x="260" y="218" text-anchor="end">team=ext</text><rect class="box dash" x="30" y="227" width="112" height="27" rx="5"/><text class="t2" x="86" y="245" text-anchor="middle">app=gateway</text><rect class="box dash" x="148" y="227" width="112" height="27" rx="5"/><text class="t2" x="204" y="245" text-anchor="middle">app=batch</text><text class="th" x="400" y="18">One list item: AND</text><text class="t2" x="400" y="36">app=gateway inside a team=web namespace</text><rect class="box" x="400" y="50" width="250" height="64" rx="8"/><text class="th" x="410" y="70">gateway-prod</text><text class="t2" x="640" y="70" text-anchor="end">team=web</text><rect class="w3" x="410" y="79" width="112" height="27" rx="5"/><text x="466" y="97" text-anchor="middle">✓ app=gateway</text><rect class="box dash" x="528" y="79" width="112" height="27" rx="5"/><text class="t2" x="584" y="97" text-anchor="middle">app=admin</text><rect class="box" x="400" y="124" width="250" height="64" rx="8"/><text class="th" x="410" y="144">shop</text><text class="t2" x="640" y="144" text-anchor="end">(no team label)</text><rect class="box dash" x="410" y="153" width="112" height="27" rx="5"/><text class="t2" x="466" y="171" text-anchor="middle">app=gateway</text><rect class="box dash" x="528" y="153" width="112" height="27" rx="5"/><text class="t2" x="584" y="171" text-anchor="middle">app=worker</text><rect class="box" x="400" y="198" width="250" height="64" rx="8"/><text class="th" x="410" y="218">partner</text><text class="t2" x="640" y="218" text-anchor="end">team=ext</text><rect class="box dash" x="410" y="227" width="112" height="27" rx="5"/><text class="t2" x="466" y="245" text-anchor="middle">app=gateway</text><rect class="box dash" x="528" y="227" width="112" height="27" rx="5"/><text class="t2" x="584" y="245" text-anchor="middle">app=batch</text><path class="grid" d="M335 20V270"/>
+</svg>
+<figcaption>Pods admitted (ticked) by the two forms, for a policy that lives in namespace <code>shop</code>. One extra dash in the YAML also lets in the admin pod and a local pod nobody intended.</figcaption>
+</figure>
 
 Every namespace automatically carries the label `kubernetes.io/metadata.name: <name>`, which makes it easy to select one namespace by name.
 
@@ -388,7 +383,7 @@ The `NetworkPolicy` API is deliberately small:
 
 | Not supported | Common workaround |
 |---------------|-------------------|
-| Explicit deny rules, or policies that override namespace owners | Cluster-scoped admin policies: SIG Network's `ClusterNetworkPolicy` (still alpha; it merges the earlier AdminNetworkPolicy and BaselineAdminNetworkPolicy drafts), or CNI-specific CRDs such as Calico `GlobalNetworkPolicy` and Cilium `CiliumClusterwideNetworkPolicy` |
+| Explicit deny rules, or policies that override namespace owners | Cluster-scoped admin policies: SIG Network's `ClusterNetworkPolicy` (`v1beta1` since November 2026; an add-on CRD that merges the earlier AdminNetworkPolicy and BaselineAdminNetworkPolicy, and needs CNI support), or CNI-specific CRDs such as Calico `GlobalNetworkPolicy` and Cilium `CiliumClusterwideNetworkPolicy` |
 | Rules based on domain names (FQDN) | Cilium and Calico FQDN policies, or an egress gateway |
 | Layer 7 rules (HTTP methods, paths) | Cilium L7 policies or a service mesh authorization policy |
 | Logging of dropped traffic | CNI tooling (Hubble, Calico flow logs) |
@@ -448,8 +443,8 @@ spec:
 | Method | Picks up changes to the ConfigMap or Secret? | Notes |
 |--------|:--------------------------------------------:|-------|
 | Environment variables (`env`, `envFrom`) | No, fixed when the container starts | Simple; values can leak into crash dumps and child processes |
-| Volume mount | Yes, after the kubelet's sync delay (typically under a minute) | The application must notice and re-read the file |
-| Volume mount with `subPath` | No | A common surprise: the single file is copied, not linked |
+| Volume mount | Yes, after the kubelet's sync delay (usually within a minute or two) | The application must notice and re-read the file |
+| Volume mount with `subPath` | No | A common surprise: the file is bind-mounted once and does not follow later updates |
 
 To roll out a configuration change deliberately, change something in the Pod template. Helm charts conventionally add a checksum of the rendered ConfigMap as a Pod-template annotation, and Kustomize's ConfigMap generator appends a content hash to the ConfigMap's name, so any change produces a new rollout. Setting `immutable: true` on a ConfigMap or Secret prevents edits and lets the kubelet stop watching it, which reduces API server load in large clusters.
 
@@ -582,20 +577,17 @@ kubectl auth can-i --list -n shop \
 | Service times out or refuses connections | Selector does not match Pod labels, or no Pod is ready | `kubectl get endpointslices -l kubernetes.io/service-name=<svc>` |
 | NetworkPolicy has no effect | CNI does not enforce policies | Check the CNI; test with a Pod that should be blocked |
 | Everything breaks after a default-deny egress policy | DNS is blocked | Allow UDP and TCP 53 to the cluster DNS Pods |
-| LoadBalancer stays `<pending>` | No load-balancer implementation (local or bare-metal cluster) | Install MetalLB or use a Gateway behind a NodePort |
+| LoadBalancer stays `<pending>` | No load-balancer implementation (local or bare-metal cluster) | Install a load-balancer implementation such as MetalLB, or use a NodePort |
 | Ingress or Gateway exists but routes nothing | No controller installed, or wrong `ingressClassName` or `gatewayClassName` | `kubectl get ingressclass,gatewayclass`; check the route's status conditions |
 | Client IPs appear as node IPs in logs | `externalTrafficPolicy: Cluster` SNATs external traffic | Use `Local`, or the PROXY protocol or `X-Forwarded-For` at the load balancer |
 | Config change not picked up | Values consumed as environment variables or through `subPath` | Restart the rollout, or mount as a volume without `subPath` |
 | A single compromised Pod leads to cluster compromise | Over-privileged ServiceAccount or `cluster-admin` binding | `kubectl auth can-i --list --as=system:serviceaccount:<ns>:<sa>` |
 
-## See Also
+## See also
 
-- [Fundamentals](fundamentals.html): Pods, Deployments, cluster architecture and the reconciliation loop
-- [Health & Resource Management](fundamentals-resources.html): probes, which decide whether a Pod receives Service traffic
-- [Stateful Workloads & Persistence](persistence.html): StatefulSets and headless Services
-- [Workloads & Storage](workloads.html): Pod Security Standards and autoscaling
-- [Operations](operations.html): kubectl, Helm and troubleshooting
-- [Advanced Topics](advanced.html): service mesh, GitOps, multi-tenancy and extending the API
-- [Networking fundamentals](../networking/): the TCP/IP, DNS and load-balancing concepts this page builds on
-- [Service Discovery](../../distributed-systems/service-discovery.html): discovery patterns beyond a single cluster
-- [AWS compute](../aws/compute.html): managed Kubernetes with EKS
+- [Architecture and Core Objects](fundamentals.html): Pods, Deployments and the reconciliation loop
+- [Health and Resources](fundamentals-resources.html): the readiness probes that decide whether a Pod receives traffic
+- [Stateful Workloads](persistence.html): headless Services and per-Pod DNS names
+- [Advanced Topics](advanced.html): service mesh and multi-tenancy
+- [Networking](../networking/): the TCP/IP, DNS and load-balancing concepts this page builds on
+- [Service Discovery](../../distributed-systems/service-discovery.html): discovery beyond a single cluster

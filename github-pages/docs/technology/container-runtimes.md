@@ -1,7 +1,7 @@
 ---
 layout: docs
 title: "Container Runtimes & Alternatives"
-description: "The layers beneath Docker: OCI specifications, runc, crun, containerd and CRI-O, sandboxed runtimes (gVisor, Kata), Firecracker microVMs, and WebAssembly, with guidance on choosing an isolation boundary."
+description: "What happens beneath docker run, layer by layer, and how to choose between an ordinary container, gVisor, a microVM and WebAssembly when the code inside is not trusted."
 permalink: /docs/technology/container-runtimes.html
 ---
 
@@ -9,28 +9,68 @@ A **container runtime** is the software that turns a container image into a runn
 
 For building images and everyday use, see the [Docker section](docker/). For scheduling containers across machines, see [Kubernetes](kubernetes/), which talks to any of the runtimes below through the Container Runtime Interface.
 
-*Versions cited are current as of September 2026.*
+*Versions cited are current as of December 2026.*
 
 ## The container stack
 
 Running `docker run nginx` passes through several independent programs:
 
-```mermaid
-flowchart TD
-    subgraph Clients
-        CLI["docker / nerdctl / podman CLI"]
-        KUBELET["kubelet"]
-    end
-    CLI -->|"Docker Engine API"| DOCKERD["dockerd"]
-    DOCKERD -->|"gRPC"| CTRD["containerd"]
-    KUBELET -->|"CRI (gRPC)"| CTRD
-    KUBELET -->|"CRI (gRPC)"| CRIO["CRI-O"]
-    CTRD --> SHIM["shim process<br/>(one per container or pod)"]
-    CRIO --> CONMON["conmon / conmon-rs<br/>(monitor process)"]
-    SHIM -->|"OCI runtime CLI"| LOW["Low-level OCI runtime<br/>runc, crun, youki, runsc (gVisor), Kata"]
-    CONMON --> LOW
-    LOW --> KERNEL["Linux kernel<br/>namespaces, cgroups, seccomp, LSMs"]
-```
+<figure class="fig">
+<svg viewBox="0 0 720 470" role="img" aria-label="The container stack as processes: docker CLI and kubelet at the top, dockerd, containerd or CRI-O, a shim per container, the OCI runtime which exits after start, and the container process on the Linux kernel. The interface between each pair is labelled.">
+  <defs><marker id="ca1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="14" y="18">Process</text>
+  <text class="th" x="500" y="18">Lifetime</text>
+  <rect class="box" x="14" y="28" width="170" height="38" rx="5"/>
+  <text x="99.0" y="52" text-anchor="middle">docker CLI</text>
+  <rect class="box" x="290" y="28" width="170" height="38" rx="5"/>
+  <text x="375.0" y="52" text-anchor="middle">kubelet</text>
+  <text x="500" y="45">One command / one per node</text>
+  <text class="t2" x="500" y="62">docker, nerdctl; kubelet</text>
+  <rect class="w1" x="14" y="104" width="170" height="38" rx="5"/>
+  <text x="99.0" y="128" text-anchor="middle">dockerd</text>
+  <text x="500" y="121">Daemon</text>
+  <text class="t2" x="500" y="138">API, networks, volumes, builds</text>
+  <rect class="w1" x="14" y="180" width="280" height="38" rx="5"/>
+  <text x="154.0" y="204" text-anchor="middle">containerd</text>
+  <rect class="w1" x="330" y="180" width="130" height="38" rx="5"/>
+  <text x="395.0" y="204" text-anchor="middle">CRI-O</text>
+  <text x="500" y="197">Daemon</text>
+  <text class="t2" x="500" y="214">images, snapshots, supervision</text>
+  <rect class="w3" x="14" y="256" width="280" height="38" rx="5"/>
+  <text x="154.0" y="280" text-anchor="middle">containerd-shim-runc-v2</text>
+  <rect class="w3" x="330" y="256" width="130" height="38" rx="5"/>
+  <text x="395.0" y="280" text-anchor="middle">conmon</text>
+  <text x="500" y="273">As long as the container</text>
+  <text class="t2" x="500" y="290">holds stdio and exit status</text>
+  <rect class="w2" x="14" y="332" width="446" height="38" rx="5"/>
+  <text x="237.0" y="356" text-anchor="middle">runc, crun or youki</text>
+  <text x="500" y="349">Exits once started</text>
+  <text class="t2" x="500" y="366">sets up, starts, leaves</text>
+  <path class="edge" d="M99 66V100" marker-end="url(#ca1)"/>
+  <text class="t2" x="108" y="88">Engine API (HTTP)</text>
+  <path class="edge" d="M99 142V176" marker-end="url(#ca1)"/>
+  <text class="t2" x="108" y="164">gRPC</text>
+  <path class="edge" d="M350 66V84H262V176" marker-end="url(#ca1)"/>
+  <path class="edge" d="M395 66V176" marker-end="url(#ca1)"/>
+  <text class="th" x="404" y="124">CRI</text>
+  <text class="t2" x="404" y="140">(gRPC)</text>
+  <path class="edge" d="M150 218V252" marker-end="url(#ca1)"/>
+  <text class="t2" x="159" y="240">shim API (ttRPC)</text>
+  <path class="edge" d="M395 218V252" marker-end="url(#ca1)"/>
+  <path class="edge" d="M150 294V328" marker-end="url(#ca1)"/>
+  <path class="edge" d="M395 294V328" marker-end="url(#ca1)"/>
+  <text class="th" x="159" y="316">OCI bundle</text>
+  <text class="t2" x="230" y="316">config.json + rootfs</text>
+  <path class="edge" d="M60 370V404" marker-end="url(#ca1)"/>
+  <text class="t2" x="69" y="392">clone, cgroups, seccomp, pivot_root, exec</text>
+  <rect class="hot" x="14" y="410" width="446" height="24" rx="5"/>
+  <text class="th" x="237" y="427" text-anchor="middle">your process (PID 1 in its namespace)</text>
+  <text x="500" y="427">The container itself</text>
+  <rect class="box" x="14" y="440" width="692" height="26" rx="5"/>
+  <text x="360" y="458" text-anchor="middle">Linux kernel: namespaces, cgroups, capabilities, seccomp, LSMs, overlayfs</text>
+</svg>
+<figcaption>Everything below the CRI and the OCI bundle is replaceable, because those two interfaces (bold) are standards. gVisor and Kata usually plug in one row higher, as their own containerd shims (<code>containerd-shim-runsc-v1</code>, <code>containerd-shim-kata-v2</code>), and keep a user-space kernel or a VM running beside the workload.</figcaption>
+</figure>
 
 | Layer | Responsibility | Examples |
 |-------|----------------|----------|
@@ -48,25 +88,19 @@ Docker Engine itself delegates to containerd and runc. Since Docker Engine 29, n
 
 ### What happens on `docker run`
 
-```mermaid
-sequenceDiagram
-    participant CLI as docker CLI
-    participant D as dockerd
-    participant C as containerd
-    participant S as shim
-    participant R as runc
-    participant P as container process
-    CLI->>D: POST /containers/create, /start
-    D->>C: pull and unpack image (if missing), create container
-    C->>C: prepare rootfs snapshot (overlayfs), write config.json
-    C->>S: start shim for this container
-    S->>R: runc create (bundle path)
-    R->>P: clone into new namespaces, apply cgroups, seccomp, capabilities
-    R-->>S: container created (process paused at exec)
-    S->>R: runc start
-    R->>P: exec the entrypoint
-    R-->>S: runc exits
-    Note over S,P: The shim stays as the parent,<br/>collecting stdio and the exit code
+1. The **CLI** sends `POST /containers/create`, then `/start`, to `dockerd`.
+2. **containerd** pulls and unpacks the image if it is missing, prepares an overlayfs snapshot as the root filesystem, and starts a **shim** for the container. The shim's bundle holds the generated `config.json`.
+3. The shim runs **`runc create`**. runc clones a process into new namespaces and applies cgroups, capabilities and seccomp. That process then blocks just before `exec`, which leaves a window for network setup and hooks.
+4. The shim runs **`runc start`**, the blocked process execs the image's entrypoint, and runc exits.
+5. The shim remains as the parent, collecting stdio and the exit code.
+
+You can see the result on any Linux Docker host, where the container's process hangs off a shim and no runc is left:
+
+```bash
+docker run -d --name web nginx
+pid=$(docker inspect -f '{% raw %}{{.State.Pid}}{% endraw %}' web)
+ps -o pid,ppid,comm -p "$pid" -p "$(ps -o ppid= -p "$pid")"    # nginx and its containerd-shim
+pgrep -x runc || echo "no runc running"
 ```
 
 The low-level runtime does not stay running. It sets the process up, starts it and exits. The shim remains, which is why containerd or dockerd can be upgraded or restarted without stopping running containers.
@@ -80,13 +114,13 @@ On Linux, a "container" is an ordinary process with a restricted view of the sys
 | **Namespaces** | What the process can see: `pid` (process IDs), `net` (interfaces, routes, ports), `mnt` (mount table), `uts` (hostname), `ipc`, `user` (UID/GID mapping), `cgroup`, `time` |
 | **cgroups (v2)** | How much it can use: CPU weight and quota, memory limit, I/O bandwidth, number of processes |
 | **Capabilities** | Which fragments of root privilege it holds (for example `CAP_NET_BIND_SERVICE` without full root) |
-| **seccomp** | Which system calls it may make; Docker's default profile blocks several dozen rarely needed, high-risk calls |
+| **seccomp** | Which system calls it may make; Docker's default profile blocks around 44 of 300-plus |
 | **LSMs** (AppArmor, SELinux) | Mandatory access control on files, mounts and other resources |
 | **Root filesystem** | An overlay of read-only image layers plus a writable layer, entered with `pivot_root` |
 
 All containers on a host share one kernel. That is the source of their speed and density, and also their main security weakness: a kernel vulnerability reachable from inside a container can compromise the host. Every sandboxed runtime later on this page exists to change that.
 
-**cgroup v1 is being retired.** Kubernetes deprecated cgroup v1 in v1.35, where the kubelet refuses to start on a cgroup v1 node unless `failCgroupV1: false` is set. Docker Engine 29 also deprecates cgroup v1. Current distributions use cgroup v2 by default.
+**cgroup v1 is being retired.** Kubernetes deprecated cgroup v1 in v1.35, where the kubelet refuses to start on a cgroup v1 node unless `failCgroupV1: false` is set. Removal of the code will come no earlier than v1.38. Docker Engine 29 also deprecates cgroup v1. Current distributions use cgroup v2 by default.
 
 ## The Open Container Initiative (OCI)
 
@@ -94,9 +128,9 @@ The **Open Container Initiative**, founded in 2015 under the Linux Foundation, m
 
 | Specification | Defines | Current version |
 |---------------|---------|-----------------|
-| **Image** | Image layout: a manifest listing content-addressed layer tarballs and a JSON config (entrypoint, environment, architecture); multi-architecture index | 1.1 (2024) |
-| **Runtime** | The filesystem bundle (a root filesystem plus `config.json`) and the lifecycle operations a runtime must implement | 1.3 |
-| **Distribution** | The registry HTTP API for pushing and pulling, derived from the Docker Registry v2 protocol | 1.1 (2024) |
+| [**Image**](https://github.com/opencontainers/image-spec) | Image layout: a manifest listing content-addressed layer tarballs and a JSON config (entrypoint, environment, architecture); multi-architecture index | 1.1 (2024) |
+| [**Runtime**](https://github.com/opencontainers/runtime-spec) | The filesystem bundle (a root filesystem plus `config.json`) and the lifecycle operations a runtime must implement | 1.3 (November 2025) |
+| [**Distribution**](https://github.com/opencontainers/distribution-spec) | The registry HTTP API for pushing and pulling, derived from the Docker Registry v2 protocol | 1.1 (2024) |
 
 Version 1.1 of the image and distribution specifications standardized **artifacts** and the **referrers API**. Registries can now store arbitrary content (Helm charts, SBOMs, signatures, WebAssembly modules, ML model weights) and link it to an image, which is how tools such as Sigstore cosign and Notation attach signatures and attestations.
 
@@ -115,7 +149,7 @@ An abridged `config.json`:
 
 ```json
 {
-  "ociVersion": "1.2.0",
+  "ociVersion": "1.3.0",
   "process": {
     "user": { "uid": 1000, "gid": 1000 },
     "args": ["/usr/bin/myapp", "--serve"],
@@ -177,7 +211,7 @@ runc kill demo TERM
 runc delete demo
 ```
 
-The current release series is 1.5 (June 2026). runc has a history of container-escape vulnerabilities in the narrow window when it prepares the container's filesystem, from CVE-2019-5736 (overwriting the host runc binary) to CVE-2024-21626 ("Leaky Vessels", a leaked file descriptor) and a group of mount-race issues disclosed in November 2025 (including CVE-2025-31133 and CVE-2025-52565). Keeping runc patched is a routine but important part of host maintenance.
+The current release series is 1.6 (November 2026). Each minor series is supported for about a year: at 1.6.0 the 1.3 series went out of support, 1.5 gets security and significant fixes, and 1.4 only high-severity ones until April 2027. runc has a history of container-escape vulnerabilities in the narrow window when it prepares the container's filesystem, from CVE-2019-5736 (overwriting the host runc binary) to CVE-2024-21626 ("Leaky Vessels", a leaked file descriptor) and a group of mount-race issues disclosed in November 2025 (CVE-2025-31133, CVE-2025-52565 and CVE-2025-52881). Keeping runc patched is a routine but important part of host maintenance.
 
 ### crun and youki
 
@@ -201,7 +235,7 @@ The current release series is 1.5 (June 2026). runc has a history of container-e
 
 For each container (or each Kubernetes pod), containerd starts a **shim** that becomes the container's parent. The shim interface is also the main extension point: alternative runtimes such as Kata, gVisor and the Wasm shims plug in as containerd shims (for example `io.containerd.kata.v2` or `io.containerd.wasmtime.v1`).
 
-containerd 2.0 (November 2024) removed long-deprecated APIs and introduced a new configuration format (version 3). The project now designates long-term-support releases: as of September 2026, 2.3 is the LTS line and 2.4 the latest feature release.
+containerd 2.0 (November 2024) removed long-deprecated APIs and introduced a new configuration format (version 3). The project now designates long-term-support releases: as of December 2026, 2.3 is the LTS line (supported until April 2028) and 2.4 the latest feature release. The 1.7 line reached end of life on 30 September 2026.
 
 ```bash
 nerdctl run -d --name web -p 8080:80 nginx   # Docker-compatible CLI for containerd
@@ -218,29 +252,60 @@ crictl ps                                    # talks CRI, works with containerd 
 
 **Podman** offers a Docker-compatible CLI without a central daemon. Each `podman run` forks a small `conmon` monitor and invokes the OCI runtime directly, so containers are ordinary child processes of the user who started them. This makes **rootless** operation natural and integrates well with systemd (through Quadlet unit files). Podman can also serve the Docker API over a socket for tools that expect it.
 
-```mermaid
-flowchart LR
-    K["kubelet"] -->|CRI| RT
-    subgraph RT["CRI implementation (choose one)"]
-        CD["containerd"]
-        CRIO["CRI-O"]
-    end
-    RT -->|"OCI runtime (choose per RuntimeClass)"| OCI
-    subgraph OCI["OCI runtimes"]
-        R["runc / crun"]
-        G["runsc (gVisor)"]
-        KA["Kata"]
-    end
-```
-
 containerd and CRI-O are interchangeable at the CRI boundary; runc, crun, gVisor and Kata are interchangeable at the OCI boundary. "Docker versus containerd versus CRI-O" is therefore rarely an either-or choice: the products sit at different layers.
 
 ## User namespaces and rootless containers
 
 By default, root inside a container is root on the host (UID 0), constrained only by capabilities, seccomp and LSMs. **User namespaces** map container UIDs to an unprivileged range on the host, so a process that escapes the container arrives as an unprivileged user.
 
+<figure class="fig">
+<svg viewBox="0 0 720 232" role="img" aria-label="UID mapping. Without a user namespace container UID 0 is host UID 0. With a mapping of 0 100000 65536, container UIDs 0 to 65535 become host UIDs 100000 to 165535, so container root is host UID 100000.">
+  <defs><marker id="ca2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="14" y="18">Without a user namespace</text>
+  <text class="t2" x="14" y="44">in the container</text>
+  <text class="t2" x="72" y="142">on the host</text>
+  <rect class="w2" x="14" y="52" width="96" height="34" rx="5"/>
+  <text class="tm" x="62" y="74" text-anchor="middle">UID 0</text>
+  <rect class="w2" x="14" y="150" width="96" height="34" rx="5"/>
+  <text class="tm" x="62" y="172" text-anchor="middle">UID 0</text>
+  <path class="edge" d="M62 86V146" marker-end="url(#ca2)"/>
+  <rect class="w1" x="124" y="52" width="96" height="34" rx="5"/>
+  <text class="tm" x="172" y="74" text-anchor="middle">UID 1000</text>
+  <rect class="w1" x="124" y="150" width="96" height="34" rx="5"/>
+  <text class="tm" x="172" y="172" text-anchor="middle">UID 1000</text>
+  <path class="edge" d="M172 86V146" marker-end="url(#ca2)"/>
+  <rect class="w1" x="234" y="52" width="96" height="34" rx="5"/>
+  <text class="tm" x="282" y="74" text-anchor="middle">UID 10001</text>
+  <rect class="w1" x="234" y="150" width="96" height="34" rx="5"/>
+  <text class="tm" x="282" y="172" text-anchor="middle">UID 10001</text>
+  <path class="edge" d="M282 86V146" marker-end="url(#ca2)"/>
+  <text class="t2" x="14" y="210">An escaped root process is host root.</text>
+  <text class="th" x="374" y="18">With the map  0 100000 65536</text>
+  <text class="t2" x="374" y="44">in the container</text>
+  <text class="t2" x="432" y="142">on the host</text>
+  <rect class="w2" x="374" y="52" width="96" height="34" rx="5"/>
+  <text class="tm" x="422" y="74" text-anchor="middle">UID 0</text>
+  <rect class="w1" x="374" y="150" width="96" height="34" rx="5"/>
+  <text class="tm" x="422" y="172" text-anchor="middle">100000</text>
+  <path class="edge" d="M422 86V146" marker-end="url(#ca2)"/>
+  <rect class="w1" x="484" y="52" width="96" height="34" rx="5"/>
+  <text class="tm" x="532" y="74" text-anchor="middle">UID 1000</text>
+  <rect class="w1" x="484" y="150" width="96" height="34" rx="5"/>
+  <text class="tm" x="532" y="172" text-anchor="middle">101000</text>
+  <path class="edge" d="M532 86V146" marker-end="url(#ca2)"/>
+  <rect class="w1" x="594" y="52" width="96" height="34" rx="5"/>
+  <text class="tm" x="642" y="74" text-anchor="middle">UID 10001</text>
+  <rect class="w1" x="594" y="150" width="96" height="34" rx="5"/>
+  <text class="tm" x="642" y="172" text-anchor="middle">110001</text>
+  <path class="edge" d="M642 86V146" marker-end="url(#ca2)"/>
+  <text class="t2" x="374" y="210">An escaped root process is UID 100000,</text>
+  <text class="t2" x="374" y="226">which owns nothing on the host.</text>
+</svg>
+<figcaption>The mapping is three numbers in <code>/proc/&lt;pid&gt;/uid_map</code>: first container UID, first host UID, length. Capabilities follow the same rule: container root is privileged only over resources its own namespace owns.</figcaption>
+</figure>
+
 - **Rootless Docker and Podman** run the whole engine as a normal user inside a user namespace.
-- **Kubernetes** supports user namespaces per pod with `hostUsers: false`. The feature reached stable in v1.36. It requires Linux 6.3 or later, containerd 2.0+ or CRI-O 1.25+, and runc 1.2+ or crun 1.9+.
+- **Kubernetes** supports user namespaces per pod with `hostUsers: false`. The feature [reached stable in v1.36](https://kubernetes.io/blog/2026/04/23/kubernetes-v1-36-userns-ga/) (April 2026). It requires Linux 6.3 or later, containerd 2.0+ or CRI-O 1.25+, and runc 1.2+ or crun 1.9+.
 
 ```yaml
 apiVersion: v1
@@ -260,21 +325,67 @@ User namespaces are the cheapest large security improvement available for ordina
 
 Sandboxed runtimes keep the OCI interface, so orchestrators and image tooling do not change, but put a stronger boundary between the workload and the host kernel. The two main designs take opposite routes.
 
-```mermaid
-flowchart TB
-    subgraph S1["runc"]
-        A1["Container process"] -->|"hundreds of syscalls,<br/>seccomp-filtered"| K1["Host kernel"]
-    end
-    subgraph S2["gVisor"]
-        A2["Container process"] -->|"syscalls intercepted"| SE["Sentry<br/>(user-space kernel, Go)"]
-        SE -->|"small allowlisted set"| K2["Host kernel"]
-    end
-    subgraph S3["Kata Containers"]
-        A3["Container process"] --> GK["Guest kernel"]
-        GK -->|"virtio devices"| VMM["VMM<br/>(QEMU, Cloud Hypervisor,<br/>Firecracker, Dragonball)"]
-        VMM -->|"hardware virtualization"| K3["Host kernel / KVM"]
-    end
-```
+<figure class="fig">
+<svg viewBox="0 0 720 424" role="img" aria-label="Four stacks side by side. runc: the process calls the host kernel directly. gVisor: a user-space kernel called the Sentry handles system calls. Kata or Firecracker: a guest kernel and a virtual machine monitor sit between. WebAssembly: a bytecode module can only call imported host functions.">
+  <defs><marker id="ca3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="90" y="20" text-anchor="middle">runc / crun</text>
+  <rect class="hot" x="8" y="32" width="164" height="60" rx="5"/>
+  <text x="90" y="67.0" text-anchor="middle">your process</text>
+  <path class="edge" d="M90 94V262" marker-end="url(#ca3)"/>
+  <rect class="box" x="10" y="204" width="160" height="38" rx="5"/>
+  <text class="t2" x="90" y="220" text-anchor="middle">direct system calls</text>
+  <text class="t2" x="90" y="236" text-anchor="middle">filtered by seccomp</text>
+  <text class="th" x="270" y="20" text-anchor="middle">gVisor</text>
+  <rect class="hot" x="188" y="32" width="164" height="60" rx="5"/>
+  <text x="270" y="67.0" text-anchor="middle">your process</text>
+  <text class="t2" x="192" y="107">all syscalls</text>
+  <rect class="w3" x="188" y="114" width="164" height="56" rx="5"/>
+  <text x="270" y="147.0" text-anchor="middle">Sentry</text>
+  <path class="edge" d="M270 172V262" marker-end="url(#ca3)"/>
+  <rect class="box" x="190" y="204" width="160" height="38" rx="5"/>
+  <text class="t2" x="270" y="220" text-anchor="middle">a short allowlist</text>
+  <text class="t2" x="270" y="236" text-anchor="middle">from the Sentry only</text>
+  <text class="th" x="450" y="20" text-anchor="middle">Kata, Firecracker</text>
+  <rect class="hot" x="368" y="32" width="164" height="60" rx="5"/>
+  <text x="450" y="67.0" text-anchor="middle">your process</text>
+  <text class="t2" x="372" y="107">all syscalls</text>
+  <rect class="w3" x="368" y="114" width="164" height="38" rx="5"/>
+  <text x="450" y="138.0" text-anchor="middle">guest kernel</text>
+  <rect class="w4" x="368" y="158" width="164" height="34" rx="5"/>
+  <text x="450" y="180.0" text-anchor="middle">VMM (user space)</text>
+  <path class="edge" d="M450 194V262" marker-end="url(#ca3)"/>
+  <rect class="box" x="370" y="204" width="160" height="38" rx="5"/>
+  <text class="t2" x="450" y="220" text-anchor="middle">KVM + virtio</text>
+  <text class="t2" x="450" y="236" text-anchor="middle">device emulation</text>
+  <text class="th" x="630" y="20" text-anchor="middle">WebAssembly</text>
+  <rect class="hot" x="548" y="32" width="164" height="60" rx="5"/>
+  <text x="630" y="67.0" text-anchor="middle">wasm module</text>
+  <text class="t2" x="552" y="107">imported functions</text>
+  <rect class="w3" x="548" y="114" width="164" height="56" rx="5"/>
+  <text x="630" y="147.0" text-anchor="middle">runtime + WASI</text>
+  <path class="edge" d="M630 172V262" marker-end="url(#ca3)"/>
+  <rect class="box" x="550" y="204" width="160" height="38" rx="5"/>
+  <text class="t2" x="630" y="220" text-anchor="middle">whatever the host</text>
+  <text class="t2" x="630" y="236" text-anchor="middle">function chooses to do</text>
+  <rect class="w2" x="8" y="266" width="704" height="34" rx="5"/>
+  <text class="th" x="360" y="288" text-anchor="middle">Host kernel (shared by every column)</text>
+  <text class="th" x="8" y="326">An escape needs:</text>
+  <text class="t2" x="90" y="350" text-anchor="middle">a kernel bug</text>
+  <text class="t2" x="90" y="367" text-anchor="middle">and the host is lost</text>
+  <text class="t2" x="270" y="350" text-anchor="middle">a Sentry bug, then</text>
+  <text class="t2" x="270" y="367" text-anchor="middle">a host kernel bug</text>
+  <text class="t2" x="450" y="350" text-anchor="middle">a guest kernel bug, then</text>
+  <text class="t2" x="450" y="367" text-anchor="middle">a VMM or KVM bug</text>
+  <text class="t2" x="630" y="350" text-anchor="middle">a compiler or runtime bug</text>
+  <text class="t2" x="630" y="367" text-anchor="middle">(add a process sandbox)</text>
+  <text class="th" x="8" y="398">Compatibility:</text>
+  <text class="t2" x="90" y="418" text-anchor="middle">any Linux binary</text>
+  <text class="t2" x="270" y="418" text-anchor="middle">most Linux binaries</text>
+  <text class="t2" x="450" y="418" text-anchor="middle">any Linux binary</text>
+  <text class="t2" x="630" y="418" text-anchor="middle">code compiled to Wasm</text>
+</svg>
+<figcaption>What stands between untrusted code and the shared host kernel. The grey box is what still reaches that kernel. Moving right buys fewer reachable kernel entry points and pays for them in memory (a guest kernel), in system-call cost (gVisor), or in what you can run at all (Wasm).</figcaption>
+</figure>
 
 ### gVisor
 
@@ -291,7 +402,7 @@ docker run --rm --runtime=runsc hello-world
 
 ### Kata Containers
 
-**Kata Containers** runs each pod inside a lightweight virtual machine with its own guest kernel. A hardware-virtualization boundary (Intel VT-x, AMD-V, Arm virtualization extensions) separates the workload from the host; a kernel exploit inside the pod compromises only that disposable VM. Kata 3.x added a Rust runtime and a built-in VMM (Dragonball) alongside support for QEMU, Cloud Hypervisor and Firecracker.
+**Kata Containers** runs each pod inside a lightweight virtual machine with its own guest kernel. A hardware-virtualization boundary (Intel VT-x, AMD-V, Arm virtualization extensions) separates the workload from the host; a kernel exploit inside the pod compromises only that disposable VM. [Kata 4.0](https://katacontainers.io/blog/kata-containers-4-0-0-release-overview/) (July 2026) made the runtime's Rust rewrite the default. It supports QEMU, Cloud Hypervisor and Dragonball, a VMM that runs inside the shim process. Firecracker is supported only through the older Go runtime, which is deprecated and gets fixes at least until Kata 5.0.
 
 - **Isolation:** VM-grade, with container ergonomics and full Linux compatibility, since the guest runs a real kernel.
 - **Cost:** a guest kernel per pod means more memory and slower start-up than runc (typically hundreds of milliseconds). Nested virtualization is needed to run it inside cloud VMs that do not expose bare-metal virtualization.
@@ -337,9 +448,9 @@ spec:
 
 ## Firecracker microVMs
 
-**Firecracker** (AWS, open source since 2018) is a **virtual machine monitor**, a minimal replacement for QEMU, written in Rust and built on Linux KVM. It powers AWS Lambda and AWS Fargate. It is not an OCI runtime itself; it launches **microVMs** with only the devices a serverless workload needs: virtio network and block devices, a serial console, and a minimal keyboard controller used only to reset the VM.
+**Firecracker** (AWS, open source since 2018) is a **virtual machine monitor**, a minimal replacement for QEMU, written in Rust and built on Linux KVM. It powers AWS Lambda and AWS Fargate. It is not an OCI runtime itself; it launches **microVMs** with only the devices a serverless workload needs: virtio network, block and vsock devices, a serial console, and a minimal keyboard controller used only to reset the VM.
 
-Its published specification (enforced in CI) sets these limits:
+Its published [specification](https://github.com/firecracker-microvm/firecracker/blob/main/SPECIFICATION.md), most of it enforced in CI, sets these limits:
 
 - The VMM starts within 8 ms of CPU time (6 to 60 ms wall clock) to API readiness.
 - A guest reaches `/sbin/init` within **125 ms** of the start instruction.
@@ -355,11 +466,11 @@ flowchart LR
     FC -->|KVM| VM["microVM<br/>guest kernel + runtime + function"]
 ```
 
-Firecracker connects to the container world through **Kata Containers**, which can use it as its VMM, and through **firecracker-containerd**, which lets containerd run OCI containers inside microVMs. Firecracker is the isolation engine; those projects make it speak OCI.
+Firecracker connects to the container world through **Kata Containers**, whose deprecated Go runtime can use it as its VMM, and through **firecracker-containerd**, which lets containerd run OCI containers inside microVMs. Firecracker is the isolation engine; those projects make it speak OCI.
 
-Choose Firecracker (usually through Kata or a platform built on it) when you need VM-grade isolation with fast start-up at high density, the serverless and sandboxed-code-execution case. For long-running services, an ordinary container or an ordinary VM is simpler.
+Choose Firecracker (usually through a platform built on it) when you need VM-grade isolation with fast start-up at high density, the serverless and sandboxed-code-execution case. For long-running services, an ordinary container or an ordinary VM is simpler.
 
-The VM-per-container pattern has spread beyond servers. Apple's open-source `container` tool for macOS 26 on Apple silicon runs each Linux container in its own lightweight VM rather than placing all containers in one shared Linux VM as Docker Desktop does.
+The VM-per-container pattern has spread beyond servers. Apple's open-source [`container`](https://github.com/apple/container) tool (1.0 in June 2026, for macOS 26 on Apple silicon) runs each Linux container in its own lightweight VM rather than placing all containers in one shared Linux VM as Docker Desktop does.
 
 ## WebAssembly
 
@@ -478,7 +589,7 @@ The orchestrator treats the pod like any other; only the node's runtime knows it
 
 Wasm's advantage is start-up time, footprint and a capability-based sandbox, not steady-state speed: compiled Wasm usually runs somewhat slower than equivalent native code. It suits:
 
-- Serverless and edge functions where cold start dominates latency (Fastly Compute, Cloudflare Workers, Fermyon, Akamai).
+- Serverless and edge functions where cold start dominates latency (Fastly Compute, Cloudflare Workers, Spin on Kubernetes).
 - Plugin systems that must run third-party code safely inside a host application (Envoy and proxy filters, databases, editors, games).
 - Small, stateless request handlers in scale-to-zero platforms.
 
@@ -506,7 +617,7 @@ flowchart TD
 | Kubernetes node runtime | **containerd** or **CRI-O** | Both implement the CRI and delegate to any OCI runtime |
 | Untrusted code at high density | **gVisor** | Small host-kernel exposure without a VM per workload |
 | Hostile multi-tenancy or compliance | **Kata Containers** | Hardware-virtualization boundary with container tooling |
-| Per-request isolation at serverless scale | **Firecracker** (directly or via Kata) | Guest boot within 125 ms, a few MiB of VMM overhead |
+| Per-request isolation at serverless scale | **Firecracker** (directly or through firecracker-containerd) | Guest boot within 125 ms, a few MiB of VMM overhead |
 | Instant start, tiny footprint, safe plugins | **WebAssembly / WASI** | Capability sandbox, microsecond-to-millisecond instantiation |
 
 Three axes decide most cases:
@@ -517,22 +628,9 @@ Three axes decide most cases:
 
 ## See also
 
-- [Docker](docker/): building images and the everyday container workflow
-- [Docker: Advanced Patterns](docker/advanced.html): production architectures and case studies
-- [Docker Essentials](docker-essentials.html): command cheat sheet
+- [Docker Fundamentals](docker/fundamentals.html): namespaces, layers and the everyday container workflow
+- [Docker: Storage &amp; Security](docker/storage-security.html): hardening an ordinary container before reaching for a sandbox
 - [Kubernetes](kubernetes/): orchestrating any OCI runtime through the CRI
-- [Cloud and Container Security](cybersecurity/cloud-and-container-security.html): threat models and hardening for containers
-- [AWS](aws/): Lambda and Fargate, which run on Firecracker
-- [Distributed Systems](../distributed-systems/): distributed computing principles
-
-## References
-
-- [OCI Runtime Specification](https://github.com/opencontainers/runtime-spec), [Image Specification](https://github.com/opencontainers/image-spec), [Distribution Specification](https://github.com/opencontainers/distribution-spec)
-- [runc](https://github.com/opencontainers/runc), [crun](https://github.com/containers/crun), [youki](https://github.com/containers/youki)
-- [containerd](https://containerd.io/), [CRI-O](https://cri-o.io/), [Podman](https://podman.io/)
-- Kubernetes documentation: [Runtime Class](https://kubernetes.io/docs/concepts/containers/runtime-class/), [User Namespaces](https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/), [About cgroup v2](https://kubernetes.io/docs/concepts/architecture/cgroups/)
-- [gVisor documentation](https://gvisor.dev/docs/)
-- [Kata Containers](https://katacontainers.io/)
-- [Firecracker specification](https://github.com/firecracker-microvm/firecracker/blob/main/SPECIFICATION.md); Agache et al., [Firecracker: Lightweight Virtualization for Serverless Applications](https://www.usenix.org/conference/nsdi20/presentation/agache) (NSDI 2020)
-- [WASI roadmap](https://wasi.dev/roadmap), [Component Model](https://component-model.bytecodealliance.org/), [runwasi](https://github.com/containerd/runwasi), [SpinKube](https://www.spinkube.dev/)
-- [Apple container](https://github.com/apple/container)
+- [Cloud and Container Security](cybersecurity/cloud-and-container-security.html): threat models for multi-tenant platforms
+- [Processes &amp; Memory](../linux/processes-and-memory.html): the kernel side of a container
+- Upstream documentation: [containerd](https://containerd.io/), [CRI-O](https://cri-o.io/), [gVisor](https://gvisor.dev/docs/), [Kata Containers](https://katacontainers.io/), [WASI](https://wasi.dev/)

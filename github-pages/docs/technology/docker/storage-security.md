@@ -1,7 +1,7 @@
 ---
 layout: docs
 title: "Docker: Storage & Security"
-description: "Persisting container data with volumes, bind mounts, tmpfs, and image mounts; backup and restore; and defense-in-depth hardening of Docker images, builds, secrets, the runtime, and the host."
+description: "Where container data lives and how to keep it: copy-on-write, volumes, bind mounts, tmpfs and backups. Then how to harden the image, the runtime and the host around it."
 permalink: /docs/technology/docker/storage-security.html
 ---
 
@@ -9,23 +9,74 @@ Storage decides what survives when a container is removed; security decides who 
 
 ## Docker Storage: Volumes, Bind Mounts, and tmpfs
 
-Every write a container makes lands in its **writable layer**, a thin copy-on-write layer on top of the read-only image (see [Fundamentals](fundamentals.html#images-and-layers)). That layer is deleted with the container and is slow for write-heavy workloads. Anything that must persist, be shared, or be written heavily should live in a **mount** instead.
+A container's root filesystem is a stack: the image's read-only layers with one thin **writable layer** on top, joined by overlayfs. Reads fall through the stack to the topmost copy of a file. Writes always land in the writable layer, which is deleted with the container. Three operations follow from that:
 
-```mermaid
-flowchart LR
-    subgraph C["Container filesystem view"]
-        direction TB
-        root["/ (image layers + writable layer)"]
-        m1["/var/lib/postgresql/data"]
-        m2["/app/src"]
-        m3["/tmp"]
-        m4["/tools"]
-    end
-    V[("Volume<br/>/var/lib/docker/volumes/pgdata<br/>or a volume driver (NFS, cloud disk)")] --> m1
-    B["Host directory<br/>~/project/src"] --> m2
-    T["Host RAM (tmpfs)"] --> m3
-    I["Another image<br/>(read-only)"] --> m4
+- **Modify** a file that lives in the image and the kernel first copies the *whole file* up into the writable layer. The size of the edit does not matter.
+- **Delete** a file from the image and nothing is freed. overlayfs records a **whiteout**, a character device numbered 0/0, that hides the name.
+- **Create** a file and it exists only in the writable layer.
+
+{% include lab.html id="overlayfs" title="Copy-up and whiteouts" caption="Each column is a file and each row a layer, newest on top. Append a single byte to <b>data.db</b> and watch 512 MB get copied. Then delete <b>build.tar</b> and commit: the container no longer sees it, but the image has not shrunk." %}
+
+This is measurable. Overwriting one byte of a 512 MiB file baked into an image took 30 seconds the first time on a busy Docker Desktop host, and 5 milliseconds the second time, when the copy already existed. `docker ps -s` then reported a 537 MB writable layer for that one changed byte. (On filesystems with reflinks, such as XFS and Btrfs, the kernel can clone the extents instead, which makes the first write cheap too.)
+
+```bash
+docker run -d --name cow my-image-with-big-file
+docker exec cow sh -c 'printf x | dd of=/big.db bs=1 conv=notrunc'
+docker ps -s --filter name=cow     # SIZE: writable layer (virtual: layer + image)
+docker diff cow                    # A added, C changed, D deleted, relative to the image
 ```
+
+Anything that must persist, be shared, or be written heavily belongs in a **mount** instead, which bypasses the stack entirely.
+
+<figure class="fig">
+<svg viewBox="0 0 720 318" role="img" aria-label="Five paths inside a container and what backs each one: the writable layer, a volume, a host directory, host memory, and another image, with what happens to the data when the container goes away.">
+  <defs><marker id="sa1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="14" y="22">Path in the container</text>
+  <text class="th" x="236" y="22">What it really is</text>
+  <text class="th" x="536" y="22">What survives</text>
+  <rect class="box" x="14" y="36" width="176" height="44" rx="5"/>
+  <text class="tm" x="24" y="54">/</text>
+  <text class="t2" x="24" y="71">everything not mounted</text>
+  <path class="edge" d="M190 58H230" marker-end="url(#sa1)"/>
+  <rect class="box" x="236" y="36" width="280" height="44" rx="5"/>
+  <text x="248" y="54">Writable layer over the image</text>
+  <text class="t2" x="248" y="71">overlayfs, copy-on-write</text>
+  <text x="536" y="63">Deleted by docker rm</text>
+  <rect class="w1" x="14" y="92" width="176" height="44" rx="5"/>
+  <text class="tm" x="24" y="110">/var/lib/postgresql</text>
+  <text class="t2" x="24" y="127">volume</text>
+  <path class="edge" d="M190 114H230" marker-end="url(#sa1)"/>
+  <rect class="w1" x="236" y="92" width="280" height="44" rx="5"/>
+  <text x="248" y="110">Volume pgdata</text>
+  <text class="t2" x="248" y="127">/var/lib/docker/volumes/pgdata/_data</text>
+  <text x="536" y="119">Kept until volume rm</text>
+  <rect class="w2" x="14" y="148" width="176" height="44" rx="5"/>
+  <text class="tm" x="24" y="166">/app</text>
+  <text class="t2" x="24" y="183">bind mount</text>
+  <path class="edge" d="M190 170H230" marker-end="url(#sa1)"/>
+  <rect class="w2" x="236" y="148" width="280" height="44" rx="5"/>
+  <text x="248" y="166">Host directory</text>
+  <text class="t2" x="248" y="183">~/project, the same inodes</text>
+  <text x="536" y="175">It is the host file</text>
+  <rect class="w4" x="14" y="204" width="176" height="44" rx="5"/>
+  <text class="tm" x="24" y="222">/tmp</text>
+  <text class="t2" x="24" y="239">tmpfs</text>
+  <path class="edge" d="M190 226H230" marker-end="url(#sa1)"/>
+  <rect class="w4" x="236" y="204" width="280" height="44" rx="5"/>
+  <text x="248" y="222">Host memory</text>
+  <text class="t2" x="248" y="239">size-capped, may swap</text>
+  <text x="536" y="231">Gone when it stops</text>
+  <rect class="w3" x="14" y="260" width="176" height="44" rx="5"/>
+  <text class="tm" x="24" y="278">/tools</text>
+  <text class="t2" x="24" y="295">image mount</text>
+  <path class="edge" d="M190 282H230" marker-end="url(#sa1)"/>
+  <rect class="w3" x="236" y="260" width="280" height="44" rx="5"/>
+  <text x="248" y="278">Another image</text>
+  <text class="t2" x="248" y="295">its layers, read-only</text>
+  <text x="536" y="287">Nothing to lose</text>
+</svg>
+<figcaption>One container, five kinds of storage. Only the first row goes through copy-on-write. The other four are ordinary mounts that bypass the image layers, so they run at the speed of whatever backs them.</figcaption>
+</figure>
 
 | Mount type | Backed by | Lifecycle | Typical use | Caveats |
 |------------|-----------|-----------|-------------|---------|
@@ -35,7 +86,8 @@ flowchart LR
 | **Image mount** | Layers of another image, read-only | Lives with the container | Bringing debug tools or shared assets into a container | Requires the containerd image store |
 | **Named pipe** | Windows named pipe | Host-defined | Windows containers talking to the Engine API | Windows only |
 
-`--mount` is the explicit syntax and is preferred in scripts: `type=`, `source=`, `target=` and options are named, and a misspelled bind source is an error. The short `-v` form is terser but silently creates a new volume or host directory when a name or path is wrong.
+> **Prefer `--mount` in scripts.** Its options are named, and a bind source that does not exist is an error. The short `-v` form silently creates an empty, root-owned host directory when a path is wrong, and a new empty volume when a name is misspelled.
+{: .tip }
 
 ### Volumes
 
@@ -45,14 +97,16 @@ Named volumes are the default choice for persistent data. Docker owns their life
 docker volume create pgdata
 docker run -d --name db \
   -e POSTGRES_PASSWORD=example \
-  --mount type=volume,source=pgdata,target=/var/lib/postgresql/data \
-  postgres:17
+  --mount type=volume,source=pgdata,target=/var/lib/postgresql \
+  postgres:18
 
 docker volume ls
 docker volume inspect pgdata          # driver, mountpoint, labels
 docker volume ls -f dangling=true     # volumes attached to no container
 docker volume rm pgdata
 ```
+
+The official image moved its mount point in version 18. Up to 17 the volume goes at `/var/lib/postgresql/data`; from 18 it goes one level up, and data lives in a versioned subdirectory so `pg_upgrade --link` can work within one mount.
 
 Behaviors worth knowing:
 
@@ -65,9 +119,9 @@ In Compose, declare volumes at the top level and reference them by name:
 ```yaml
 services:
   db:
-    image: postgres:17
+    image: postgres:18
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
 volumes:
   pgdata: {}
 ```
@@ -87,7 +141,7 @@ docker run --rm -it -p 3000:3000 \
 # Read-only config file
 docker run -d \
   --mount type=bind,source="$(pwd)/nginx.conf",target=/etc/nginx/nginx.conf,readonly \
-  nginx:1.29
+  nginx:1.30
 ```
 
 - **Shadowing.** A bind mount hides whatever the image had at the target path. Mounting a project directory over `/app` also hides the image's `/app/node_modules`; a common workaround is an extra anonymous volume at `/app/node_modules`. For Compose development loops, `docker compose watch` (file sync and rebuild on change) avoids bind mounts entirely.
@@ -130,14 +184,14 @@ Docker does not back up volumes. The portable approach runs a short-lived helper
 docker run --rm \
   --mount type=volume,src=pgdata,dst=/source,readonly \
   --mount type=bind,src="$(pwd)",dst=/backup \
-  alpine:3.22 tar czf /backup/pgdata-$(date +%F).tar.gz -C /source .
+  alpine:3.25 tar czf /backup/pgdata-$(date +%F).tar.gz -C /source .
 
 # Restore into a fresh volume
 docker volume create pgdata-restored
 docker run --rm \
   --mount type=volume,src=pgdata-restored,dst=/target \
   --mount type=bind,src="$(pwd)",dst=/backup,readonly \
-  alpine:3.22 tar xzf /backup/pgdata-2026-09-22.tar.gz -C /target
+  alpine:3.25 tar xzf /backup/pgdata-2026-12-22.tar.gz -C /target
 ```
 
 For production data:
@@ -150,24 +204,6 @@ For production data:
 ## Docker Security Best Practices
 
 Container isolation depends on a shared kernel, so no single setting makes a container safe. The goal is **defense in depth**: each layer assumes the one before it may fail.
-
-```mermaid
-flowchart TB
-    subgraph Supply["Supply chain"]
-        I["Image: minimal base, pinned digest,<br/>scanned, signed"]
-        Bd["Build: BuildKit secrets, multi-stage,<br/>no credentials in layers"]
-    end
-    subgraph Run["Runtime"]
-        U["Non-root user, read-only rootfs"]
-        K["Capabilities dropped, no-new-privileges,<br/>seccomp, AppArmor/SELinux"]
-        R["cgroup limits: memory, CPU, PIDs"]
-        N["Network: user-defined networks,<br/>no unnecessary published ports"]
-    end
-    subgraph Host["Host"]
-        H["Patched kernel and Engine, rootless or userns-remap,<br/>docker.sock protected, audit / CIS benchmark"]
-    end
-    Supply --> Run --> Host
-```
 
 | Layer | Threat it addresses | Key controls |
 |-------|---------------------|--------------|
@@ -220,9 +256,101 @@ docker run -d --name api \
 | `--read-only` | Makes the root filesystem immutable; add tmpfs mounts for paths that need writes. |
 | `--cap-drop ALL` / `--cap-add` | Removes Linux capabilities; add back only what is needed (for example `NET_BIND_SERVICE` to bind ports below 1024). |
 | `--security-opt no-new-privileges=true` | Prevents gaining privileges through setuid/setgid binaries or file capabilities. |
-| seccomp | Filters syscalls. The default profile blocks dozens of dangerous calls (for example `kexec_load`, `mount`, `reboot`, and kernel-module loading); supply a tighter custom profile with `--security-opt seccomp=profile.json`. Never use `seccomp=unconfined` in production. |
+| seccomp | Filters syscalls. The default profile blocks around 44 of the 300-plus system calls (for example `kexec_load`, `reboot`, `io_uring_setup` and kernel-module loading); supply a tighter custom profile with `--security-opt seccomp=profile.json`. Never use `seccomp=unconfined` in production. |
 | AppArmor / SELinux | Mandatory access control. Keep the `docker-default` AppArmor profile or the SELinux `container_t` type enabled. |
 | `--memory`, `--cpus`, `--pids-limit` | Contain runaway or malicious resource use; `--pids-limit` stops fork bombs. |
+
+<figure class="fig">
+<svg viewBox="0 0 720 372" role="img" aria-label="All 41 Linux capabilities. Fourteen are kept by default in a Docker container; the rest are dropped.">
+  <defs><marker id="sa2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="12" y="20">Kept by default (14)</text>
+  <rect class="w1" x="12" y="30" width="168" height="23" rx="4"/>
+  <text class="tm" x="20" y="46">CHOWN</text>
+  <rect class="w1" x="188" y="30" width="168" height="23" rx="4"/>
+  <text class="tm" x="196" y="46">DAC_OVERRIDE</text>
+  <rect class="w1" x="364" y="30" width="168" height="23" rx="4"/>
+  <text class="tm" x="372" y="46">FOWNER</text>
+  <rect class="w1" x="540" y="30" width="168" height="23" rx="4"/>
+  <text class="tm" x="548" y="46">FSETID</text>
+  <rect class="w1" x="12" y="58" width="168" height="23" rx="4"/>
+  <text class="tm" x="20" y="74">KILL</text>
+  <rect class="w1" x="188" y="58" width="168" height="23" rx="4"/>
+  <text class="tm" x="196" y="74">SETGID</text>
+  <rect class="w1" x="364" y="58" width="168" height="23" rx="4"/>
+  <text class="tm" x="372" y="74">SETUID</text>
+  <rect class="w1" x="540" y="58" width="168" height="23" rx="4"/>
+  <text class="tm" x="548" y="74">SETPCAP</text>
+  <rect class="w1" x="12" y="86" width="168" height="23" rx="4"/>
+  <text class="tm" x="20" y="102">NET_BIND_SERVICE</text>
+  <rect class="w1" x="188" y="86" width="168" height="23" rx="4"/>
+  <text class="tm" x="196" y="102">NET_RAW</text>
+  <rect class="w1" x="364" y="86" width="168" height="23" rx="4"/>
+  <text class="tm" x="372" y="102">SYS_CHROOT</text>
+  <rect class="w1" x="540" y="86" width="168" height="23" rx="4"/>
+  <text class="tm" x="548" y="102">MKNOD</text>
+  <rect class="w1" x="12" y="114" width="168" height="23" rx="4"/>
+  <text class="tm" x="20" y="130">AUDIT_WRITE</text>
+  <rect class="w1" x="188" y="114" width="168" height="23" rx="4"/>
+  <text class="tm" x="196" y="130">SETFCAP</text>
+  <text class="th" x="12" y="168">Dropped by default (27)</text>
+  <rect class="box" x="12" y="178" width="168" height="23" rx="4"/>
+  <text class="tm" x="20" y="194">DAC_READ_SEARCH</text>
+  <rect class="box" x="188" y="178" width="168" height="23" rx="4"/>
+  <text class="tm" x="196" y="194">LINUX_IMMUTABLE</text>
+  <rect class="box" x="364" y="178" width="168" height="23" rx="4"/>
+  <text class="tm" x="372" y="194">NET_BROADCAST</text>
+  <rect class="w2" x="540" y="178" width="168" height="23" rx="4"/>
+  <text class="tm" x="548" y="194">NET_ADMIN</text>
+  <rect class="box" x="12" y="206" width="168" height="23" rx="4"/>
+  <text class="tm" x="20" y="222">IPC_LOCK</text>
+  <rect class="box" x="188" y="206" width="168" height="23" rx="4"/>
+  <text class="tm" x="196" y="222">IPC_OWNER</text>
+  <rect class="w2" x="364" y="206" width="168" height="23" rx="4"/>
+  <text class="tm" x="372" y="222">SYS_MODULE</text>
+  <rect class="box" x="540" y="206" width="168" height="23" rx="4"/>
+  <text class="tm" x="548" y="222">SYS_RAWIO</text>
+  <rect class="w2" x="12" y="234" width="168" height="23" rx="4"/>
+  <text class="tm" x="20" y="250">SYS_PTRACE</text>
+  <rect class="box" x="188" y="234" width="168" height="23" rx="4"/>
+  <text class="tm" x="196" y="250">SYS_PACCT</text>
+  <rect class="w2" x="364" y="234" width="168" height="23" rx="4"/>
+  <text class="tm" x="372" y="250">SYS_ADMIN</text>
+  <rect class="box" x="540" y="234" width="168" height="23" rx="4"/>
+  <text class="tm" x="548" y="250">SYS_BOOT</text>
+  <rect class="box" x="12" y="262" width="168" height="23" rx="4"/>
+  <text class="tm" x="20" y="278">SYS_NICE</text>
+  <rect class="box" x="188" y="262" width="168" height="23" rx="4"/>
+  <text class="tm" x="196" y="278">SYS_RESOURCE</text>
+  <rect class="box" x="364" y="262" width="168" height="23" rx="4"/>
+  <text class="tm" x="372" y="278">SYS_TIME</text>
+  <rect class="box" x="540" y="262" width="168" height="23" rx="4"/>
+  <text class="tm" x="548" y="278">SYS_TTY_CONFIG</text>
+  <rect class="box" x="12" y="290" width="168" height="23" rx="4"/>
+  <text class="tm" x="20" y="306">LEASE</text>
+  <rect class="box" x="188" y="290" width="168" height="23" rx="4"/>
+  <text class="tm" x="196" y="306">AUDIT_CONTROL</text>
+  <rect class="box" x="364" y="290" width="168" height="23" rx="4"/>
+  <text class="tm" x="372" y="306">MAC_OVERRIDE</text>
+  <rect class="box" x="540" y="290" width="168" height="23" rx="4"/>
+  <text class="tm" x="548" y="306">MAC_ADMIN</text>
+  <rect class="box" x="12" y="318" width="168" height="23" rx="4"/>
+  <text class="tm" x="20" y="334">SYSLOG</text>
+  <rect class="box" x="188" y="318" width="168" height="23" rx="4"/>
+  <text class="tm" x="196" y="334">WAKE_ALARM</text>
+  <rect class="box" x="364" y="318" width="168" height="23" rx="4"/>
+  <text class="tm" x="372" y="334">BLOCK_SUSPEND</text>
+  <rect class="box" x="540" y="318" width="168" height="23" rx="4"/>
+  <text class="tm" x="548" y="334">AUDIT_READ</text>
+  <rect class="box" x="12" y="346" width="168" height="23" rx="4"/>
+  <text class="tm" x="20" y="362">PERFMON</text>
+  <rect class="box" x="188" y="346" width="168" height="23" rx="4"/>
+  <text class="tm" x="196" y="362">BPF</text>
+  <rect class="box" x="364" y="346" width="168" height="23" rx="4"/>
+  <text class="tm" x="372" y="362">CHECKPOINT_RESTORE</text>
+  <text class="t2" x="182" y="168">orange: grants most often misused to escape or to reconfigure the host</text>
+</svg>
+<figcaption>Root in a default container holds 14 of the 41 capabilities in Linux 6.x (decoded from <code>CapEff: 00000000a80425fb</code> in <code>/proc/self/status</code>). A typical web service needs none of them, which is why <code>--cap-drop ALL</code> is the right starting point. <code>--privileged</code> grants all 41.</figcaption>
+</figure>
 
 **Avoid `--privileged`.** It disables seccomp, AppArmor/SELinux confinement, and the capability drop, and exposes all host devices; a privileged container is effectively root on the host. If a workload needs one device or one capability, grant exactly that (`--device`, `--cap-add`).
 
@@ -231,8 +359,8 @@ docker run -d --name api \
 ### Host Hardening
 
 - **Rootless mode.** [Rootless Docker](https://docs.docker.com/engine/security/rootless/) runs the daemon and containers as an ordinary user, so a full daemon compromise yields only that user's privileges. Trade-offs include restricted networking performance, no binding to ports below 1024 without extra configuration, and limited cgroup support on older setups.
-- **User-namespace remapping.** With `userns-remap` in `daemon.json`, container UID 0 maps to an unprivileged range on the host while the daemon still runs as root. It is incompatible with some features, and on Engine 29 it keeps the classic image store rather than the containerd store.
-- **Keep the kernel, runc, and Engine patched.** Container escapes are usually kernel or runtime vulnerabilities (CVE-2019-5736 and CVE-2024-21626 in runc are well-known examples); updates are the only fix.
+- **User-namespace remapping.** With `userns-remap` in `daemon.json`, container UID 0 maps to an unprivileged range on the host while the daemon still runs as root. It rules out `--network host`, `--pid host` and (without `--userns=host`) `--privileged`, and it is not available with the containerd image store, so image mounts and local attestations are lost.
+- **Keep the kernel, runc, and Engine patched.** Container escapes are usually kernel or runtime vulnerabilities, such as CVE-2019-5736, CVE-2024-21626 and the November 2025 mount races in runc. Updates are the only fix. Engine ships security fixes several times a year, so follow the [release notes](https://docs.docker.com/engine/release-notes/29/).
 - **cgroup v2.** cgroup v1 is deprecated as of Engine 29; cgroup v2 provides better resource accounting and is required by newer features.
 - **Audit.** The CIS Docker Benchmark, and the `docker-bench-security` script that implements it, check daemon, host, and container configuration against published recommendations.
 
@@ -267,7 +395,7 @@ Runtime secrets with Compose:
 ```yaml
 services:
   db:
-    image: postgres:17
+    image: postgres:18
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
     secrets:
@@ -278,31 +406,6 @@ secrets:
 ```
 
 Prefer file-mounted secrets over environment variables even at run time: environment variables appear in `docker inspect`, are inherited by every child process, are readable through `/proc/<pid>/environ`, and frequently end up in logs and crash reports. Many official images support a `*_FILE` variant of their password variables for this reason.
-
-### Security Checklist
-
-**Image and build**
-
-- Minimal or hardened base image, pinned by digest
-- Multi-stage build; no compilers or package managers in the runtime image unless required
-- No secrets in `COPY`, `ARG`, `ENV`, or layers; `.dockerignore` excludes `.env` and `.git`
-- Scanned in CI and on a schedule; signed, with SBOM and provenance attached
-
-**Runtime**
-
-- Numeric non-root `USER`
-- `--read-only` with sized tmpfs mounts
-- `--cap-drop ALL`, adding back only required capabilities
-- `--security-opt no-new-privileges=true`; default or stricter seccomp and AppArmor/SELinux
-- Memory, CPU, and PID limits; log rotation configured
-- No `--privileged`, no `docker.sock` mount, no sensitive host bind mounts
-
-**Host and network**
-
-- Kernel, runc, containerd, and Engine patched; cgroup v2
-- Rootless mode or `userns-remap` where compatible
-- User-defined networks; ports published on `127.0.0.1` unless they must be public ([Networking](docker-networking.html))
-- CIS Docker Benchmark reviewed
 
 ## Troubleshooting Common Docker Issues
 
@@ -353,35 +456,18 @@ docker system df -v                 # images, containers, volumes, build cache
 ```bash
 docker system prune                 # stopped containers, unused networks, dangling images, build cache
 docker volume prune                 # unused anonymous volumes only
-docker system prune -a --volumes    # everything unused, including named volumes: destructive
+docker system prune -a --volumes    # all of the above, every unused image, and anonymous volumes
+docker volume prune -a              # every unused volume, named ones included: destructive
 ```
 
-Be deliberate with `--volumes`: it removes every volume not attached to a container, including databases whose container happens to be stopped.
+Since Engine 23, both `docker system prune --volumes` and `docker volume prune` leave named volumes alone. Only `docker volume prune -a` removes them, and "unused" there means no container refers to the volume, so a database whose container was removed for an upgrade qualifies.
 
-### Health Checks
+For telling "running" from "working", see [health checks](advanced.html#health-checks-gate-the-rollout).
 
-A health check lets Docker, Compose, and Swarm distinguish "running" from "working".
+## See also
 
-```dockerfile
-HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
-  CMD ["/app/healthcheck"]
-```
-
-```bash
-docker ps                                            # STATUS shows (healthy) / (unhealthy)
-docker inspect --format '{% raw %}{{json .State.Health}}{% endraw %}' api
-```
-
-Slim and distroless images often lack `curl` or `wget`, so a common pattern is a small health-check binary or script shipped with the application. `--start-period` gives slow-starting services a grace period during which failures do not count. Docker itself does not restart unhealthy standalone containers; Compose `depends_on: condition: service_healthy`, Swarm, or an external supervisor acts on the status. Kubernetes ignores `HEALTHCHECK` and uses its own probes.
-
----
-
-## See Also
-
-- [Fundamentals](fundamentals.html) - Images, layers, the engine architecture, and isolation primitives
-- [Docker: Networking](docker-networking.html) - Network drivers, service discovery, and network-layer security
-- [Dockerfiles &amp; CI/CD](dockerfiles.html) - Multi-stage builds, BuildKit features, and pipelines
-- [Registries &amp; Supply Chain](registry.html) - Scanning, signing, SBOMs, and provenance
-- [Container Runtimes](../container-runtimes.html) - Sandboxed runtimes (gVisor, Kata) for stronger isolation
-- [Docker Essentials](../docker-essentials.html) - Command cheat sheet
-- [Cloud and Container Security](../cybersecurity/cloud-and-container-security.html) - Broader container security context
+- [Fundamentals](fundamentals.html): images, layers and the engine architecture
+- [Registries &amp; Supply Chain](registry.html): scanning, signing, SBOMs and provenance
+- [Container Runtimes](../container-runtimes.html): gVisor and Kata, when a shared kernel is not enough
+- [Cloud and Container Security](../cybersecurity/cloud-and-container-security.html): the wider threat model
+- [Filesystems &amp; Storage](../../linux/filesystems-and-storage.html): what sits under a volume

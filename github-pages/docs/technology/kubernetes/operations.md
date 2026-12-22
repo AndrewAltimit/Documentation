@@ -1,11 +1,11 @@
 ---
 layout: docs
 title: "Kubernetes: Operations"
-description: "Day-two Kubernetes operations: kubectl techniques, Helm 4, sidecar and init-container patterns, in-cluster observability, systematic troubleshooting, cluster upgrades and a production checklist."
+description: "Running workloads day to day: kubectl, Helm 4, multi-container Pods, observability wiring, troubleshooting by symptom, upgrades, and a production checklist."
 permalink: /docs/technology/kubernetes/operations.html
 ---
 
-This page covers running workloads on a cluster once the fundamentals are in place: using **kubectl** effectively, packaging applications with **Helm**, the standard **multi-container pod patterns**, wiring up **observability** inside the cluster, **troubleshooting** by symptom, **upgrading** clusters safely, and a **production readiness checklist**. Commands and APIs are current for Kubernetes v1.35–v1.37 and Helm 4.
+This page is for the person holding the pager. It covers the kubectl commands worth knowing, packaging with Helm, sidecar patterns, how metrics, logs and traces leave the cluster, a path from symptom to cause when a Pod misbehaves, and how to upgrade without an outage. Commands and APIs are current for Kubernetes v1.36 to v1.38 and Helm 4.3 (December 2026).
 
 ## kubectl
 
@@ -24,7 +24,19 @@ kubectl auth whoami                                       # which identity the A
 kubectl auth can-i create deployments -n shop             # check an RBAC permission
 ```
 
-Accidentally running a command against the wrong cluster is a classic incident. Mitigations: show the context in your shell prompt, give production contexts distinctive names, and use read-only credentials by default.
+Running a command against the wrong cluster is a classic incident. Show the context in your shell prompt, give production contexts distinctive names, and use read-only credentials by default.
+
+Personal aliases and default flags belong in a separate **kuberc** file (`~/.kube/kuberc`, stable since v1.38), not in the kubeconfig. This one makes every `delete` ask first:
+
+```yaml
+apiVersion: kubectl.config.k8s.io/v1
+kind: Preference
+defaults:
+- command: delete
+  options:
+  - name: interactive
+    default: "true"
+```
 
 ### Reading State
 
@@ -75,7 +87,7 @@ kubectl rollout restart deployment/web            # re-create pods (e.g. to pick
 Generate manifests instead of writing them from scratch with `--dry-run=client -o yaml`:
 
 ```bash
-kubectl create deployment web --image=nginx:1.29 --dry-run=client -o yaml > web.yaml
+kubectl create deployment web --image=nginx:1.30 --dry-run=client -o yaml > web.yaml
 kubectl create secret generic db --from-literal=password='s3cret' --dry-run=client -o yaml
 kubectl create configmap app-config --from-file=config.yaml --dry-run=client -o yaml
 kubectl get secret db -o jsonpath='{.data.password}' | base64 -d     # read a Secret value
@@ -96,7 +108,7 @@ kubectl top pods --sort-by=memory           # live usage (needs metrics-server)
 kubectl top nodes
 ```
 
-Many production images are **distroless** and contain no shell, so `exec` is useless. `kubectl debug` solves this by adding an **ephemeral container** — with whatever tools you choose — to the running pod, optionally sharing the process namespace of a target container:
+Many production images are **distroless** and contain no shell, so `exec` is useless. `kubectl debug` solves this by adding an **ephemeral container** with whatever tools you choose to the running pod, optionally sharing the process namespace of a target container:
 
 ```bash
 # Attach a toolbox to a running pod, sharing the 'app' container's process namespace
@@ -118,7 +130,24 @@ kubectl drain worker-3 --ignore-daemonsets --delete-emptydir-data --timeout=10m
 kubectl uncordon worker-3
 ```
 
-`drain` cordons the node and then **evicts** its pods through the Eviction API, which honours PodDisruptionBudgets: if evicting a pod would violate its PDB, drain waits and retries. DaemonSet pods are left in place (they would be recreated immediately), and `--delete-emptydir-data` acknowledges that `emptyDir` contents will be lost.
+`drain` cordons the node and then **evicts** its pods through the Eviction API. DaemonSet pods are left in place (they would be recreated immediately), and `--delete-emptydir-data` acknowledges that `emptyDir` contents will be lost.
+
+Eviction honours **PodDisruptionBudgets**, and so do node autoscalers and upgrade tools:
+
+```yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web
+spec:
+  maxUnavailable: 1                         # or minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+  unhealthyPodEvictionPolicy: AlwaysAllow   # don't let already-broken pods block drains
+```
+
+The budget is arithmetic on healthy pods. With 5 replicas and `maxUnavailable: 1`, four must stay healthy; if one is already crash-looping, the allowance is zero and drain waits before evicting a healthy one. A budget that can never be met (`minAvailable` equal to the replica count, or a single replica with `maxUnavailable: 0`) blocks every drain and stalls upgrades. `kubectl get pdb` shows the current value under `ALLOWED DISRUPTIONS`. Budgets do not apply to node crashes, or to Pods deleted directly or by a rollout.
 
 ### Productivity Tooling
 
@@ -153,15 +182,15 @@ flowchart LR
 
 ### Helm 4
 
-Helm 4.0 was released in November 2025, the first major version in six years. Most Helm 3 charts and releases work unchanged. Notable differences:
+Helm 4.0 was released in November 2025, the first major version in six years; 4.3 is current as of December 2026. Most Helm 3 charts and releases work unchanged. Notable differences:
 
-- **Server-side apply** is the default for new releases, so Helm participates in field ownership alongside controllers and other tools (releases created by Helm 3 keep client-side apply on upgrade).
-- Resource readiness for `--wait` uses **kstatus**, the same status logic used by other tooling, giving more accurate "is it ready" answers for complex resources.
-- Plugins — including post-renderers and getters — run through a new plugin system with an optional **WebAssembly** runtime.
+- **Server-side apply** is the default for new releases, so Helm takes part in field ownership alongside controllers and other tools. Releases created by Helm 3 keep client-side apply on upgrade.
+- `--wait` judges readiness with **kstatus**, which understands the status conditions of custom resources, not only built-in kinds.
+- Plugins, including post-renderers and getters, run through a new plugin system with an optional **WebAssembly** runtime.
 - Charts can be installed **by OCI digest** (`oci://registry.example.com/charts/app@sha256:...`) for supply-chain pinning.
-- Flag renames: `--atomic` becomes `--rollback-on-failure`, `--force` becomes `--force-replace` (the old names still work with a deprecation warning).
+- `--atomic` became `--rollback-on-failure` and `--force` became `--force-replace`. The old names still work with a deprecation warning.
 
-Helm 3 received its final feature release in September 2026 and gets security fixes only until February 2027, so new work should target Helm 4.
+Helm 3 had its final feature release in September 2026 and receives security fixes only until 10 February 2027. Move remaining pipelines to Helm 4 before then.
 
 ### Everyday Commands
 
@@ -178,7 +207,7 @@ helm rollback web 3 -n shop                           # back to revision 3
 helm get values web -n shop                           # values in effect
 helm uninstall web -n shop
 
-# Charts from an OCI registry — no 'helm repo add' needed
+# Charts from an OCI registry (no 'helm repo add' needed)
 helm install cache oci://registry.example.com/charts/redis --version 20.1.0
 
 # Charts from a classic HTTP repository
@@ -187,7 +216,7 @@ helm repo update
 helm search repo prometheus-community/kube-prometheus-stack --versions
 ```
 
-Always pin `--version` for third-party charts; an unpinned install silently picks up a new major version the next time CI runs. Chart sources also change hands — for example, in August 2025 Bitnami moved most of its free container images to an unmaintained "legacy" repository, leaving many widely used charts pointing at images that no longer receive updates — so keep an internal mirror of charts and images you depend on.
+Always pin `--version` for third-party charts; an unpinned install silently picks up a new major version the next time CI runs. Sources also disappear: in 2025 Bitnami moved most of its free images to an unmaintained "legacy" repository, and many popular charts were left pointing at images that no longer receive updates. Mirror the charts and images you depend on.
 
 ### Chart Layout and Templates
 
@@ -238,7 +267,7 @@ spec:
 | Do not store secrets in values files | Use External Secrets, Sealed Secrets or SOPS instead |
 | Let a GitOps controller run Helm in production | Continuous drift correction and an audit trail |
 
-**Helm or Kustomize?** Helm templates and versions whole applications and is the standard way to distribute third-party software. **Kustomize** (built into `kubectl apply -k`) patches plain YAML with overlays and has no templating language or release state. Many teams use both: Helm for vendor charts, Kustomize overlays for their own services — and Argo CD and Flux support each natively.
+**Helm or Kustomize?** Helm templates and versions whole applications and is the standard way to distribute third-party software. **Kustomize** (built into `kubectl apply -k`) patches plain YAML with overlays and has no templating language or release state. Many teams use Helm for vendor charts and Kustomize overlays for their own services; Argo CD and Flux support both.
 
 ## Multi-Container Pod Patterns
 
@@ -253,24 +282,45 @@ A pod can hold several containers that share its network namespace and volumes. 
 
 ### Native Sidecars
 
-Before v1.28, sidecars were ordinary entries in `containers`, which caused two long-standing problems: there was no guarantee the sidecar started before the app (so a mesh proxy might not be ready for the app's first request), and a sidecar kept a Job's pod running forever after the main container finished. **Native sidecars** — init containers with `restartPolicy: Always`, stable since v1.33 — fix both.
+A sidecar listed as an ordinary container has two problems: nothing guarantees that it starts before the application, so a mesh proxy may miss the first request, and it keeps a Job's pod running after the work is done. **Native sidecars**, init containers with `restartPolicy: Always` (stable since v1.33), fix both.
 
-```mermaid
-sequenceDiagram
-    participant I as init: migrate
-    participant S as sidecar: log-shipper
-    participant A as container: app
-    Note over I,A: Pod start
-    I->>I: run to completion
-    S->>S: start (startupProbe passes)
-    A->>A: start
-    Note over S,A: both run, the sidecar restarts independently if it crashes
-    Note over I,A: Pod termination
-    A->>A: SIGTERM, exit
-    S->>S: SIGTERM after app has stopped
-```
+<figure class="fig">
+<svg viewBox="0 0 720 250" role="img" aria-label="Lifetimes of an init container, a native sidecar and the application container, from Pod start to Pod end">
+  <path class="edge dash" d="M150 40V206"/>
+  <text class="t2" x="150" y="18" text-anchor="middle">Pod</text>
+  <text class="t2" x="150" y="33" text-anchor="middle">scheduled</text>
+  <path class="edge dash" d="M302 40V206"/>
+  <text class="t2" x="302" y="18" text-anchor="middle">startup probe</text>
+  <text class="t2" x="302" y="33" text-anchor="middle">passes</text>
+  <path class="edge dash" d="M520 40V206"/>
+  <text class="t2" x="520" y="18" text-anchor="middle">SIGTERM</text>
+  <text class="t2" x="520" y="33" text-anchor="middle">to app</text>
+  <path class="edge dash" d="M606 40V206"/>
+  <text class="t2" x="606" y="18" text-anchor="middle">SIGTERM</text>
+  <text class="t2" x="606" y="33" text-anchor="middle">to sidecar</text>
+  <text class="th" x="8" y="68">init: migrate</text>
+  <text class="t2" x="8" y="84">runs once</text>
+  <rect class="w4" x="150" y="52" width="100" height="34" rx="4"/>
+  <text class="t2" x="200" y="74" text-anchor="middle">migrate</text>
+  <text class="th" x="8" y="120">sidecar: log-shipper</text>
+  <text class="t2" x="8" y="136">restartPolicy: Always</text>
+  <rect class="box" x="254" y="104" width="46" height="34" rx="4"/>
+  <text class="t2" x="277" y="126" text-anchor="middle">probe</text>
+  <rect class="w3" x="300" y="104" width="352" height="34" rx="4"/>
+  <text class="t2" x="476" y="126" text-anchor="middle">ready, shipping logs</text>
+  <text class="th" x="8" y="172">container: app</text>
+  <text class="t2" x="8" y="188"></text>
+  <rect class="w1" x="304" y="156" width="256" height="34" rx="4"/>
+  <text class="t2" x="432" y="178" text-anchor="middle">app running</text>
+  <path class="axis" d="M150 206H700"/>
+  <text class="t2" x="150" y="226">start order: list order</text>
+  <text class="t2" x="700" y="226" text-anchor="end">stop order: app first, then sidecars in reverse</text>
+  <text class="t2" x="700" y="244" text-anchor="end">one shared terminationGracePeriodSeconds</text>
+</svg>
+<figcaption>A native sidecar brackets the application: ready before the first request, still running for the last log line. If the app uses the whole grace period, the sidecar is killed without one.</figcaption>
+</figure>
 
-Init containers and sidecars start in the order listed; a sidecar counts as started once it is running and its `startupProbe` (if any) passes, and only then does the next entry start. On shutdown, sidecars are stopped after the main containers, in reverse order. In a Job, sidecars do not block completion.
+Entries in `initContainers` start in the order listed. An ordinary init container must finish before the next entry starts; a sidecar only has to be *started*, which means running with its `startupProbe` (if any) passed. A sidecar that crashes is restarted on its own, and its `readinessProbe` counts towards the pod's readiness.
 
 ```yaml
 spec:
@@ -279,7 +329,7 @@ spec:
     image: registry.example.com/app:1.8.2
     command: ["./migrate", "--up"]
   - name: log-shipper                  # native sidecar
-    image: fluent/fluent-bit:4.0
+    image: fluent/fluent-bit:5.2.2
     restartPolicy: Always
     volumeMounts:
     - {name: logs, mountPath: /var/log/app}
@@ -293,11 +343,11 @@ spec:
     emptyDir: {}
 ```
 
-Where possible, prefer writing logs to stdout and letting a node-level agent collect them (below) over a per-pod log sidecar; sidecars cost CPU and memory in every replica.
+Sidecars cost CPU and memory in every replica. For logs, writing to stdout and letting one agent per node collect them ([below](#logs)) is usually cheaper.
 
 ## Observability
 
-Probes answer a binary question — restart or not, route or not (see [Health &amp; Resource Management](fundamentals-resources.html#probes)). Operating a system means answering *why*: why latency rose, which release introduced errors, what a pod logged before it was evicted. That needs the three telemetry signals, correlated.
+[Probes](fundamentals-resources.html#probes) answer a binary question: restart or not, route or not. Operating a system means answering *why*: why latency rose, which release introduced errors, what a pod logged before it was evicted. This section covers the Kubernetes-specific wiring; metric types, PromQL, logging architectures and SLOs are explained in [Observability](../../observability/).
 
 | Signal | Answers | Cost profile |
 |--------|---------|--------------|
@@ -305,11 +355,9 @@ Probes answer a binary question — restart or not, route or not (see [Health &a
 | **Logs** | What exactly happened in this request or pod? | Expensive at volume; one record per event |
 | **Traces** | Where did the time go across services? | Sampled; high detail per request |
 
-The platform-neutral concepts — metric types and PromQL, logging architectures, OpenTelemetry and SLOs — are covered in the [Observability](../../observability/) section. This section is the Kubernetes-specific wiring.
-
 ### Metrics
 
-Two different things are called "metrics" in Kubernetes:
+Two separate pipelines are both called "metrics". One feeds the autoscaler with the latest CPU and memory values; the other feeds people with history.
 
 ```mermaid
 flowchart LR
@@ -358,11 +406,11 @@ spec:
     interval: 30s
 ```
 
-Two checklists cover most instrumentation: **RED** for request-driven services (Rate, Errors, Duration) and **USE** for resources (Utilization, Saturation, Errors). Keep label values bounded — status code, route template, method — and never put user IDs, request IDs or raw URLs in metric labels; each unique label combination is a separate time series.
+A missing target is almost always a label mismatch: the `release` label must match what the Prometheus instance selects, `selector` must match the *Service's* labels, and `port` is the Service port's name, not its number.
 
 ### Logs
 
-Container stdout and stderr are written by the runtime to files under `/var/log/pods/` on the node and are rotated there. They disappear when the pod is deleted or the node is replaced — precisely when a post-mortem needs them. A node agent, run as a **DaemonSet**, tails those files, enriches each line with pod metadata and ships it off the node.
+Container stdout and stderr are written by the runtime to files under `/var/log/pods/` on the node and are rotated there. They disappear when the pod is deleted or the node is replaced, which is when a post-mortem needs them. A node agent, run as a **DaemonSet**, tails those files, enriches each line with pod metadata and ships it off the node.
 
 ```mermaid
 flowchart LR
@@ -403,18 +451,11 @@ Grafana's **Promtail** reached end of life on 2 March 2026; **Grafana Alloy** is
     Labels            job=fluent-bit, $kubernetes['namespace_name']
 ```
 
-Practices matter more than the choice of stack:
-
-- **Log structured JSON** (`{"level":"error","msg":"payment failed","order_id":123}`), not free text.
-- **Propagate a trace or request ID** and log it, so one request can be followed across services — and linked to its trace.
-- **Set retention per level** and drop or sample high-volume noise at the agent; logs are usually the most expensive signal.
-- **Redact secrets and personal data at the agent**, before anything reaches long-term storage.
+Log structured JSON with a trace or request ID, and drop noise and redact personal data at the agent, before anything reaches long-term storage. [Logging](../../observability/logging.html) covers the practices in depth.
 
 ### Traces
 
-A **trace** follows one request across services; each unit of work is a **span** with a start, duration and parent. **Context propagation**, normally the W3C `traceparent` header, carries the trace ID from hop to hop.
-
-**OpenTelemetry (OTel)** is the standard for instrumentation and transport. Applications emit spans (and increasingly metrics and logs) over OTLP to an **OpenTelemetry Collector**, typically deployed as a gateway Deployment plus an optional per-node DaemonSet. The OpenTelemetry Operator can also inject auto-instrumentation into pods by annotation. Because the collector decouples instrumentation from storage, backends — Jaeger, Grafana Tempo, or a commercial service — can be changed without touching application code.
+Applications emit spans over OTLP to an **OpenTelemetry Collector**, usually a gateway Deployment plus an optional per-node DaemonSet. The OpenTelemetry Operator can also inject auto-instrumentation into pods by annotation. Because the collector sits between instrumentation and storage, the backend (Jaeger, Grafana Tempo or a commercial service) can change without touching application code. The concepts are explained in [Tracing](../../observability/tracing.html).
 
 ```yaml
 # OpenTelemetry Collector (contrib distribution): keep errors and slow traces, sample the rest
@@ -443,7 +484,7 @@ service:
       exporters: [otlp/tempo]
 ```
 
-**Head sampling** decides at the first span and is cheap but can discard the rare failing request; **tail sampling** (above) buffers whole traces and keeps the interesting ones, at the cost of collector memory and the requirement that all spans of a trace reach the same collector instance.
+This is **tail sampling**: the collector buffers whole traces and keeps the interesting ones. It has a Kubernetes-specific catch. All spans of a trace must reach the same collector pod, so with more than one gateway replica, put a first tier in front that uses the `loadbalancing` exporter to route by trace ID.
 
 ### Alerting
 
@@ -477,7 +518,7 @@ spec:
 ```
 {% endraw %}
 
-Page on **symptoms users feel** — error rate, latency, SLO error-budget burn — and send cause-level signals (CPU, restarts, disk) to tickets or dashboards. Burn-rate alerting against an SLO is described in [Observability](../../observability/).
+Page on **symptoms users feel** (error rate, latency, error-budget burn) and send cause-level signals (CPU, restarts, disk) to tickets or dashboards.
 
 ## Troubleshooting
 
@@ -556,16 +597,73 @@ Empty EndpointSlices mean the selector matches nothing or no matching pod is Rea
 
 ## Cluster Upgrades
 
-Kubernetes ships three minor releases a year, and each is supported with patches for about a year (v1.35, v1.36 and v1.37 as of September 2026). Clusters therefore need a minor upgrade roughly every four months to stay supported; managed services add "extended support" at extra cost for those that fall behind.
+Kubernetes ships three minor releases a year, so staying supported means about three minor upgrades a year, or one round of several consecutive minors. Managed services sell extended support to those who fall behind.
+
+<figure class="fig">
+<svg viewBox="0 0 720 212" role="img" aria-label="Support windows of Kubernetes 1.35 to 1.38 between December 2025 and February 2028">
+  <path class="grid" d="M118.7 30V176"/>
+  <text class="t2" x="118.721" y="194" text-anchor="middle">Jan 2026</text>
+  <path class="grid" d="M251.4 30V176"/>
+  <text class="t2" x="251.382" y="194" text-anchor="middle">Jul 2026</text>
+  <path class="grid" d="M386.2 30V176"/>
+  <text class="t2" x="386.242" y="194" text-anchor="middle">Jan 2027</text>
+  <path class="grid" d="M518.9 30V176"/>
+  <text class="t2" x="518.903" y="194" text-anchor="middle">Jul 2027</text>
+  <path class="grid" d="M653.8 30V176"/>
+  <text class="t2" x="653.763" y="194" text-anchor="middle">Jan 2028</text>
+  <path class="s2" d="M378.9 28V178"/>
+  <text class="th" x="378.913" y="18" text-anchor="middle">22 December 2026</text>
+  <text class="th" x="8" y="55">v1.35</text>
+  <rect class="w1" x="107.727" y="36" width="275.583" height="27" rx="3"/>
+  <rect class="w4" x="383.31" y="36" width="45.4419" height="27" rx="3"/>
+  <text class="t2" x="115.727" y="54">17 Dec 2025 to 28 Feb 2027</text>
+  <text class="th" x="8" y="90">v1.36</text>
+  <rect class="w1" x="200.077" y="71" width="271.919" height="27" rx="3"/>
+  <rect class="w4" x="471.995" y="71" width="44.709" height="27" rx="3"/>
+  <text class="t2" x="208.077" y="89">22 Apr 2026 to 28 Jun 2027</text>
+  <text class="th" x="8" y="125">v1.37</text>
+  <rect class="w1" x="292.426" y="106" width="268.987" height="27" rx="3"/>
+  <rect class="w4" x="561.413" y="106" width="44.709" height="27" rx="3"/>
+  <text class="t2" x="300.426" y="124">26 Aug 2026 to 28 Oct 2027</text>
+  <text class="th" x="8" y="160">v1.38</text>
+  <rect class="w1" x="374.515" y="141" width="276.316" height="27" rx="3"/>
+  <rect class="w4" x="650.831" y="141" width="45.4419" height="27" rx="3"/>
+  <text class="t2" x="382.515" y="159">16 Dec 2026 to 28 Feb 2028</text>
+</svg>
+<figcaption>Each minor gets about 14 months: 12 of patches (blue) and 2 of maintenance for critical fixes only. Four are supported at the moment; v1.35 leaves at the end of February 2027. Dates from the Kubernetes release schedule.</figcaption>
+</figure>
 
 The **version skew policy** constrains the order:
 
-| Component | Allowed relative to kube-apiserver |
-|-----------|-----------------------------------|
-| kube-apiserver instances (HA) | Within one minor version of each other during an upgrade |
-| kube-controller-manager, kube-scheduler | Same minor or one older |
-| kubelet, kube-proxy | Same minor or up to three older; never newer |
-| kubectl | One minor older, same, or one newer |
+<figure class="fig">
+<svg viewBox="0 0 720 206" role="img" aria-label="Component versions allowed when the API server runs 1.38">
+  <text class="th" x="245" y="20" text-anchor="middle">v1.35</text>
+  <path class="grid" d="M245 28V196"/>
+  <text class="th" x="350" y="20" text-anchor="middle">v1.36</text>
+  <path class="grid" d="M350 28V196"/>
+  <text class="th" x="455" y="20" text-anchor="middle">v1.37</text>
+  <path class="grid" d="M455 28V196"/>
+  <text class="th" x="560" y="20" text-anchor="middle">v1.38</text>
+  <path class="grid" d="M560 28V196"/>
+  <text class="th" x="665" y="20" text-anchor="middle">v1.39</text>
+  <path class="grid" d="M665 28V196"/>
+  <text x="8" y="56">kube-apiserver</text>
+  <rect class="hot" x="519" y="36" width="82" height="30" rx="4"/>
+  <text class="t2" x="560" y="56" text-anchor="middle">v1.38</text>
+  <text x="8" y="98">controller-manager, scheduler</text>
+  <rect class="w1" x="414" y="78" width="187" height="30" rx="4"/>
+  <text class="t2" x="507.5" y="98" text-anchor="middle">same or one older</text>
+  <text x="8" y="140">kubelet, kube-proxy</text>
+  <rect class="w3" x="204" y="120" width="397" height="30" rx="4"/>
+  <text class="t2" x="402.5" y="140" text-anchor="middle">same or up to three older</text>
+  <text x="8" y="182">kubectl</text>
+  <rect class="w4" x="414" y="162" width="292" height="30" rx="4"/>
+  <text class="t2" x="560" y="182" text-anchor="middle">one either side</text>
+</svg>
+<figcaption>Allowed versions around an API server at v1.38. Everything may lag, nothing except kubectl may lead, which is why the control plane is always upgraded first.</figcaption>
+</figure>
+
+API servers in a highly available control plane must stay within one minor version of each other during the upgrade, which narrows the other ranges by one for that time.
 
 ```mermaid
 flowchart LR
@@ -578,24 +676,18 @@ flowchart LR
 - **Find removed APIs before they bite.** Each release may stop serving deprecated API versions. The API server exposes `apiserver_requested_deprecated_apis` metrics and returns warnings to clients; tools such as `pluto` and `kubent` scan manifests and Helm releases.
 - **Upgrade one minor version at a time** for the control plane; nodes may lag, within the skew limits above.
 - **Replace rather than patch nodes** where possible: create nodes on the new version and drain the old ones.
-- **Protect availability with PodDisruptionBudgets**, which `drain` and node autoscalers respect:
+- **Protect availability with PodDisruptionBudgets** ([above](#node-maintenance)), which drains and node autoscalers respect.
 
-```yaml
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: web
-spec:
-  minAvailable: 2                # or maxUnavailable: 1
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: web
-  unhealthyPodEvictionPolicy: AlwaysAllow   # don't let already-broken pods block drains
-```
+Changes that need action before upgrading into the current releases:
 
-A PDB that can never be satisfied — `minAvailable` equal to the replica count, or a single-replica Deployment with `maxUnavailable: 0` — blocks every drain and stalls upgrades.
-
-Notable changes to check when upgrading into the current releases include: the `Endpoints` API deprecation (v1.33) in favour of EndpointSlices; the retirement of the community **ingress-nginx** controller, which received no further releases or security fixes after March 2026 (migrate to a Gateway API implementation or another controller; `ingress2gateway` converts manifests); and the deprecation of cgroup v1 in v1.35, from which release the kubelet refuses to start on a cgroup v1 host unless `failCgroupV1: false` is set — node images must use cgroup v2.
+| Version | Check |
+|---------|-------|
+| v1.35 | The kubelet refuses to start on **cgroup v1** hosts unless `failCgroupV1: false` is set. It is also the last release to support **containerd 1.x**, which reached end of life in September 2026 |
+| v1.35 | kube-proxy's **`ipvs` mode** is deprecated, with removal planned for v1.40. Move to `nftables` |
+| v1.37 | `metrics.k8s.io/v1` is stable; the unused `v1alpha1` is gone in v1.38 |
+| v1.38 | **IP addresses with leading zeros** or in `::ffff:` form are rejected in new or changed values. Search manifests and Helm values first |
+| v1.38 | Feature gates of long-stable features were removed. Delete them from `--feature-gates` or the component will not start |
+| Any | The community **ingress-nginx** controller has had no releases or security fixes since March 2026. Move to a Gateway API implementation (`ingress2gateway` converts manifests) or another controller |
 
 ## Production Readiness Checklist
 
@@ -619,30 +711,27 @@ Notable changes to check when upgrading into the current releases include: the `
 | **Recovery** | etcd snapshots (self-managed) and application-level backups (e.g. Velero); tested restores | A backup that has never been restored is a hope |
 | | Documented upgrade cadence within the supported window | Stay on patched versions |
 
-Security controls are expanded in [Workloads &amp; Storage](workloads.html#workload-security) and backups in [Stateful Workloads &amp; Persistence](persistence.html#snapshots-backup-and-disaster-recovery).
+Security controls are expanded in [Workloads & Storage](workloads.html#workload-security) and backups in [Stateful Workloads](persistence.html#snapshots-backup-and-disaster-recovery).
 
 ## Certifications
 
-The CNCF and Linux Foundation offer five Kubernetes certifications, all taken online with a remote proctor:
+The CNCF and the Linux Foundation offer six Kubernetes certifications, all taken online with a remote proctor (as of December 2026):
 
 | Certification | Format | Focus | Prerequisite |
 |---------------|--------|-------|--------------|
-| **KCNA** — Kubernetes and Cloud Native Associate | Multiple choice | Concepts and the cloud-native ecosystem | None |
-| **KCSA** — Kubernetes and Cloud Native Security Associate | Multiple choice | Security concepts and threat model | None |
-| **CKAD** — Certified Kubernetes Application Developer | Hands-on, live clusters | Building, configuring and exposing applications | None |
-| **CKA** — Certified Kubernetes Administrator | Hands-on, live clusters | Installing, operating and troubleshooting clusters | None |
-| **CKS** — Certified Kubernetes Security Specialist | Hands-on, live clusters | Hardening clusters, supply chain, runtime security | An active CKA |
+| **KCNA**: Kubernetes and Cloud Native Associate | Multiple choice | Concepts and the cloud-native ecosystem | None |
+| **KCSA**: Kubernetes and Cloud Native Security Associate | Multiple choice | Security concepts and threat model | None |
+| **CKAD**: Certified Kubernetes Application Developer | Hands-on | Building, configuring and exposing applications | None |
+| **CKA**: Certified Kubernetes Administrator | Hands-on | Installing, operating and troubleshooting clusters | None |
+| **CKS**: Certified Kubernetes Security Specialist | Hands-on | Hardening clusters, supply chain, runtime security | CKA passed |
+| **CKNE**: Certified Kubernetes Network Engineer | Hands-on | Services and DNS, network policy, traffic management, CNI | None (new in November 2026) |
 
-Holding all five at once earns the "Kubestronaut" title. The performance-based exams reward speed with kubectl: imperative generators (`--dry-run=client -o yaml`), `kubectl explain`, and the official documentation (which is available during the exam).
+Holding the first five at once earns the "Kubestronaut" title; from 15 February 2027 it also requires CKNE. The hands-on exams reward speed with kubectl: `--dry-run=client -o yaml`, `kubectl explain`, and knowing your way around the official documentation, which is available during the exam.
 
----
+## See also
 
-## See Also
-
-- [Fundamentals](fundamentals.html) — architecture, Pods, Deployments, Services
-- [Health &amp; Resource Management](fundamentals-resources.html) — probes, requests and limits, eviction, autoscaling
-- [Workloads &amp; Storage](workloads.html) — StatefulSets, DaemonSets, Jobs, RBAC and Pod Security
-- [Advanced Topics](advanced.html) — CRDs and Operators, service mesh, GitOps
-- [Observability](../../observability/) — metrics, logging and tracing in depth; SLOs
-- [Docker Essentials](../docker-essentials.html) — container command reference
-- [CI/CD](../ci-cd/) — automating delivery into the cluster
+- [Health & Resources](fundamentals-resources.html): probes, requests and limits, eviction, autoscaling
+- [Workloads & Storage](workloads.html): rollouts, scaling and Pod security
+- [Advanced Topics](advanced.html): operators, GitOps, control-plane high availability
+- [Observability](../../observability/): metrics, logging, tracing and SLOs in depth
+- [CI/CD](../ci-cd/): automating delivery into the cluster

@@ -1,81 +1,126 @@
 ---
 layout: docs
-title: Git Internals
-description: "How Git works under the hood: the object store, the commit graph, the wire protocol, and the merge, rebase, recovery and authentication machinery built on them."
+title: Git
+description: "How Git stores and moves history, and where to find each topic: first steps, commands, team workflows, recovery and internals."
 permalink: /docs/technology/git/
 ---
 
-**Git** is a distributed version control system written by Linus Torvalds in 2005 for Linux kernel development and maintained since then by Junio Hamano and a large contributor community. The current release line is **Git 2.55** (June 2026). At its core Git is a *content-addressable object store* (every file, directory, commit and tag is named by the hash of its bytes) with a small set of mutable *references* layered on top. Nearly every Git behaviour, from cheap branches to the recoverability of "lost" commits, follows from that design.
-
-This section is the architecture deep dive. For a first walkthrough read the [Git Crash Course](../git-crash-course.html); to look up a command, the [Git Command Reference](../git-reference.html); for team workflow, [Branching Strategies](../branching.html).
+**Git** is a distributed version control system, written by Linus Torvalds in 2005 for the Linux kernel and maintained since that year by Junio Hamano. Underneath a large set of commands is a small design. Git stores every file, directory and commit as an immutable *object* named by the hash of its contents. On top of those objects sits a handful of movable *references*, such as branches. Once you can picture those two layers, most commands turn out to do one of two things: add objects, or move a reference.
 
 ## The design in one picture
 
-```mermaid
-flowchart LR
-    subgraph Refs["References (mutable)"]
-        HEAD["HEAD"] --> main["refs/heads/main"]
-        tag["refs/tags/v1.0"]
-        log[["reflog"]]
-    end
-    subgraph Objects["Object store (immutable, content-addressed)"]
-        C3["commit C3"] --> C2["commit C2"] --> C1["commit C1"]
-        C3 --> T["tree /"]
-        T --> B1["blob README"]
-        T --> T2["tree src/"] --> B2["blob main.c"]
-    end
-    main --> C3
-    tag --> C2
-    WT["Working tree"] -- "git add" --> IDX["Index<br/>(staging area)"] -- "git commit" --> C3
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 770 330" role="img" aria-label="Two commits, their trees and their blobs. Both root trees point at the same README blob; only app.py has two versions.">
+<defs><marker id="objects-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<text x="62" y="20" class="th" text-anchor="middle">References</text>
+<text x="212" y="20" class="th" text-anchor="middle">Commits</text>
+<text x="372" y="20" class="th" text-anchor="middle">Root trees</text>
+<text x="520" y="20" class="th" text-anchor="middle">Subtrees</text>
+<text x="688" y="20" class="th" text-anchor="middle">Blobs</text>
+<rect class="hot" x="17" y="51" width="90" height="22" rx="4"/>
+<text x="62" y="66.5" class="t2 th" text-anchor="middle">HEAD</text>
+<rect class="hot" x="17" y="101" width="90" height="22" rx="4"/>
+<text x="62" y="116.5" class="t2 th" text-anchor="middle">main</text>
+<rect class="box" x="17" y="251" width="90" height="22" rx="4"/>
+<text x="62" y="266.5" class="t2" text-anchor="middle">tag v1.0</text>
+<path class="edge" d="M62 73V99" marker-end="url(#objects-a)"/>
+<path class="edge" d="M107 112C130 112 130 103 150 103" marker-end="url(#objects-a)"/>
+<path class="edge" d="M107 262H150" marker-end="url(#objects-a)"/>
+<rect class="w1" x="152" y="80" width="120" height="46" rx="6"/>
+<text x="212" y="99" class="th" text-anchor="middle">Greet the world</text>
+<text x="212" y="117" class="tm" text-anchor="middle">4b507bb</text>
+<rect class="w1" x="152" y="239" width="120" height="46" rx="6"/>
+<text x="212" y="258" class="th" text-anchor="middle">Add app</text>
+<text x="212" y="276" class="tm" text-anchor="middle">b42c1d3</text>
+<path class="edge" d="M212 126V237" marker-end="url(#objects-a)"/>
+<text x="220" y="186" class="t2">parent</text>
+<rect class="w2" x="320" y="80" width="104" height="46" rx="6"/>
+<text x="372" y="99" class="th" text-anchor="middle">/</text>
+<text x="372" y="117" class="tm" text-anchor="middle">17b6cd9</text>
+<rect class="w2" x="320" y="239" width="104" height="46" rx="6"/>
+<text x="372" y="258" class="th" text-anchor="middle">/</text>
+<text x="372" y="276" class="tm" text-anchor="middle">60546c2</text>
+<path class="edge" d="M272 103H318" marker-end="url(#objects-a)"/>
+<path class="edge" d="M272 262H318" marker-end="url(#objects-a)"/>
+<rect class="w2" x="470" y="50" width="100" height="46" rx="6"/>
+<text x="520" y="69" class="th" text-anchor="middle">src/</text>
+<text x="520" y="87" class="tm" text-anchor="middle">b6dcf64</text>
+<rect class="w2" x="470" y="269" width="100" height="46" rx="6"/>
+<text x="520" y="288" class="th" text-anchor="middle">src/</text>
+<text x="520" y="306" class="tm" text-anchor="middle">ef6ad67</text>
+<path class="edge" d="M424 92C445 92 445 73 468 73" marker-end="url(#objects-a)"/>
+<path class="edge" d="M424 273C445 273 445 292 468 292" marker-end="url(#objects-a)"/>
+<rect class="w3" x="618" y="50" width="140" height="46" rx="6"/>
+<text x="688" y="69" class="th" text-anchor="middle">app.py (new)</text>
+<text x="688" y="87" class="tm" text-anchor="middle">9f69d32</text>
+<rect class="hot" x="618" y="160" width="140" height="46" rx="6"/>
+<text x="688" y="179" class="th" text-anchor="middle">README.md</text>
+<text x="688" y="197" class="tm" text-anchor="middle">0805455</text>
+<rect class="w3" x="618" y="269" width="140" height="46" rx="6"/>
+<text x="688" y="288" class="th" text-anchor="middle">app.py (old)</text>
+<text x="688" y="306" class="tm" text-anchor="middle">11b15b1</text>
+<path class="edge" d="M570 73H616" marker-end="url(#objects-a)"/>
+<path class="edge" d="M570 292H616" marker-end="url(#objects-a)"/>
+<path class="edge" d="M424 112C520 112 500 176 616 176" marker-end="url(#objects-a)"/>
+<path class="edge" d="M424 254C520 254 500 190 616 190" marker-end="url(#objects-a)"/>
+</svg>
+<figcaption>A real two-commit repository. The second commit changed only <code>src/app.py</code>, so it added one blob, one subtree, one root tree and one commit. <code>README.md</code> did not change, its hash did not change, and both snapshots point at the same blob.</figcaption>
+</figure>
 
-| Property | What it means | Consequence |
-|----------|---------------|-------------|
-| **Snapshots, not diffs** | Each commit records a full tree; unchanged files reuse the same blob | Checkout of any revision is a direct lookup; deltas exist only as a storage optimisation in pack files |
-| **Content addressing** | Objects are named by SHA-1 (default) or SHA-256 of their content | Deduplication and tamper-evidence come for free; a commit hash commits to all of its history |
-| **History is a DAG** | Commits point to their parent(s), forming a directed acyclic graph | Merge, rebase, bisect and `log` are graph algorithms |
-| **References are cheap pointers** | A branch is a name that resolves to one commit | Creating, deleting and moving branches is O(1) and never touches objects |
-| **Fully distributed** | Every clone holds the complete object graph | Most operations are local and offline; every clone is a backup |
+Read it from left to right. A branch is a name for one commit. A commit names one root tree and its parent commit. A tree lists names and points at blobs (file contents) and other trees. Several everyday facts follow from this:
 
-## Pages in this section
+| Property | Consequence |
+|----------|-------------|
+| **Commits are snapshots**, not diffs | Any revision can be checked out directly. A diff is computed when you ask for one. Deltas exist only as compression inside pack files |
+| **Names are hashes of content** | Identical content is stored once. A commit's hash covers its tree and its parents, so it vouches for all the history behind it |
+| **Objects never change** | "Rewriting" history creates new commits beside the old ones. The old ones remain until garbage collection, so most mistakes can be undone |
+| **Branches are pointers** | Creating or deleting a branch writes one small reference, whatever the size of the project |
+| **History is a directed acyclic graph** | Merge, rebase, bisect and `log` are graph algorithms |
+| **Every clone is complete** | Committing, branching and searching history need no network, and any full clone can restore a lost server |
 
-Read **Object Model & Storage** first; the other pages build on the object store and reference model it describes.
+You can check the figure yourself. `git cat-file -p <hash>` prints any object, and `git ls-tree -r HEAD` lists the blobs in the current snapshot.
 
-```mermaid
-flowchart TD
-    OM["Object Model & Storage"] --> PP["Protocols, Packs & Performance"]
-    OM --> AO["Algorithms & Advanced Operations"]
-    AO --> CR["Conflict Resolution & Recovery"]
-    PP --> AU["Authentication & Access Control"]
-```
+## Where to go
 
-| Page | Covers |
-|------|--------|
-| [Object Model & Storage](object-model.html) | The four object types, content-addressable storage, on-disk layout, the three trees, the index format, and references |
-| [Protocols, Packs & Performance](protocols-and-performance.html) | Wire protocol v2, fetch/push negotiation, pack and pack-index formats, delta compression, maintenance, and large-repository techniques |
-| [Algorithms & Advanced Operations](algorithms-and-operations.html) | Merge-base computation, three-way merge and the `ort` strategy, rebase and the sequencer, `replay` and `history`, bisect, cherry-pick, stash, reset/revert, and hooks |
-| [Conflict Resolution & Recovery](conflict-and-recovery.html) | Resolving merge, rebase and cherry-pick conflicts; undoing force-pushes; recovering commits with the reflog and `fsck`; repairing corrupt repositories |
-| [Authentication & Access Control](auth-and-access-control.html) | SSH keys, deploy keys, tokens and credential helpers; GPG, SSH and Sigstore commit signing; SSO; Git's local trust settings; leaked-secret response |
+**Using Git**
+
+- [Git Crash Course](../git-crash-course.html): the everyday workflow from the beginning, with an [interactive commit graph](../git-crash-course.html#practise-on-a-live-graph).
+- [Command Reference](../git-reference.html): syntax by task, with the notation for naming commits and ranges.
+- [Conflicts & Recovery](conflict-and-recovery.html): resolving conflicts, the reflog, undoing a force-push, repairing a damaged repository.
+
+**Working in a team**
+
+- [Branching Strategies](../branching.html): GitHub Flow, GitLab Flow, Git Flow and trunk-based development, and merge versus rebase versus squash.
+- [Advanced Branching](../advanced-branching-techniques.html): feature flags, rulesets, merge queues, stacked pull requests and release branches.
+- [Authentication & Access](auth-and-access-control.html): SSH keys, tokens, signing, single sign-on and leaked secrets.
+
+**How it works inside**
+
+- [Object Model & Storage](object-model.html): object types, on-disk layout, the index and references. Read this one before the next two.
+- [Algorithms & Operations](algorithms-and-operations.html): merge bases, three-way merge, rebase, bisect and hooks.
+- [Protocols & Performance](protocols-and-performance.html): the wire protocol, pack files, maintenance and very large repositories.
 
 ## Where Git is heading
 
-The Git project maintains a list of changes planned for **Git 3.0** in `Documentation/BreakingChanges`. No release date has been set, but several defaults are already opt-in:
+The current release is **Git 2.98**, published on 21 December 2026. The version number jumped from 2.56 on purpose, to signal that the next major version is close. The project's plan is to publish 2.99 and 3.0 together in spring 2027 with the same features. Version 2.99 keeps today's defaults and becomes a long-term support release; 3.0 switches on the breaking changes below.
 
-| Change | Today | Git 3.0 plan |
+| Change | Git 2.x today | Git 3.0 plan |
 |--------|-------|--------------|
-| Object hash | SHA-1 (hardened, with collision detection); SHA-256 via `git init --object-format=sha256` | SHA-256 for new repositories; SHA-1 repositories keep working |
-| Reference storage | Loose files plus `packed-refs`; **reftable** via `init.defaultRefFormat=reftable` | reftable by default |
-| Default branch name | `master`, with a warning since Git 2.49 | `main` |
-| Bare-repository discovery | `safe.bareRepository=all` | `explicit`, to stop hooks in embedded bare repositories from running implicitly |
-| Rust | Optional build component | Required to build Git |
-| Removed commands | `git whatchanged`, `git pack-redundant`, grafts, `.git/branches/` and `.git/remotes/` still work | Removed; use `git log --raw`, `git replace`, and config-based remotes |
+| Object hash for new repositories | SHA-1 with collision detection; opt in with `git init --object-format=sha256` | SHA-256. Existing SHA-1 repositories keep working |
+| Reference storage for new repositories | Loose files plus `packed-refs`; opt in with `git init --ref-storage-format=reftable` (`--ref-format` before 2.98) | [Reftable](object-model.html#ref-storage-backends) |
+| Default branch name | `master`, with a hint to configure it | `main` |
+| Bare repositories found by walking up directories | Accepted (`safe.bareRepository=all`) | Only when named explicitly, so that a bare repository hidden inside a clone cannot run its hooks |
+| Building from source | Rust enabled by default since 2.55, but can be turned off | Rust required |
+| `git whatchanged`, `git pack-redundant` | Refuse to run without `--i-still-use-this` | Removed; use `git log --raw` for the first |
+| Grafts, remotes in `.git/branches/` and `.git/remotes/` | Still work | Removed; use `git replace` and configured remotes |
 
-`git checkout` is explicitly *not* being removed, even though `git switch` and `git restore` cover its two roles. The main obstacle to switching hash functions is ecosystem support: SHA-256 repositories cannot yet interoperate with SHA-1 remotes, and forge and library support is still incomplete.
+`git checkout` is not going away, even though `git switch` and `git restore` cover its two jobs.
+
+A repository uses one hash function for life, and SHA-256 and SHA-1 repositories cannot exchange objects, so hosting support decides when SHA-256 is practical. GitLab and Forgejo accept SHA-256 repositories. GitHub opened a public preview in December 2026, where the format is chosen when the repository is created.
 
 ## See also
 
-- [Git Crash Course](../git-crash-course.html): start here if you are new to Git
-- [Git Command Reference](../git-reference.html): command syntax, including [the road to Git 3.0](../git-reference.html#toward-git-30)
-- [Branching Strategies](../branching.html): GitHub Flow, GitLab Flow, Git Flow and trunk-based development
-- [CI/CD](../ci-cd/): continuous integration and deployment pipelines
-- [Cybersecurity](../cybersecurity/): secrets management and supply-chain security
+- [CI/CD](../ci-cd/): what runs after a push
+- [Monorepos & Builds](../../advanced/monorepo/): Git at the scale of one repository for a whole company
+- [BreakingChanges](https://git-scm.com/docs/BreakingChanges): the Git project's own list for 3.0
+- [What's new in Git 2.56](https://about.gitlab.com/blog/whats-new-in-git-2-56-0/): GitLab's account of the 2.98, 2.99 and 3.0 schedule

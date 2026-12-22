@@ -1,11 +1,11 @@
 ---
 layout: docs
-title: "AWS Troubleshooting & Emergency Response"
-description: "Diagnosing common AWS failures (AccessDenied, unreachable instances, throttling, memory and timeout errors, slow applications) and an ordered checklist for production incidents."
+title: "AWS: Troubleshooting"
+description: "How to find the cause of permission errors, unreachable instances, throttling, memory and timeout failures and slow applications, plus a checklist for incidents."
 permalink: /docs/technology/aws/troubleshooting.html
 ---
 
-This page is a diagnostic reference for the failures that account for most AWS support tickets: permission errors, network reachability, API throttling, resource exhaustion in Lambda and containers, and slow applications. Each section lists the symptoms, the commands that narrow the cause, and the usual fixes. The page ends with an ordered checklist for the first hour of a production incident, including a suspected credential compromise.
+This page goes from symptom to cause for the failures that come up most: permission errors, unreachable instances, throttling, exhausted memory and time limits, and slow applications. It ends with a checklist for the first hour of a production incident, including a suspected credential compromise.
 
 Commands use AWS CLI v2. Replace the example IDs, and run them with the same profile and Region as the failing workload; many "mysterious" failures turn out to be a different identity or Region from the one you assumed.
 
@@ -48,16 +48,44 @@ aws s3 ls s3://my-bucket --debug 2>&1 | grep -Ei 'endpoint|retry|error'
 
 ### Read the message
 
-AWS error messages for most services now state *which policy type* caused the denial. The wording points directly at where to look:
+Most services now name the policy type that caused the denial, and often the policy itself:
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 724 279" role="img" aria-label="An AccessDenied message split into principal, action, resource, policy type and policy ARN">
+  <text class="tm" x="10" y="25">User:</text>
+  <rect class="w1" x="54.3" y="8" width="419.7" height="25" rx="4"/>
+  <text class="tm" x="60.3" y="25">arn:aws:sts::111122223333:assumed-role/app-role/i-0abc</text>
+  <text class="t2" x="60.3" y="50">Who actually called. A surprise here means wrong credentials.</text>
+  <text class="tm" x="10" y="80">is not authorized to perform:</text>
+  <rect class="w3" x="235.5" y="63" width="102.6" height="25" rx="4"/>
+  <text class="tm" x="241.5" y="80">s3:GetObject</text>
+  <text class="t2" x="241.5" y="105">The action to look for. It can differ from the CLI command name.</text>
+  <text class="tm" x="10" y="135">on resource:</text>
+  <rect class="w4" x="107.15" y="118" width="268.7" height="25" rx="4"/>
+  <text class="tm" x="113.15" y="135">&quot;arn:aws:s3:::reports/2026/q4.csv&quot;</text>
+  <text class="t2" x="113.15" y="160">Compare character by character with the Resource in the policy.</text>
+  <rect class="w2" x="9" y="173" width="381.95" height="25" rx="4"/>
+  <text class="tm" x="15" y="190">with an explicit deny in a service control policy</text>
+  <text class="t2" x="15" y="215">Which policy decided: a Deny here, so adding an Allow is useless.</text>
+  <rect class="w5" x="9" y="228" width="495.2" height="25" rx="4"/>
+  <text class="tm" x="15" y="245">arn:aws:organizations::777788889999:policy/o-.../p-examplepolicy</text>
+  <text class="t2" x="15" y="270">The exact policy, when it is a managed one in your organization.</text>
+</svg>
+<figcaption>An <code>AccessDenied</code> message answers five questions. Read all of it before changing any policy.</figcaption>
+</figure>
+
+"No ... policy allows" means something is missing. "Explicit deny" means something is in the way.
 
 | Message fragment | Meaning | Where to fix |
 |------------------|---------|--------------|
-| `because no identity-based policy allows` | Nothing grants the action | Add the action and correct resource ARN to the role or user policy |
+| `because no identity-based policy allows the ... action` | Nothing grants the action | Add the action and correct resource ARN to the role or user policy |
 | `with an explicit deny in an identity-based policy` | A `Deny` in the caller's own policies | Find the deny statement or its condition |
 | `with an explicit deny in a resource-based policy` | Bucket, key, queue or other resource policy denies | The resource's policy (often a TLS or VPC-endpoint condition) |
 | `... in a service control policy` / `resource control policy` | An organization guardrail | Management or delegated-admin account; not fixable locally |
-| `... in a permissions boundary` / `session policy` | The caller's ceiling | The boundary attached to the role, or the `AssumeRole` call |
+| `because no permissions boundary allows`, or `no session policy allows` | Granted, but above the caller's ceiling | The boundary attached to the role, or the `AssumeRole` call |
 | `Encoded authorization failure message` (EC2 and some others) | Details are encoded | `aws sts decode-authorization-message` |
+
+If several policy types deny a request, the message names only one, so a second denial may appear after you fix the first. The order of evaluation is in [Security](security.html#policy-evaluation), with a lab to try combinations.
 
 ```bash
 # Decode EC2-style failures (the caller needs sts:DecodeAuthorizationMessage)
@@ -125,16 +153,49 @@ If Session Manager itself cannot connect, the instance lacks the `AmazonSSMManag
 
 ### Walk the network path
 
-A packet to the instance must pass every hop below; a timeout means one of them silently dropped it, whereas `Connection refused` means the packet arrived and nothing is listening.
+A packet must pass every hop below, and the way the connection fails says roughly how far it got.
 
-```mermaid
-flowchart LR
-    C([Client]) --> IGW["Internet gateway<br/>(public IP / EIP needed)"]
-    IGW --> RT["Subnet route table<br/>0.0.0.0/0 -> igw"]
-    RT --> NACL["Network ACL<br/>stateless: inbound port<br/>and outbound 1024-65535"]
-    NACL --> SG["Security group<br/>stateful: inbound rule"]
-    SG --> OS["Guest OS<br/>firewall, service listening"]
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 750 140" role="img" aria-label="Seven hops from client to service, grouped by the symptom a failure there produces">
+  <defs><marker id="net-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="hot" x="6" y="14" width="94" height="38" rx="5"/>
+  <text class="t2" x="53" y="38" text-anchor="middle">Client</text>
+  <path class="edge" d="M100 33h12" marker-end="url(#net-a)"/>
+  <rect class="box" x="112" y="14" width="94" height="38" rx="5"/>
+  <text class="t2" x="159" y="38" text-anchor="middle">Internet gateway</text>
+  <path class="edge" d="M206 33h12" marker-end="url(#net-a)"/>
+  <text class="t2" x="159" y="72" text-anchor="middle">no public IP</text>
+  <rect class="box" x="218" y="14" width="94" height="38" rx="5"/>
+  <text class="t2" x="265" y="38" text-anchor="middle">Route table</text>
+  <path class="edge" d="M312 33h12" marker-end="url(#net-a)"/>
+  <text class="t2" x="265" y="72" text-anchor="middle">no route to igw</text>
+  <rect class="box" x="324" y="14" width="94" height="38" rx="5"/>
+  <text class="t2" x="371" y="38" text-anchor="middle">Network ACL</text>
+  <path class="edge" d="M418 33h12" marker-end="url(#net-a)"/>
+  <text class="t2" x="371" y="72" text-anchor="middle">in: port, out: 1024+</text>
+  <rect class="box" x="430" y="14" width="94" height="38" rx="5"/>
+  <text class="t2" x="477" y="38" text-anchor="middle">Security group</text>
+  <path class="edge" d="M524 33h12" marker-end="url(#net-a)"/>
+  <text class="t2" x="477" y="72" text-anchor="middle">no inbound rule</text>
+  <rect class="box" x="536" y="14" width="94" height="38" rx="5"/>
+  <text class="t2" x="583" y="38" text-anchor="middle">Guest OS</text>
+  <path class="edge" d="M630 33h12" marker-end="url(#net-a)"/>
+  <text class="t2" x="583" y="72" text-anchor="middle">nothing listening</text>
+  <rect class="box" x="642" y="14" width="94" height="38" rx="5"/>
+  <text class="t2" x="689" y="38" text-anchor="middle">Service</text>
+  <text class="t2" x="689" y="72" text-anchor="middle">wrong path, 5xx</text>
+  <path class="edge" d="M112 84v8h412v-8"/>
+  <text class="th" x="318" y="112" text-anchor="middle">dropped silently</text>
+  <text x="318" y="130" text-anchor="middle">connection times out</text>
+  <path class="edge" d="M536 84v8h94v-8"/>
+  <text class="th" x="583" y="112" text-anchor="middle">answered: RST</text>
+  <text class="t2" x="583" y="130" text-anchor="middle">refused at once</text>
+  <path class="edge" d="M642 84v8h94v-8"/>
+  <text class="th" x="689" y="112" text-anchor="middle">connected</text>
+  <text class="t2" x="689" y="130" text-anchor="middle">HTTP error</text>
+</svg>
+<figcaption>The symptom locates the fault. A timeout means a packet vanished, so look at the first four checks; a refusal means the packet reached the host and nothing was listening.</figcaption>
+</figure>
 
 | Check | Command or place | What to look for |
 |-------|------------------|------------------|
@@ -191,12 +252,67 @@ All AWS SDKs already retry throttling errors. Configure the retry mode rather th
 import boto3
 from botocore.config import Config
 
-# "standard": exponential backoff with jitter; "adaptive" also rate-limits the client
-cfg = Config(retries={"mode": "adaptive", "max_attempts": 10})
+# "standard": exponential backoff with jitter. "adaptive" also slows the whole client
+# down, which suits a client that talks to one throttled resource.
+cfg = Config(retries={"mode": "standard", "max_attempts": 10})
 ec2 = boto3.client("ec2", config=cfg)
 ```
 
-The same settings are available as `AWS_RETRY_MODE` and `AWS_MAX_ATTEMPTS` environment variables or `retry_mode` / `max_attempts` in `~/.aws/config`, which also apply to the CLI. When you do need a manual loop (for example around a batch of calls), use capped exponential backoff with full jitter so many clients do not retry in lockstep:
+The same settings are available as `AWS_RETRY_MODE` and `AWS_MAX_ATTEMPTS` environment variables or `retry_mode` / `max_attempts` in `~/.aws/config`, which also apply to the CLI. When you do need a manual loop (for example around a batch of calls), use capped exponential backoff with full jitter. The randomness matters more than the exponent:
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 724 332" role="img" aria-label="Two histograms of calls per tenth of a second from 70 throttled clients, with and without jitter">
+  <text class="th" x="52" y="16">Exponential backoff, no jitter</text>
+  <path class="grid" d="M52 140H716"/>
+  <text class="t2" x="46" y="144" text-anchor="end">0</text>
+  <path class="grid" d="M52 91.1111H716"/>
+  <text class="t2" x="46" y="95.1111" text-anchor="end">40</text>
+  <path class="grid" d="M52 42.2222H716"/>
+  <text class="t2" x="46" y="46.2222" text-anchor="end">80</text>
+  <rect class="f2" x="52" y="54.4" width="1.8" height="85.6"/>
+  <rect class="f2" x="62" y="66.7" width="1.8" height="73.3"/>
+  <rect class="f2" x="82" y="78.9" width="1.8" height="61.1"/>
+  <rect class="f2" x="122" y="91.1" width="1.8" height="48.9"/>
+  <rect class="f2" x="202" y="103.3" width="1.8" height="36.7"/>
+  <rect class="f2" x="362" y="115.6" width="1.8" height="24.4"/>
+  <rect class="f2" x="682" y="127.8" width="1.8" height="12.2"/>
+  <path class="s3" d="M52 127.778H716"/>
+  <path class="axis" d="M52 140H716"/>
+  <text x="716" y="34" text-anchor="end">280 calls, all served after 31.6 s</text>
+  <text class="th" x="52" y="166">Exponential backoff, full jitter</text>
+  <path class="grid" d="M52 290H716"/>
+  <text class="t2" x="46" y="294" text-anchor="end">0</text>
+  <path class="grid" d="M52 241.111H716"/>
+  <text class="t2" x="46" y="245.111" text-anchor="end">40</text>
+  <path class="grid" d="M52 192.222H716"/>
+  <text class="t2" x="46" y="196.222" text-anchor="end">80</text>
+  <rect class="f1" x="52" y="193.4" width="1.8" height="96.6"/>
+  <rect class="f1" x="54" y="268.0" width="1.8" height="22.0"/>
+  <rect class="f1" x="56" y="272.9" width="1.8" height="17.1"/>
+  <rect class="f1" x="58" y="277.8" width="1.8" height="12.2"/>
+  <rect class="f1" x="60" y="276.6" width="1.8" height="13.4"/>
+  <rect class="f1" x="62" y="281.4" width="1.8" height="8.6"/>
+  <rect class="f1" x="64" y="285.1" width="1.8" height="4.9"/>
+  <rect class="f1" x="66" y="286.3" width="1.8" height="3.7"/>
+  <rect class="f1" x="68" y="288.8" width="1.8" height="1.2"/>
+  <rect class="f1" x="70" y="288.8" width="1.8" height="1.2"/>
+  <rect class="f1" x="72" y="287.6" width="1.8" height="2.4"/>
+  <rect class="f1" x="74" y="287.6" width="1.8" height="2.4"/>
+  <path class="s3" d="M52 277.778H716"/>
+  <path class="axis" d="M52 290H716"/>
+  <text x="716" y="184" text-anchor="end">152 calls, all served after 1.2 s</text>
+  <text class="t2" x="52" y="308" text-anchor="middle">0</text>
+  <text class="t2" x="152" y="308" text-anchor="middle">5</text>
+  <text class="t2" x="252" y="308" text-anchor="middle">10</text>
+  <text class="t2" x="352" y="308" text-anchor="middle">15</text>
+  <text class="t2" x="452" y="308" text-anchor="middle">20</text>
+  <text class="t2" x="552" y="308" text-anchor="middle">25</text>
+  <text class="t2" x="652" y="308" text-anchor="middle">30</text>
+  <text class="t2" x="384" y="326" text-anchor="middle">seconds</text>
+  <text class="t2" x="716" y="270" text-anchor="end">limit: 10 calls per 0.1 s</text>
+</svg>
+<figcaption>Seventy clients are throttled together by an API that serves 10 calls per 0.1 s. Without jitter they return together too: each wave serves ten and rejects the rest, while the API sits idle in between. Random delays use the same capacity continuously. Simulated with base 0.5 s and cap 20 s.</figcaption>
+</figure>
 
 ```python
 import random, time
@@ -273,7 +389,7 @@ For Lambda, enable active tracing and add the ADOT Lambda layer, or use Applicat
 
 | Layer | Evidence | Typical fix |
 |-------|----------|-------------|
-| Database | High `DBLoad`, top SQL in Performance Insights / CloudWatch Database Insights | Index the top queries, add read replicas, cache |
+| Database | High `DBLoad`, top SQL in CloudWatch Database Insights (it replaced the Performance Insights console in mid-2026; Standard mode keeps 7 days) | Index the top queries, add read replicas, cache |
 | Connections | Many short Lambda invocations, `too many connections` | RDS Proxy or a connection pool |
 | EBS | `VolumeQueueLength` high; `BurstBalance` falling on gp2 | Move to gp3 and provision IOPS/throughput; check the instance's EBS bandwidth limit |
 | CPU credits | `CPUCreditBalance` at zero on T-family instances | Unlimited mode or a non-burstable instance type |
@@ -317,8 +433,8 @@ flowchart LR
 ### Assess (first 5 minutes)
 
 ```bash
-# Is it AWS? Account-specific events (the Health API needs a Business,
-# Enterprise On-Ramp or Enterprise support plan; the console dashboard is free)
+# Is it AWS? Account-specific events. The Health API needs Business Support+,
+# Enterprise Support or Unified Operations; the console dashboard is free.
 aws health describe-events --region us-east-1 \
   --filter eventStatusCodes=open,eventTypeCategories=issue
 
@@ -354,17 +470,15 @@ Treat unexplained resource creation (often GPU instances in unused Regions), IAM
 3. **Eradicate.** Delete attacker-created resources and identities; rotate any secrets the principal could read.
 4. **Recover and learn.** Replace long-lived keys with roles, and add SCPs that deny unused Regions.
 
-AWS Security Incident Response and the AWS Customer Incident Response Team (via AWS Support) can assist. See [Incident Response](../cybersecurity/incident-response.html) for the general process.
+AWS Security Incident Response (included with Enterprise Support) and the AWS Customer Incident Response Team can assist. See [Incident Response](../cybersecurity/incident-response.html) for the general process.
 
 ### After the incident
 
-Write a blameless review covering timeline, impact, root cause, and why detection took as long as it did. Every incident should produce at least one new alarm, runbook entry, or guardrail; otherwise the same failure will recur.
+Write a blameless review covering timeline, impact, root cause, and why detection took as long as it did. Aim to leave behind at least one new alarm, runbook entry or guardrail.
 
 ## See also
 
-- [AWS Hub](./) - overview of all AWS documentation
 - [Monitoring & Messaging](monitoring.html) - CloudWatch metrics, logs, alarms, and dashboards
 - [Security & Identity](security.html) - IAM policy evaluation, GuardDuty, and Security Hub
 - [Networking & Content Delivery](networking.html) - VPC routing, security groups, and NACLs
 - [Compute Services](compute.html) - EC2 and Lambda limits and configuration
-- [Storage Services](storage.html) - EBS performance and S3 request rates

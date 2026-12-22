@@ -1,13 +1,11 @@
 ---
 layout: docs
-title: "AWS Monitoring & Messaging"
-description: "CloudWatch metrics, alarms, logs, and tracing on AWS, plus decoupled messaging with SNS, SQS, and EventBridge."
+title: "AWS: Monitoring & Messaging"
+description: "CloudWatch metrics, alarms, logs and traces, and asynchronous messaging with SQS, SNS and EventBridge."
 permalink: /docs/technology/aws/monitoring.html
 ---
 
-This page covers two complementary parts of running workloads on AWS. **Amazon CloudWatch** collects metrics, logs, and traces and turns them into alarms and dashboards. **Amazon SNS, Amazon SQS, and Amazon EventBridge** let components communicate asynchronously, so a slow or failed consumer does not take its producers down with it. The two meet in practice: alarms publish to SNS, queues are the first place a backlog becomes visible, and queue depth is one of the most useful scaling signals. For vendor-neutral background on the three telemetry signals, see [Observability](../../observability/).
-
----
+**CloudWatch** collects metrics, logs and traces and turns them into alarms and dashboards. **SQS, SNS and EventBridge** let components communicate asynchronously, so a slow or failed consumer does not take its producers down with it. The two meet constantly: alarms publish to SNS, and the age of the oldest message in a queue is often the earliest sign that something is stuck. For vendor-neutral background on the three telemetry signals, see [Observability](../../observability/).
 
 ## Observability on AWS
 
@@ -34,10 +32,8 @@ flowchart LR
     L -- metric filters / EMF --> M
     M --> A
     M --> D
-    A --> SNS[SNS topic]
-    A --> EB[EventBridge]
-    A --> Act["Auto Scaling ·<br/>EC2 actions ·<br/>SSM automation"]
-    SNS --> People["Email · chat ·<br/>incident tooling"]
+    A --> SNS["SNS: email, chat, paging"]
+    A --> Act["Auto Scaling, EC2,<br/>EventBridge, SSM"]
 ```
 
 | Signal | CloudWatch feature | Answers |
@@ -48,13 +44,13 @@ flowchart LR
 | Audit | AWS CloudTrail | *Who changed what, through which API call?* |
 | Platform health | AWS Health Dashboard | *Is AWS itself having a problem that affects my resources?* |
 
----
+**CloudWatch Omni**, generally available since September 2026, is an application-centred console and assistant on top of the same telemetry. Existing metrics, logs, traces and alarms appear in it without re-instrumentation, so everything below applies either way.
 
 ## CloudWatch metrics
 
 A **metric** is a time series identified by a **namespace** (`AWS/EC2`, `AWS/ApplicationELB`, or your own such as `Checkout`), a **name** (`CPUUtilization`), and up to 30 **dimensions** (name/value pairs such as `InstanceId=i-0abc...`). Each unique combination of dimensions is a separate metric and is billed separately, so dimensions must have bounded cardinality: `Environment` or `Endpoint` is fine, `UserId` or `RequestId` is not.
 
-Most AWS services publish metrics automatically at 1-minute or 5-minute granularity (EC2 basic monitoring is 5-minute; detailed monitoring is 1-minute at extra cost). Custom metrics can be standard (1-minute) or **high resolution** (down to 1 second). CloudWatch keeps metric data for 15 months, rolling it up as it ages:
+Most AWS services publish metrics automatically at 1-minute or 5-minute granularity (EC2 basic monitoring is 5-minute; detailed monitoring is 1-minute at extra cost). Custom metrics can be standard (1-minute) or **high resolution** (down to 1 second). CloudWatch keeps metric data for 15 months, rolling it up as it ages, so a one-minute spike from last month can no longer be seen at one-minute resolution:
 
 | Data point period | Retained for |
 |---|---|
@@ -115,8 +111,6 @@ cloudwatch.put_metric_data(
 )
 ```
 
----
-
 ## CloudWatch alarms
 
 An **alarm** watches one metric or metric-math expression and moves between three states. State changes, not the state itself, trigger actions: publishing to SNS, scaling an Auto Scaling group, stopping or recovering an EC2 instance, or starting a Systems Manager automation.
@@ -131,6 +125,10 @@ stateDiagram-v2
     OK --> INSUFFICIENT_DATA: metric stops reporting
     ALARM --> INSUFFICIENT_DATA: metric stops reporting
 ```
+
+The key setting is "M out of N": alarm when at least M of the last N datapoints breach. It trades false pages against detection time, and there is no free choice.
+
+{% include lab.html id="alarm-evaluation" title="Tune an M-out-of-N alarm" caption="With 1 of 1 every blip pages someone. Try 3 of 5, then 5 of 5, and watch how many minutes each step costs once the real incident starts at minute 150. Raising the threshold instead looks tempting until the incident stays below it." %}
 
 Settings that decide whether an alarm is useful or noisy:
 
@@ -189,8 +187,6 @@ aws cloudwatch put-metric-alarm --region us-east-1 \
   --alarm-actions arn:aws:sns:us-east-1:123456789012:billing
 ```
 
----
-
 ## CloudWatch Logs
 
 Logs are organised into **log groups** (usually one per application or function, such as `/aws/lambda/checkout`) containing **log streams** (one per instance, container, or Lambda execution environment). Log groups **never expire by default**, and log ingestion is typically the largest line item on a CloudWatch bill, so set a retention period on every group, ideally in IaC:
@@ -206,7 +202,10 @@ aws logs put-retention-policy \
 | Class | Use | Notable limitations |
 |---|---|---|
 | **Standard** | Operational logs that feed alarms, dashboards, or real-time processing | None |
-| **Infrequent Access** | Logs kept for forensics or compliance and queried rarely; lower ingestion price | No metric filters, subscription filters, Live Tail, field indexes, anomaly detection, or EMF extraction; read through Logs Insights only |
+| **Essentials** (called Infrequent Access until late 2026) | Logs kept for forensics or compliance and queried rarely; about half the ingestion price, same storage price | No metric filters, subscription filters, Live Tail, field indexes, anomaly detection, or EMF extraction; read through Logs Insights only |
+| **Delivery** | Lambda logs on their way to S3 or Firehose | Kept two days; cannot be queried |
+
+The rename changes no behaviour: `INFREQUENT_ACCESS` is still accepted as input, but from December 2026 the read APIs return `ESSENTIALS`, which can break scripts that compare the string.
 
 Beyond storage, CloudWatch Logs provides:
 
@@ -220,31 +219,29 @@ Beyond storage, CloudWatch Logs provides:
 
 Logs Insights queries one or many log groups (including across accounts with cross-account observability) and bills by data scanned. It supports three query languages: the purpose-built **Logs Insights QL**, **OpenSearch PPL**, and **OpenSearch SQL**, which allows joins and sub-queries across log groups. **Field indexes** on commonly filtered fields (such as `requestId` or `userId`) let a query skip events that cannot match, reducing both latency and cost. Queries time out after 60 minutes.
 
-```sql
--- Logs Insights QL: slowest requests in the last hour (JSON logs)
+```text
+# Logs Insights QL: slowest requests in the last hour (JSON logs)
 fields @timestamp, path, duration_ms, status
 | filter duration_ms > 1000
 | sort duration_ms desc
 | limit 20
 ```
 
-```sql
--- Error count per 5-minute bucket, by error type
+```text
+# Error count per 5-minute bucket, by error type
 fields @timestamp, error_type
 | filter level = "ERROR"
 | stats count(*) as errors by error_type, bin(5m)
 ```
 
-```sql
--- Lambda cold starts and their init duration (Lambda REPORT lines)
+```text
+# Lambda cold starts: count, average init time, and p99 of those invocations (Lambda REPORT lines)
 filter @type = "REPORT" and ispresent(@initDuration)
 | stats count(*) as coldStarts, avg(@initDuration) as avgInitMs,
-        pct(@duration, 99) as p99DurationMs by bin(1h)
+        pct(@duration, 99) as coldP99Ms by bin(1h)
 ```
 
 Structured JSON logging makes all of this cheaper and simpler: fields are discovered automatically and filters operate on typed values instead of regular expressions. See [Logging](../../observability/logging.html) for general practice.
-
----
 
 ## Tracing and application monitoring
 
@@ -259,7 +256,6 @@ Higher-level CloudWatch features build on these signals:
 | **Lambda Insights** | Per-invocation memory, CPU, and cold-start metrics through a Lambda extension |
 | **Synthetics** | Scripted canaries that exercise endpoints and user flows on a schedule |
 | **RUM** | Real-user monitoring from browsers: page loads, JavaScript errors, Web Vitals |
-| **Internet Monitor** | Availability and latency between your users' networks and your AWS resources |
 | **Investigations** | A generative-AI assistant that, starting from an alarm, metric, or Logs Insights query, gathers related metrics, logs, deployments, CloudTrail changes, and traces and proposes root-cause hypotheses; every action it takes is logged in CloudTrail |
 
 For multi-account environments, **CloudWatch cross-account observability** links source accounts to a central monitoring account so dashboards, Logs Insights queries, alarms, and traces can span the whole Organization.
@@ -277,8 +273,6 @@ For multi-account environments, **CloudWatch cross-account observability** links
 | DynamoDB | `ThrottledRequests`, `SystemErrors` | > 0 sustained |
 | Account | `EstimatedCharges` (us-east-1) | Monthly budget threshold |
 
----
-
 ## Messaging and integration
 
 Asynchronous messaging decouples producers from consumers in time and in failure: the producer hands a message to a durable service and moves on, and consumers process it at their own pace, retrying on failure. AWS offers three core services with different delivery models.
@@ -290,6 +284,7 @@ Asynchronous messaging decouples producers from consumers in time and in failure
 | Persistence | None beyond delivery retries | Up to 14 days | Retries up to 24 hours; optional archive and replay |
 | Filtering | Subscription filter policies on attributes or body | None | Rich event patterns on any JSON field |
 | Ordering | FIFO topics | FIFO queues | Not guaranteed |
+| Largest message | 256 KiB, or 1 MiB if the topic sets `MaximumMessageSize` | 1 MiB | 1 MB |
 | Typical targets | SQS, Lambda, HTTP(S), email, mobile push | Worker fleets, Lambda | Over 20 AWS services, API destinations (SaaS webhooks) |
 | Choose when | Broadcasting one event to many independent consumers at high throughput | Buffering and load-levelling work for one consumer group | Routing events by content, integrating AWS service and SaaS events, schedules |
 
@@ -318,11 +313,63 @@ sequenceDiagram
     end
 ```
 
+<figure class="fig fig--wide">
+<svg viewBox="0 0 704 358" role="img" aria-label="Three timelines of an SQS message with different visibility timeouts">
+  <defs><marker id="sqs-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="8" y="22">Timeout 30 s, work takes 45 s</text>
+  <text class="t2" x="150" y="47" text-anchor="end">Hidden in queue</text>
+  <rect class="box" x="160" y="34" width="154.5" height="18" rx="3"/>
+  <rect class="box" x="316" y="34" width="154.5" height="18" rx="3"/>
+  <text class="t2" x="238" y="48" text-anchor="middle">30 s</text>
+  <text class="t2" x="394" y="48" text-anchor="middle">30 s</text>
+  <text class="t2" x="150" y="73" text-anchor="end">Worker A</text>
+  <rect class="w1" x="160" y="60" width="232.5" height="18" rx="3"/>
+  <text class="t2" x="274.4" y="74" text-anchor="middle">processes</text>
+  <text class="t2" x="150" y="97" text-anchor="end">Worker B</text>
+  <rect class="w2" x="316" y="84" width="232.5" height="18" rx="3"/>
+  <text class="t2" x="430.4" y="98" text-anchor="middle">processes it again</text>
+  <text class="th" x="8" y="132">Timeout 90 s, work takes 45 s</text>
+  <text class="t2" x="150" y="157" text-anchor="end">Hidden in queue</text>
+  <rect class="box" x="160" y="144" width="232.5" height="18" rx="3"/>
+  <text class="t2" x="274.4" y="158" text-anchor="middle">deleted when done</text>
+  <text class="t2" x="150" y="183" text-anchor="end">Worker A</text>
+  <rect class="w1" x="160" y="170" width="232.5" height="18" rx="3"/>
+  <text class="t2" x="274.4" y="184" text-anchor="middle">processes</text>
+  <text class="th" x="8" y="218">Timeout 90 s, worker crashes at 20 s</text>
+  <text class="t2" x="150" y="243" text-anchor="end">Hidden in queue</text>
+  <rect class="box" x="160" y="230" width="466.5" height="18" rx="3"/>
+  <rect class="box" x="628" y="230" width="50.5" height="18" rx="3"/>
+  <text class="t2" x="394" y="244" text-anchor="middle">nobody retries until 90 s</text>
+  <text class="t2" x="150" y="269" text-anchor="end">Worker A</text>
+  <rect class="w2" x="160" y="256" width="102.5" height="18" rx="3"/>
+  <text class="t2" x="272" y="270">crash</text>
+  <text class="t2" x="150" y="293" text-anchor="end">Worker B</text>
+  <rect class="w1" x="628" y="280" width="50.5" height="18" rx="3"/>
+  <path class="axis" d="M160 314H680"/>
+  <path class="axis" d="M160 314v5"/>
+  <text class="t2" x="160" y="333" text-anchor="middle">0</text>
+  <path class="axis" d="M238 314v5"/>
+  <text class="t2" x="238" y="333" text-anchor="middle">15</text>
+  <path class="axis" d="M316 314v5"/>
+  <text class="t2" x="316" y="333" text-anchor="middle">30</text>
+  <path class="axis" d="M394 314v5"/>
+  <text class="t2" x="394" y="333" text-anchor="middle">45</text>
+  <path class="axis" d="M472 314v5"/>
+  <text class="t2" x="472" y="333" text-anchor="middle">60</text>
+  <path class="axis" d="M550 314v5"/>
+  <text class="t2" x="550" y="333" text-anchor="middle">75</text>
+  <path class="axis" d="M628 314v5"/>
+  <text class="t2" x="628" y="333" text-anchor="middle">90</text>
+  <text class="t2" x="420" y="351" text-anchor="middle">seconds since the first receive</text>
+</svg>
+<figcaption>The visibility timeout is a bet on processing time. Too short and a second worker repeats work that is still running; too long and a crash delays the retry. Long jobs should start with a short timeout and extend it with <code>ChangeMessageVisibility</code> while they are alive.</figcaption>
+</figure>
+
 | Property | Standard queue | FIFO queue |
 |---|---|---|
 | Ordering | Best effort | Strict within a **message group** (`MessageGroupId`) |
 | Delivery | At least once; occasional duplicates | Exactly-once processing within a 5-minute deduplication window |
-| Throughput | Nearly unlimited | 300 API calls/s per action (3,000 messages/s with batches of 10); high-throughput mode reaches up to 70,000 calls/s in the largest Regions |
+| Throughput | Nearly unlimited | 300 API calls/s per action (3,000 messages/s with batches of 10); high-throughput mode reaches 70,000 calls/s in us-east-1, us-west-2 and eu-west-1, and 2,400 in smaller Regions |
 | Name | Any | Must end in `.fifo` |
 
 Limits worth knowing: messages up to **1 MiB** (larger payloads go to S3 via the extended client libraries), retention from 60 seconds to **14 days** (default 4 days), visibility timeout up to **12 hours**, long-poll wait up to **20 seconds**, batches of up to **10** messages.
@@ -360,9 +407,9 @@ def poll_forever(handle):
 
 Operational practices:
 
-- **Always attach a dead-letter queue** with a `maxReceiveCount` (3 to 5 is common) and alarm when it is non-empty. After fixing the bug, use **DLQ redrive** to move messages back to the source queue.
+- **Always attach a dead-letter queue** with a `maxReceiveCount` (3 to 5 is common; AWS recommends at least 5 when Lambda is the consumer, because throttled invocations also count as receives) and alarm when it is non-empty. After fixing the bug, use **DLQ redrive** to move messages back to the source queue.
 - **Make consumers idempotent.** Standard queues can deliver twice, and any consumer can crash after doing the work but before deleting the message. Deduplicate on a business key.
-- **Set the visibility timeout above the worst-case processing time**, or extend it with `ChangeMessageVisibility` for long jobs. For Lambda consumers, AWS recommends a queue visibility timeout of at least six times the function timeout.
+- **Set the visibility timeout above the worst-case processing time**, or extend it with `ChangeMessageVisibility` for long jobs. For Lambda consumers, AWS recommends a queue visibility timeout of at least six times the function timeout, plus the batching window.
 - **With Lambda, report partial batch failures.** Enable `ReportBatchItemFailures` on the event source mapping and return the IDs of failed messages, so one bad message does not force the whole batch to be retried.
 - **Scale on backlog per worker**, `ApproximateNumberOfMessagesVisible` divided by the number of consumers, rather than on CPU.
 
@@ -435,8 +482,6 @@ flowchart LR
 
 The queue policy on each SQS queue must allow the topic to send to it (`sqs:SendMessage` with an `aws:SourceArn` condition naming the topic); the CDK `SqsSubscription` construct and SNS console add this automatically. When routing rules become content-heavy or events come from many AWS services, EventBridge with SQS targets is the equivalent pattern.
 
----
-
 ## Operational tooling
 
 - **AWS CLI `--query`** filters output with JMESPath on the client side:
@@ -450,18 +495,13 @@ The queue policy on each SQS queue must allow the topic to send to it (`sqs:Send
 
 - **Systems Manager Session Manager** opens a shell on an instance through the SSM agent, with no open inbound ports, SSH keys, or bastion hosts, and records sessions to CloudWatch Logs or S3: `aws ssm start-session --target i-0123456789abcdef0`.
 - **AWS Health Dashboard** (formerly the Personal Health Dashboard) lists AWS service events and scheduled maintenance that affect your specific resources; Health events can be routed through EventBridge to the same notification channels as alarms.
-- **CloudTrail Lake** or CloudTrail event history answers "who changed this?" during an incident; see [Security](security.html).
+- **CloudTrail event history** answers "who changed this?" for the last 90 days during an incident; see [Security](security.html#detection-and-posture-management) for longer retention.
 
 For step-by-step incident response, see [Troubleshooting](troubleshooting.html).
 
----
+## See also
 
-## See Also
-
-- [AWS Hub](./) - Overview of all AWS documentation
 - [Observability](../../observability/) - Metrics, logs, and traces beyond AWS
 - [Troubleshooting & Emergency Response](troubleshooting.html) - Diagnosing production issues
 - [Infrastructure as Code](iac.html) - Define alarms, queues, and topics in CloudFormation or CDK
-- [Compute Services](compute.html) - EC2, Lambda, and Auto Scaling
-- [Cost Optimization](cost.html) - Budgets and controlling CloudWatch spend
 - [Distributed Systems](../../distributed-systems/) - Delivery semantics and idempotency in depth
