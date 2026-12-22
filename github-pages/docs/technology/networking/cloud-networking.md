@@ -1,14 +1,15 @@
 ---
 layout: docs
 title: "Networking: Cloud Networking"
+description: "Virtual networks, address plans, routing, filtering, load balancing, CDNs, NAT and private endpoints, and what each costs you when it is wrong."
 permalink: /docs/technology/networking/cloud-networking.html
 ---
 
-Cloud networking turns the pieces of a data-centre network (address space, routers, firewalls, NAT boxes, load balancers) into API resources that run on the provider's software-defined fabric. This page covers those resources from the bottom up: the **virtual network** and its address plan, **subnets and route tables**, **stateful and stateless filtering**, **connectivity between networks**, **load balancing**, **CDNs and anycast**, **NAT and egress**, **private service networking**, and the **shared-responsibility model** that decides who secures what. Examples use AWS names, with Azure and Google Cloud equivalents where they differ; the concepts carry across providers.
+A cloud network is a data-centre network turned into API resources: address space, routers, firewalls, NAT boxes and load balancers that exist as configuration on the provider's fabric. The ideas are ordinary networking. What changes is that a wrong route table or an open security group takes seconds to create and nobody walks past the cable. This page works from the address plan upwards, using AWS names, with the Azure and Google Cloud equivalents where they differ.
 
-## Virtual Networks
+## Virtual networks
 
-A **Virtual Private Cloud (VPC)** is an isolated, software-defined network inside a provider's infrastructure. It behaves like a private data-centre network (your own address space, routing, and gateways), but the "wires" are overlays implemented by the provider's hypervisors and network fabric. Nothing enters or leaves a VPC until you add a gateway and a route to it.
+A **virtual private cloud** (VPC) is an isolated network inside a provider's infrastructure, with your own address range, routing and gateways. The "wires" are [overlays](programmable-networks.html#overlays-vxlan-geneve-and-evpn): the hypervisor or a card in the host wraps each packet and delivers it to the host of the destination. There is no broadcast domain and no switch to configure. In AWS nothing enters or leaves until you attach a gateway and add a route to it.
 
 | Concept | AWS | Azure | Google Cloud |
 |---------|-----|-------|--------------|
@@ -26,20 +27,20 @@ The scope difference matters for design. In AWS a subnet lives in one Availabili
 
 ### Choosing an Address Range
 
-A VPC is defined by one or more CIDR blocks, which fix how many addresses it has and, more importantly, whether it can ever be connected to other networks. **Two networks with overlapping ranges cannot route to each other** without NAT, so the address plan is the cloud-networking decision that is hardest to undo. Private ranges come from RFC 1918:
+A VPC is defined by one or more CIDR blocks, which fix how many addresses it has and, more importantly, whether it can ever be connected to other networks. **Two networks with overlapping ranges cannot route to each other** without NAT. Renumbering a running network means touching every machine in it, so this is the decision that is hardest to undo. Private ranges come from RFC 1918:
 
 | Range | CIDR | Addresses | Typical use |
 |-------|------|-----------|-------------|
-| `10.0.0.0` – `10.255.255.255` | `10.0.0.0/8` | ~16.7M | Enterprise plans, subdivided per region, account, and environment |
-| `172.16.0.0` – `172.31.255.255` | `172.16.0.0/12` | ~1M | Mid-size plans; note Docker's default bridge uses `172.17.0.0/16` |
-| `192.168.0.0` – `192.168.255.255` | `192.168.0.0/16` | ~65K | Home and lab networks; avoid for cloud to prevent VPN clashes |
+| `10.0.0.0` to `10.255.255.255` | `10.0.0.0/8` | ~16.7M | Enterprise plans, subdivided per region, account, and environment |
+| `172.16.0.0` to `172.31.255.255` | `172.16.0.0/12` | ~1M | Mid-size plans; note Docker's default bridge uses `172.17.0.0/16` |
+| `192.168.0.0` to `192.168.255.255` | `192.168.0.0/16` | ~65K | Home and lab networks; avoid for cloud to prevent VPN clashes |
 
 Practical rules:
 
 - **Allocate from a central plan** (a spreadsheet at small scale, an IP address manager such as AWS VPC IPAM at larger scale) so that no two VPCs, on-premises sites, or partner networks overlap.
 - **Size for growth.** A /16 per VPC is common; container platforms consume addresses fast, because each Kubernetes pod can take a VPC IP. Secondary CIDRs can be added later, and some teams place pod networks in the CGNAT range `100.64.0.0/10` to save RFC 1918 space.
 - **Expect reserved addresses.** AWS reserves the first four and the last address of every subnet (network, VPC router, DNS, future use, broadcast), so a /24 has 251 usable addresses. Azure also reserves five; Google Cloud reserves four.
-- **Plan IPv6 too.** Providers assign globally unique /56 (VPC) and /64 (subnet) IPv6 blocks, which removes the overlap problem for IPv6 traffic entirely.
+- **Plan IPv6 too.** Globally unique IPv6 blocks (in AWS, a /56 per VPC and a /64 per subnet) cannot overlap with anybody else's.
 
 For the subnet arithmetic itself, see [Layers & Addressing](fundamentals.html#subnetting-and-cidr).
 
@@ -66,29 +67,65 @@ Nothing about a subnet itself is public or private; **the route table decides**.
 
 The canonical layout spreads each tier across at least two Availability Zones:
 
-```mermaid
-flowchart TB
-    INET((Internet)) <--> IGW[Internet gateway]
-    subgraph VPC["VPC 10.0.0.0/16"]
-        IGW <--> ALB["Application load balancer<br/>(nodes in both public subnets)"]
-        subgraph AZA["Availability Zone A"]
-            PUBA["Public 10.0.0.0/24<br/>0.0.0.0/0 → IGW"]
-            APPA["Private app 10.0.10.0/24<br/>0.0.0.0/0 → NAT"]
-            DBA["Private data 10.0.20.0/24<br/>no internet route"]
-        end
-        subgraph AZB["Availability Zone B"]
-            PUBB["Public 10.0.1.0/24<br/>0.0.0.0/0 → IGW"]
-            APPB["Private app 10.0.11.0/24<br/>0.0.0.0/0 → NAT"]
-            DBB["Private data 10.0.21.0/24<br/>no internet route"]
-        end
-        ALB --> APPA & APPB
-        APPA --> DBA
-        APPB --> DBB
-        APPA & APPB -. outbound only .-> NAT[NAT gateway] -.-> IGW
-    end
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 412" role="img" aria-label="VPC with two availability zones. Each zone has a public subnet with load balancer nodes, a private application subnet and a private data subnet. The internet gateway reaches only the public subnets. The application subnets reach out through a NAT gateway">
+<defs><marker id="cl-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="box" x="20" y="74" width="560" height="330" rx="8"/>
+<text class="th" x="34" y="96">VPC 10.0.0.0/16</text>
+<path class="edge dash" d="M120 106H335V396H120Z"/>
+<text class="th" x="132" y="125">Zone A</text>
+<rect class="w1" x="132" y="136" width="190" height="62" rx="5"/>
+<text class="th" x="227" y="154" text-anchor="middle">load balancer node</text>
+<text class="tm" x="227" y="172" text-anchor="middle">10.0.0.0/24</text>
+<text class="t2" x="227" y="189" text-anchor="middle">default → internet gateway</text>
+<rect class="w3" x="132" y="222" width="190" height="62" rx="5"/>
+<text class="th" x="227" y="240" text-anchor="middle">application servers</text>
+<text class="tm" x="227" y="258" text-anchor="middle">10.0.10.0/24</text>
+<text class="t2" x="227" y="275" text-anchor="middle">default → NAT gateway</text>
+<rect class="w4" x="132" y="308" width="190" height="62" rx="5"/>
+<text class="th" x="227" y="326" text-anchor="middle">database</text>
+<text class="tm" x="227" y="344" text-anchor="middle">10.0.20.0/24</text>
+<text class="t2" x="227" y="361" text-anchor="middle">no default route</text>
+<path class="edge" d="M227 198V220" marker-end="url(#cl-v)"/>
+<path class="edge" d="M227 284V306" marker-end="url(#cl-v)"/>
+<path class="edge dash" d="M350 106H565V396H350Z"/>
+<text class="th" x="553" y="125" text-anchor="end">Zone B</text>
+<rect class="w1" x="362" y="136" width="190" height="62" rx="5"/>
+<text class="th" x="457" y="154" text-anchor="middle">load balancer node</text>
+<text class="tm" x="457" y="172" text-anchor="middle">10.0.1.0/24</text>
+<text class="t2" x="457" y="189" text-anchor="middle">default → internet gateway</text>
+<rect class="w3" x="362" y="222" width="190" height="62" rx="5"/>
+<text class="th" x="457" y="240" text-anchor="middle">application servers</text>
+<text class="tm" x="457" y="258" text-anchor="middle">10.0.11.0/24</text>
+<text class="t2" x="457" y="275" text-anchor="middle">default → NAT gateway</text>
+<rect class="w4" x="362" y="308" width="190" height="62" rx="5"/>
+<text class="th" x="457" y="326" text-anchor="middle">database</text>
+<text class="tm" x="457" y="344" text-anchor="middle">10.0.21.0/24</text>
+<text class="t2" x="457" y="361" text-anchor="middle">no default route</text>
+<path class="edge" d="M457 198V220" marker-end="url(#cl-v)"/>
+<path class="edge" d="M457 284V306" marker-end="url(#cl-v)"/>
+<text class="t2" x="32" y="164">Public</text>
+<text class="t2" x="32" y="250">Private</text>
+<text class="t2" x="32" y="266">app</text>
+<text class="t2" x="32" y="336">Private</text>
+<text class="t2" x="32" y="352">data</text>
+<rect class="box" x="290" y="6" width="100" height="34" rx="5"/>
+<text class="th" x="340" y="28" text-anchor="middle">Internet</text>
+<rect class="hot" x="275" y="57" width="130" height="34" rx="5"/>
+<text class="th" x="340" y="79" text-anchor="middle">Internet gateway</text>
+<path class="edge" d="M340 40V55" marker-start="url(#cl-v)" marker-end="url(#cl-v)"/>
+<path class="edge" d="M300 91L245 134" marker-end="url(#cl-v)"/>
+<path class="edge" d="M380 91L440 134" marker-end="url(#cl-v)"/>
+<rect class="w2" x="604" y="222" width="106" height="62" rx="5"/>
+<text class="th" x="657" y="250" text-anchor="middle">NAT gateway</text><text class="t2" x="657" y="267" text-anchor="middle">outbound only</text>
+<path class="s2 dash" d="M552 253H602" marker-end="url(#cl-v)"/>
+<path class="s2 dash" d="M657 222V74H407" marker-end="url(#cl-v)"/>
+<path class="s2 dash" d="M216 284V296H580V268H602" marker-end="url(#cl-v)"/>
+</svg>
+<figcaption>The standard three-tier layout. The subnets differ only in their default route. Inbound traffic (solid) can reach only the load balancer; application servers can start connections outward through NAT (dashed); the database has no path to the internet in either direction. The NAT gateway belongs to the VPC and is drawn outside only to keep the lines apart.</figcaption>
+</figure>
 
-Inbound requests terminate at the load balancer in the public tier; application servers in private subnets are unreachable from the internet but can reach out through NAT for patches and APIs; the data tier has no internet path at all. With AWS's newer **regional NAT gateway** mode the NAT no longer needs a public subnet of its own, and the public tier can shrink to just the load balancer.
+Inbound requests terminate at the load balancer in the public tier; application servers in private subnets are unreachable from the internet but can reach out through NAT for patches and APIs; the data tier has no internet path at all. The [VPC path lab](../aws/networking.html#following-a-packet) on the AWS page lets you send packets through such a layout and see which rule stops them.
 
 ### How a Route Table Decides
 
@@ -130,40 +167,78 @@ AWS has two filtering layers, and the difference between them is a common source
 | Can reference | Other security groups (e.g. "allow 5432 from the app tier's SG") | CIDR blocks only |
 | Typical role | Primary, fine-grained policy | Coarse subnet backstop, explicit deny lists |
 
-With a NACL, forgetting to allow the **ephemeral port range** (1024–65535) for return traffic is the classic mistake: requests leave, replies are dropped. Security groups avoid this, and their ability to reference each other expresses tier-to-tier policy without hard-coding addresses, which is why they carry most of the policy in practice. Azure NSGs and Google Cloud firewall rules are also stateful. The mechanics of stateful inspection are covered in [Performance, QoS & Security](performance-and-security.html#firewalls).
+With a NACL, forgetting to allow the **ephemeral port range** (1024-65535) for return traffic is the classic mistake: requests leave, replies are dropped. Security groups avoid this, and their ability to reference each other expresses tier-to-tier policy without hard-coding addresses, which is why they carry most of the policy in practice. Azure NSGs and Google Cloud firewall rules are also stateful. The mechanics of stateful inspection are covered in [Performance, QoS & Security](performance-and-security.html#firewalls).
 
 ## Connecting Networks
 
-Real estates have many VPCs (per team, per environment, per region) plus on-premises sites. Three patterns connect them.
+Organisations end up with many VPCs, split by team, environment and region, plus on-premises sites. Three patterns connect them.
 
-```mermaid
-flowchart LR
-    subgraph Mesh["Peering: n(n-1)/2 links, non-transitive"]
-        direction LR
-        A1[VPC A] --- B1[VPC B]
-        A1 --- C1[VPC C]
-        A1 --- D1[VPC D]
-        B1 --- C1
-        B1 --- D1
-        C1 --- D1
-    end
-    subgraph Hub["Hub and spoke: n attachments, transitive"]
-        direction LR
-        TGW(("Transit gateway"))
-        A2[VPC A] --- TGW
-        B2[VPC B] --- TGW
-        C2[VPC C] --- TGW
-        ONP[On-premises] ---|VPN or Direct Connect| TGW
-    end
-```
+<figure class="fig">
+<svg viewBox="0 0 720 332" role="img" aria-label="Six VPCs joined by fifteen peering links on the left, and the same six joined to one central hub by six attachments on the right">
+<path class="edge" d="M170 60L256.6 110"/>
+<path class="edge" d="M170 60L256.6 210"/>
+<path class="edge" d="M170 60L170 260"/>
+<path class="edge" d="M170 60L83.4 210"/>
+<path class="edge" d="M170 60L83.4 110"/>
+<path class="edge" d="M256.6 110L256.6 210"/>
+<path class="edge" d="M256.6 110L170 260"/>
+<path class="edge" d="M256.6 110L83.4 210"/>
+<path class="edge" d="M256.6 110L83.4 110"/>
+<path class="edge" d="M256.6 210L170 260"/>
+<path class="edge" d="M256.6 210L83.4 210"/>
+<path class="edge" d="M256.6 210L83.4 110"/>
+<path class="edge" d="M170 260L83.4 210"/>
+<path class="edge" d="M170 260L83.4 110"/>
+<path class="edge" d="M83.4 210L83.4 110"/>
+<path class="s1" d="M550 160L550 60"/>
+<path class="s1" d="M550 160L636.6 110"/>
+<path class="s1" d="M550 160L636.6 210"/>
+<path class="s1" d="M550 160L550 260"/>
+<path class="s1" d="M550 160L463.4 210"/>
+<path class="s1" d="M550 160L463.4 110"/>
+<circle class="box" cx="170" cy="60" r="19"/>
+<text class="th" x="170" y="65" text-anchor="middle">A</text>
+<circle class="box" cx="256.6" cy="110" r="19"/>
+<text class="th" x="256.6" y="115" text-anchor="middle">B</text>
+<circle class="box" cx="256.6" cy="210" r="19"/>
+<text class="th" x="256.6" y="215" text-anchor="middle">C</text>
+<circle class="box" cx="170" cy="260" r="19"/>
+<text class="th" x="170" y="265" text-anchor="middle">D</text>
+<circle class="box" cx="83.4" cy="210" r="19"/>
+<text class="th" x="83.4" y="215" text-anchor="middle">E</text>
+<circle class="box" cx="83.4" cy="110" r="19"/>
+<text class="th" x="83.4" y="115" text-anchor="middle">F</text>
+<circle class="box" cx="550" cy="60" r="19"/>
+<text class="th" x="550" y="65" text-anchor="middle">A</text>
+<circle class="box" cx="636.6" cy="110" r="19"/>
+<text class="th" x="636.6" y="115" text-anchor="middle">B</text>
+<circle class="box" cx="636.6" cy="210" r="19"/>
+<text class="th" x="636.6" y="215" text-anchor="middle">C</text>
+<circle class="box" cx="550" cy="260" r="19"/>
+<text class="th" x="550" y="265" text-anchor="middle">D</text>
+<circle class="box" cx="463.4" cy="210" r="19"/>
+<text class="th" x="463.4" y="215" text-anchor="middle">E</text>
+<circle class="box" cx="463.4" cy="110" r="19"/>
+<text class="th" x="463.4" y="115" text-anchor="middle">F</text>
+<circle class="hot" cx="550" cy="160" r="30"/>
+<text class="th" x="550" y="165" text-anchor="middle">hub</text>
+<text class="th" x="170" y="24" text-anchor="middle">Peering mesh</text>
+<text class="th" x="550" y="24" text-anchor="middle">Transit hub</text>
+<text class="t2" x="170" y="304" text-anchor="middle">6 VPCs: 15 links</text>
+<text class="t2" x="170" y="322" text-anchor="middle">50 VPCs: 1,225 links</text>
+<text class="t2" x="550" y="304" text-anchor="middle">6 VPCs: 6 attachments</text>
+<text class="t2" x="550" y="322" text-anchor="middle">50 VPCs: 50 attachments</text>
+</svg>
+<figcaption>The same six VPCs connected both ways. Peering links are not transitive, so every pair that talks needs its own; the count grows with the square of the number of networks. A hub trades that for one more hop and a per-GB processing charge.</figcaption>
+</figure>
 
 | Pattern | How it works | Strengths | Limits |
 |---------|--------------|-----------|--------|
-| **VPC peering** | Direct link between two VPCs | No bandwidth bottleneck, no per-GB processing charge within a zone, simple | Non-transitive (A–B and B–C do not give A–C); full mesh of $n$ VPCs needs $n(n-1)/2$ links; no overlapping CIDRs |
+| **VPC peering** | Direct link between two VPCs | No bandwidth bottleneck, no per-GB processing charge within a zone, simple | Non-transitive (A to B and B to C do not give A to C); full mesh of $n$ VPCs needs $n(n-1)/2$ links; no overlapping CIDRs |
 | **Transit hub** (Transit Gateway, Cloud WAN, Azure Virtual WAN, Network Connectivity Center) | Every VPC and VPN attaches to a central router | Transitive routing with $n$ attachments; route tables per attachment for segmentation; central inspection point | Per-attachment and per-GB charges; one more hop |
 | **Service-level connectivity** (PrivateLink, VPC Lattice, Private Service Connect) | Expose one *service*, not a whole network | Works across overlapping CIDRs and accounts; consumer sees only the service | Per-service setup; TCP/HTTP services rather than arbitrary IP traffic |
 
-Hybrid connectivity to on-premises uses either a **site-to-site VPN** over the internet (IPsec; quick to set up, but with variable latency and limited bandwidth per tunnel) or a **dedicated circuit** such as AWS Direct Connect, Azure ExpressRoute, or Google Cloud Interconnect (private, predictable latency, 1–100 Gbit/s, weeks to provision). Production designs often run a VPN as the backup path for a dedicated circuit, with BGP choosing between them. Provider-specific detail is in [AWS Networking](../aws/networking.html).
+Hybrid connectivity to on-premises uses either a **site-to-site VPN** over the internet (IPsec; quick to set up, but with variable latency and limited bandwidth per tunnel) or a **dedicated circuit** such as AWS Direct Connect, Azure ExpressRoute, or Google Cloud Interconnect (private, predictable latency, ports from 1 to 400 Gb/s at selected locations, weeks to provision). Production designs often run a VPN as the backup path for a dedicated circuit, with BGP choosing between them. Provider-specific detail is in [AWS Networking](../aws/networking.html).
 
 ## Load Balancing
 
@@ -197,7 +272,46 @@ A third kind, the **Gateway Load Balancer** (AWS; Azure has an equivalent), oper
 | Flow hash (5-tuple) | Hash of source/destination IP, ports, protocol | L4 balancers; keeps a flow on one backend |
 | Consistent hashing (ring, Maglev) | Hash of a key such as client IP or session ID | Cache affinity; minimal reshuffling when backends change |
 
-### Health Checks and Draining
+<figure class="fig">
+<svg viewBox="0 0 720 294" role="img" aria-label="99th percentile response time against utilisation for four balancing policies: random is worst, then round robin, then two random choices, then least loaded">
+<path class="grid" d="M60 250H560"/>
+<text class="t2" x="53" y="254" text-anchor="end">0</text>
+<path class="grid" d="M60 206H560"/>
+<text class="t2" x="53" y="210" text-anchor="end">10</text>
+<path class="grid" d="M60 162H560"/>
+<text class="t2" x="53" y="166" text-anchor="end">20</text>
+<path class="grid" d="M60 118H560"/>
+<text class="t2" x="53" y="122" text-anchor="end">30</text>
+<path class="grid" d="M60 74H560"/>
+<text class="t2" x="53" y="78" text-anchor="end">40</text>
+<path class="grid" d="M60 30H560"/>
+<text class="t2" x="53" y="34" text-anchor="end">50</text>
+<text class="t2" x="60" y="268" text-anchor="middle">30%</text>
+<text class="t2" x="136.9" y="268" text-anchor="middle">40%</text>
+<text class="t2" x="213.8" y="268" text-anchor="middle">50%</text>
+<text class="t2" x="290.8" y="268" text-anchor="middle">60%</text>
+<text class="t2" x="367.7" y="268" text-anchor="middle">70%</text>
+<text class="t2" x="444.6" y="268" text-anchor="middle">80%</text>
+<text class="t2" x="521.5" y="268" text-anchor="middle">90%</text>
+<path class="axis" d="M60 250H560"/>
+<text class="t2" x="310" y="288" text-anchor="middle">utilisation of the pool</text>
+<text class="t2" x="8" y="14">99th-percentile response time (multiples of mean service time)</text>
+<clipPath id="cl-lb"><rect x="60" y="24" width="500" height="230"/></clipPath>
+<path class="s2" d="M60 221.1L136.9 216.2L213.8 209.5L290.8 199.3L367.7 182.5L406.2 168.9L444.6 148.7L483.1 114.9L521.5 47.4L544.6 -14L560 -14" clip-path="url(#cl-lb)"/>
+<path class="s4" d="M60 228.8L136.9 227.2L213.8 224.4L290.8 219.7L367.7 211.7L406.2 205.1L444.6 195.5L483.1 179L521.5 146L544.6 108.7L560 51.4" clip-path="url(#cl-lb)"/>
+<path class="s1" d="M60 227.9L136.9 226.7L213.8 225.3L290.8 223.2L367.7 220.7L406.2 219L444.6 216.8L483.1 214.2L521.5 210.1L544.6 206.1L560 202" clip-path="url(#cl-lb)"/>
+<path class="s3" d="M60 229.7L136.9 229.7L213.8 229.7L290.8 229.7L367.7 229.6L406.2 229.5L444.6 229.1L483.1 228.4L521.5 226.9L544.6 225.4L560 223.6" clip-path="url(#cl-lb)"/>
+<text x="502.3" y="56.4" text-anchor="end">random</text>
+<text x="568" y="55.4">round robin</text>
+<text x="568" y="204">two random choices</text>
+<text x="568" y="233.6">least loaded</text>
+</svg>
+<figcaption>Simulated pool of 50 servers with Poisson arrivals and exponentially distributed service times (the random curve is the exact M/M/1 result). At 90% utilisation the 99th percentile is 46 service times with random assignment, 24 with round robin, 9 when each request goes to the less loaded of two random servers, and 5 with perfect global knowledge. Two samples recover most of the benefit.</figcaption>
+</figure>
+
+Round robin equalises the *number* of requests, not the work, and with uneven request times some servers queue while others idle. Least-loaded is best in this model, but it needs an accurate, instantaneous view of every backend. When several balancers act on stale counts they all pick the same "least loaded" server at once. Two random choices needs only two counts and spreads the herd, which is why it is a common choice in service meshes and proxies.
+
+### Health checks and draining
 
 A balancer is only as good as its view of which backends are healthy. It probes each target (TCP connect, `GET /healthz`, or the gRPC health protocol) and removes targets that fail a threshold of consecutive checks, restoring them once they pass. Two related settings prevent errors during deployments: **connection draining** (deregistration delay) lets in-flight requests finish before a target is removed, and a **slow start** period ramps traffic to newly added targets. Health checks should test the process's ability to serve, not its dependencies; a check that fails when the database is slow will remove every backend at once.
 
@@ -222,7 +336,61 @@ If a fraction $h$ of requests hit the edge, the expected latency is
 
 $$L_{\text{avg}} = h \, L_{\text{edge}} + (1 - h) \, L_{\text{origin}}$$
 
-With a 10 ms edge round trip, a 120 ms origin round trip, and a 90% hit ratio, $L_{\text{avg}} = 0.9 \times 10 + 0.1 \times 120 = 21$ ms, nearly six times better than always going to the origin. The same fraction $h$ of bytes also never leaves the origin, which cuts origin egress cost proportionally.
+A miss visits the edge first, so $L_{\text{origin}}$ includes the edge trip. With 10 ms to the edge and a further 120 ms to the origin, a 90% hit ratio gives $0.9 \times 10 + 0.1 \times 130 = 22$ ms.
+
+<figure class="fig">
+<svg viewBox="0 0 720 256" role="img" aria-label="Average latency falls linearly from 130 to 10 milliseconds as hit ratio rises; origin requests fall from 1000 to 0">
+<text class="th" x="30" y="18">Average latency</text>
+<text class="t2" x="30" y="36">ms</text>
+<path class="grid" d="M60 210H330"/>
+<text class="t2" x="54" y="214" text-anchor="end">0</text>
+<path class="grid" d="M60 156.7H330"/>
+<text class="t2" x="54" y="160.7" text-anchor="end">50</text>
+<path class="grid" d="M60 103.3H330"/>
+<text class="t2" x="54" y="107.3" text-anchor="end">100</text>
+<path class="grid" d="M60 50H330"/>
+<text class="t2" x="54" y="54" text-anchor="end">150</text>
+<text class="t2" x="60" y="228" text-anchor="middle">0%</text>
+<text class="t2" x="127.5" y="228" text-anchor="middle">25%</text>
+<text class="t2" x="195" y="228" text-anchor="middle">50%</text>
+<text class="t2" x="262.5" y="228" text-anchor="middle">75%</text>
+<text class="t2" x="330" y="228" text-anchor="middle">100%</text>
+<path class="axis" d="M60 210H330"/>
+<text class="t2" x="195" y="248" text-anchor="middle">cache hit ratio</text>
+<path class="s1" d="M60 71.3L330 199.3"/>
+<circle class="f1" cx="303" cy="186.5" r="5"/>
+<circle class="f1" cx="327.3" cy="198.1" r="5"/>
+<text class="t2" x="295" y="200.5" text-anchor="end">90%: 22 ms</text>
+<text class="t2" x="334" y="156.1" text-anchor="end">99%: 11 ms</text>
+<text class="th" x="390" y="18">Requests reaching the origin</text>
+<text class="t2" x="390" y="36">of every 1,000</text>
+<path class="grid" d="M420 210H690"/>
+<text class="t2" x="414" y="214" text-anchor="end">0</text>
+<path class="grid" d="M420 170H690"/>
+<text class="t2" x="414" y="174" text-anchor="end">250</text>
+<path class="grid" d="M420 130H690"/>
+<text class="t2" x="414" y="134" text-anchor="end">500</text>
+<path class="grid" d="M420 90H690"/>
+<text class="t2" x="414" y="94" text-anchor="end">750</text>
+<path class="grid" d="M420 50H690"/>
+<text class="t2" x="414" y="54" text-anchor="end">1000</text>
+<text class="t2" x="420" y="228" text-anchor="middle">0%</text>
+<text class="t2" x="487.5" y="228" text-anchor="middle">25%</text>
+<text class="t2" x="555" y="228" text-anchor="middle">50%</text>
+<text class="t2" x="622.5" y="228" text-anchor="middle">75%</text>
+<text class="t2" x="690" y="228" text-anchor="middle">100%</text>
+<path class="axis" d="M420 210H690"/>
+<text class="t2" x="555" y="248" text-anchor="middle">cache hit ratio</text>
+<path class="s2" d="M420 50L690 210"/>
+<circle class="f2" cx="663" cy="194" r="5"/>
+<circle class="f2" cx="687.3" cy="208.4" r="5"/>
+<text class="t2" x="655" y="204" text-anchor="end">90%: 100</text>
+<text class="t2" x="694" y="174.4" text-anchor="end">99%: 10</text>
+</svg>
+<figcaption>A 10 ms edge and a 120 ms origin fetch behind it. Going from 90% to 99% halves an average latency users barely notice, but cuts origin load tenfold. The last few points of hit ratio are worth chasing for the origin, not for the average.</figcaption>
+</figure>
+
+The average also hides the misses: at 90%, the slowest tenth of requests still take 130 ms, so the 95th percentile has not improved at all.
 
 ### Anycast
 
@@ -259,23 +427,21 @@ sequenceDiagram
     API--xNAT: unsolicited packet to 198.51.100.7:2222 (no mapping, dropped)
 ```
 
-Because many hosts share each public IP and are told apart by port, a NAT gateway can run out of source ports for one busy destination. AWS allows about 55,000 simultaneous connections per public IP to each unique destination (IP, port, protocol); adding IPs to the gateway raises the limit. Symptoms of **port exhaustion** are intermittent connection failures to a single popular endpoint, such as an object store or a SaaS API.
+Many hosts share each public IP and are told apart by port, so a NAT gateway can run out of source ports for one busy destination. AWS allows about 55,000 simultaneous connections per public IP to each unique destination (IP, port, protocol); adding IPs to the gateway raises the limit. Symptoms of **port exhaustion** are intermittent connection failures to a single popular endpoint, such as an object store or a SaaS API.
 
-A **zonal** NAT gateway serves one Availability Zone, so resilient designs deploy one per zone with per-zone route tables. AWS's **regional NAT gateway** mode expands automatically to every zone where the VPC has workloads, uses a single ID in every route table, needs no public subnet, and supports up to 32 IPs per zone; it does not support private NAT (translation between private networks), which still requires zonal gateways. The general NAT and PAT mechanism is covered in [Routing & Switching](routing.html#nat-network-address-translation).
+A **zonal** NAT gateway serves one Availability Zone, so resilient designs deploy one per zone with per-zone route tables. AWS's **regional** mode (November 2025) spans every zone where the VPC has workloads behind a single ID, needs no public subnet, and supports up to 32 IPs per zone against 8 for a zonal gateway. Expansion into a new zone can take up to an hour, during which traffic crosses zones. It does not support private NAT (translation between private networks). The general NAT and PAT mechanism is covered in [Routing & Switching](routing.html#nat-network-address-translation).
 
 ### Egress Control and Cost
 
 Egress is a security and a cost concern as well as a connectivity one.
 
 - **Egress filtering.** Restricting *where* private workloads may connect (allow-listing domains through a firewall or proxy) limits data exfiltration and command-and-control traffic after a compromise. Managed options include AWS Network Firewall, Azure Firewall, and Google Cloud's Secure Web Proxy; this is a core element of [zero-trust](../cybersecurity/) designs.
-- **Explicit outbound by default.** Azure has retired implicit "default outbound access" for new networks: with API versions released after 31 March 2026, subnets in new VNets are private by default and need an explicit NAT Gateway, load balancer outbound rule, public IP, or firewall to reach the internet. Existing VNets are unchanged.
-- **Data processing and transfer charges.** Providers charge for traffic leaving the cloud and between zones and regions, but not for inbound traffic. In AWS us-east-1 a NAT gateway costs USD 0.045 per hour plus USD 0.045 per GB processed (a regional NAT gateway bills the hourly rate per zone it spans), and traffic between Availability Zones costs USD 0.01 per GB in each direction. Pulling container images or backups through NAT can therefore dominate a network bill; routing that traffic through private endpoints (below) removes the NAT processing charge.
+- **Explicit outbound by default.** Azure has ended implicit "default outbound access" for new networks: with API versions released after 31 March 2026, subnets in new VNets are private by default and need an explicit NAT Gateway, load balancer outbound rule, public IP, or firewall to reach the internet. Existing VNets are unchanged.
+- **Data processing and transfer charges.** Providers charge for traffic leaving the cloud and between zones and regions, but not for inbound traffic. In AWS us-east-1 (December 2026) a NAT gateway costs USD 0.045 per hour plus USD 0.045 per GB processed (a regional NAT gateway bills the hourly rate per zone it spans), and traffic between Availability Zones costs USD 0.01 per GB in each direction. Pulling 10 TB of container images and backups a month through NAT costs about USD 450 in processing alone, against USD 33 for the gateway itself. Sending object-storage traffic through a gateway endpoint (below) removes that charge.
 - **Public IPv4 charges.** AWS has billed every public IPv4 address, attached or idle, at USD 0.005 per hour since February 2024, which makes address-hungry designs visibly expensive and is a practical push toward IPv6.
 - **IPv6 egress.** IPv6 needs no address sharing, so no translation is required. An **egress-only internet gateway** keeps the "outbound allowed, inbound blocked" property for IPv6 without NAT. IPv6-only subnets can still reach IPv4-only services through **NAT64 and DNS64** on the NAT gateway.
 
 ## Service Networking
-
-The last layer connects services to each other, ideally without that traffic crossing the public internet.
 
 ### Private Service Endpoints
 
@@ -290,13 +456,13 @@ In a dynamic environment, clients find instances by *name*:
 
 - **DNS-based discovery.** The platform registers healthy instances under a service name and clients resolve it: Kubernetes cluster DNS, AWS Cloud Map, private DNS zones.
 - **Application-layer service networking.** **Amazon VPC Lattice** and similar services provide L7 routing, authentication, and authorisation between services across VPCs and accounts without peering or transit gateways.
-- **Service mesh.** A mesh (Istio, Linkerd, Cilium) moves discovery, load balancing, mutual TLS, retries, and traffic shifting out of application code into the data plane. The classic data plane is an Envoy **sidecar** per pod; **Istio ambient mode** (generally available since Istio 1.24, November 2024) replaces sidecars with a per-node proxy for L4 and mTLS plus optional per-namespace "waypoint" proxies for L7, which cuts resource overhead. AWS App Mesh reaches end of support on 30 September 2026; AWS directs users to ECS Service Connect or VPC Lattice.
+- **Service mesh.** A mesh (Istio, Linkerd, Cilium) moves discovery, load balancing, mutual TLS, retries, and traffic shifting out of application code into the data plane. The classic data plane is an Envoy **sidecar** per pod; **Istio ambient mode** (generally available since Istio 1.24, November 2024) replaces sidecars with a per-node proxy for L4 and mTLS plus optional per-namespace "waypoint" proxies for L7, which cuts resource overhead. AWS App Mesh reached end of support on 30 September 2026; AWS directs users to ECS Service Connect or VPC Lattice.
 
 How this plays out inside a cluster is covered in [Kubernetes networking](../kubernetes/fundamentals-networking.html).
 
 ## The Shared-Responsibility Model
 
-Moving to the cloud splits operational responsibility rather than removing it. The **shared-responsibility model** is the contract that says where the provider's duties end and yours begin, usually summarised as security *of* the cloud (provider) versus security *in* the cloud (customer). Most cloud breaches trace to customer misconfiguration, such as a storage bucket made public or a database in a public subnet, not to failures of the provider's infrastructure.
+The **shared-responsibility model** says where the provider's duties end and yours begin, usually summarised as security *of* the cloud (provider) against security *in* the cloud (customer).
 
 | Layer | IaaS (VMs, VPCs) | PaaS (managed DBs, app platforms) | SaaS |
 |-------|------------------|-----------------------------------|------|
@@ -308,15 +474,12 @@ Moving to the cloud splits operational responsibility rather than removing it. T
 | Hypervisor, physical network, SDN fabric | Provider | Provider | Provider |
 | Facilities, hardware, power | Provider | Provider | Provider |
 
-For networking, almost everything on this page falls on the customer side: VPC design, subnet placement, route tables, security groups, NACLs, and egress policy. The provider guarantees that the fabric works and that tenants are isolated from one another; you decide whether a database lands in a public subnet or a security group opens port 22 to `0.0.0.0/0`. Providers increasingly offer account-wide guardrails to catch such mistakes, such as **VPC Block Public Access** in AWS and Azure's private-by-default subnets, and **VPC flow logs** record accepted and rejected flows for audit and troubleshooting. The broader principles are covered in [Cybersecurity](../cybersecurity/) and [Cloud & Container Security](../cybersecurity/cloud-and-container-security.html).
+Almost everything on this page falls on the customer side. The provider guarantees that the fabric works and that tenants are isolated from one another; you decide whether a database lands in a public subnet or a security group opens port 22 to `0.0.0.0/0`. Providers increasingly offer account-wide guardrails to catch such mistakes, such as **VPC Block Public Access** in AWS and Azure's private-by-default subnets, and **VPC flow logs** record accepted and rejected flows for audit and troubleshooting. The broader principles are covered in [Cybersecurity](../cybersecurity/) and [Cloud & Container Security](../cybersecurity/cloud-and-container-security.html).
 
-## See Also
+## See also
 
-- [Layers & Addressing](fundamentals.html): CIDR subnetting that VPC plans depend on.
+- [AWS Networking](../aws/networking.html): the same ideas in one provider, with a packet-path lab.
 - [Routing & Switching](routing.html): longest-prefix match, NAT, and the BGP behind anycast.
-- [Performance, QoS & Security](performance-and-security.html): stateful inspection, firewalls, and flow telemetry.
-- [Modern & Future Networking](modern-architecture.html): the SDN foundations the cloud is built on.
-- [Programmable Networks](programmable-networks.html): SDN, NFV, and P4 in depth.
-- [AWS Networking](../aws/networking.html): VPC, Transit Gateway, Direct Connect, ELB, and CloudFront in practice.
-- [Kubernetes Networking](../kubernetes/fundamentals-networking.html): Services, Ingress, Gateway API, and network policies.
-- [Cybersecurity](../cybersecurity/): zero trust and the security side of shared responsibility.
+- [Performance, QoS & Security](performance-and-security.html): queueing, firewalls and flow telemetry.
+- [Programmable Networks](programmable-networks.html): the overlays and SDN the cloud is built on.
+- [Kubernetes Networking](../kubernetes/fundamentals-networking.html): Services, Ingress, Gateway API and network policies.

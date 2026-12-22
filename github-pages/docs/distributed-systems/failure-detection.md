@@ -1,11 +1,11 @@
 ---
 layout: docs
 title: "Distributed Systems: Failure Detection & Gossip"
-description: "Heartbeats, timeouts, phi-accrual detectors, gossip dissemination, Merkle-tree anti-entropy, SWIM and Lifeguard, and failure detection in production systems."
+description: "How a cluster decides that a node has died, spreads the news by gossip, and acts safely when the verdict is wrong."
 permalink: /docs/distributed-systems/failure-detection.html
 ---
 
-A distributed system cannot tell a node that has *crashed* apart from one that is merely *slow* or *unreachable*. A **failure detector** turns that uncertainty into something the system can act on: a suspicion that a process has failed. A **membership protocol** spreads those suspicions so that the cluster keeps a roughly consistent view of who is alive. This page covers the detectors, from fixed-timeout heartbeats to the phi-accrual detector used by Cassandra and Akka. It then covers the gossip mechanisms that spread their verdicts (epidemic dissemination, Merkle-tree anti-entropy, and SWIM with HashiCorp's Lifeguard extensions), and closes with how production systems such as Kubernetes, Raft and Redis Cluster detect failures and act on them safely.
+A distributed system cannot tell a node that has *crashed* from one that is merely *slow* or *unreachable*. A **failure detector** turns that uncertainty into something the system can act on, a suspicion, and a **membership protocol** spreads the suspicion so that the cluster keeps a roughly common view of who is alive. This page works from fixed timeouts through the phi-accrual detector, gossip, Merkle trees and SWIM to the defaults in Kubernetes, etcd, Cassandra and Redis, and ends with the part that matters most: how to act on a suspicion that may be wrong.
 
 ## Why Failure Detection Is Hard
 
@@ -41,16 +41,6 @@ The two pull against each other. Short timeouts catch crashes quickly but evict 
 | **$\Diamond$S** (Eventually Strong) | After some unknown time, some correct process is never suspected |
 
 $\Diamond$S, and the equivalent leader oracle $\Omega$, is the weakest detector that makes consensus solvable when a majority of processes are correct. This is why Raft and Paxos only need timeouts to work *eventually*, not a perfect oracle.
-
-```mermaid
-flowchart LR
-    Detector["Failure detector verdict"] --> Dead["Says 'dead'"]
-    Detector --> Alive["Says 'alive'"]
-    Dead -->|"node really dead"| TP["Correct detection"]
-    Dead -->|"node alive"| FP["False positive:<br/>accuracy violation"]
-    Alive -->|"node alive"| TN["Correct"]
-    Alive -->|"node really dead"| FN["Not yet detected:<br/>detection latency"]
-```
 
 ### Measuring a Detector
 
@@ -146,15 +136,51 @@ $$
 
 The exponential model ignores jitter, but it is much more forgiving. With one-second gossip, Cassandra's default `phi_convict_threshold` of 8 convicts after about $8 \times 2.303 \approx 18$ seconds of silence. Akka and Apache Pekko use the normal model, approximate $\Phi$ with a logistic function, and add an `acceptable-heartbeat-pause` to $\mu$ to absorb GC pauses.
 
-```mermaid
-flowchart LR
-    HB["Heartbeat<br/>arrivals"] --> Win["Sliding window of<br/>inter-arrival times"]
-    Win --> Fit["Estimate mean, std dev"]
-    Fit --> Phi["phi = -log10 P_later(t since last)"]
-    Phi --> Th{"phi >= threshold?"}
-    Th -->|yes| Susp["Suspect node"]
-    Th -->|no| OK["Treat as alive"]
-```
+<figure class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-label="Suspicion level phi against silence for three fitted models.">
+  <path class="grid" d="M60 270L690 270"/>
+  <text class="t2" x="52" y="274" text-anchor="end">0</text>
+  <path class="grid" d="M60 221.2L690 221.2"/>
+  <text class="t2" x="52" y="225.2" text-anchor="end">2</text>
+  <path class="grid" d="M60 172.4L690 172.4"/>
+  <text class="t2" x="52" y="176.4" text-anchor="end">4</text>
+  <path class="grid" d="M60 123.6L690 123.6"/>
+  <text class="t2" x="52" y="127.6" text-anchor="end">6</text>
+  <path class="grid" d="M60 74.8L690 74.8"/>
+  <text class="t2" x="52" y="78.8" text-anchor="end">8</text>
+  <path class="grid" d="M60 26L690 26"/>
+  <text class="t2" x="52" y="30" text-anchor="end">10</text>
+  <text class="t2" x="60" y="288" text-anchor="middle">0</text>
+  <text class="t2" x="123" y="288" text-anchor="middle">2</text>
+  <text class="t2" x="186" y="288" text-anchor="middle">4</text>
+  <text class="t2" x="249" y="288" text-anchor="middle">6</text>
+  <text class="t2" x="312" y="288" text-anchor="middle">8</text>
+  <text class="t2" x="375" y="288" text-anchor="middle">10</text>
+  <text class="t2" x="438" y="288" text-anchor="middle">12</text>
+  <text class="t2" x="501" y="288" text-anchor="middle">14</text>
+  <text class="t2" x="564" y="288" text-anchor="middle">16</text>
+  <text class="t2" x="627" y="288" text-anchor="middle">18</text>
+  <text class="t2" x="690" y="288" text-anchor="middle">20</text>
+  <path class="axis" d="M60 270L690 270"/>
+  <text class="t2" x="375" y="312" text-anchor="middle">time since the last heartbeat (s); heartbeats normally arrive every 1 s</text>
+  <text class="t2" x="8" y="14">suspicion φ</text>
+  <path class="s1" d="M60.0 270.0L60.3 270.0L60.6 270.0L61.0 270.0L61.3 270.0L61.6 270.0L61.9 270.0L62.3 270.0L62.6 270.0L62.9 270.0L63.2 270.0L63.5 270.0L63.9 270.0L64.2 270.0L64.5 270.0L64.8 270.0L65.2 270.0L65.5 270.0L65.8 270.0L66.1 270.0L66.4 270.0L66.8 270.0L67.1 270.0L67.4 270.0L67.7 270.0L68.1 270.0L68.4 270.0L68.7 270.0L69.0 270.0L69.3 270.0L69.7 270.0L70.0 270.0L70.3 270.0L70.6 270.0L71.0 270.0L71.3 270.0L71.6 270.0L71.9 270.0L72.2 270.0L72.6 270.0L72.9 270.0L73.2 270.0L73.5 270.0L73.9 270.0L74.2 270.0L74.5 270.0L74.8 270.0L75.1 270.0L75.5 270.0L75.8 270.0L76.1 270.0L76.4 270.0L76.7 270.0L77.1 270.0L77.4 270.0L77.7 270.0L78.0 270.0L78.4 270.0L78.7 270.0L79.0 270.0L79.3 270.0L79.6 270.0L80.0 270.0L80.3 270.0L80.6 270.0L80.9 270.0L81.3 270.0L81.6 270.0L81.9 270.0L82.2 270.0L82.5 270.0L82.9 270.0L83.2 270.0L83.5 269.9L83.8 269.9L84.2 269.9L84.5 269.9L84.8 269.8L85.1 269.8L85.4 269.7L85.8 269.6L86.1 269.5L86.4 269.4L86.7 269.3L87.1 269.1L87.4 268.9L87.7 268.7L88.0 268.5L88.3 268.2L88.7 267.8L89.0 267.5L89.3 267.0L89.6 266.6L90.0 266.0L90.3 265.4L90.6 264.8L90.9 264.1L91.2 263.3L91.6 262.5L91.9 261.6L92.2 260.6L92.5 259.5L92.9 258.4L93.2 257.1L93.5 255.8L93.8 254.5L94.1 253.0L94.5 251.4L94.8 249.8L95.1 248.0L95.4 246.2L95.8 244.3L96.1 242.3L96.4 240.2L96.7 238.0L97.0 235.7L97.4 233.3L97.7 230.8L98.0 228.2L98.3 225.5L98.7 222.7L99.0 219.9L99.3 216.9L99.6 213.8L99.9 210.6L100.3 207.3L100.6 203.9L100.9 200.4L101.2 196.8L101.6 193.1L101.9 189.3L102.2 185.4L102.5 181.4L102.8 177.3L103.2 173.1L103.5 168.8L103.8 164.3L104.1 159.8L104.5 155.2L104.8 150.4L105.1 145.6L105.4 140.6L105.7 135.5L106.1 130.4L106.4 125.1L106.7 119.7L107.0 114.2L107.4 108.6L107.7 102.9L108.0 97.1L108.3 91.2L108.6 85.1L109.0 79.0L109.3 72.7L109.6 66.4L109.9 59.9L110.2 53.4L110.6 46.7L110.9 39.9L111.2 33.0L111.5 26.0"/>
+  <circle class="f1" cx="109.178" cy="74.8" r="5"/>
+  <path class="s3" d="M60.0 269.8L60.8 269.7L61.6 269.7L62.5 269.6L63.3 269.6L64.1 269.6L64.9 269.5L65.8 269.4L66.6 269.4L67.4 269.3L68.2 269.2L69.1 269.2L69.9 269.1L70.7 269.0L71.5 268.9L72.3 268.7L73.2 268.6L74.0 268.5L74.8 268.3L75.6 268.2L76.5 268.0L77.3 267.9L78.1 267.7L78.9 267.5L79.8 267.3L80.6 267.0L81.4 266.8L82.2 266.5L83.0 266.3L83.9 266.0L84.7 265.7L85.5 265.4L86.3 265.1L87.2 264.7L88.0 264.4L88.8 264.0L89.6 263.6L90.5 263.2L91.3 262.8L92.1 262.3L92.9 261.9L93.7 261.4L94.6 260.9L95.4 260.4L96.2 259.8L97.0 259.2L97.9 258.7L98.7 258.1L99.5 257.4L100.3 256.8L101.2 256.1L102.0 255.4L102.8 254.7L103.6 254.0L104.4 253.2L105.3 252.5L106.1 251.7L106.9 250.8L107.7 250.0L108.6 249.1L109.4 248.2L110.2 247.3L111.0 246.4L111.9 245.4L112.7 244.4L113.5 243.4L114.3 242.4L115.1 241.3L116.0 240.2L116.8 239.1L117.6 238.0L118.4 236.8L119.3 235.6L120.1 234.4L120.9 233.2L121.7 231.9L122.6 230.6L123.4 229.3L124.2 228.0L125.0 226.6L125.8 225.2L126.7 223.8L127.5 222.4L128.3 220.9L129.1 219.4L130.0 217.9L130.8 216.3L131.6 214.8L132.4 213.2L133.3 211.5L134.1 209.9L134.9 208.2L135.7 206.5L136.5 204.8L137.4 203.0L138.2 201.2L139.0 199.4L139.8 197.6L140.7 195.7L141.5 193.8L142.3 191.9L143.1 189.9L144.0 187.9L144.8 185.9L145.6 183.9L146.4 181.9L147.2 179.8L148.1 177.7L148.9 175.5L149.7 173.4L150.5 171.2L151.4 168.9L152.2 166.7L153.0 164.4L153.8 162.1L154.7 159.8L155.5 157.4L156.3 155.0L157.1 152.6L157.9 150.2L158.8 147.7L159.6 145.2L160.4 142.7L161.2 140.1L162.1 137.6L162.9 134.9L163.7 132.3L164.5 129.6L165.4 127.0L166.2 124.2L167.0 121.5L167.8 118.7L168.6 115.9L169.5 113.1L170.3 110.2L171.1 107.3L171.9 104.4L172.8 101.5L173.6 98.5L174.4 95.5L175.2 92.5L176.1 89.4L176.9 86.3L177.7 83.2L178.5 80.1L179.3 76.9L180.2 73.7L181.0 70.5L181.8 67.2L182.6 64.0L183.5 60.6L184.3 57.3L185.1 53.9L185.9 50.5L186.8 47.1L187.6 43.7L188.4 40.2L189.2 36.7L190.0 33.2L190.9 29.6L191.7 26.0"/>
+  <circle class="f3" cx="179.889" cy="74.8" r="5"/>
+  <path class="s4" d="M60.0 270.0L60.9 270.0L61.8 270.0L62.7 270.0L63.7 270.0L64.6 270.0L65.5 270.0L66.4 270.0L67.3 270.0L68.2 270.0L69.1 270.0L70.0 270.0L71.0 270.0L71.9 270.0L72.8 270.0L73.7 270.0L74.6 270.0L75.5 270.0L76.4 270.0L77.3 270.0L78.3 270.0L79.2 270.0L80.1 270.0L81.0 270.0L81.9 270.0L82.8 270.0L83.7 270.0L84.6 270.0L85.6 270.0L86.5 270.0L87.4 270.0L88.3 270.0L89.2 270.0L90.1 270.0L91.0 270.0L91.9 270.0L92.9 270.0L93.8 270.0L94.7 270.0L95.6 270.0L96.5 270.0L97.4 270.0L98.3 270.0L99.2 270.0L100.2 270.0L101.1 270.0L102.0 270.0L102.9 270.0L103.8 270.0L104.7 270.0L105.6 270.0L106.5 270.0L107.5 270.0L108.4 270.0L109.3 270.0L110.2 270.0L111.1 270.0L112.0 270.0L112.9 270.0L113.9 270.0L114.8 270.0L115.7 270.0L116.6 270.0L117.5 270.0L118.4 270.0L119.3 270.0L120.2 270.0L121.2 270.0L122.1 270.0L123.0 270.0L123.9 270.0L124.8 270.0L125.7 270.0L126.6 270.0L127.5 270.0L128.5 270.0L129.4 270.0L130.3 270.0L131.2 270.0L132.1 270.0L133.0 270.0L133.9 270.0L134.8 270.0L135.8 270.0L136.7 270.0L137.6 270.0L138.5 270.0L139.4 270.0L140.3 270.0L141.2 270.0L142.1 270.0L143.1 270.0L144.0 270.0L144.9 270.0L145.8 270.0L146.7 270.0L147.6 270.0L148.5 270.0L149.4 270.0L150.4 270.0L151.3 270.0L152.2 270.0L153.1 270.0L154.0 270.0L154.9 270.0L155.8 270.0L156.8 270.0L157.7 270.0L158.6 270.0L159.5 270.0L160.4 270.0L161.3 270.0L162.2 270.0L163.1 270.0L164.1 270.0L165.0 270.0L165.9 270.0L166.8 270.0L167.7 270.0L168.6 270.0L169.5 270.0L170.4 270.0L171.4 270.0L172.3 270.0L173.2 270.0L174.1 270.0L175.0 270.0L175.9 270.0L176.8 270.0L177.7 270.0L178.7 269.9L179.6 269.8L180.5 269.6L181.4 269.2L182.3 268.6L183.2 267.8L184.1 266.6L185.0 264.9L186.0 262.8L186.9 260.1L187.8 256.7L188.7 252.7L189.6 248.0L190.5 242.6L191.4 236.5L192.3 229.5L193.3 221.8L194.2 213.3L195.1 203.9L196.0 193.8L196.9 182.8L197.8 170.9L198.7 158.3L199.6 144.7L200.6 130.4L201.5 115.1L202.4 99.0L203.3 82.1L204.2 64.2L205.1 45.6L206.0 26.0"/>
+  <circle class="f4" cx="203.678" cy="74.8" r="5"/>
+  <path class="s2" d="M60.0 270.0L63.9 268.7L67.9 267.4L71.8 266.0L75.8 264.7L79.7 263.4L83.6 262.1L87.6 260.7L91.5 259.4L95.4 258.1L99.4 256.8L103.3 255.4L107.2 254.1L111.2 252.8L115.1 251.5L119.1 250.1L123.0 248.8L126.9 247.5L130.9 246.2L134.8 244.8L138.8 243.5L142.7 242.2L146.6 240.9L150.6 239.5L154.5 238.2L158.4 236.9L162.4 235.6L166.3 234.2L170.2 232.9L174.2 231.6L178.1 230.3L182.1 228.9L186.0 227.6L189.9 226.3L193.9 225.0L197.8 223.6L201.8 222.3L205.7 221.0L209.6 219.7L213.6 218.3L217.5 217.0L221.4 215.7L225.4 214.4L229.3 213.0L233.2 211.7L237.2 210.4L241.1 209.1L245.1 207.7L249.0 206.4L252.9 205.1L256.9 203.8L260.8 202.4L264.8 201.1L268.7 199.8L272.6 198.5L276.6 197.1L280.5 195.8L284.4 194.5L288.4 193.2L292.3 191.8L296.2 190.5L300.2 189.2L304.1 187.9L308.1 186.6L312.0 185.2L315.9 183.9L319.9 182.6L323.8 181.3L327.8 179.9L331.7 178.6L335.6 177.3L339.6 176.0L343.5 174.6L347.4 173.3L351.4 172.0L355.3 170.7L359.2 169.3L363.2 168.0L367.1 166.7L371.1 165.4L375.0 164.0L378.9 162.7L382.9 161.4L386.8 160.1L390.8 158.7L394.7 157.4L398.6 156.1L402.6 154.8L406.5 153.4L410.4 152.1L414.4 150.8L418.3 149.5L422.2 148.1L426.2 146.8L430.1 145.5L434.1 144.2L438.0 142.8L441.9 141.5L445.9 140.2L449.8 138.9L453.8 137.5L457.7 136.2L461.6 134.9L465.6 133.6L469.5 132.2L473.4 130.9L477.4 129.6L481.3 128.3L485.2 126.9L489.2 125.6L493.1 124.3L497.1 123.0L501.0 121.6L504.9 120.3L508.9 119.0L512.8 117.7L516.8 116.3L520.7 115.0L524.6 113.7L528.6 112.4L532.5 111.0L536.4 109.7L540.4 108.4L544.3 107.1L548.2 105.7L552.2 104.4L556.1 103.1L560.1 101.8L564.0 100.5L567.9 99.1L571.9 97.8L575.8 96.5L579.8 95.2L583.7 93.8L587.6 92.5L591.6 91.2L595.5 89.9L599.4 88.5L603.4 87.2L607.3 85.9L611.2 84.6L615.2 83.2L619.1 81.9L623.1 80.6L627.0 79.3L630.9 77.9L634.9 76.6L638.8 75.3L642.8 74.0L646.7 72.6L650.6 71.3L654.6 70.0L658.5 68.7L662.4 67.3L666.4 66.0L670.3 64.7L674.2 63.4L678.2 62.0L682.1 60.7L686.1 59.4L690.0 58.1"/>
+  <circle class="f2" cx="640.251" cy="74.8" r="5"/>
+  <path class="edge dash" d="M60 74.8L690 74.8"/>
+  <text class="t2" x="375" y="67.8" text-anchor="middle">threshold 8</text>
+  <text class="t2" x="113.55" y="108.96">σ = 0.1 s</text>
+  <text class="t2" x="141.9" y="209">σ = 0.5 s</text>
+  <text class="t2" x="209.625" y="133.36">σ = 0.1 s + 3 s pause</text>
+  <text class="t2" x="469.5" y="157.76">exponential (Cassandra)</text>
+</svg>
+<figcaption>Four detectors watching the same 1 s heartbeat. Under the normal model a threshold of 8 convicts after 1.56 s if the link is steady (σ = 0.1 s) and after 3.8 s if it is jittery (σ = 0.5 s). A 3 s pause allowance shifts the curve right without flattening it. Cassandra’s exponential model waits 18.4 s.</figcaption>
+</figure>
 
 ### Worked Example
 
@@ -219,15 +245,9 @@ $$
 
 Growth is slow at first, very fast in the middle, and slows again as almost everyone has heard. With one push per node per round, the number of rounds needed to inform everyone is $\log_2 N + \ln N + O(1)$ with high probability (Pittel, 1987). For $N = 10{,}000$ that is about 23 rounds. **Push-pull** gossip finishes in $\log_3 N + O(\log \log N)$ rounds (Karp, Schindelhauer, Shenker and Vöcking, 2000). Either way, latency grows **logarithmically** while each node's load stays **constant**. This is why gossip is used for membership in large clusters.
 
-```mermaid
-xychart-beta
-    title "Informed nodes per round (N = 1000, push, fanout 1)"
-    x-axis "Round" [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
-    y-axis "Informed nodes" 0 --> 1000
-    line [1, 2, 4, 8, 16, 32, 62, 120, 226, 401, 641, 871, 983, 1000, 1000]
-```
+{% include lab.html id="gossip" title="How a rumour spreads" caption="Each round every node contacts random peers. Compare push with pull: push races ahead at first and then wastes messages on nodes that already know, pull is slow to start and quick to finish, and push-pull gets both. Raise the loss to 50% and the spread still succeeds, only later. Click any node to start a rumour there." %}
 
-The curve is the deterministic approximation above with $b = 1$, which saturates after about 13 rounds. Real runs are randomized: reaching the last few stragglers takes the extra $\ln N$ term, so about 17 rounds for $N = 1000$.
+The two terms in $\log_2 N + \ln N$ are visible in the lab. The first is the doubling phase. The second is the tail, in which every remaining node has to wait until somebody happens to pick it, and that costs about as many rounds again. For $N = 1024$ the formula gives 16.9 rounds and a simulation averages 18.
 
 ### Gossip Styles
 
@@ -248,7 +268,11 @@ Demers et al. (1987) described two complementary modes:
 import random
 
 class GossipNode:
-    """Push-pull anti-entropy over a versioned key-value map (LWW by version)."""
+    """Push-pull anti-entropy over a versioned key-value map.
+
+    Each key must have a single writer (in a membership table, the node it
+    describes). Two writers could issue the same version and never converge.
+    """
     def __init__(self, node_id):
         self.node_id = node_id
         self.peers = []                           # other GossipNode objects
@@ -296,19 +320,59 @@ $$
 
 Here $H$ is a collision-resistant hash function and $\|$ denotes concatenation. Leaves must cover **fixed key ranges** agreed by both replicas. If leaves were simply "the i-th key in sorted order," one inserted key would shift every later leaf and make the whole tree look different.
 
-```mermaid
-flowchart TD
-    Root["root = H(A || B)"] --> A["A = H(L1 || L2)"]
-    Root --> B["B = H(L3 || L4)"]
-    A --> L1["L1: range 0"]
-    A --> L2["L2: range 1"]
-    B --> L3["L3: range 2 (differs)"]
-    B --> L4["L4: range 3"]
-    classDef diff stroke-width:3px,stroke-dasharray:4 3
-    class Root,B,L3 diff
-```
-
-The dashed nodes are the only ones that differ between the two replicas. The comparison descends only along that path, and only range 2 is streamed.
+<figure class="fig">
+<svg viewBox="0 0 720 300" role="img" aria-label="A Merkle tree over eight key ranges. One range differs, so only the four hashes on the path from the root to it differ.">
+  <path class="edge" d="M360 49L190 85"/>
+  <path class="s2" d="M360 49L530 85"/>
+  <path class="edge" d="M190 115L105 151"/>
+  <path class="edge" d="M190 115L275 151"/>
+  <path class="s2" d="M530 115L445 151"/>
+  <path class="edge" d="M530 115L615 151"/>
+  <path class="edge" d="M105 181L62 217"/>
+  <path class="edge" d="M105 181L148 217"/>
+  <path class="edge" d="M275 181L232 217"/>
+  <path class="edge" d="M275 181L318 217"/>
+  <path class="edge" d="M445 181L402 217"/>
+  <path class="s2" d="M445 181L488 217"/>
+  <path class="edge" d="M615 181L572 217"/>
+  <path class="edge" d="M615 181L658 217"/>
+  <rect class="w2" x="320" y="19" width="80" height="30" rx="4"/>
+  <text class="t2" x="360" y="39" text-anchor="middle">root ≠</text>
+  <rect class="w3" x="154" y="85" width="72" height="30" rx="4"/>
+  <text class="t2" x="190" y="105" text-anchor="middle">hash =</text>
+  <rect class="w2" x="494" y="85" width="72" height="30" rx="4"/>
+  <text class="t2" x="530" y="105" text-anchor="middle">hash ≠</text>
+  <rect class="box" x="73" y="151" width="64" height="30" rx="4"/>
+  <text class="t2" x="105" y="171" text-anchor="middle">hash</text>
+  <rect class="box" x="243" y="151" width="64" height="30" rx="4"/>
+  <text class="t2" x="275" y="171" text-anchor="middle">hash</text>
+  <rect class="w2" x="413" y="151" width="64" height="30" rx="4"/>
+  <text class="t2" x="445" y="171" text-anchor="middle">hash ≠</text>
+  <rect class="w3" x="583" y="151" width="64" height="30" rx="4"/>
+  <text class="t2" x="615" y="171" text-anchor="middle">hash =</text>
+  <rect class="box" x="32" y="217" width="60" height="30" rx="4"/>
+  <text class="t2" x="62" y="237" text-anchor="middle">range 0</text>
+  <rect class="box" x="118" y="217" width="60" height="30" rx="4"/>
+  <text class="t2" x="148" y="237" text-anchor="middle">range 1</text>
+  <rect class="box" x="202" y="217" width="60" height="30" rx="4"/>
+  <text class="t2" x="232" y="237" text-anchor="middle">range 2</text>
+  <rect class="box" x="288" y="217" width="60" height="30" rx="4"/>
+  <text class="t2" x="318" y="237" text-anchor="middle">range 3</text>
+  <rect class="w3" x="372" y="217" width="60" height="30" rx="4"/>
+  <text class="t2" x="402" y="237" text-anchor="middle">range 4 =</text>
+  <rect class="w2" x="458" y="217" width="60" height="30" rx="4"/>
+  <text class="t2" x="488" y="237" text-anchor="middle">range 5 ≠</text>
+  <rect class="box" x="542" y="217" width="60" height="30" rx="4"/>
+  <text class="t2" x="572" y="237" text-anchor="middle">range 6</text>
+  <rect class="box" x="628" y="217" width="60" height="30" rx="4"/>
+  <text class="t2" x="658" y="237" text-anchor="middle">range 7</text>
+  <text class="t2" x="488" y="266" text-anchor="middle">stream only these keys</text>
+  <text class="t2" x="10" y="290">≠ differs: descend</text>
+  <text class="t2" x="150" y="290">= matches: skip the subtree</text>
+  <text class="t2" x="340" y="290">grey: never compared</text>
+</svg>
+<figcaption>Comparing two replicas that differ in one of eight ranges. Seven hash comparisons locate it. With a million ranges the same search takes 41 (the root plus two per level), against a million for a flat list of hashes.</figcaption>
+</figure>
 
 ### Reconciliation Walk
 
@@ -427,7 +491,7 @@ def should_apply(local, incoming):
         return True
     (ls, li), (s, i) = local, incoming
     if ls == "dead":
-        return False                      # dead is final
+        return False                      # final here; memberlist lets a newer "alive" revive it
     if s == "dead":
         return True
     if s == "alive":
@@ -452,7 +516,7 @@ SWIM assumes that the node doing the probing is healthy. In practice a prober th
 | **Local Health Aware Suspicion** | The suspicion timeout starts long and shrinks logarithmically as *independent* members confirm the suspicion. A single possibly-sick accuser cannot convict quickly. |
 | **Buddy System** | A prober tells a suspected target directly in its `PING` that it is suspected, so the target can refute immediately rather than waiting for gossip to reach it. |
 
-The paper reports false positives reduced by more than 50x in controlled tests, with little change in detection time for real failures.
+In the paper's controlled tests, with a suspicion timeout tuned to match plain SWIM's median detection time, false positives fell by more than 50x and the 99th-percentile detection time rose by under 10%.
 
 ## Failure Detection in Production
 
@@ -461,7 +525,7 @@ The paper reports false positives reduced by more than 50x in controlled tests, 
 | **Raft (etcd, Consul, KRaft)** | Leader heartbeats; a follower whose randomized election timeout expires starts an election | etcd: 100 ms heartbeat, 1000 ms election timeout. PreVote and CheckQuorum limit disruption from nodes on the wrong side of a partition. See [Raft](consensus-and-coordination.html#raft). |
 | **Kubernetes nodes** | The kubelet renews a `Lease` object in `kube-node-lease` (every 10 s); the node lifecycle controller marks the node `NotReady` after `node-monitor-grace-period` | The grace period default rose from 40 s to 50 s in v1.32. Pods are then evicted through taint-based eviction (`not-ready`/`unreachable` taints, 300 s default toleration). |
 | **Kubernetes pods** | Pull probes: liveness (restart), readiness (remove from endpoints), startup (delay the other two) | A liveness probe that checks dependencies can cause cascading restarts. Keep it local. See [Health Checks](resilience-patterns.html#health-checks). |
-| **Cassandra** | Gossip every second with heartbeat versions, plus exponential phi-accrual | `phi_convict_threshold` defaults to 8. In Cassandra 6.0 (pre-GA in 2026), topology and schema move from gossip to Transactional Cluster Metadata, a linearized log, while gossip remains for liveness. |
+| **Cassandra** | Gossip every second with heartbeat versions, plus exponential phi-accrual | `phi_convict_threshold` defaults to 8. In Cassandra 6.0 (not yet generally available in December 2026), topology and schema move from gossip to Transactional Cluster Metadata, a linearized log, while gossip remains for liveness. |
 | **Akka / Apache Pekko Cluster** | Normal-model phi-accrual with heartbeats sent to a subset of neighbours; gossip for membership | Threshold 8, plus `acceptable-heartbeat-pause` for GC. |
 | **Consul, Nomad, Serf** | SWIM + Lifeguard via `memberlist` | Separate LAN and WAN gossip pools with different timing profiles. |
 | **Redis Cluster** | Each node pings peers over the cluster bus; a peer silent past `cluster-node-timeout` is flagged `PFAIL` locally | `PFAIL` becomes `FAIL` once a majority of primaries report it. A replica of the failed primary is then promoted. |
@@ -475,36 +539,16 @@ A suspicion can always be wrong. Whatever the system does next, such as promotin
 - **STONITH** ("shoot the other node in the head") powers off or isolates a suspected node through an out-of-band channel before failing over, as in Pacemaker clusters.
 - **Quorum-based decisions** mean no single observer's opinion is enough. Redis's `PFAIL`-to-`FAIL` promotion, Lifeguard's independent confirmations, and Raft's majority votes all apply this principle.
 
-## Putting It Together
+A membership view is an input to consensus, not a replacement for it. Protocols like [Raft and Paxos](consensus-and-coordination.html) use timeouts only for liveness, and their safety never depends on a failure detector being right.
 
-```mermaid
-flowchart TD
-    Probe["Probing / heartbeats<br/>SWIM direct + indirect, leases"] --> Conf["Suspicion level<br/>phi-accrual or suspect state + incarnations"]
-    Conf --> Diss["Gossip dissemination<br/>piggybacked, O(log N) rounds"]
-    Diss --> AE["Anti-entropy + Merkle trees<br/>convergence safety net"]
-    AE --> View["Membership view<br/>(eventually consistent)"]
-    View --> Act["Actions, fenced and quorum-checked<br/>leader election, failover, rebalancing"]
-```
+## See also
 
-- **Probing** with indirect checks keeps accuracy acceptable on lossy networks.
-- **Accrual or suspicion** turns noisy timing into a graded, refutable signal rather than a brittle yes/no.
-- **Gossip** spreads the resulting membership changes in $O(\log N)$ rounds at constant cost per node.
-- **Anti-entropy** ensures replicas converge even when rumours are lost, transferring only the differences.
-- **Fencing and quorums** keep the actions that follow safe when the detector is wrong.
+- [Consensus & Coordination](consensus-and-coordination.html): FLP, quorums, and how Raft uses timeouts only for liveness
+- [Resilience Patterns](resilience-patterns.html): health checks, circuit breakers, distributed locks and fencing
+- [Service Discovery](service-discovery.html): turning a membership view into routable endpoints
+- [Distributed Systems Theory](../advanced/distributed-systems-theory/#failure-detectors): formal detector classes and reductions
 
-The membership view this produces is an input to consensus, not a replacement for it. Protocols like [Raft and Paxos](consensus-and-coordination.html) use timeouts only for liveness, and their safety never depends on a failure detector being right.
-
-## See Also
-
-- **[Distributed Systems Hub](./)**: section index
-- **[Consensus & Coordination](consensus-and-coordination.html)**: FLP, quorums, and how Raft uses timeouts for leader election
-- **[Resilience Patterns](resilience-patterns.html)**: health checks, circuit breakers, distributed locks and fencing
-- **[Service Discovery](service-discovery.html)**: turning a membership view into routable endpoints
-- **[Distributed Systems Theory](../advanced/distributed-systems-theory/#failure-detectors)**: formal failure-detector classes and reductions
-- **[Kubernetes](../technology/kubernetes/)**: node leases and liveness, readiness and startup probes
-- **[Networking](../technology/networking/)**: RTT, jitter, and the timing assumptions detectors depend on
-
-### Foundational Papers
+### References
 
 - Demers et al., *Epidemic Algorithms for Replicated Database Maintenance* (1987)
 - Pittel, *On Spreading a Rumor* (1987)

@@ -1,15 +1,13 @@
 ---
 layout: docs
 title: "Database Design: ORMs & Data-Access Patterns"
-description: "Object-relational mapping: the impedance mismatch, Active Record vs. Data Mapper, sessions and the unit of work, lazy vs. eager loading and the N+1 problem, transactions and optimistic locking, and when to drop to SQL."
+description: "What an object-relational mapper does for you, what it hides, and how to keep control of the SQL it runs."
 permalink: /docs/technology/database-design/orm-patterns.html
 ---
 
-<p><a href="./">&larr; Database Design</a></p>
+An **object-relational mapper (ORM)** translates between an application's objects, such as a `Customer` holding a list of `Order`s, and flat tables joined by keys. It generates SQL from method calls and tracks changes to loaded objects so it can write them back. The convenience is real, and so is the main hazard: ordinary-looking attribute access can run a query, and nothing on the page says so. After reading this you should be able to predict the SQL behind a piece of ORM code, spot the N+1 pattern, pick a loading strategy, and know when to write the query yourself.
 
-# ORMs & Data-Access Patterns
-
-An **object-relational mapper (ORM)** translates between an application's object model — a `Customer` holding a list of `Order`s — and a relational schema of flat tables joined by keys. It maps classes to tables and rows to objects, generates SQL from method calls or a query API, and tracks changes to loaded objects so it can write them back. This page covers the structural mismatch ORMs bridge, the two main ORM architectures, loading strategies and the N+1 problem, transactions and concurrency control through an ORM, and when to bypass the ORM for SQL. Python examples use SQLAlchemy 2.x-style APIs and Django; JavaScript/TypeScript examples use Prisma, Drizzle, and Sequelize.
+Python examples use SQLAlchemy 2.x and Django; TypeScript examples use Prisma 7, Drizzle, and Sequelize 6.
 
 ## What an ORM Provides
 
@@ -34,8 +32,6 @@ customers = session.scalars(
 | **Portability** across PostgreSQL, MySQL, SQLite, SQL Server | Lowest-common-denominator features unless you opt into dialect extensions |
 | **Typed models** that integrate with IDEs and type checkers | A second schema definition that must stay in sync with the database ([migrations](schema-evolution-and-migrations.html)) |
 
-The rest of this page is about getting the benefits without paying the hidden costs.
-
 ## The Object-Relational Impedance Mismatch
 
 The object and relational models were designed under different assumptions. Each gap requires an explicit mapping decision:
@@ -59,6 +55,63 @@ Suppose `Employee` has subtypes `Manager` and `Engineer`. There are three standa
 | **Single-table** (STI) | One table, all columns, a discriminator | No joins | Subtype columns must be nullable, so `NOT NULL` cannot be enforced per subtype |
 | **Joined-table** (class-table) | Base table + one per subtype, sharing the key | Join per subtype read | Normalized and constrainable; polymorphic queries join several tables |
 | **Concrete-table** | One independent table per concrete class | "All employees" needs a `UNION` | No shared key space; foreign keys to "any employee" are impossible |
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 318" role="img" aria-label="Table layouts for Employee with subtypes Manager and Engineer under single-table, joined-table and concrete-table mapping.">
+  <text x="12" y="20" class="th">Single table</text>
+  <rect class="hot" x="12" y="32" width="200" height="26" rx="3"/>
+  <text x="20" y="50" class="tm">employees</text>
+  <rect class="box" x="12" y="58" width="200" height="24" rx="0"/>
+  <text x="20" y="75" class="tm">id</text>
+  <rect class="box" x="12" y="82" width="200" height="24" rx="0"/>
+  <text x="20" y="99" class="tm">type</text>
+  <rect class="box" x="12" y="106" width="200" height="24" rx="0"/>
+  <text x="20" y="123" class="tm">name</text>
+  <rect class="w2" x="12" y="130" width="200" height="24" rx="0"/>
+  <text x="20" y="147" class="tm">reports_to ?</text>
+  <rect class="w2" x="12" y="154" width="200" height="24" rx="0"/>
+  <text x="20" y="171" class="tm">language ?</text>
+  <text x="260" y="20" class="th">Joined table</text>
+  <rect class="hot" x="260" y="32" width="200" height="26" rx="3"/>
+  <text x="268" y="50" class="tm">employees</text>
+  <rect class="box" x="260" y="58" width="200" height="24" rx="0"/>
+  <text x="268" y="75" class="tm">id</text>
+  <rect class="box" x="260" y="82" width="200" height="24" rx="0"/>
+  <text x="268" y="99" class="tm">type</text>
+  <rect class="box" x="260" y="106" width="200" height="24" rx="0"/>
+  <text x="268" y="123" class="tm">name</text>
+  <rect class="hot" x="260" y="150" width="200" height="26" rx="3"/>
+  <text x="268" y="168" class="tm">managers</text>
+  <rect class="box" x="260" y="176" width="200" height="24" rx="0"/>
+  <text x="268" y="193" class="tm">id → employees</text>
+  <rect class="box" x="260" y="200" width="200" height="24" rx="0"/>
+  <text x="268" y="217" class="tm">reports_to</text>
+  <rect class="hot" x="260" y="238" width="200" height="26" rx="3"/>
+  <text x="268" y="256" class="tm">engineers</text>
+  <rect class="box" x="260" y="264" width="200" height="24" rx="0"/>
+  <text x="268" y="281" class="tm">id → employees</text>
+  <rect class="box" x="260" y="288" width="200" height="24" rx="0"/>
+  <text x="268" y="305" class="tm">language</text>
+  <text x="508" y="20" class="th">Concrete table</text>
+  <rect class="hot" x="508" y="32" width="200" height="26" rx="3"/>
+  <text x="516" y="50" class="tm">managers</text>
+  <rect class="box" x="508" y="58" width="200" height="24" rx="0"/>
+  <text x="516" y="75" class="tm">id</text>
+  <rect class="box" x="508" y="82" width="200" height="24" rx="0"/>
+  <text x="516" y="99" class="tm">name</text>
+  <rect class="box" x="508" y="106" width="200" height="24" rx="0"/>
+  <text x="516" y="123" class="tm">reports_to</text>
+  <rect class="hot" x="508" y="150" width="200" height="26" rx="3"/>
+  <text x="516" y="168" class="tm">engineers</text>
+  <rect class="box" x="508" y="176" width="200" height="24" rx="0"/>
+  <text x="516" y="193" class="tm">id</text>
+  <rect class="box" x="508" y="200" width="200" height="24" rx="0"/>
+  <text x="516" y="217" class="tm">name</text>
+  <rect class="box" x="508" y="224" width="200" height="24" rx="0"/>
+  <text x="516" y="241" class="tm">language</text>
+</svg>
+<figcaption>One class hierarchy, three schemas. Shaded columns with a question mark must be nullable, because rows of the other subtype have no value for them. Only the joined layout has both a shared <code>employees</code> key and <code>NOT NULL</code> subtype columns.</figcaption>
+</figure>
 
 ```python
 # SQLAlchemy 2.x single-table inheritance
@@ -88,7 +141,7 @@ Single-table is usually the default when subtypes differ by a few columns; joine
 Martin Fowler's *Patterns of Enterprise Application Architecture* (2002) named the two dominant designs:
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph AR["Active Record"]
         direction TB
         U1["user = User.find(1)<br/>user.name = 'Ann'<br/>user.save()"] --> DB1[(Database)]
@@ -106,12 +159,12 @@ flowchart LR
 
 | Tool | Language | Style | Notable traits |
 |---|---|---|---|
-| **SQLAlchemy** | Python | Data Mapper (ORM) over a SQL expression layer (Core) | Unified `select()` API in 2.x; full SQL expressiveness; asyncio support |
-| **Django ORM** | Python | Active Record | Integrated migrations and admin; lazy `QuerySet`s; composite primary keys since 5.2 |
+| **SQLAlchemy** | Python | Data Mapper (ORM) over a SQL expression layer (Core) | Unified `select()` API in 2.x; full SQL expressiveness; asyncio support. 2.1 (2026) makes psycopg 3 the default PostgreSQL driver |
+| **Django ORM** | Python | Active Record | Integrated migrations and admin; lazy `QuerySet`s; composite primary keys since 5.2, fetch modes since 6.1 |
 | **Hibernate / Jakarta Persistence (JPA)** | Java | Data Mapper | Persistence context, dirty checking, JPQL/HQL, second-level cache |
 | **Entity Framework Core** | C# / .NET | Data Mapper (`DbContext` unit of work) | LINQ queries; change tracker; compiled models |
-| **Prisma** | TypeScript | Schema-first generated client | Declarative schema file; fully typed client; relations loaded only on request. Prisma 7 (late 2025) replaced the Rust query engine with a TypeScript query compiler |
-| **Drizzle** | TypeScript | Query builder + relational query API | Schema in TypeScript; SQL-shaped API; no runtime engine |
+| **Prisma** | TypeScript | Schema-first generated client | Declarative schema file; fully typed client; relations loaded only on request. Prisma 7 (late 2025) replaced the Rust query engine with a TypeScript query compiler; Prisma 8, a larger redesign, was at release-candidate stage in December 2026 |
+| **Drizzle** | TypeScript | Query builder + relational query API | Schema in TypeScript; SQL-shaped API; no runtime engine. The 1.0 series, still in pre-release in December 2026, redesigns how relations are declared |
 | **Sequelize** | JavaScript / TypeScript | Active Record | Long-established Node ORM; promise-based |
 
 The same filter in several of them:
@@ -181,30 +234,18 @@ for c in customers:
     print(c.name, len(c.orders))    # each c.orders triggers its own SELECT: N queries
 ```
 
-With 1,000 customers this issues 1,001 queries. Each is fast, but round trips dominate: at 1 ms each the loop spends a second waiting on the network. The code is correct and fast with ten rows of test data, which is why the problem usually surfaces only in production.
+With 1,000 customers this issues 1,001 queries. Each is fast, but round trips dominate: at 1 ms each the loop spends a second waiting on the network. With ten rows of test data and a database on the same machine it looks fine, which is why the problem usually surfaces only in production.
 
-```mermaid
-sequenceDiagram
-    participant App
-    participant DB
-    Note over App,DB: Lazy loading (N+1)
-    App->>DB: SELECT * FROM customers
-    loop for each of N customers
-        App->>DB: SELECT * FROM orders WHERE customer_id = ?
-    end
-    Note over App,DB: selectinload / prefetch_related (2 queries)
-    App->>DB: SELECT * FROM customers
-    App->>DB: SELECT * FROM orders WHERE customer_id IN (...)
-```
+{% include lab.html id="n-plus-one" title="Three ways to load customers with their orders" caption="Pale is waiting on round trips, solid is moving rows. The model charges each statement one round trip plus 0.1 ms, and each row 5 microseconds. Drop the round trip to 0.1 ms, as on a laptop, and lazy loading looks harmless. Then tick the second collection: the join multiplies orders by tickets and falls behind select-IN." %}
 
 ### Eager loading
 
-**Eager loading** fetches related rows up front, so the number of queries no longer depends on N. There are three mechanisms:
+**Eager loading** fetches related rows up front, so the number of queries no longer depends on N. There are three mechanisms. The joined query wins narrowly in the simplest case above, but its rows are also wider, because each one repeats every parent column, which the model ignores.
 
 | Strategy | SQL | Queries | Best for | Watch out for |
 |---|---|---|---|---|
 | **Join** (`joinedload`, `select_related`, EF `Include`) | `LEFT JOIN` in the parent query | 1 | Many-to-one and one-to-one | To-many joins repeat each parent once per child ("cartesian explosion"); two to-many joins multiply |
-| **Select-IN** (`selectinload`, `prefetch_related`) | Second query with `WHERE fk IN (...)` | 1 per relationship | One-to-many and many-to-many | Very large key lists are batched automatically |
+| **Select-IN** (`selectinload`, `prefetch_related`) | Second query with `WHERE fk IN (...)` | 1 per relationship | One-to-many and many-to-many | Large key lists are split into batches (500 keys in SQLAlchemy) |
 | **Subquery / lateral / JSON aggregation** | Correlated subquery or `LATERAL` join building nested JSON | 1 | Tree-shaped API responses | Engine-specific; used internally by Prisma and Drizzle on some databases |
 
 ```python
@@ -260,6 +301,18 @@ class Customer(Base):
 # ...or per query: forbid any relationship not explicitly loaded
 session.scalars(select(Customer).options(selectinload(Customer.orders), raiseload("*")))
 ```
+
+Django 6.1 (August 2026) added **fetch modes**, which decide what happens when code touches a foreign key or deferred field that was not loaded:
+
+```python
+from django.db import models
+
+# Default is FETCH_ONE: one query per instance, i.e. N+1 in a loop.
+Order.objects.fetch_mode(models.FETCH_PEERS)   # first access loads it for every order in the batch
+Order.objects.fetch_mode(models.FETCH_RAISE)   # raises FieldFetchBlocked instead of querying
+```
+
+`FETCH_PEERS` turns the many-to-one form of N+1 into two queries without naming the relation in advance. It does not change what `customer.orders.all()` does, so reverse and many-to-many collections still need `prefetch_related`.
 
 Under SQLAlchemy's asyncio extension implicit lazy loading is not possible at all (it raises `MissingGreenlet`), which forces explicit eager loading in async code.
 
@@ -323,6 +376,19 @@ SET    status = 'shipped', version = version + 1
 WHERE  id = 42 AND version = 7;   -- 7 = the version read earlier
 ```
 
+```mermaid
+sequenceDiagram
+    participant A as Ann
+    participant DB
+    participant B as Ben
+    A->>DB: SELECT order 42 (version 7)
+    B->>DB: SELECT order 42 (version 7)
+    B->>DB: UPDATE ... WHERE id = 42 AND version = 7
+    DB-->>B: 1 row, version is now 8
+    A->>DB: UPDATE ... WHERE id = 42 AND version = 7
+    DB-->>A: 0 rows: reload, merge, or report a conflict
+```
+
 If another transaction updated the row first, the `WHERE` matches zero rows and the ORM raises an error — `StaleDataError` in SQLAlchemy (`version_id_col`), `OptimisticLockException` in JPA (`@Version`), `DbUpdateConcurrencyException` in EF Core — which the application handles by reloading and retrying or reporting a conflict. Django has no built-in version column; use a conditional `filter(pk=..., version=v).update(...)` and check the returned row count.
 
 Conflicts are rare when writes spread over many rows and frequent on hot rows. If $W$ writers each update one of $N$ equally likely rows at the same moment, the probability that a given writer collides with at least one other is
@@ -331,7 +397,7 @@ $$
 P_{\text{conflict}} = 1 - \left(1 - \frac{1}{N}\right)^{W-1} \approx \frac{W-1}{N} \quad \text{for } W \ll N
 $$
 
-A high conflict rate is a signal to change the model (split the hot row, use a counter table, or apply database-side increments) rather than to add retries.
+With 20 simultaneous writers spread over 10,000 rows that is 0.2%; aimed at 10 hot rows it is 86%. A high conflict rate is a signal to change the model (split the hot row, use a counter table, or apply database-side increments) rather than to add retries.
 
 ## When to Drop to SQL
 
@@ -409,11 +475,10 @@ stmt = stmt.order_by(Product.name).limit(50)
 | Unbounded pagination with `OFFSET` | Deep pages get slower | Keyset (cursor) pagination on an indexed column |
 | Fighting the ORM | Convoluted chains to express one query | Write that query in SQL |
 
-## See Also
+## See also
 
 - [Data Modeling & Normalization](modeling.html) — the schema the ORM maps onto
 - [Indexing & Query Execution](indexing-and-queries.html) — reading `EXPLAIN` for ORM-generated SQL
 - [Transactions & Concurrency](transactions-and-concurrency.html) — isolation levels and locking behind `commit()`
 - [Schema Evolution & Migrations](schema-evolution-and-migrations.html) — Alembic and other migration tools
 - [Operations & Monitoring](operations-and-monitoring.html) — connection pooling and `pg_stat_statements`
-- [Database Design hub](./)

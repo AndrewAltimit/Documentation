@@ -1,11 +1,11 @@
 ---
 layout: docs
 title: "Distributed Systems: Resilience Patterns"
-description: "Timeouts, retries with backoff and jitter, circuit breakers, bulkheads, load shedding, health checks, idempotency, sagas, distributed locks, leader election, and graceful degradation."
+description: "How to keep a slow or failing dependency from becoming an outage: timeouts, retries, breakers, load shedding, idempotency, sagas and locks."
 permalink: /docs/distributed-systems/resilience-patterns.html
 ---
 
-In a distributed system, partial failure is the normal condition. Networks drop packets, dependencies slow down, processes crash partway through an operation, and load arrives in bursts. **Resilience patterns** are the standard techniques for keeping those failures contained: a slow dependency costs a few failed requests instead of an outage. This page describes each pattern, what failure it addresses, how to configure it, and how the patterns fit together. Code samples are short Python sketches. Production code should use a maintained library, and the relevant ones are named in each section.
+Most large outages are not caused by the first thing that breaks. They are caused by how everything else reacts to it: callers that wait too long, retry too eagerly, or restart healthy processes. This page covers the patterns that keep a slow dependency at the cost of a few failed requests. For each one it gives the failure it addresses, how to set its parameters, and how it can make matters worse. The Python samples show the mechanism; production code should use the libraries named in each section.
 
 ## Failure Modes and the Patterns That Address Them
 
@@ -25,7 +25,7 @@ A local function call either returns or throws. A remote call can succeed, fail,
 | Two nodes both act as the single coordinator | Leader election | [Leader election](#leader-election) |
 | A non-critical dependency fails the whole request | Fallbacks, graceful degradation | [Degradation](#graceful-degradation) |
 
-The patterns are layered around each outbound call. The ordering below, from outermost to innermost, is the one .NET's standard resilience handler (`Microsoft.Extensions.Http.Resilience`) uses, with a fallback added on the outside:
+Several of them wrap the same outbound call, so their order matters. The one below, outermost first, is the order .NET's standard resilience handler (`Microsoft.Extensions.Http.Resilience`) uses, with a fallback added on the outside:
 
 ```mermaid
 flowchart LR
@@ -38,16 +38,76 @@ flowchart LR
     AT --> Dep["Dependency"]
 ```
 
-Retry wraps the circuit breaker, so every attempt is counted by the breaker, and once the breaker opens, further retries fail immediately instead of reaching the dependency. The total timeout wraps the retry loop, so retries can never exceed the caller's deadline. The fallback is outermost and runs when everything else has given up. Libraries differ: resilience4j's documented decorator order, for example, puts the time limiter and bulkhead inside the breaker. The rule that matters is that each layer's behavior is predictable when an inner layer fails.
+Retry wraps the circuit breaker, so every attempt is counted by the breaker, and once the breaker opens, further retries fail immediately instead of reaching the dependency. The total timeout wraps the retry loop, so retries can never exceed the caller's deadline. The fallback is outermost and runs when everything else has given up. Libraries differ (resilience4j, for example, puts the time limiter and bulkhead inside the breaker by default), so check the order yours applies.
 
 ## Timeouts and Deadlines
 
 A call without a timeout can wait forever while holding a thread, a connection, and memory. It is the most common way a slow dependency becomes an outage, so every network call needs one.
 
 - **Set separate connect and request timeouts.** A connection attempt to a dead host should fail within tens or hundreds of milliseconds. The request timeout depends on the operation.
-- **Derive the value from measured latency.** Start near the dependency's p99.9 latency plus a margin. Set it lower and healthy-but-slow requests fail and get retried. Set it higher and a hung dependency holds resources for longer.
+- **Derive the value from measured latency.** Start near the dependency's p99.9 latency plus a margin. That fails about one healthy request in a thousand. Set it lower and slow but healthy requests are abandoned and retried, which adds load; set it higher and a hung dependency holds resources for longer.
 - **Propagate a deadline instead of stacking timeouts.** When A calls B, which calls C, each service should know how much of the original caller's time budget remains. gRPC does this natively: a client deadline travels in the `grpc-timeout` header and each hop sees the remaining time. With HTTP, pass the deadline in a header and check it before starting expensive work. Work whose caller has already given up is wasted work.
 - **Cancel on timeout.** Timing out without cancelling the in-flight operation (closing the stream or aborting the query) leaves it consuming resources.
+
+<figure class="fig">
+<svg viewBox="0 0 720 350" role="img" aria-label="Timelines of a three-hop call with fixed timeouts and with a propagated deadline">
+<text class="th" x="92" y="20">A fixed 1 s timeout at every hop</text>
+<text class="th" x="84" y="47" text-anchor="end">client</text>
+<rect class="box" x="92" y="32" width="320" height="22" rx="3"/>
+<text class="t2" x="252" y="47.5" text-anchor="middle">waits 800 ms</text>
+<text class="th" x="84" y="75" text-anchor="end">A</text>
+<rect class="w1" x="92" y="60" width="100" height="22" rx="3"/>
+<text class="t2" x="142" y="75.5" text-anchor="middle">A works</text>
+<rect class="box" x="192" y="60" width="400" height="22" rx="3"/>
+<text class="th" x="84" y="103" text-anchor="end">B</text>
+<rect class="w1" x="192" y="88" width="140" height="22" rx="3"/>
+<text class="t2" x="262" y="103.5" text-anchor="middle">B works</text>
+<rect class="box" x="332" y="88" width="360" height="22" rx="3"/>
+<text class="t2" x="512" y="103.5" text-anchor="middle">waits up to 1 s</text>
+<text class="th" x="84" y="131" text-anchor="end">C</text>
+<rect class="w1" x="332" y="116" width="80" height="22" rx="3"/>
+<text class="t2" x="372" y="131.5" text-anchor="middle">C works</text>
+<rect class="w2" x="412" y="116" width="200" height="22" rx="3"/>
+<text class="t2" x="512" y="131.5" text-anchor="middle">500 ms for nobody</text>
+<text class="t2" x="302" y="75.5" text-anchor="middle">waits up to 1 s</text>
+<text class="th" x="92" y="176">One deadline, passed along</text>
+<text class="th" x="84" y="203" text-anchor="end">client</text>
+<rect class="box" x="92" y="188" width="320" height="22" rx="3"/>
+<text class="t2" x="252" y="203.5" text-anchor="middle">waits 800 ms</text>
+<text class="th" x="84" y="231" text-anchor="end">A</text>
+<rect class="w1" x="92" y="216" width="100" height="22" rx="3"/>
+<text class="t2" x="142" y="231.5" text-anchor="middle">A works</text>
+<rect class="box" x="192" y="216" width="220" height="22" rx="3"/>
+<text class="t2" x="302" y="231.5" text-anchor="middle">550 ms left</text>
+<text class="th" x="84" y="259" text-anchor="end">B</text>
+<rect class="w1" x="192" y="244" width="140" height="22" rx="3"/>
+<text class="t2" x="262" y="259.5" text-anchor="middle">B works</text>
+<rect class="box" x="332" y="244" width="80" height="22" rx="3"/>
+<text class="t2" x="372" y="259.5" text-anchor="middle">200 left</text>
+<text class="th" x="84" y="287" text-anchor="end">C</text>
+<rect class="w1" x="332" y="272" width="0.8" height="22" rx="3"/>
+<text class="t2" x="336.8" y="288">C needs 700 ms, sees 200 ms left, refuses at once</text>
+<path class="s2 dash" d="M412 26V144M412 182V268"/>
+<text class="t2" x="418" y="46">client gives up</text>
+<path class="axis" d="M92 306L692 306"/>
+<path class="axis" d="M92 306L92 311"/>
+<text class="t2" x="92" y="325" text-anchor="middle">0</text>
+<path class="axis" d="M192 306L192 311"/>
+<text class="t2" x="192" y="325" text-anchor="middle">250</text>
+<path class="axis" d="M292 306L292 311"/>
+<text class="t2" x="292" y="325" text-anchor="middle">500</text>
+<path class="axis" d="M392 306L392 311"/>
+<text class="t2" x="392" y="325" text-anchor="middle">750</text>
+<path class="axis" d="M492 306L492 311"/>
+<text class="t2" x="492" y="325" text-anchor="middle">1000</text>
+<path class="axis" d="M592 306L592 311"/>
+<text class="t2" x="592" y="325" text-anchor="middle">1250</text>
+<path class="axis" d="M692 306L692 311"/>
+<text class="t2" x="692" y="325" text-anchor="middle">1500</text>
+<text class="t2" x="692" y="343" text-anchor="end">milliseconds since the request</text>
+</svg>
+<figcaption>The client waits 800 ms; C needs 700 ms. With independent timeouts, C keeps a worker busy until 1,300 ms on an answer that nobody will read. With a propagated deadline it can see at 600 ms that the answer cannot arrive in time.</figcaption>
+</figure>
 
 ```python
 import asyncio, time
@@ -63,7 +123,13 @@ async def call_with_deadline(fn, deadline: float, *args):
 
 ## Retries, Backoff, and Jitter
 
-Many failures are transient: a dropped packet, a pod restarting, a leader election in progress. Retrying often succeeds. Retries also add load at the moment a dependency is struggling, and synchronized retries from many clients arrive as a **thundering herd** that can keep a recovering service down.
+Many failures are transient: a dropped packet, a pod restarting, a leader election in progress. A second attempt often succeeds. But retries add load at the moment a dependency is struggling, and that can turn a short disturbance into an outage that does not end by itself.
+
+Try it. The lab simulates 20 clients calling one service that can handle 100 requests per second. A ten-second spike doubles that, then the load returns to a comfortable 70.
+
+{% include lab.html id="retry-storm" title="A spike, a retry policy, and what is left afterwards" caption="With immediate retries the spike ends at 30 s but the outage does not: the server stays fully busy answering requests whose callers have timed out, and nobody is served. Switch to backoff with jitter, and nothing improves, because four attempts per request still exceed capacity. Then try the retry budget, the circuit breakers, and a server that rejects work past 40 waiting. Finally raise the normal load to 85 with the budget selected." %}
+
+Three things to take from it. The failure sustains itself, so removing the trigger does not end it. Backoff and jitter shape *when* retries arrive, not how many there are. What restores service is a bound on the total work, applied by the client (a budget or a breaker) or by the server (a short queue).
 
 A well-behaved retry policy has five parts.
 
@@ -80,22 +146,77 @@ A well-behaved retry policy has five parts.
    \text{sleep}(n) \sim \mathrm{Uniform}\left(0,\; \min\left(\text{cap},\; \text{base} \cdot 2^{n}\right)\right)
    $$
 
-4. **A retry budget.** Limit retries to a fraction of total traffic (for example 10%) instead of a fixed count per request. A per-request limit still triples the load in a full outage. A budget caps the extra load at the chosen fraction, however bad the outage. gRPC's retry throttling, Envoy's retry budgets, Finagle, and the AWS SDKs' "standard" retry mode (a token bucket that retries draw from) all use this approach.
+4. **A retry budget.** Limit retries to a fraction of total traffic instead of a count per request. Google's SRE book gives the numbers: with up to three attempts per request, a full outage nearly triples the load, while a client that also keeps retries below 10% of its requests adds only 10%. gRPC's retry throttling, Envoy's retry budgets, Finagle, and the AWS SDKs' standard retry mode (a token bucket that retries draw from) work this way.
 5. **Respect server signals.** Honor `Retry-After` on `429 Too Many Requests` and `503 Service Unavailable`. Do not retry other 4xx responses (except `408 Request Timeout`), which will fail the same way every time.
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant S as Service
-    C->>S: attempt 1
-    S--xC: 503
-    Note over C: sleep uniform(0, 100 ms)
-    C->>S: attempt 2
-    S--xC: timeout
-    Note over C: sleep uniform(0, 200 ms)
-    C->>S: attempt 3
-    S-->>C: 200 OK
-```
+<figure class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-label="Two histograms of retry arrivals. Without jitter, three spikes of one thousand. With full jitter, a low spread hump.">
+<text class="th" x="60" y="22">Exponential backoff, no jitter</text>
+<path class="grid" d="M60 130L700 130"/>
+<text class="t2" x="52" y="134" text-anchor="end">0</text>
+<path class="grid" d="M60 82.5L700 82.5"/>
+<text class="t2" x="52" y="86.5" text-anchor="end">500</text>
+<path class="grid" d="M60 35L700 35"/>
+<text class="t2" x="52" y="39" text-anchor="end">1000</text>
+<rect class="f2" x="141.5" y="35" width="13" height="95" rx="0"/>
+<rect class="f2" x="301.5" y="35" width="13" height="95" rx="0"/>
+<rect class="f2" x="621.5" y="35" width="13" height="95" rx="0"/>
+<path class="axis" d="M60 130L700 130"/>
+<text class="th" x="60" y="177">Exponential backoff with full jitter</text>
+<path class="grid" d="M60 285L700 285"/>
+<text class="t2" x="52" y="289" text-anchor="end">0</text>
+<path class="grid" d="M60 237.5L700 237.5"/>
+<text class="t2" x="52" y="241.5" text-anchor="end">500</text>
+<path class="grid" d="M60 190L700 190"/>
+<text class="t2" x="52" y="194" text-anchor="end">1000</text>
+<rect class="f1" x="61.5" y="262.58" width="13" height="22.42" rx="0"/>
+<rect class="f1" x="77.5" y="262.96" width="13" height="22.04" rx="0"/>
+<rect class="f1" x="93.5" y="260.965" width="13" height="24.035" rx="0"/>
+<rect class="f1" x="109.5" y="260.585" width="13" height="24.415" rx="0"/>
+<rect class="f1" x="125.5" y="257.07" width="13" height="27.93" rx="0"/>
+<rect class="f1" x="141.5" y="275.025" width="13" height="9.975" rx="0"/>
+<rect class="f1" x="157.5" y="273.03" width="13" height="11.97" rx="0"/>
+<rect class="f1" x="173.5" y="273.505" width="13" height="11.495" rx="0"/>
+<rect class="f1" x="189.5" y="270.085" width="13" height="14.915" rx="0"/>
+<rect class="f1" x="205.5" y="272.84" width="13" height="12.16" rx="0"/>
+<rect class="f1" x="221.5" y="273.125" width="13" height="11.875" rx="0"/>
+<rect class="f1" x="237.5" y="275.025" width="13" height="9.975" rx="0"/>
+<rect class="f1" x="253.5" y="277.305" width="13" height="7.695" rx="0"/>
+<rect class="f1" x="269.5" y="277.21" width="13" height="7.79" rx="0"/>
+<rect class="f1" x="285.5" y="278.54" width="13" height="6.46" rx="0"/>
+<rect class="f1" x="301.5" y="280.155" width="13" height="4.845" rx="0"/>
+<rect class="f1" x="317.5" y="280.44" width="13" height="4.56" rx="0"/>
+<rect class="f1" x="333.5" y="279.49" width="13" height="5.51" rx="0"/>
+<rect class="f1" x="349.5" y="280.25" width="13" height="4.75" rx="0"/>
+<rect class="f1" x="365.5" y="279.775" width="13" height="5.225" rx="0"/>
+<rect class="f1" x="381.5" y="281.2" width="13" height="3.8" rx="0"/>
+<rect class="f1" x="397.5" y="280.25" width="13" height="4.75" rx="0"/>
+<rect class="f1" x="413.5" y="280.915" width="13" height="4.085" rx="0"/>
+<rect class="f1" x="429.5" y="281.2" width="13" height="3.8" rx="0"/>
+<rect class="f1" x="445.5" y="280.915" width="13" height="4.085" rx="0"/>
+<rect class="f1" x="461.5" y="281.675" width="13" height="3.325" rx="0"/>
+<rect class="f1" x="477.5" y="282.245" width="13" height="2.755" rx="0"/>
+<rect class="f1" x="493.5" y="282.72" width="13" height="2.28" rx="0"/>
+<rect class="f1" x="509.5" y="282.72" width="13" height="2.28" rx="0"/>
+<rect class="f1" x="525.5" y="283.955" width="13" height="1.045" rx="0"/>
+<rect class="f1" x="541.5" y="283.48" width="13" height="1.52" rx="0"/>
+<rect class="f1" x="557.5" y="284.145" width="13" height="0.855" rx="0"/>
+<rect class="f1" x="573.5" y="284.715" width="13" height="0.285" rx="0"/>
+<rect class="f1" x="589.5" y="284.905" width="13" height="0.095" rx="0"/>
+<path class="axis" d="M60 285L700 285"/>
+<text class="t2" x="60" y="303" text-anchor="middle">0 s</text>
+<text class="t2" x="220" y="303" text-anchor="middle">1 s</text>
+<text class="t2" x="380" y="303" text-anchor="middle">2 s</text>
+<text class="t2" x="540" y="303" text-anchor="middle">3 s</text>
+<text class="t2" x="700" y="303" text-anchor="middle">4 s</text>
+<text class="t2" x="162" y="45">1,000 at once: 1st retry</text>
+<text class="t2" x="322" y="62">2nd</text>
+<text class="t2" x="642" y="62">3rd</text>
+<text class="t2" x="380" y="322" text-anchor="middle">time since the shared failure</text>
+<text class="t2" x="204" y="225">peak 294 per 100 ms</text>
+</svg>
+<figcaption>Simulated retries from 1,000 clients that all fail at the same instant (base 0.5 s, three retries, arrivals per 100 ms). Backoff alone moves the spike without shrinking it. Full jitter spreads the same 3,000 retries and, because each wait averages half the ceiling, also finishes sooner.</figcaption>
+</figure>
 
 ```python
 import asyncio, random
@@ -137,7 +258,7 @@ $$
 
 calls to the deepest service. Three attempts at each of four layers gives 81. Retry at the edge or in one client library, and have inner layers fail fast.
 
-**Hedged requests** address tail latency rather than failures. If the first request has not answered by roughly the p95 latency, send a second copy to another replica and use whichever answers first. Dean and Barroso's "The Tail at Scale" (2013) showed this cuts tail latency sharply for about 5% extra load. Hedge only idempotent reads.
+**Hedged requests** address tail latency rather than failures. If the first request has not answered by roughly the p95 latency, send a second copy to another replica and use whichever answers first. That bounds the extra load at about 5%. In the example from Dean and Barroso's "The Tail at Scale" (2013), a read of 1,000 keys spread over 100 Bigtable servers dropped from 1,800 ms to 74 ms at p99.9 when hedged after 10 ms, for 2% more requests. Hedge only idempotent reads, and stop hedging when the service is overloaded.
 
 ## Circuit Breakers
 
@@ -160,6 +281,11 @@ stateDiagram-v2
 
 **Configuration.** Trip on a failure *rate* over a window with a minimum call count (for example, at least 20 calls with 50% failing), not on a count of consecutive failures, so one burst on a quiet endpoint does not trip it. Count slow calls as failures: resilience4j has a slow-call-rate threshold for this, because a dependency that answers in 30 seconds causes as much damage as one that errors. Keep one breaker per dependency, or per endpoint where endpoints fail independently. Exclude client errors (4xx) from the failure count.
 
+Two details are easy to miss. Randomize the open duration, or every client's probes arrive together. And ignore results of calls that were sent before the last state change: a slow failure from ten seconds ago says nothing about whether the current probe succeeded.
+
+> **A breaker can widen an outage.** If one shard of a dependency fails and the breaker covers all shards, a 5% failure becomes a 100% failure for the callers that trip. Scope breakers to the unit that fails independently.
+{: .warning }
+
 ```python
 import time
 
@@ -171,31 +297,40 @@ class CircuitBreaker:
                  open_seconds=30, probes=3):
         self.window, self.min_calls, self.rate = window, min_calls, failure_rate
         self.open_seconds, self.probes = open_seconds, probes
-        self.state, self.results, self.opened_at, self.in_flight = "closed", [], 0.0, 0
+        self.opened_at = 0.0
+        self._enter("closed")
+
+    def _enter(self, state):
+        self.state, self.results, self.admitted, self.passed = state, [], 0, 0
+        self.epoch = getattr(self, "epoch", 0) + 1
 
     async def call(self, fn, *args):
         if self.state == "open":
             if time.monotonic() - self.opened_at < self.open_seconds:
                 raise CircuitOpen()
-            self.state, self.in_flight = "half_open", 0
+            self._enter("half_open")
         if self.state == "half_open":
-            if self.in_flight >= self.probes:
-                raise CircuitOpen()          # admit only a few probes
-            self.in_flight += 1
+            if self.admitted >= self.probes:
+                raise CircuitOpen()              # admit only a few probes
+            self.admitted += 1
+        epoch = self.epoch
         try:
             result = await fn(*args)
-        except Exception:
-            self._record(False)
+        except BaseException:                    # a cancelled call counts as failed, too
+            self._record(False, epoch)
             raise
-        self._record(True)
+        self._record(True, epoch)
         return result
 
-    def _record(self, ok: bool):
+    def _record(self, ok: bool, epoch: int):
+        if epoch != self.epoch:
+            return                               # call was sent before the last transition
         if self.state == "half_open":
+            self.passed += ok
             if not ok:
                 self._trip()
-            elif (self.in_flight := self.in_flight - 1) == 0:
-                self.state, self.results = "closed", []
+            elif self.passed == self.probes:
+                self._enter("closed")
             return
         self.results = (self.results + [ok])[-self.window:]
         failures = self.results.count(False)
@@ -203,7 +338,8 @@ class CircuitBreaker:
             self._trip()
 
     def _trip(self):
-        self.state, self.opened_at, self.results = "open", time.monotonic(), []
+        self._enter("open")
+        self.opened_at = time.monotonic()
 ```
 
 **Libraries.** Netflix Hystrix has been in maintenance mode since 2018, and Spring Cloud removed it in 2020. Current options:
@@ -222,19 +358,116 @@ A mesh-level breaker ejects individual unhealthy *hosts* from the load-balancing
 
 The name comes from the watertight compartments in a ship's hull, which keep one breach from flooding the whole ship. A software **bulkhead** gives each dependency its own share of the service's limited resources (worker threads, connection-pool slots, concurrency permits) so that one slow dependency cannot use them all.
 
-The failure it prevents: Service A calls a slow dependency X and a healthy dependency Y from one shared pool of 20 workers. X slows down, every worker ends up blocked on X, and calls to Y start failing even though Y is fine. With separate pools, only X's calls fail.
-
-```mermaid
-flowchart TD
-    subgraph Shared["Shared pool"]
-        T["20 workers"] --> X1["Dep X (slow):<br/>holds all 20"]
-        T -.->|starved| Y1["Dep Y (healthy)"]
-    end
-    subgraph Isolated["Bulkheaded"]
-        PX["X: 10 permits"] --> X2["Dep X (slow):<br/>its calls fail fast"]
-        PY["Y: 10 permits"] --> Y2["Dep Y:<br/>unaffected"]
-    end
-```
+<figure class="fig">
+<svg viewBox="0 0 720 268" role="img" aria-label="A shared worker pool filled by calls to a slow dependency, next to a pool split in two">
+<defs><marker id="bulkhead-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<text class="th" x="20" y="22">One shared pool of 20 workers</text>
+<rect class="box" x="20" y="36" width="310" height="150" rx="8"/>
+<text class="t2" x="36" y="60">service A</text>
+<rect class="w2" x="36" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="46" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="60" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="70" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="84" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="94" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="108" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="118" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="132" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="142" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="156" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="166" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="180" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="190" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="204" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="214" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="228" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="238" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="252" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="262" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="36" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="46" y="111" text-anchor="middle">X</text>
+<rect class="w2" x="60" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="70" y="111" text-anchor="middle">X</text>
+<rect class="w2" x="84" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="94" y="111" text-anchor="middle">X</text>
+<rect class="w2" x="108" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="118" y="111" text-anchor="middle">X</text>
+<rect class="w2" x="132" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="142" y="111" text-anchor="middle">X</text>
+<rect class="w2" x="156" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="166" y="111" text-anchor="middle">X</text>
+<rect class="w2" x="180" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="190" y="111" text-anchor="middle">X</text>
+<rect class="w2" x="204" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="214" y="111" text-anchor="middle">X</text>
+<rect class="w2" x="228" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="238" y="111" text-anchor="middle">X</text>
+<rect class="w2" x="252" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="262" y="111" text-anchor="middle">X</text>
+<text class="t2" x="36" y="148">All 20 are waiting on X, 10 s each.</text>
+<text class="t2" x="36" y="168">Calls to Y queue, then time out.</text>
+<rect class="w2" x="20" y="214" width="140" height="44" rx="6"/>
+<text x="90" y="241" text-anchor="middle">X: slow</text>
+<rect class="box" x="190" y="214" width="140" height="44" rx="6"/>
+<text x="260" y="241" text-anchor="middle">Y: healthy, idle</text>
+<path class="edge" d="M90 186L90 212" marker-end="url(#bulkhead-a)"/>
+<path class="edge dash" d="M260 186V212"/>
+<text class="th" x="390" y="22">Separate limits of 10 and 10</text>
+<rect class="box" x="390" y="36" width="310" height="150" rx="8"/>
+<text class="t2" x="406" y="60">service A</text>
+<rect class="w2" x="406" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="416" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="430" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="440" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="454" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="464" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="478" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="488" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="502" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="512" y="87" text-anchor="middle">X</text>
+<rect class="w2" x="406" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="416" y="111" text-anchor="middle">X</text>
+<rect class="w2" x="430" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="440" y="111" text-anchor="middle">X</text>
+<rect class="w2" x="454" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="464" y="111" text-anchor="middle">X</text>
+<rect class="w2" x="478" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="488" y="111" text-anchor="middle">X</text>
+<rect class="w2" x="502" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="512" y="111" text-anchor="middle">X</text>
+<rect class="w1" x="554" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="564" y="87" text-anchor="middle">Y</text>
+<rect class="w1" x="578" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="588" y="87" text-anchor="middle">Y</text>
+<rect class="w1" x="602" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="612" y="87" text-anchor="middle">Y</text>
+<rect class="w1" x="626" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="636" y="87" text-anchor="middle">Y</text>
+<rect class="w1" x="650" y="72" width="20" height="20" rx="3"/>
+<text class="t2" x="660" y="87" text-anchor="middle">Y</text>
+<rect class="w1" x="554" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="564" y="111" text-anchor="middle">Y</text>
+<rect class="w1" x="578" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="588" y="111" text-anchor="middle">Y</text>
+<rect class="w1" x="602" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="612" y="111" text-anchor="middle">Y</text>
+<rect class="w1" x="626" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="636" y="111" text-anchor="middle">Y</text>
+<rect class="w1" x="650" y="96" width="20" height="20" rx="3"/>
+<text class="t2" x="660" y="111" text-anchor="middle">Y</text>
+<text class="t2" x="406" y="148">Full: new X calls</text>
+<text class="t2" x="406" y="168">fail at once</text>
+<text class="t2" x="554" y="148">Y calls run</text>
+<text class="t2" x="554" y="168">as normal</text>
+<rect class="w2" x="390" y="214" width="140" height="44" rx="6"/>
+<text x="460" y="241" text-anchor="middle">X: slow</text>
+<rect class="w1" x="560" y="214" width="140" height="44" rx="6"/>
+<text x="630" y="241" text-anchor="middle">Y: healthy</text>
+<path class="edge" d="M460 186L460 212" marker-end="url(#bulkhead-a)"/>
+<path class="edge" d="M630 186L630 212" marker-end="url(#bulkhead-a)"/>
+</svg>
+<figcaption>If X slows from 50 ms to 10 s, a shared pool of 20 workers can complete only 2 calls per second, whatever they are for. Splitting the pool sacrifices the X calls, which were failing anyway, and saves the Y calls.</figcaption>
+</figure>
 
 ```python
 import asyncio
@@ -277,7 +510,7 @@ At 200 requests per second and 50 ms, that is 10 permits. Add headroom for laten
 
 ## Overload: Load Shedding and Metastable Failures
 
-A service offered more work than it can handle should reject the excess quickly rather than accept everything and slow down for everyone. Queuing under overload is the worst option: latency grows without limit, callers time out, work is completed for clients that are no longer waiting, and throughput collapses.
+A service offered more work than it can handle should reject the excess quickly. Queuing it is the worst option: a queue does not add capacity, it only makes every request wait, and once the wait passes the callers' timeout all of the work is wasted. The numbers are unforgiving. A service with a capacity of 100 requests per second and a 1 s client timeout has nothing useful to do with a queue longer than 100.
 
 - **Load shedding.** When a utilization signal (in-flight requests, queue delay, CPU) crosses a threshold, reject new requests at the door with `503` or `429`. Rejecting 10% of requests quickly is better than serving 100% slowly.
 - **Priority-aware shedding.** Tag requests by criticality (user-facing checkout above background batch jobs above prefetch) and shed from the bottom. Google's SRE practice and Envoy's overload manager both work this way.
@@ -285,18 +518,51 @@ A service offered more work than it can handle should reject the excess quickly 
 - **Backpressure.** In streaming and messaging systems, a slow consumer should slow the producer (bounded queues, reactive-streams demand signalling, gRPC flow control) instead of buffering without limit.
 - **Rate limiting.** A per-client token bucket stops a single tenant from causing overload. It complements load shedding, which protects the server regardless of who sends the traffic.
 
-**Metastable failures** are the failure mode these techniques exist for. A trigger such as a load spike, a cache flush, or a brief capacity loss pushes the system into a degraded state. A feedback loop then keeps it there after the trigger is gone. In the most common loop, requests time out, clients retry, the retries add load, and more requests time out. Huang et al. ("Metastable Failures in the Wild", OSDI 2022) studied 22 such incidents at 11 organizations and found retry amplification to be the sustaining effect in more than half.
+### Metastable failures
 
-```mermaid
-stateDiagram-v2
-    Stable --> Vulnerable: load rises past the point<br/>the system can recover from
-    Vulnerable --> Stable: load falls
-    Vulnerable --> Metastable: trigger (spike, cache flush,<br/>capacity loss)
-    Metastable --> Metastable: sustaining loop (timeouts, retries,<br/>more load, more timeouts)
-    Metastable --> Stable: operator breaks the loop<br/>(shed load, disable retries, add capacity)
-```
+A **metastable failure** is an overload that outlives its cause. A trigger (a load spike, a cache flush, a brief loss of capacity, a bad deployment) pushes the system into a degraded state, and a feedback loop keeps it there after the trigger is gone. The retry storm in the lab above is the most common loop. Huang et al. ("Metastable Failures in the Wild", OSDI 2022) studied public incident reports from 11 organizations and found the retry policy to be a sustaining effect in more than half of them, with reported outages lasting from 1.5 to 73.5 hours.
 
-The defenses are the patterns on this page applied together: retry budgets (not just retry counts), load shedding at the server, circuit breakers at the client, cache designs that tolerate a cold start (request coalescing, serving stale data), and running well below the capacity from which the system can still recover.
+<figure class="fig">
+<svg viewBox="0 0 720 290" role="img" aria-label="Share of requests served after a spike against normal load, for four client policies">
+<path class="grid" d="M64 240L634 240"/>
+<text class="t2" x="56" y="244" text-anchor="end">0%</text>
+<path class="grid" d="M64 190L634 190"/>
+<text class="t2" x="56" y="194" text-anchor="end">25%</text>
+<path class="grid" d="M64 140L634 140"/>
+<text class="t2" x="56" y="144" text-anchor="end">50%</text>
+<path class="grid" d="M64 90L634 90"/>
+<text class="t2" x="56" y="94" text-anchor="end">75%</text>
+<path class="grid" d="M64 40L634 40"/>
+<text class="t2" x="56" y="44" text-anchor="end">100%</text>
+<text class="t2" x="64" y="258" text-anchor="middle">0</text>
+<text class="t2" x="184" y="258" text-anchor="middle">20</text>
+<text class="t2" x="304" y="258" text-anchor="middle">40</text>
+<text class="t2" x="424" y="258" text-anchor="middle">60</text>
+<text class="t2" x="544" y="258" text-anchor="middle">80</text>
+<path class="axis" d="M64 240L634 240"/>
+<text class="t2" x="349" y="280" text-anchor="middle">normal load (requests per second; capacity is 100)</text>
+<text class="t2" x="64" y="20">requests served in time, 70 to 90 s after the spike</text>
+<path class="s3" d="M94.0 40.2L124.0 40.0L154.0 40.2L184.0 40.2L214.0 40.4L244.0 40.0L274.0 40.0L304.0 40.0L334.0 40.2L364.0 40.0L394.0 40.0L424.0 40.0L454.0 40.0L484.0 40.2L514.0 40.2L544.0 40.0L574.0 40.0L604.0 40.2L634.0 40.2"/>
+<path class="s1" d="M94.0 40.4L124.0 40.0L154.0 40.2L184.0 40.0L214.0 40.4L244.0 40.0L274.0 40.0L304.0 40.0L334.0 40.2L364.0 40.0L394.0 40.0L424.0 40.0L454.0 40.2L484.0 40.0L514.0 40.2L544.0 40.2L574.0 40.0L604.0 224.8L634.0 240.0"/>
+<path class="s4" d="M94.0 40.0L124.0 40.2L154.0 40.0L184.0 40.0L214.0 40.4L244.0 40.0L274.0 40.0L304.0 40.0L334.0 40.2L364.0 40.2L394.0 40.0L424.0 40.0L454.0 40.2L484.0 40.2L514.0 69.6L544.0 240.0L574.0 240.0L604.0 240.0L634.0 240.0"/>
+<path class="s2" d="M94.0 110.6L124.0 240.0L154.0 240.0L184.0 240.0L214.0 240.0L244.0 240.0L274.0 240.0L304.0 240.0L334.0 240.0L364.0 240.0L394.0 240.0L424.0 240.0L454.0 240.0L484.0 240.0L514.0 240.0L544.0 240.0L574.0 240.0L604.0 240.0L634.0 240.0"/>
+<text class="th" x="142" y="130">retry 3 times at once</text>
+<text class="t2" x="142" y="147">does not recover even at 10</text>
+<text class="th" x="512" y="130" text-anchor="end">10% budget</text>
+<text class="t2" x="512" y="147" text-anchor="end">fails above 70</text>
+<text class="th" x="606" y="130">no retries</text>
+<text class="t2" x="606" y="147">fails above 85</text>
+<text class="th" x="642" y="44">circuit</text>
+<text class="th" x="642" y="60">breaker</text>
+</svg>
+<figcaption>What a ten-second spike to 200 requests per second leaves behind (the lab above, 12 runs per point). Without a spike every one of these policies serves nearly everything up to 90 requests per second. The retry policy decides how much of that range is safe after a disturbance, and the unsafe part looks perfectly healthy until one arrives.</figcaption>
+</figure>
+
+Retries are not required. On 20 October 2025 in AWS's us-east-1 region, the EC2 subsystem that holds leases on physical hosts lost access to DynamoDB for about two and a half hours. When DynamoDB returned, so many leases had expired that renewals timed out before they finished and were queued again. AWS's [summary](https://aws.amazon.com/message/101925/) calls the state "congestive collapse". It lasted from 2:25 to 5:28 AM and ended only when engineers throttled incoming work and restarted hosts to clear their queues.
+
+That is the general shape of the remedy: **reduce load far below normal until the backlog is gone, then restore it gradually.** Restoring the original load is not enough, and adding capacity helps only if the new capacity exceeds the amplified load.
+
+The defenses are the patterns on this page applied together: retry budgets, load shedding at the server, circuit breakers at the client, caches that tolerate a cold start (request coalescing, serving stale data), and a normal load inside the range from which the system recovers. That range has to be measured, because the system looks healthy outside it. [Stress tests](testing-distributed-systems.html#load-and-stress-testing) should include a spike and then watch what happens *after* it.
 
 ## Health Checks
 
@@ -353,7 +619,7 @@ lifecycle:
     sleep: { seconds: 5 }     # let endpoint removal propagate before shutdown
 ```
 
-Kubernetes also supports native gRPC probes (`grpc:` with a port), which call the standard `grpc.health.v1.Health` service, so gRPC servers do not need an HTTP sidecar endpoint. The `sleep` action for `preStop` is a newer built-in. On older clusters, use `exec` with a `sleep` command. Health checks also drive [service discovery](service-discovery.html#health-checking-integration): an instance that fails readiness is removed from the endpoints that callers see.
+Kubernetes also supports native gRPC probes (`grpc:` with a port), which call the standard `grpc.health.v1.Health` service, so gRPC servers do not need an HTTP sidecar endpoint. The `sleep` action for `preStop` needs no shell or `sleep` binary in the image; it has been enabled by default since Kubernetes 1.30. Health checks also drive [service discovery](service-discovery.html#health-checking-integration): an instance that fails readiness is removed from the endpoints that callers see.
 
 ## Idempotency
 
@@ -373,40 +639,44 @@ flowchart TD
     Q -- "yes, in progress" --> E409["409: retry later"]
 ```
 
+The simplest correct store is a table in the same database as the side effect, written in the same transaction:
+
 ```python
 import hashlib, json
 
-class IdempotencyStore:
-    """First request with a key executes; repeats replay the stored response."""
-    def __init__(self, redis, ttl=24 * 3600):
-        self.redis, self.ttl = redis, ttl
+# CREATE TABLE idempotency (key text PRIMARY KEY, fingerprint text NOT NULL,
+#                           response jsonb, created_at timestamptz DEFAULT now());
 
-    async def execute_once(self, key: str, request_body: dict, operation):
-        k = f"idem:{key}"
-        fingerprint = hashlib.sha256(json.dumps(request_body, sort_keys=True).encode()).hexdigest()
-        claim = json.dumps({"state": "pending", "fp": fingerprint})
-        if not await self.redis.set(k, claim, nx=True, ex=self.ttl):
-            stored = json.loads(await self.redis.get(k))
-            if stored["fp"] != fingerprint:
-                raise ValueError("idempotency key reused with a different request")  # 422
-            if stored["state"] == "pending":
-                raise RuntimeError("request in progress")                             # 409
-            return stored["response"]
-        try:
-            response = await operation()
-        except Exception:
-            await self.redis.delete(k)      # let a retry run it again
-            raise
-        await self.redis.set(k, json.dumps({"state": "done", "fp": fingerprint,
-                                            "response": response}), ex=self.ttl)
+class KeyReused(Exception):
+    """Same key, different request: answer 422."""
+
+async def execute_once(conn, key: str, body: dict, operation):
+    """conn: an asyncpg connection at READ COMMITTED. operation(conn) does its writes on it."""
+    fingerprint = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+    async with conn.transaction():
+        claimed = await conn.fetchval(
+            "INSERT INTO idempotency (key, fingerprint) VALUES ($1, $2) "
+            "ON CONFLICT DO NOTHING RETURNING key", key, fingerprint)
+        if claimed is None:                       # someone committed this key before us
+            row = await conn.fetchrow(
+                "SELECT fingerprint, response FROM idempotency WHERE key = $1", key)
+            if row["fingerprint"] != fingerprint:
+                raise KeyReused(key)
+            return json.loads(row["response"])
+        response = await operation(conn)
+        await conn.execute("UPDATE idempotency SET response = $2 WHERE key = $1",
+                           key, json.dumps(response))
         return response
 ```
+
+The database does the hard part. If two copies of a request arrive together, the second `INSERT` waits for the first transaction. If that one commits, the second replays its response; if it rolls back or its process dies, the claim disappears with it and the second runs the operation. There is no "in progress" state to clean up, and no window between doing the work and recording it.
 
 **Practical notes.**
 
 - **Clients generate the key**, for example a UUID per user action. Retries of that action reuse the key, and a new action gets a new one.
-- **Record the key in the same transaction as the side effect** where possible (a row in the same database), so a crash between doing the work and recording the key cannot cause a second execution. A separate Redis store, as in the sketch, leaves that window open.
-- **Standards.** Stripe popularized the `Idempotency-Key` header, and many payment APIs use it. The IETF HTTPAPI working group's `draft-ietf-httpapi-idempotency-key-header` standardizes it but was still an Internet-Draft as of late 2025.
+- **When the effect is outside the database** (a card charge, an email), no transaction covers both. Pass the key on to the external service if it accepts one. Otherwise store an explicit "in progress" record first, answer `409` to duplicates, and reconcile records that stay in progress. A key kept in a separate Redis has the same gap.
+- **Do not delete the key when an attempt fails with an unknown outcome.** A timeout from the payment provider does not mean that the charge failed.
+- **Standards.** Stripe popularized the `Idempotency-Key` header, and many payment APIs use it. The IETF HTTPAPI working group's `draft-ietf-httpapi-idempotency-key-header` standardizes it but was still a working-group Internet-Draft (revision 09) in December 2026.
 - **Message consumers** get the same effect by recording each processed message ID in the same transaction as the consumer's state change (the *inbox* pattern), which gives effectively-once processing on top of at-least-once delivery. See [Event-Driven Patterns](../event-driven/patterns.html).
 
 ## The Saga Pattern and Compensation
@@ -445,34 +715,37 @@ In the diagram, inventory is *reserved* before the card is charged and shipping 
 class SagaFailed(Exception):
     pass
 
-async def run_saga(steps, ctx: dict):
-    """steps: list of (action, compensation) coroutines taking a shared context.
-    A real orchestrator persists `done` after each step so it can resume after a crash."""
-    done = []
-    for action, compensate in steps:
-        try:
-            await action(ctx)          # e.g. sets ctx["order_id"], ctx["charge_id"]
-            done.append(compensate)
-        except Exception as exc:
-            for comp in reversed(done):
-                await retry_forever(comp, ctx)   # compensations must eventually succeed
-            raise SagaFailed() from exc
+async def run_saga(compensatable, pivot, retriable, ctx: dict):
+    """compensatable: list of (action, compensation). All are coroutines taking ctx.
+    A real orchestrator persists its position after each step so it can resume after a crash."""
+    undo = []
+    try:
+        for action, compensate in compensatable:
+            undo.append(compensate)            # before the call: a timeout may hide a success
+            await action(ctx)
+        await pivot(ctx)
+    except Exception as exc:
+        for compensate in reversed(undo):
+            await retry_until_done(compensate, ctx)
+        raise SagaFailed() from exc
+    for action in retriable:                   # past the point of no return: only forward
+        await retry_until_done(action, ctx)
 
-steps = [
-    (create_order,      cancel_order),
-    (reserve_inventory, release_inventory),
-    (charge_card,       refund_card),      # pivot: nothing after it compensates
-    (ship_order,        None),             # retriable, never compensated
-]
+# await run_saga(
+#     compensatable=[(create_order, cancel_order), (reserve_inventory, release_inventory)],
+#     pivot=charge_card,
+#     retriable=[ship_order], ctx={"cart_id": 42})
 ```
 
-**Compensations must be idempotent and retriable.** A compensation can fail or run twice, so `refund_card` must look up the charge by its ID and do nothing if the refund already exists. Because sagas are not isolated, add countermeasures where intermediate states cause harm. A *semantic lock*, for example, marks an order `PENDING` so other operations treat it with care until the saga ends. [Distributed Transactions](../technology/database-design/distributed-transactions.html) and [Event-Driven Patterns](../event-driven/patterns.html#the-saga-pattern) cover the pattern from the database and event-driven perspectives.
+If the pivot itself times out, its outcome is unknown, and compensating would cancel an order that may have been paid for. Query the payment by its idempotency key before deciding, or register a refund that does nothing when no charge exists.
+
+**Compensations must be idempotent and retriable.** A compensation can fail, run twice, or run for a step that never took effect, so `release_inventory` must look up the reservation by the order ID and do nothing if there is none. Because sagas are not isolated, add countermeasures where intermediate states cause harm. A *semantic lock*, for example, marks an order `PENDING` so other operations treat it with care until the saga ends. [Distributed Transactions](../technology/database-design/distributed-transactions.html) and [Event-Driven Patterns](../event-driven/patterns.html#the-saga-pattern) cover the pattern from the database and event-driven perspectives.
 
 ## Distributed Locks
 
 A **distributed lock** gives mutual exclusion across machines: at most one holder at a time. Locks are used to stop two workers from doing the same job, to serialize access to an external resource, or to protect an operation that cannot be made idempotent.
 
-A usable distributed lock needs three properties:
+First decide what the lock is for. If it only saves work (two workers rendering the same thumbnail), an occasional double grant is harmless and a simple Redis key will do. If correctness depends on it, the lock alone is not enough, as shown below. A usable lock needs three properties:
 
 1. **Mutual exclusion:** at most one holder at a time, as far as the lock service knows.
 2. **Liveness:** a crashed holder cannot block everyone forever. Locks are **leases** with a TTL.
@@ -577,7 +850,7 @@ func runForLeader(ctx context.Context, cli *clientv3.Client, id string, lead fun
 }
 ```
 
-On Kubernetes, controllers use **Lease** objects (`coordination.k8s.io/v1`) through client-go's `leaderelection` package, which is how `kube-controller-manager`, `kube-scheduler`, and most operators ensure only one active replica. Coordinated leader election, which lets the control plane choose among `LeaseCandidate` objects and prefer the oldest version during upgrades, was beta as of Kubernetes 1.33.
+On Kubernetes, controllers use **Lease** objects (`coordination.k8s.io/v1`) through client-go's `leaderelection` package, which is how `kube-controller-manager`, `kube-scheduler`, and most operators ensure only one active replica. Coordinated leader election, which lets the control plane choose among `LeaseCandidate` objects and prefer the oldest version during upgrades, has been beta since Kubernetes 1.33 and was still off by default in 1.38 (December 2026).
 
 **Split brain.** A leader cut off by a partition may keep acting as leader until it notices its lease has expired, and by then a new leader may already exist. Two safeguards are needed:
 
@@ -613,29 +886,12 @@ Classify every dependency as **critical** (its failure must surface: checkout ca
 
 ## Combining the Patterns
 
-| Pattern | Protects against | Depends on |
-|---------|------------------|------------|
-| Timeout / deadline | Hung calls holding resources | None; everything else relies on it |
-| Retry with backoff, jitter, budget | Transient failures | Idempotency; timeouts |
-| Circuit breaker | Repeated calls to a failing dependency | Timeouts, so slow calls count as failures |
-| Bulkhead / concurrency limit | One dependency using all shared capacity | Sizing from measured latency |
-| Load shedding | Overload collapse; metastable states | A cheap, early rejection path |
-| Health checks | Routing to broken instances; restart loops | Correct liveness/readiness split |
-| Idempotency | Duplicate execution from retries and redelivery | Durable key storage |
-| Saga | Half-finished multi-service operations | Idempotent compensations; durable state |
-| Distributed lock | Concurrent exclusive work | Leases plus fencing tokens |
-| Leader election | Two coordinators at once | Majority quorum; fencing |
-| Graceful degradation | Partial failure becoming total failure | Breakers and timeouts to detect failure quickly |
+A reasonable default for an outbound call: a per-attempt **timeout**, a **circuit breaker**, a budgeted **retry with jitter** (only if the operation is idempotent), an overall **deadline**, a **concurrency limit**, and a **fallback** where the dependency is non-critical. On the server side: a bounded queue, a check of the remaining deadline before expensive work, and idempotency keys on every write that may be retried. Then check that the combination behaves as intended under injected faults (see [chaos engineering](testing-distributed-systems.html#chaos-engineering)), and watch breaker state, retry rate, and shed-request counts on the service's [dashboards](observability.html).
 
-A reasonable default for any outbound call: a per-attempt **timeout**, a **circuit breaker**, a budgeted **retry with jitter** (only if the operation is idempotent), an overall **deadline**, a **concurrency limit**, and a **fallback** where the dependency is non-critical. Then check that the combination behaves as intended under injected faults (see [chaos engineering](testing-distributed-systems.html#chaos-engineering)), and watch breaker state, retry rate, and shed-request counts on the service's [dashboards](observability.html).
+## See also
 
-## See Also
-
-- [Distributed Systems Hub](./): overview of the section
 - [Failure Detection](failure-detection.html): heartbeats, timeouts, and phi-accrual detectors behind "is it dead?"
 - [Testing Distributed Systems](testing-distributed-systems.html): fault injection, chaos engineering, and load testing
 - [Microservices and Event-Driven Architecture](microservices-and-event-driven.html): where these patterns sit in a service architecture
-- [Service Discovery](service-discovery.html): health checks feeding the registry
-- [Distributed Transactions](../technology/database-design/distributed-transactions.html): 2PC, sagas, outbox, and idempotency keys from the database side
-- [Distributed Systems Theory](../advanced/distributed-systems-theory/): the impossibility results these patterns work around
-- [Kubernetes](../technology/kubernetes/): probes, resource limits, and Lease-based leader election in practice
+- [Event-Driven Patterns](../event-driven/patterns.html): sagas, inbox and outbox in detail
+- [Distributed Transactions](../technology/database-design/distributed-transactions.html): the same problems from the database side

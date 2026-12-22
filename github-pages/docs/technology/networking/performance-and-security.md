@@ -1,12 +1,11 @@
 ---
 layout: docs
 title: "Networking: Performance, QoS & Security"
+description: "Why networks get slow, how queues and priorities are managed, how traffic is filtered, and how to find a fault."
 permalink: /docs/technology/networking/performance-and-security.html
 ---
 
-Whether a network feels fast depends mostly on what happens in the queues at its bottleneck links. This page develops the queueing models that explain latency, the buffer-management and quality-of-service mechanisms that keep queues under control, the network-layer security primitives (firewalls, VPNs, segmentation, DDoS mitigation) that sit on the same data path, and the tools and telemetry used to diagnose and monitor all of it.
-
-The scope is the network layer. Threat modelling, zero trust, detection engineering, and incident response are covered in [Cybersecurity](../cybersecurity/); the [observability section](#network-observability) below describes how network telemetry feeds those workflows.
+Whether a network feels fast depends mostly on what happens in the queues at its busiest link. This page explains why delay explodes as a link fills, how buffer management and quality of service keep it in check, and which controls (firewalls, VPNs, segmentation, DDoS mitigation) sit on the same path. It ends with a method for diagnosing a slow or broken connection and the telemetry that makes diagnosis possible.
 
 ## Where Latency Comes From
 
@@ -23,9 +22,16 @@ $$
 | Transmission $L/R$ | Serializing $L$ bits onto a link of rate $R$ | 1500 B at 1 Gb/s = 12 &mu;s; at 10 Mb/s = 1.2 ms | Link speed |
 | Propagation $D/s$ | Signal travelling distance $D$ at speed $s$ | About 5 &mu;s per km in fibre (light travels at roughly $2c/3$) | Physics; only a shorter path helps |
 
-Propagation sets the floor (a New York to London round trip cannot be much below 56 ms over fibre), transmission matters only on slow links, and processing is negligible in modern hardware. **Queueing is the component that varies**, which is why it dominates jitter and why most performance engineering is really queue engineering.
-
 A related quantity is the **bandwidth-delay product** (BDP), $R \times \text{RTT}$: the amount of data that must be in flight to keep a path full. A 1 Gb/s path with a 40 ms RTT has a BDP of 5 MB, which is the minimum window a TCP sender needs to fill it and the classic reference point for sizing buffers.
+
+### Worked example: New York to London
+
+The great-circle distance is about 5,570 km. At 5 &mu;s per km in fibre, light needs 28 ms one way, so no protocol or purchase can bring the round trip below 56 ms; real cables are longer than the great circle. Now send a 1500-byte packet over it:
+
+- Transmission onto a 1 Gbit/s link takes 12 &mu;s, or 0.04% of the propagation delay. Upgrading to 10 Gbit/s saves 11 &mu;s.
+- A single congested port on the way with 10 MB queued ahead of the packet at 1 Gbit/s adds 80 ms, more than the ocean.
+
+Propagation sets the floor. **Queueing is the only component that varies from packet to packet**, so it dominates jitter, and most performance engineering is really queue engineering.
 
 ## Queueing Models
 
@@ -56,38 +62,11 @@ where $L$ and $W$ count the packet in service and $L_q$ and $W_q$ count only wai
 
 The critical feature is the $1/(1-\rho)$ factor: delay is modest at moderate load and grows without bound as utilization approaches 1.
 
-<figure>
-<svg viewBox="0 0 480 260" role="img" aria-labelledby="mm1-title" style="max-width:480px;width:100%;height:auto;background:transparent" xmlns="http://www.w3.org/2000/svg">
-  <title id="mm1-title">M/M/1 mean time in system, normalized to one service time, versus utilization</title>
-  <g stroke="currentColor" fill="none" stroke-width="1">
-    <line x1="50" y1="220" x2="460" y2="220"/>
-    <line x1="50" y1="220" x2="50" y2="20"/>
-    <line x1="50" y1="170" x2="460" y2="170" stroke-dasharray="2 4" opacity="0.4"/>
-    <line x1="50" y1="120" x2="460" y2="120" stroke-dasharray="2 4" opacity="0.4"/>
-    <line x1="50" y1="70" x2="460" y2="70" stroke-dasharray="2 4" opacity="0.4"/>
-    <line x1="460" y1="20" x2="460" y2="220" stroke-dasharray="4 4" opacity="0.6"/>
-  </g>
-  <polyline fill="none" stroke="currentColor" stroke-width="2.5" points="50.0,210.0 56.6,209.8 63.2,209.7 69.8,209.5 76.4,209.3 83.0,209.1 89.6,208.9 96.2,208.7 102.8,208.5 109.4,208.3 116.0,208.1 122.6,207.8 129.2,207.6 135.8,207.4 142.4,207.1 149.0,206.8 155.6,206.5 162.2,206.2 168.8,205.9 175.4,205.6 182.0,205.2 188.6,204.9 195.2,204.5 201.8,204.1 208.4,203.7 215.0,203.3 221.6,202.8 228.2,202.3 234.8,201.8 241.4,201.2 248.1,200.7 254.7,200.0 261.3,199.4 267.9,198.7 274.5,197.9 281.1,197.1 287.7,196.2 294.3,195.3 300.9,194.2 307.5,193.1 314.1,191.9 320.7,190.6 327.3,189.1 333.9,187.5 340.5,185.7 347.1,183.7 353.7,181.4 360.3,178.9 366.9,176.0 373.5,172.6 380.1,168.7 386.7,164.1 393.3,158.5 399.9,151.8 406.5,143.4 413.1,132.6 419.7,118.3 426.3,98.4 432.9,68.7 439.5,20.0"/>
-  <g fill="currentColor" font-size="12" font-family="sans-serif">
-    <circle cx="255" cy="200" r="3.5"/><text x="248" y="190" text-anchor="end">&#961;=0.5: 2&#215;</text>
-    <circle cx="378" cy="170" r="3.5"/><text x="370" y="160" text-anchor="end">&#961;=0.8: 5&#215;</text>
-    <circle cx="419" cy="120" r="3.5"/><text x="411" y="110" text-anchor="end">&#961;=0.9: 10&#215;</text>
-    <text x="44" y="224" text-anchor="end">0</text>
-    <text x="44" y="174" text-anchor="end">5</text>
-    <text x="44" y="124" text-anchor="end">10</text>
-    <text x="44" y="74" text-anchor="end">15</text>
-    <text x="44" y="24" text-anchor="end">20</text>
-    <text x="50" y="238" text-anchor="middle">0</text>
-    <text x="255" y="238" text-anchor="middle">0.5</text>
-    <text x="460" y="238" text-anchor="middle">1.0</text>
-    <text x="255" y="255" text-anchor="middle">utilization &#961;</text>
-    <text x="14" y="120" text-anchor="middle" transform="rotate(-90 14 120)">W / service time</text>
-  </g>
-</svg>
-<figcaption>Mean time in an M/M/1 system, in multiples of one packet's service time. Going from 80% to 90% utilization doubles the delay.</figcaption>
-</figure>
+At 50% load the mean time in system is 2 service times, at 80% it is 5, at 90% it is 10 and at 99% it is 100.
 
-This is the quantitative reason operators keep links well below 100% average utilization and why bursts, which briefly push the instantaneous load above 1, cause most latency spikes.
+{% include lab.html id="queue-delay" title="Waiting time at one output port" caption="Left: what each packet waits, from a simulation of 200,000. Right: the mean for three arrival patterns. Raise the utilization from 80% to 90% and the mean more than doubles, although a tenth of the capacity is still idle. Then keep utilization fixed and switch from paced to bursty arrivals: the same load waits over four times as long." %}
+
+This is why operators keep links well below 100% average utilization. The port in the lab is idle a fifth of the time at 80%; the mean is made by occasional long build-ups, so a dashboard showing five-minute averages will report a healthy link while users see spikes.
 
 The closed forms are easy to check against a direct simulation. The listing below computes M/M/1 metrics and simulates the same queue with **Lindley's recursion**, $W_k = \max(0,\, W_{k-1} + S_{k-1} - A_k)$, which gives each packet's waiting time from its predecessor's:
 
@@ -132,7 +111,7 @@ $$
 W_q \approx \left( \frac{\rho}{1-\rho} \right) \left( \frac{c_a^2 + c_s^2}{2} \right) \tau
 $$
 
-Here $\tau = 1/\mu$ is the mean service time and $c_a$, $c_s$ are the coefficients of variation (standard deviation over mean) of inter-arrival and service times. For M/M/1 both equal 1 and the formula is exact. The formula separates the three levers available: reduce utilization, reduce **arrival variability** (pacing, shaping, smoothing bursts), or reduce **service variability** (more uniform packet or request sizes). Doubling burstiness hurts roughly as much as a large increase in load.
+Here $\tau = 1/\mu$ is the mean service time and $c_a$, $c_s$ are the coefficients of variation (standard deviation over mean) of inter-arrival and service times. For M/M/1 both equal 1 and the formula is exact; elsewhere it is an approximation that is best at high load. The formula separates the three levers available: reduce utilization, reduce **arrival variability** (pacing, shaping, smoothing bursts), or reduce **service variability** (more uniform packet or request sizes). Doubling $c_a$ from 1 to 2 at 80% load multiplies the wait by 2.5, the same damage as raising the load to 91%.
 
 ### Networks of Queues
 
@@ -169,7 +148,7 @@ print(f"end-to-end mean latency: {(visits * W).sum()*1e3:.2f} ms")
 # end-to-end mean latency: 20.22 ms
 ```
 
-The feedback loop is the instructive part: although only 500 requests/s enter, the application tier sees 1,250/s because each request visits it 2.5 times on average, so it runs at 83% utilization and dominates end-to-end latency.
+The feedback loop is the instructive part: although only 500 requests/s enter, the application tier sees 1,250/s because each request visits it 2.5 times on average, so it runs at 83% utilization. The database is equally loaded, and the two contribute 10 ms each. Caching half of the database calls ($P_{12} = 0.3$) cuts the total from 20.2 ms to 2.7 ms, because it relieves both nodes at once.
 
 ## Buffers, Bufferbloat, and Active Queue Management
 
@@ -181,6 +160,34 @@ A router needs buffers to absorb bursts, but how much buffering is right is a lo
 
 The remedy is **active queue management** (AQM): let the queue absorb short bursts, but signal congestion early (by dropping or ECN-marking packets) when a standing queue forms.
 
+<figure class="fig fig--wide">
+<svg viewBox="0 0 730 274" role="img" aria-label="Queueing delay over 40 seconds for one CUBIC download on a 20 megabit link. With an oversized tail-drop buffer the delay stays near 300 milliseconds; with CoDel it stays near a few milliseconds.">
+  <path class="grid" d="M54 230H710"/>
+  <text class="t2" x="48" y="234" text-anchor="end">0</text>
+  <path class="grid" d="M54 170H710"/>
+  <text class="t2" x="48" y="174" text-anchor="end">100</text>
+  <path class="grid" d="M54 110H710"/>
+  <text class="t2" x="48" y="114" text-anchor="end">200</text>
+  <path class="grid" d="M54 50H710"/>
+  <text class="t2" x="48" y="54" text-anchor="end">300</text>
+  <text class="t2" x="54" y="248" text-anchor="middle">0</text>
+  <text class="t2" x="218" y="248" text-anchor="middle">10</text>
+  <text class="t2" x="382" y="248" text-anchor="middle">20</text>
+  <text class="t2" x="546" y="248" text-anchor="middle">30</text>
+  <text class="t2" x="710" y="248" text-anchor="middle">40</text>
+  <path class="axis" d="M54 20V230H710"/>
+  <text class="t2" x="8" y="14">queueing delay (ms)</text>
+  <text class="t2" x="382" y="268" text-anchor="middle">time (s)</text>
+  <path class="s2" d="M55.6 228.8L58.9 174.6L62.2 55.9L65.5 38.1L68.8 49.7L72.1 46.9L75.4 38.1L78.6 59.4L81.9 40.7L85.2 38.1L88.5 40.5L91.8 99.9L95.1 94.2L98.4 88.9L101.6 85L104.9 81.9L108.2 79.4L111.5 77.1L114.8 75.1L118.1 73.3L121.4 71.6L124.7 70.2L127.9 68.8L131.2 67.6L134.5 66.5L137.8 65.6L141.1 64.7L144.4 64L147.7 63.3L150.9 62.8L154.2 62.2L157.5 61.9L160.8 61.5L164.1 61.3L167.4 61.2L170.7 60.9L173.9 60.8L177.2 60.8L180.5 60.8L183.8 60.8L187.1 60.8L190.4 60.8L193.7 60.8L197 60.8L200.2 60.4L203.5 60.4L206.8 60.4L210.1 60.4L213.4 60.1L216.7 60.1L220 59.7L223.2 59.4L226.5 59L229.8 58.6L233.1 58L236.4 57.4L239.7 56.6L243 55.8L246.3 54.8L249.5 53.8L252.8 52.6L256.1 51.3L259.4 49.8L262.7 48.2L266 46.4L269.3 44.5L272.5 42.4L275.8 40.1L279.1 38.1L282.4 38.1L285.7 72.7L289 101.1L292.3 94.7L295.6 87.3L298.8 81.6L302.1 77L305.4 72.9L308.7 69.2L312 65.8L315.3 62.6L318.6 59.7L321.8 57L325.1 54.5L328.4 52.1L331.7 50L335 48L338.3 46.2L341.6 44.5L344.9 43L348.1 41.6L351.4 40.4L354.7 39.3L358 38.3L361.3 38.1L364.6 38.7L367.9 102.4L371.1 101.4L374.4 96.3L377.7 92.5L381 89.5L384.3 87L387.6 84.9L390.9 82.9L394.1 81.2L397.4 79.6L400.7 78.2L404 76.9L407.3 75.7L410.6 74.7L413.9 73.8L417.2 73L420.4 72.3L423.7 71.6L427 71.2L430.3 70.7L433.6 70.4L436.9 70.2L440.2 69.8L443.4 69.6L446.7 69.4L450 69.4L453.3 69.4L456.6 69.4L459.9 69.1L463.2 69.1L466.5 69.1L469.7 69.1L473 69.1L476.3 69.1L479.6 69.1L482.9 69.1L486.2 68.8L489.5 68.7L492.7 68.4L496 68.2L499.3 67.9L502.6 67.4L505.9 66.9L509.2 66.4L512.5 65.7L515.8 64.9L519 64L522.3 63L525.6 61.9L528.9 60.6L532.2 59.3L535.5 57.8L538.8 56.1L542 54.3L545.3 52.3L548.6 50.1L551.9 47.8L555.2 45.3L558.5 42.6L561.8 39.7L565.1 38.1L568.3 38.1L571.6 99.2L574.9 99.2L578.2 91.1L581.5 84.4L584.8 79.2L588.1 74.7L591.3 70.7L594.6 67.1L597.9 63.8L601.2 60.7L604.5 57.8L607.8 55.2L611.1 52.7L614.3 50.4L617.6 48.3L620.9 46.4L624.2 44.6L627.5 43L630.8 41.5L634.1 40.2L637.4 39L640.6 38.1L643.9 38.1L647.2 68L650.5 102.3L653.8 99L657.1 94.4L660.4 91L663.6 88.3L666.9 85.9L670.2 83.8L673.5 82L676.8 80.3L680.1 78.8L683.4 77.4L686.7 76.2L689.9 75.1L693.2 74.1L696.5 73.2L699.8 72.5L703.1 71.8L706.4 71.2L709.7 70.8"/>
+  <path class="s1" d="M55.6 228.8L58.9 178.5L62.2 195.6L65.5 220.3L68.8 229.5L72.1 229.5L75.4 228.8L78.6 227.9L81.9 227.1L85.2 228.7L88.5 229.6L91.8 229.6L95.1 229.6L98.4 229.5L101.6 229.6L104.9 228.6L108.2 227L111.5 229.3L114.8 229.6L118.1 229.6L121.4 229.5L124.7 229.6L127.9 229.2L131.2 228.6L134.5 228L137.8 227.4L141.1 226.7L144.4 229.5L147.7 229.6L150.9 229.6L154.2 229.5L157.5 229.6L160.8 229.2L164.1 227.5L167.4 227.2L170.7 229.7L173.9 229.6L177.2 229.6L180.5 229.6L183.8 229.5L187.1 228.8L190.4 228.2L193.7 227.6L197 226.8L200.2 229.6L203.5 229.6L206.8 229.5L210.1 229.6L213.4 229.5L216.7 229.5L220 228.1L223.2 226.5L226.5 229.6L229.8 229.6L233.1 229.6L236.4 229.6L239.7 229.5L243 229L246.3 228.3L249.5 227.8L252.8 227L256.1 228.9L259.4 229.6L262.7 229.6L266 229.6L269.3 229.5L272.5 229.6L275.8 228.6L279.1 227L282.4 229.6L285.7 229.5L289 229.6L292.3 229.5L295.6 229.6L298.8 229.2L302.1 228.6L305.4 227.9L308.7 227.3L312 226.9L315.3 229.5L318.6 229.6L321.8 229.6L325.1 229.5L328.4 229.6L331.7 229.1L335 227.5L338.3 227.4L341.6 229.6L344.9 229.6L348.1 229.6L351.4 229.6L354.7 229.4L358 228.7L361.3 228.2L364.6 227.6L367.9 226.8L371.1 229.6L374.4 229.7L377.7 229.5L381 229.6L384.3 229.5L387.6 229.5L390.9 228L394.1 226.5L397.4 229.6L400.7 229.6L404 229.6L407.3 229.6L410.6 229.5L413.9 228.9L417.2 228.3L420.4 227.8L423.7 227L427 229.1L430.3 229.6L433.6 229.6L436.9 229.6L440.2 229.5L443.4 229.6L446.7 228.5L450 226.9L453.3 229.7L456.6 229.6L459.9 229.6L463.2 229.5L466.5 229.6L469.7 229.2L473 228.5L476.3 227.9L479.6 227.3L482.9 227.2L486.2 229.6L489.5 229.6L492.7 229.5L496 229.5L499.3 229.6L502.6 229L505.9 227.4L509.2 227.6L512.5 229.6L515.8 229.5L519 229.5L522.3 229.6L525.6 229.4L528.9 228.7L532.2 228.2L535.5 227.6L538.8 226.7L542 229.6L545.3 229.7L548.6 229.6L551.9 229.6L555.2 229.6L558.5 229.5L561.8 227.9L565.1 226.4L568.3 229.6L571.6 229.5L574.9 229.5L578.2 229.6L581.5 229.5L584.8 228.9L588.1 228.3L591.3 227.8L594.6 227L597.9 229.3L601.2 229.6L604.5 229.6L607.8 229.6L611.1 229.5L614.3 229.5L617.6 228.5L620.9 226.8L624.2 229.6L627.5 229.6L630.8 229.6L634.1 229.5L637.4 229.5L640.6 229.2L643.9 228.5L647.2 227.9L650.5 227.3L653.8 227.4L657.1 229.6L660.4 229.6L663.6 229.5L666.9 229.5L670.2 229.6L673.5 229L676.8 227.4L680.1 227.9L683.4 229.6L686.7 229.5L689.9 229.5L693.2 229.6L696.5 229.4L699.8 228.7L703.1 228.1L706.4 227.6L709.7 226.7"/>
+  <text x="706.7" y="140" text-anchor="end">tail drop: mean 273 ms, 20.0 Mbit/s</text>
+  <text x="706.7" y="207.2" text-anchor="end">CoDel: mean 2 ms, 18.8 Mbit/s</text>
+</svg>
+<figcaption>One CUBIC download through a 20 Mbit/s link with 40 ms base RTT and a buffer of 8 BDP, simulated packet by packet. CoDel gives up 6% of the throughput and removes nearly all of the delay that every other flow on the link would have suffered.</figcaption>
+</figure>
+
+To see how buffer size shapes the competition between senders, use the [congestion control lab](transport-and-protocols.html#congestion-control).
+
 | Mechanism | Idea | Status |
 |---|---|---|
 | Tail drop | Drop arrivals only when the buffer is full | Default on much hardware; causes bufferbloat and global synchronization |
@@ -191,7 +198,7 @@ The remedy is **active queue management** (AQM): let the queue absorb short burs
 | CAKE | FQ-CoDel plus built-in shaper, per-host fairness, and DiffServ tins | Linux `sch_cake` since 4.19; common in OpenWrt home routers |
 | L4S (RFC 9330-9332) | Separate low-latency queue for scalable congestion controls that respond to fine-grained ECN marking | Standardized 2023; being deployed by cable operators and supported in Apple platforms |
 
-**L4S** (Low Latency, Low Loss, Scalable throughput) is the most significant recent change. Senders using a scalable congestion control such as TCP Prague or DCTCP-style algorithms set the ECT(1) codepoint; a **dual-queue coupled AQM** (RFC 9332) keeps their traffic in a shallow queue marked at a sub-millisecond threshold, while classic traffic uses a separate queue, and the two queues' marking probabilities are coupled so the flows share capacity fairly. The goal is consistently low queueing delay (around 1 ms) at full utilization, which matters for cloud gaming, video conferencing, and interactive AR.
+**L4S** needs cooperation from both ends. Senders using a scalable congestion control such as TCP Prague set the ECT(1) codepoint. A **dual-queue coupled AQM** (RFC 9332) keeps their traffic in a shallow queue that marks at a sub-millisecond threshold, puts classic traffic in a second queue, and couples the marking probabilities so the two share capacity fairly. The goal is about 1 ms of queueing delay at full utilization. The [transport page](transport-and-protocols.html#ecn-and-l4s) covers the sender's side.
 
 On Linux, replacing a bloated queue is a one-line change:
 
@@ -237,23 +244,97 @@ Each Assured Forwarding class AF*xy* has a drop precedence *y* (1 = low, 3 = hig
 
 ### The QoS Pipeline
 
-```mermaid
-flowchart LR
-    IN[Ingress] --> CL[Classify]
-    CL --> MK[Mark DSCP]
-    MK --> PO{Police}
-    PO -->|in profile| Q[Per-class queues]
-    PO -->|excess| RM[Drop or re-mark]
-    RM --> Q
-    Q --> SC[Schedule: priority + weighted fair]
-    SC --> SH[Shape to link rate]
-    SH --> OUT[Egress]
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 742 226" role="img" aria-label="Packets are classified, marked and policed, placed in one of several per-class queues, then scheduled and shaped onto the link.">
+  <defs><marker id="qp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="box" x="10" y="94" width="104" height="48" rx="5"/>
+  <text class="th" x="62" y="115" text-anchor="middle">Classify</text>
+  <text class="t2" x="62" y="132" text-anchor="middle">ports, addresses</text>
+  <rect class="box" x="136" y="94" width="92" height="48" rx="5"/>
+  <text class="th" x="182" y="115" text-anchor="middle">Mark</text>
+  <text class="t2" x="182" y="132" text-anchor="middle">set DSCP</text>
+  <rect class="box" x="250" y="94" width="104" height="48" rx="5"/>
+  <text class="th" x="302" y="115" text-anchor="middle">Police</text>
+  <text class="t2" x="302" y="132" text-anchor="middle">token bucket</text>
+  <rect class="w1" x="400" y="24" width="104" height="48" rx="5"/>
+  <text class="th" x="452" y="45" text-anchor="middle">voice</text>
+  <text class="t2" x="452" y="62" text-anchor="middle">priority</text>
+  <path class="edge" d="M356 118L397 48" marker-end="url(#qp-a)"/>
+  <path class="edge" d="M506 48L544 118" marker-end="url(#qp-a)"/>
+  <rect class="w2" x="400" y="94" width="104" height="48" rx="5"/>
+  <text class="th" x="452" y="115" text-anchor="middle">interactive</text>
+  <text class="t2" x="452" y="132" text-anchor="middle">weight 3</text>
+  <path class="edge" d="M356 118L397 118" marker-end="url(#qp-a)"/>
+  <path class="edge" d="M506 118L544 118" marker-end="url(#qp-a)"/>
+  <rect class="w3" x="400" y="164" width="104" height="48" rx="5"/>
+  <text class="th" x="452" y="185" text-anchor="middle">bulk</text>
+  <text class="t2" x="452" y="202" text-anchor="middle">weight 1</text>
+  <path class="edge" d="M356 118L397 188" marker-end="url(#qp-a)"/>
+  <path class="edge" d="M506 188L544 118" marker-end="url(#qp-a)"/>
+  <rect class="box" x="548" y="94" width="92" height="48" rx="5"/>
+  <text class="th" x="594" y="115" text-anchor="middle">Schedule</text>
+  <text class="t2" x="594" y="132" text-anchor="middle">pick a queue</text>
+  <rect class="box" x="662" y="94" width="70" height="48" rx="5"/>
+  <text class="th" x="697" y="115" text-anchor="middle">Shape</text>
+  <text class="t2" x="697" y="132" text-anchor="middle">to rate</text>
+  <path class="edge" d="M116 118H133" marker-end="url(#qp-a)"/>
+  <path class="edge" d="M230 118H247" marker-end="url(#qp-a)"/>
+  <path class="edge" d="M642 118H659" marker-end="url(#qp-a)"/>
+  <path class="edge dash" d="M302 144V196" marker-end="url(#qp-a)"/>
+  <text class="t2" x="302" y="214" text-anchor="middle">excess: drop or re-mark</text>
+</svg>
+<figcaption>The stages a packet passes at a QoS-enabled port. Only the middle one, the choice of queue, differs between classes; everything else decides which queue that is or how fast it drains.</figcaption>
+</figure>
 
 - **Classification and marking** happen once, as close to the source as possible (the access switch or the host itself), based on ports, addresses, or application identity.
-- **Policing and shaping** both use a **token bucket** with rate $r$ and depth $b$: over any interval of length $t$, conforming traffic satisfies $A(t) \le r t + b$. A **policer** drops or re-marks excess packets immediately; a **shaper** delays them in a queue until tokens are available, trading latency for smoothness.
+- **Policing and shaping** both use a **token bucket** with rate $r$ and depth $b$: over any interval of length $t$, conforming traffic satisfies $A(t) \le r t + b$. A **policer** drops or re-marks excess packets immediately; a **shaper** delays them in a queue until tokens are available, trading latency for smoothness. The figure below shows both.
 - **Scheduling** decides which queue transmits next. A **strict-priority** (low-latency) queue serves voice first, but must be policed or it can starve everything else. The remaining classes share bandwidth by weight, using **weighted fair queueing** or its cheaper approximation **deficit round robin**.
 - **Congestion avoidance** within each class uses AQM (WRED on traditional hardware, CoDel-family algorithms in software).
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 730 368" role="img" aria-label="Offered traffic rate, the output of a policer and the output of a shaper over nine seconds, for a token bucket of 10 megabits per second and 10 megabits of depth.">
+  <path class="grid" d="M54 106H710"/>
+  <text class="t2" x="48" y="110" text-anchor="end">0</text>
+  <path class="grid" d="M54 80H710"/>
+  <text class="t2" x="48" y="84" text-anchor="end">10</text>
+  <path class="grid" d="M54 54H710"/>
+  <text class="t2" x="48" y="58" text-anchor="end">20</text>
+  <path class="axis" d="M54 26V106H710"/>
+  <path class="w3" stroke="none" d="M54 106L54 106L125.3 106L126 41L270 41L270.7 93L414 93L414.7 54L522 54L522.7 106L702 106L702 106"/>
+  <text class="th" x="700" y="34" text-anchor="end">offered traffic</text>
+  <text class="t2" x="700" y="52" text-anchor="end">50 + 10 + 30 Mbit</text>
+  <path class="grid" d="M54 216H710"/>
+  <text class="t2" x="48" y="220" text-anchor="end">0</text>
+  <path class="grid" d="M54 190H710"/>
+  <text class="t2" x="48" y="194" text-anchor="end">10</text>
+  <path class="grid" d="M54 164H710"/>
+  <text class="t2" x="48" y="168" text-anchor="end">20</text>
+  <path class="axis" d="M54 136V216H710"/>
+  <path class="w2" stroke="none" d="M54 216L54 216L125.3 216L126 151L172.8 151L173.5 190L270 190L270.7 203L414 203L414.7 164L485.3 164L486 190L522 190L522.7 216L702 216L702 216"/>
+  <text class="th" x="700" y="144" text-anchor="end">policer</text>
+  <text class="t2" x="700" y="162" text-anchor="end">25 Mbit dropped</text>
+  <path class="grid" d="M54 326H710"/>
+  <text class="t2" x="48" y="330" text-anchor="end">0</text>
+  <path class="grid" d="M54 300H710"/>
+  <text class="t2" x="48" y="304" text-anchor="end">10</text>
+  <path class="grid" d="M54 274H710"/>
+  <text class="t2" x="48" y="278" text-anchor="end">20</text>
+  <path class="axis" d="M54 246V326H710"/>
+  <path class="w1" stroke="none" d="M54 326L54 326L125.3 326L126 261L172.8 261L173.5 300L702 300L702 326"/>
+  <text class="th" x="700" y="254" text-anchor="end">shaper</text>
+  <text class="t2" x="700" y="272" text-anchor="end">nothing dropped, up to 2.5 s of delay</text>
+  <text class="t2" x="54" y="344" text-anchor="middle">0</text>
+  <text class="t2" x="198" y="344" text-anchor="middle">2</text>
+  <text class="t2" x="342" y="344" text-anchor="middle">4</text>
+  <text class="t2" x="486" y="344" text-anchor="middle">6</text>
+  <text class="t2" x="630" y="344" text-anchor="middle">8</text>
+  <text class="t2" x="8" y="14">rate (Mbit/s)</text>
+  <text class="t2" x="382" y="362" text-anchor="middle">time (s)</text>
+</svg>
+<figcaption>The same bucket (10 Mbit/s, depth 10 Mbit) used two ways. A full bucket lets the start of the burst through at full speed. After that the policer cuts the excess off, while the shaper queues it and sends it later.</figcaption>
+</figure>
+
+This behaviour explains a common puzzle with cloud instances and rate-limited links: a speed test runs at full rate for a few seconds and then drops to a fraction of it. The bucket was full, and now it is empty.
 
 ## Network Security Primitives
 
@@ -307,15 +388,15 @@ A VPN carries traffic through an encrypted tunnel across an untrusted network. *
 | TLS VPN (OpenVPN, SSL VPN appliances) | Transport | Traverses restrictive firewalls on TCP/443; historically common for remote access |
 | ZTNA | Application | Replaces "join the network" with per-application, identity- and device-checked access through a broker; no lateral network reachability |
 
-Remote-access VPN concentrators have been among the most heavily exploited internet-facing devices in recent years, which is one driver behind the move to **zero-trust network access** (ZTNA): rather than placing a remote user on the internal network, each connection to each application is authorized separately. See [Cybersecurity](../cybersecurity/) for the zero-trust model.
+Remote-access VPN concentrators are exposed to the internet and grant broad access once breached, which makes them frequent targets. That is one driver behind **zero-trust network access** (ZTNA): rather than placing a remote user on the internal network, each connection to each application is authorized separately. See [Cybersecurity](../cybersecurity/) for the zero-trust model.
 
 ### Segmentation
 
 Flat networks let an attacker who compromises one host reach every other. **Segmentation** limits that blast radius:
 
-- **VLANs and subnets with inter-zone firewalls** — the traditional approach; coarse, and rules are tied to IP addresses.
-- **Microsegmentation** — policy enforced at every workload (host firewalls, hypervisor distributed firewalls, Kubernetes NetworkPolicy, eBPF-based enforcement such as Cilium), typically expressed in terms of workload identity or labels rather than addresses.
-- **Cloud security groups** — stateful, per-instance rules that are microsegmentation by default; see [Cloud Networking](cloud-networking.html).
+- **VLANs and subnets with inter-zone firewalls** are the traditional approach. They are coarse, and rules are tied to IP addresses.
+- **Microsegmentation** enforces policy at every workload (host firewalls, hypervisor distributed firewalls, Kubernetes NetworkPolicy, eBPF-based enforcement such as Cilium), typically expressed in terms of workload identity or labels rather than addresses.
+- **Cloud security groups** are stateful, per-instance rules, which is microsegmentation by default; see [Cloud Networking](cloud-networking.html).
 
 ### DDoS Mitigation
 
@@ -324,6 +405,8 @@ Flat networks let an attacker who compromises one host reach every other. **Segm
 | Volumetric | UDP reflection/amplification (DNS, NTP, memcached), botnet floods measured in Tb/s | Absorb with anycast scrubbing capacity (CDN or scrubbing service); upstream filtering; remotely-triggered black hole (RTBH) as a last resort |
 | Protocol / state exhaustion | SYN floods, fragment floods | SYN cookies, connection-rate limits, stateless filtering ahead of stateful devices |
 | Application layer | HTTP request floods, HTTP/2 Rapid Reset (2023) | Rate limiting, bot detection, WAF rules, server patches |
+
+Scale is the reason volumetric attacks cannot be absorbed locally. The largest attack disclosed as of December 2026 peaked at [31.4 Tbit/s](https://blog.cloudflare.com/ddos-threat-report-2025-q4/) in late 2025, about 3,000 times the capacity of a 10 Gbit/s uplink. Once the uplink is full, no device behind it can help.
 
 **BGP Flowspec** (RFC 8955) lets a network distribute fine-grained filter rules to its edge routers through BGP, and **source address validation** (BCP 38 ingress filtering) at provider edges is the systemic defence against the spoofing that reflection attacks rely on.
 
@@ -349,7 +432,7 @@ Several classic tools have modern replacements on Linux: `ss` supersedes `netsta
 
 ### A Layered Method
 
-Work up the stack, confirming each layer before blaming the next:
+Work up the stack, confirming each layer before blaming the next. A shortcut is to start in the middle: if `ping` to a remote IP address works, everything up to the network layer is fine and the fault lies above it (with the exception of MTU problems, which small pings do not reveal).
 
 | Layer | Question | Checks |
 |---|---|---|
@@ -364,12 +447,13 @@ When the complaint is "slow" rather than "broken":
 1. **Separate latency from throughput.** High RTT with low loss suggests distance or queueing; low throughput with low RTT suggests loss, a small window, or a rate limit.
 2. **Measure latency under load.** If idle ping is 15 ms and it rises to 300 ms during a transfer, the problem is bufferbloat, and the fix is AQM or shaping, not more bandwidth.
 3. **Look for loss and retransmissions** with `mtr` and `tshark -Y tcp.analysis.retransmission`. Loss that appears at one hop and persists to the destination is real; loss only at an intermediate hop is usually ICMP rate limiting on that router.
-4. **Check MTU.** Tunnels (VPN, VXLAN, GRE) reduce the effective MTU; if ICMP "packet too big" is filtered, large transfers hang while small requests succeed.
-5. **Check interface counters** for errors, discards, and (on older copper links) duplex mismatch.
+4. **Check the window.** Throughput of one connection cannot exceed window ÷ RTT. With a 256 KB window at 80 ms that is 26 Mbit/s on any link; `ss -tin` shows the values.
+5. **Check MTU.** Tunnels (VPN, VXLAN, GRE) reduce the effective MTU; if ICMP "packet too big" is filtered, large transfers hang while small requests succeed.
+6. **Check interface counters** for errors, discards, and (on older copper links) duplex mismatch.
 
 ## Network Observability
 
-Observability is the difference between knowing a link is slow and knowing why. A well-instrumented network produces four complementary data streams, each at a different granularity and cost. The same data serves performance engineering (capacity planning, latency hunting) and security (anomaly detection, forensics).
+A well-instrumented network produces four complementary data streams, each at a different granularity and cost. The same data serves performance engineering (capacity planning, latency hunting) and security (anomaly detection, forensics).
 
 | Data source | Granularity | Volume | Primary uses |
 |---|---|---|---|
@@ -448,7 +532,7 @@ snmpget -v3 -l authPriv -u monitor -a SHA -A "$AUTHPASS" \
   -x AES -X "$PRIVPASS" 192.0.2.1 IF-MIB::ifHCInOctets.2
 
 # Subscribe to the same counter with gNMI, sampled every 10 s
-gnmic -a 192.0.2.1:57400 -u admin -p "$PASS" --skip-verify \
+gnmic -a 192.0.2.1:57400 -u monitor -p "$PASS" --tls-ca ca.pem \
   subscribe --path "/interfaces/interface[name=Ethernet1]/state/counters/in-octets" \
   --stream-mode sample --sample-interval 10s
 ```
@@ -469,46 +553,22 @@ The headline metrics every dashboard tracks:
 
 ### Retention and Cost
 
-Volume and value diverge over time, so each stream needs its own retention policy:
-
-| Stream | Hot retention | Archive | Rationale |
-|---|---|---|---|
-| Full packet capture | Hours to days | Rarely | Needed only around an active incident |
-| Flow records | Weeks to months | Months to years, compressed | Cheap enough for trend analysis and forensic look-back |
-| Metrics | Days at full resolution | Months to years, downsampled | Old data needs trend resolution only |
-| Logs | Days to weeks, searchable | Months to years | Audit, forensics, and regulatory requirements |
-
-Common patterns are tiered storage (hot, searchable storage for recent data; object storage for older data), downsampling (for example 10 s resolution for a week, 1 min for a month, 1 h for a year), and sampling or aggregation at the source, which is the cheapest place to control volume. Compliance frameworks often set minimum retention for security-relevant logs; see [Compliance & Governance](../cybersecurity/compliance-and-governance.html).
+Volume and value diverge with age, so each stream needs its own policy. Full packets are kept for hours to days, flow records for months, metrics at full resolution for days and downsampled for years, and logs for as long as audit rules demand ([Compliance & Governance](../cybersecurity/compliance-and-governance.html)). The arithmetic is persuasive: a 10 Gbit/s link at 30% load produces about 32 TB of packets per day. Sampling or aggregating at the source is the cheapest place to control volume. General patterns are in [Observability](../../observability/).
 
 ### Integration with Security Operations
 
-Network telemetry is a primary sensor for the security operations centre (SOC):
-
-```mermaid
-flowchart LR
-    SRC["pcap, flows,<br/>metrics, logs"] --> COL["Collectors, TSDB,<br/>flow analyzers"]
-    COL --> SIEM["SIEM / NDR:<br/>correlation, alerting"]
-    SIEM --> OPS["Detection, threat hunting,<br/>incident response"]
-    OPS -.->|"pull packets around the event"| SRC
-```
+Network telemetry is a primary sensor for the security operations centre (SOC), and each stream plays a different part:
 
 - **Flow records** feed network detection and response (NDR). Correlating a beaconing pattern with a suspicious DNS lookup and a firewall deny yields one high-confidence alert instead of three weak ones.
 - **Packet capture** is the forensic backstop for confirming scope and extracting indicators once an alert fires.
-- **Metrics and logs** provide the timeline: a configuration change, a CPU spike, and an unusual egress flow, lined up, tell the story.
+- **Metrics and logs** provide the timeline that connects a configuration change, a CPU spike and an unusual egress flow.
 
 For how this telemetry becomes detections and response actions, see [Security Operations](../cybersecurity/security-operations.html), [Operations & Response](../cybersecurity/operations-and-response.html), and [Incident Response](../cybersecurity/incident-response.html); for the threat models that decide what to look for, see [Attacks & Defense](../cybersecurity/attacks-and-defense.html).
 
----
+## See also
 
-## Continue
-
-**Previous:** [Routing & Switching](routing.html) — the paths whose performance is measured here. &nbsp;**Next:** [Modern Architecture & Frontiers](modern-architecture.html) — realistic traffic models, AI-cluster fabrics, and the research frontier.
-
-### See Also
-
-- [Transport & Application Protocols](transport-and-protocols.html) — congestion control, the host-side response to queue build-up
-- [Programmable Networks](programmable-networks.html) — eBPF, P4, and in-band telemetry
-- [Cybersecurity](../cybersecurity/) — zero trust and network defence beyond the primitives here
-- [Security Operations](../cybersecurity/security-operations.html) — turning flow, packet, and log telemetry into detections
-- [Observability](../../observability/) — metrics, logs, and tracing for distributed applications
-- [AWS](../aws/) — security groups, network ACLs, VPC Flow Logs, and CloudWatch
+- [Transport & Protocols](transport-and-protocols.html): congestion control, the senders' response to queues.
+- [Modern Architecture](modern-architecture.html#traffic-models): why real traffic is burstier than Poisson.
+- [Programmable Networks](programmable-networks.html): eBPF, P4 and in-band telemetry.
+- [Diagnosing a Live System](../../linux/diagnostics.html): the host side of a slow connection.
+- [Attacks & Network Defense](../cybersecurity/attacks-and-defense.html): defences beyond the primitives here.

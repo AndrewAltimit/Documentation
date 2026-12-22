@@ -1,466 +1,371 @@
 ---
 layout: docs
 title: "Database Design: Distributed Transactions"
-description: "Atomic commitment across machines: two- and three-phase commit, commit over consensus (Spanner, CockroachDB), sagas, the transactional outbox, idempotency keys, distributed deadlocks and exactly-once processing."
+description: "How to make one change take effect on several machines: two-phase commit and why it blocks, commit over consensus, sagas, the outbox, and idempotency."
 permalink: /docs/technology/database-design/distributed-transactions.html
 ---
 
-<p><a href="./">&larr; Database Design</a></p>
+On one machine a transaction commits by writing a single record to a log. Before that record is durable nothing has happened, and afterwards everything has. When a change touches several machines there is no single log. One of them can commit while another crashes, and a lost message looks the same as a slow one.
 
-# Distributed Transactions
-
-A single-node database makes a transaction atomic by writing one commit record to its write-ahead log: either the record is durable and every change survives, or it is not and none do. When a logical operation touches **several independent nodes** — shards of one database, separate databases, or a database plus a message broker — there is no single log to write. Each participant can crash independently, and the network between them can drop, delay or reorder messages. This page covers the ways systems restore "all or nothing" in that setting: coordinated atomic commit (two- and three-phase commit, and their modern consensus-backed forms), and the application-level alternatives that most service architectures use instead (sagas, the transactional outbox, idempotency and deduplication).
+There are two ways out. You can build an **atomic commit** protocol that makes all the machines decide together, which is what distributed databases do inside. Or you can let each machine commit on its own and make the *application* converge, which is what most systems built from separate services do. This page covers both, and ends with the retry and deduplication techniques that the second way depends on.
 
 ## The Atomic Commitment Problem
 
-The problem is to make $N$ participants reach the same decision, commit or abort, such that:
+Each of several participants must end in the same state, commit or abort:
 
-- **Agreement** — no two participants decide differently.
-- **Validity** — commit is decided only if every participant voted to commit; if all vote yes and nothing fails, the outcome is commit.
-- **Termination** — every correct participant eventually decides.
+- **Agreement:** no two participants decide differently.
+- **Validity:** commit requires a yes from everyone. If all say yes and nothing fails, the result is commit.
+- **Termination:** every working participant eventually decides.
 
-Atomic commitment is closely related to consensus, and it inherits consensus's limits. The FLP result (Fischer, Lynch and Paterson, 1985) shows that in a fully asynchronous network no deterministic protocol can guarantee termination if even one node may crash, and Skeen (1981) showed that no commit protocol can be non-blocking when the network can partition. Practical systems therefore choose which property to weaken, and when.
+This is harder than ordinary consensus in one respect: a majority is not enough, because a single "no" must abort. And the third property has limits. No commit protocol can guarantee that every working participant decides when the network may partition (Skeen and Stonebraker, 1983). So each approach gives something up:
 
-| Approach | Consistency | Blocks on failure? | Coupling | Typical use |
-|---|---|---|---|---|
-| **Two-phase commit (2PC / XA)** | Atomic | Yes, if the coordinator fails | Tight | Within one database cluster or datacenter |
-| **2PC over consensus groups** | Atomic, often serializable | Only if a majority of a group is lost | Tight, but hidden inside the database | Distributed SQL: Spanner, CockroachDB, YugabyteDB, TiDB |
-| **Saga** | Eventual; no isolation | No | Loose | Long-running business processes across services |
-| **Outbox + idempotent consumers** | Eventual; effectively-once effects | No | Loose | Publishing events reliably from a service's database |
+| Approach | What you get | What you give up | Use it |
+|---|---|---|---|
+| **One database, one partition** | An ordinary local transaction | Nothing | Whenever the design allows it |
+| **Two-phase commit (XA)** | Atomicity across separate databases | Availability: locks can hang when the coordinator dies | Few participants, close together, one operator |
+| **Two-phase commit over consensus groups** | Atomicity, usually serializable | Commit latency; retries under contention | Inside distributed SQL databases |
+| **Saga** | All steps complete, or are compensated | Isolation: others see the intermediate states | Business processes across services |
+| **Outbox with idempotent consumers** | A database change and its event never diverge | Immediate consistency | Publishing events from a service |
 
-The first two approaches give a true atomic commit; the last two accept that participants commit independently and restore consistency through application logic.
+> **The cheapest distributed transaction is the one you avoid.** If two rows must change together, first ask whether they can live in the same database, or in the same partition.
+{: .key }
 
 ## Two-Phase Commit (2PC)
 
-Two-phase commit (described by Jim Gray in 1978) uses one **coordinator** (the transaction manager) and several **participants** (resource managers).
+One **coordinator** asks every **participant** to promise, then tells them all the result.
 
 ```mermaid
 sequenceDiagram
-    participant C as Coordinator
     participant A as Participant A
+    participant C as Coordinator
     participant B as Participant B
-    Note over C,B: Phase 1: prepare (voting)
+    Note over A,B: Phase 1: vote
     C->>A: PREPARE
     C->>B: PREPARE
-    A->>A: write changes and PREPARED record to log, keep locks
-    B->>B: write changes and PREPARED record to log, keep locks
+    Note over A: force PREPARED to log
+    Note over B: force PREPARED to log
     A-->>C: YES
     B-->>C: YES
-    C->>C: force COMMIT decision to log (commit point)
-    Note over C,B: Phase 2: commit (decision)
+    Note over C: force COMMIT to log: the commit point
+    Note over A,B: Phase 2: decision
     C->>A: COMMIT
     C->>B: COMMIT
-    A->>A: commit, release locks
-    B->>B: commit, release locks
     A-->>C: ACK
     B-->>C: ACK
-    C->>C: write END record, forget transaction
 ```
 
-**Phase 1 — prepare.** The coordinator asks each participant whether it can commit. A participant that votes **yes** first makes its changes and a `PREPARED` record durable in its own log, and keeps its locks. From that moment it has given up the right to abort on its own: it is **in doubt** until it learns the outcome. A participant that votes **no** can abort immediately.
+**Phase 1.** Before voting yes, a participant writes its changes and a `PREPARED` record durably, and keeps its locks. A yes is a promise: *whatever happens to me, I can still commit this.* It has given up the right to abort alone, and is **in doubt** until told the outcome. A participant that votes no aborts at once.
 
-**Phase 2 — commit or abort.** If every vote is yes, the coordinator decides commit; if any vote is no or a participant does not answer in time, it decides abort. It sends the decision to all participants, which apply it and release their locks.
-
-```python
-def two_phase_commit(tx_id, participants, log):
-    votes = [p.prepare(tx_id) for p in participants]      # phase 1
-    decision = "COMMIT" if all(v == "YES" for v in votes) else "ABORT"
-    log.force_write(tx_id, decision)                      # the commit point
-    for p in participants:                                # phase 2 (retried until acked)
-        p.finish(tx_id, decision)
-    log.write(tx_id, "END")
-```
+**Phase 2.** If every vote is yes, the coordinator decides commit. A no, or a vote that does not arrive in time, means abort.
 
 ### The commit point
 
-The decisive moment is when the coordinator **forces its decision to its own log**. Before that write, a crash leads to abort; after it, recovery re-reads the log and re-sends `COMMIT` until every participant acknowledges. Participants that crash after voting yes recover from their own logs, find the `PREPARED` record, and ask the coordinator for the outcome. 2PC is therefore built on top of each node's local write-ahead log, not a replacement for it.
+The transaction commits at one instant: when the coordinator's decision reaches its own disk. A crash before that ends in abort. A crash after it ends in commit, because recovery reads the log and sends `COMMIT` again until everyone has acknowledged. Two-phase commit therefore does not remove the single log record of a local transaction. It moves that record to the coordinator.
 
-A common optimisation, **presumed abort**, lets the coordinator skip logging abort decisions: if a participant asks about a transaction the coordinator has no record of, the answer is "abort".
-
-Each participant moves through a small state machine; the `Prepared` state is where it can get stuck:
-
-```mermaid
-stateDiagram-v2
-    [*] --> Working
-    Working --> Aborted: votes NO, or times out before voting
-    Working --> Prepared: votes YES (changes and PREPARED record durable)
-    Prepared --> Committed: receives COMMIT
-    Prepared --> Aborted: receives ABORT
-    Committed --> [*]
-    Aborted --> [*]
-    note right of Prepared
-        In doubt: holds locks and
-        cannot decide unilaterally
-    end note
-```
+Most implementations use **presumed abort**: only commits are logged. If a participant asks about a transaction the coordinator has no record of, the answer is "abort".
 
 ### Why 2PC blocks
 
-2PC is **safe** — it never lets some participants commit while others abort — but it is **not live** when the coordinator fails. Suppose the coordinator crashes after every participant has voted yes but before any has received the decision:
+Suppose the coordinator dies after all votes are in. Participant A has voted yes. It cannot commit, since B may have voted no. It cannot abort either, since the coordinator may have decided commit and told B. So it waits, holding its locks, and every transaction that needs those rows waits behind it.
 
-- Each participant is in the `Prepared` state, holding its locks.
-- It cannot commit, because the coordinator might have decided abort (for instance, if another vote arrived late).
-- It cannot abort, because the coordinator might have decided commit and another participant may already have applied it.
-- Asking the other participants does not help if they are all in doubt too.
+{% include lab.html id="two-phase-commit" title="Crash the coordinator" caption="Move the crash through the protocol. Before PREPARE, both participants time out and abort. From the first vote onwards they are in doubt, and with the commit record on a dead disk they stay locked for the full 30 seconds. If COMMIT reached A only, B can learn it from A, unless you switch off peer questions. Then choose the replicated coordinator: the protocol is unchanged, but the wait is the length of a leader election." %}
 
-Those locks stay held until the coordinator recovers, stalling every other transaction that touches the same rows. Two further operational costs follow:
+Asking the other participants helps only if one of them knows the outcome. If all are in doubt, nothing they tell each other resolves it. Some operators end the wait with a *heuristic decision*, forcing one side to commit or abort by hand. That trades blocking for a possible split.
 
-- **Availability multiplies down.** A cross-participant commit needs the coordinator and every participant to be up. Five services at 99.9% availability give about $0.999^5 \approx 99.5\%$ for the combined operation.
-- **Latency adds up.** Every commit costs at least two round trips plus two forced log writes on the critical path.
+Even without failures, 2PC has costs:
+
+- **Latency.** The client can be answered after one round trip and two forced log writes in sequence. The participants' locks are held until the decision arrives, another half round trip later, so hot rows stay locked across network delays.
+- **Availability multiplies.** An operation that needs five components, each up 99.9% of the time and failing independently, is available $0.999^5 \approx 99.5\%$ of the time. That is about 44 hours of downtime a year instead of 9.
 
 ### 2PC in practice: XA and prepared transactions
 
-The X/Open **XA** standard defines the interface between a transaction manager and resource managers, and most relational databases expose the participant side directly:
+The **XA** standard defines how a transaction manager drives such participants. Most relational databases can take that role:
 
 ```sql
--- PostgreSQL participant side (requires max_prepared_transactions > 0; default is 0)
+-- PostgreSQL; needs max_prepared_transactions > 0 (the default is 0) and a restart
 BEGIN;
 UPDATE accounts SET balance = balance - 100 WHERE id = 1;
-PREPARE TRANSACTION 'tx-7f3a';      -- phase 1: durable, locks retained, session detached
+PREPARE TRANSACTION 'transfer-7f3a';     -- vote yes: durable, still locked
 
--- later, from any session, once the coordinator has decided
-COMMIT PREPARED 'tx-7f3a';          -- or ROLLBACK PREPARED 'tx-7f3a'
+-- Later, from any session, once the coordinator has decided
+COMMIT PREPARED 'transfer-7f3a';         -- or ROLLBACK PREPARED
+
+-- Alert on anything old: it holds locks and stops VACUUM
+-- from cleaning up, even after a restart
+SELECT gid, prepared, now() - prepared AS age, owner, database
+FROM pg_prepared_xacts ORDER BY prepared;
 ```
 
-MySQL offers the equivalent `XA START`, `XA PREPARE` and `XA COMMIT`. The operational hazard is the **orphaned prepared transaction**: if the external coordinator is lost, the prepared transaction survives restarts, keeps its locks, and in PostgreSQL also holds back `VACUUM`'s cleanup horizon. Monitor `pg_prepared_xacts` and alert on old entries. For this reason PostgreSQL disables prepared transactions by default and recommends enabling them only when an external transaction manager is actually in use.
+A forgotten prepared transaction is the typical XA incident. It belongs to no session, so nothing appears in the list of active queries, yet it blocks writers and lets tables bloat until someone finds it. PostgreSQL disables the feature by default for this reason.
 
 ## Three-Phase Commit (3PC)
 
-Three-phase commit (Skeen, 1981) tries to remove 2PC's blocking by adding a round between voting and committing:
+Skeen's three-phase commit (1981) inserts a *pre-commit* round, so that nobody commits until everyone knows that everyone voted yes. A participant that times out can then decide alone: commit if it saw pre-commit, abort if it did not.
 
-1. **CanCommit** — the coordinator collects votes, as in 2PC.
-2. **PreCommit** — if all voted yes, the coordinator tells everyone so; participants acknowledge and enter a *pre-committed* state.
-3. **DoCommit** — the coordinator tells participants to commit.
-
-Because no participant commits until all have reached pre-commit, a participant that times out can decide on its own: if it has seen `PRECOMMIT`, everyone voted yes and it is safe to commit; if not, no one can have committed and it is safe to abort.
-
-3PC is essentially unused in production. Its non-blocking argument holds only in a synchronous network with reliable failure detection. Under a network partition it can violate safety: one side that has seen `PRECOMMIT` commits by timeout while the other side, which has not, aborts. It also adds a round trip to every commit. The approach that replaced it is to make the coordinator itself fault-tolerant by replicating it with consensus.
+It is not used in practice, because the rule assumes that a silent node is a dead node. If a partition separates participants that saw pre-commit from those that did not, one side commits and the other aborts, and atomicity is lost. It also adds a round trip to every transaction. What works is to leave 2PC alone and make its coordinator hard to kill.
 
 ## Commit Over Consensus
 
-Modern distributed SQL databases keep 2PC but remove its single point of failure: **every participant and the coordinator's record are themselves replicated state machines** (Paxos or Raft groups; see [Replication & Consensus](replication-and-consensus.html)). A "node" in the 2PC protocol is then a group that survives the loss of a minority of its replicas, so the in-doubt window lasts only as long as a leader election, not as long as a machine repair.
+Distributed SQL databases run 2PC in which every party, the coordinator included, is a [Raft or Paxos group](replication-and-consensus.html#consensus-getting-distributed-nodes-to-agree). A machine can still die, but the *party* survives with its log, and the in-doubt window shrinks to a leader election. Jim Gray and Leslie Lamport worked out the combination in *Consensus on Transaction Commit* (2006).
 
-```mermaid
-flowchart LR
-    subgraph G1["Shard 1: Raft group (holds transaction record)"]
-        L1["Leader"] --- F1a["Follower"]
-        L1 --- F1b["Follower"]
-    end
-    subgraph G2["Shard 2: Raft group"]
-        L2["Leader"] --- F2a["Follower"]
-        L2 --- F2b["Follower"]
-    end
-    subgraph G3["Shard 3: Raft group"]
-        L3["Leader"] --- F3a["Follower"]
-        L3 --- F3b["Follower"]
-    end
-    CL["Client transaction"] --> L1
-    L1 -->|"prepare / write intents"| L2
-    L1 -->|"prepare / write intents"| L3
+The price is that each "force to log" becomes a consensus round. The layout of rounds therefore decides the commit latency:
+
+<figure class="fig">
+<svg viewBox="0 0 720 286" role="img" aria-label="Commit latency with replicas 60 milliseconds apart. One partition takes 60 ms. Classic two-phase commit over consensus takes 120 ms: prepare, then the commit record. Parallel commit takes 60 ms because both rounds run at the same time.">
+  <path class="grid" d="M180 30V236M300 30V236M420 30V236M540 30V236M660 30V236"/>
+  <text class="t2" x="180" y="22" text-anchor="middle">0 ms</text><text class="t2" x="300" y="22" text-anchor="middle">30</text><text class="t2" x="420" y="22" text-anchor="middle">60</text><text class="t2" x="540" y="22" text-anchor="middle">90</text><text class="t2" x="660" y="22" text-anchor="middle">120</text>
+  <text class="th" x="8" y="55">One partition</text>
+  <rect class="w1" x="180" y="38" width="240" height="28" rx="4"/><text x="300" y="57" text-anchor="middle">write and commit</text><circle class="f3" cx="420" cy="52" r="6"/><text class="th" x="434" y="57">client told</text>
+  <text class="th" x="8" y="108">2PC over</text><text class="th" x="8" y="126">consensus</text>
+  <rect class="w1" x="180" y="84" width="240" height="24" rx="4"/><text x="300" y="101" text-anchor="middle">prepare A</text><rect class="w1" x="180" y="112" width="240" height="24" rx="4"/><text x="300" y="129" text-anchor="middle">prepare B</text>
+  <rect class="w2" x="420" y="84" width="240" height="52" rx="4"/><text x="534" y="115" text-anchor="middle">commit record</text><circle class="f3" cx="660" cy="110" r="6"/><text class="th" x="660" y="156" text-anchor="middle">client told</text>
+  <text class="th" x="8" y="192">Parallel</text><text class="th" x="8" y="210">commit</text>
+  <rect class="w1" x="180" y="164" width="240" height="22" rx="4"/><text x="300" y="180" text-anchor="middle">intent A</text><rect class="w1" x="180" y="189" width="240" height="22" rx="4"/><text x="300" y="205" text-anchor="middle">intent B</text><rect class="w2" x="180" y="214" width="240" height="22" rx="4"/><text x="300" y="230" text-anchor="middle">record: STAGING</text>
+  <circle class="f3" cx="420" cy="200" r="6"/><text class="th" x="434" y="196">client told</text>
+  <rect class="box dash" x="434" y="208" width="226" height="28" rx="4"/><text class="t2" x="547" y="227" text-anchor="middle">mark committed, in background</text>
+  <text class="t2" x="8" y="266">Each block is one consensus round to replicas 60 ms away (round trip), drawn to scale. Within one region a round</text><text class="t2" x="8" y="282">is nearer 1 ms, and the difference hardly matters. Local processing is left out.</text>
+</svg>
+<figcaption>The number of sequential consensus rounds is the number of round trips a user waits for. Keeping related rows in one partition saves a round, and so does overlapping the two rounds.</figcaption>
+</figure>
+
+- **Google Spanner** runs 2PC across Paxos groups. Timestamps come from **TrueTime**, a clock that returns an interval guaranteed to contain the true time. A transaction picks a timestamp and then *waits* until that instant has certainly passed before it reveals its result. Any transaction that starts afterwards must therefore get a later timestamp. This gives strict serializability worldwide for a wait of a few milliseconds.
+- **CockroachDB** writes *intents* (provisional values that also act as locks) and one transaction record. With **parallel commits** (since v19.2) the record is written in state `STAGING` at the same time as the last intents, listing them. The transaction counts as committed as soon as the record and all the listed intents are replicated. A reader that meets a `STAGING` record can check this for itself.
+- **TiDB** follows Google's Percolator. One of the written keys is chosen as *primary*, and the fate of its lock is the commit point for all the others.
+- **Amazon Aurora DSQL** takes no locks. A transaction runs against a snapshot, and at commit its writes are checked against concurrent ones. The loser gets a serialization error.
+
+To an application these look like plain `BEGIN ... COMMIT`, with one obligation: **retry the whole transaction** on SQLSTATE `40001`, including the reads and the logic that depended on them.
+
+```python
+import random, time
+import psycopg
+
+def run_transaction(conn, work, attempts=5):
+    for attempt in range(attempts):
+        try:
+            with conn.transaction():
+                return work(conn)                # no outside side effects in here
+        except psycopg.errors.SerializationFailure:      # SQLSTATE 40001
+            if attempt == attempts - 1:
+                raise
+            time.sleep(random.uniform(0, 0.05 * 2 ** attempt))  # with jitter
 ```
-
-- **Google Spanner** runs 2PC across Paxos groups. One group's leader acts as coordinator, and both the prepare records and the decision are Paxos-replicated. Transactions get commit timestamps from **TrueTime**, a clock API that returns an interval with bounded uncertainty (backed by GPS and atomic clocks); the coordinator *waits out* that uncertainty before making a commit visible, which gives **external consistency** (strict serializability) across the globe.
-- **CockroachDB** writes provisional *write intents* on each range and a single transaction record whose status flip from pending to committed is the commit point. Its **parallel commits** protocol (since v19.2) writes the intents and a `STAGING` transaction record concurrently, so a distributed commit completes in roughly one round of consensus instead of two. It uses hybrid logical clocks rather than specialised hardware and defaults to `SERIALIZABLE` isolation.
-- **Amazon Aurora DSQL** (generally available since 2025) is a PostgreSQL-compatible distributed SQL service that uses **optimistic concurrency control** with snapshot isolation: transactions take no locks, conflicts are checked at commit, and the loser receives a serialization failure (`SQLSTATE 40001`) that the application must retry. There are no lock waits and therefore no deadlocks, at the cost of more retries under contention.
-
-From the application's point of view these systems offer an ordinary `BEGIN ... COMMIT`. The costs are commit latency that includes at least one consensus round trip (cross-region if replicas span regions) and the need to retry on serialization failures.
 
 ## The Saga Pattern
 
-For a business process that spans services or takes minutes to days — booking a trip, fulfilling an order, onboarding a customer — holding locks across all participants for the whole duration is not practical. A **saga** (Garcia-Molina and Salem, 1987) is a sequence of local transactions $T_1, T_2, \ldots, T_n$, each of which commits on its own. Each step $T_i$ has a **compensating transaction** $C_i$ that semantically undoes it. If step $T_k$ fails, the saga runs $C_{k-1}, \ldots, C_1$ in reverse order.
-
-```mermaid
-sequenceDiagram
-    participant O as Orchestrator
-    participant F as Flights
-    participant H as Hotels
-    participant R as Car rental
-    O->>F: T1 book flight
-    F-->>O: booked
-    O->>H: T2 book hotel
-    H-->>O: booked
-    O->>R: T3 book car
-    R-->>O: failed (no cars)
-    Note over O: run compensations in reverse
-    O->>H: C2 cancel hotel
-    H-->>O: cancelled
-    O->>F: C1 cancel flight (refund)
-    F-->>O: cancelled
-```
+Booking a trip needs a flight, a hotel and a car from three companies, and may take minutes. Nobody will hold database locks for you that long. A **saga** (Garcia-Molina and Salem, 1987) is a sequence of local transactions, each committed at once and each paired with a **compensation** that undoes its business effect. If step 3 fails, compensations 2 and 1 run, in that order.
 
 ### Compensation is semantic, not physical
 
-A compensating transaction is not a rollback: the original step already committed and may have been observed. It is a *new* transaction that reverses the business effect — a refund, not an erased charge. This has consequences:
+A compensation is not a rollback. The flight *was* booked, others may have seen it, and the refund may carry a fee. Some steps cannot be compensated at all: you cannot unsend an email. That limits the order of steps:
 
-- **Compensations can be complex or lossy.** A refund may carry fees or be impossible after a cutoff.
-- **Some steps cannot be undone.** An email cannot be unsent. Order the saga so that irreversible steps come after the **pivot transaction** — the step after which the saga is committed to completing — and make the steps after the pivot *retriable* rather than compensatable. Alternatively, split an irreversible action into a reversible reservation followed by a confirmation.
-- **Compensations must be idempotent and retried until they succeed.** A compensation that fails leaves the system inconsistent, so it is retried (with backoff) rather than abandoned, and escalated to a human if it keeps failing.
+<figure class="fig">
+<svg viewBox="0 0 720 226" role="img" aria-label="An order saga: reserve stock and authorise payment can be compensated, capturing payment is the pivot, and ship and email can only be retried forward.">
+  <defs><marker id="sg-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="138" y="22" text-anchor="middle">Can be undone</text><text class="th" x="360" y="22" text-anchor="middle">Pivot</text><text class="th" x="582" y="22" text-anchor="middle">Must be finished</text>
+  <path class="axis dash" d="M284 12V214M436 12V214"/>
+  <rect class="w1" x="8" y="42" width="122" height="54" rx="6"/><text x="69" y="65" text-anchor="middle">Reserve</text><text x="69" y="84" text-anchor="middle">stock</text>
+  <rect class="w1" x="150" y="42" width="122" height="54" rx="6"/><text x="211" y="65" text-anchor="middle">Authorise</text><text x="211" y="84" text-anchor="middle">payment</text>
+  <rect class="hot" x="298" y="42" width="124" height="54" rx="6"/><text x="360" y="65" text-anchor="middle">Capture</text><text x="360" y="84" text-anchor="middle">payment</text>
+  <rect class="w3" x="450" y="42" width="122" height="54" rx="6"/><text x="511" y="74" text-anchor="middle">Ship</text>
+  <rect class="w3" x="590" y="42" width="122" height="54" rx="6"/><text x="651" y="65" text-anchor="middle">Email</text><text x="651" y="84" text-anchor="middle">receipt</text>
+  <path class="edge" d="M130 69H146" marker-end="url(#sg-a)"/><path class="edge" d="M272 69H294" marker-end="url(#sg-a)"/><path class="edge" d="M422 69H446" marker-end="url(#sg-a)"/><path class="edge" d="M572 69H586" marker-end="url(#sg-a)"/>
+  <rect class="w2" x="8" y="136" width="122" height="54" rx="6"/><text x="69" y="159" text-anchor="middle">Release</text><text x="69" y="178" text-anchor="middle">stock</text>
+  <rect class="w2" x="150" y="136" width="122" height="54" rx="6"/><text x="211" y="159" text-anchor="middle">Void</text><text x="211" y="178" text-anchor="middle">authorisation</text>
+  <path class="edge" d="M150 163H134" marker-end="url(#sg-a)"/><path class="edge" d="M330 96V163H276" marker-end="url(#sg-a)"/><text class="t2" x="344" y="140">declined</text>
+  <text x="450" y="130">On failure: retry until it works.</text><text x="450" y="150">There is no way back, so these</text><text x="450" y="170">steps must not be able to fail</text><text x="450" y="190">for a business reason.</text>
+  <text class="t2" x="8" y="212">On failure: go left</text>
+</svg>
+<figcaption>Order the steps so that everything that may be refused comes before the pivot, and everything irreversible comes after it. Splitting an action into reserve and confirm (authorise, then capture) moves it to the safe side.</figcaption>
+</figure>
+
+Compensations must be idempotent and must eventually succeed, so they are retried, and a person is told if they keep failing.
 
 ### Orchestration and choreography
 
-| | **Orchestration** | **Choreography** |
-|---|---|---|
-| Control | A central orchestrator invokes each step and records progress | Each service reacts to events emitted by others |
-| Knowledge of the flow | In one place | Spread across services; emerges from subscriptions |
-| Observability | The saga's state can be queried directly | Must be reconstructed from events and traces |
-| Failure risk | Orchestrator logic grows complex | Cyclic dependencies; hard-to-trace failures |
-| Suits | Many steps, clear ownership, frequent change | Few steps, highly independent teams |
+In an **orchestrated** saga one component calls each step and records progress. In a **choreographed** saga each service reacts to the previous one's event, and no single place shows the whole flow. Orchestrate anything with more than a few steps, with timeouts, or with branches. [Event-Driven Patterns](../../event-driven/patterns.html#the-saga-pattern) compares the two and has a worked implementation.
 
-An orchestrator must persist its progress so that it can resume after a crash:
-
-```python
-STEPS = [
-    ("payment.charge",    "payment.refund"),
-    ("inventory.reserve", "inventory.release"),
-    ("shipping.dispatch", None),                 # pivot: no compensation, retried until done
-]
-
-def run_saga(saga_id, store, invoke):
-    state = store.load(saga_id)                  # durable saga log
-    for i in range(state.next_step, len(STEPS)):
-        action, _ = STEPS[i]
-        try:
-            invoke(action, saga_id, idempotency_key=f"{saga_id}:{action}")
-        except PermanentFailure:
-            compensate(saga_id, completed=i, store=store, invoke=invoke)
-            return "ABORTED"
-        store.save(saga_id, next_step=i + 1)     # record progress after each step
-    return "COMPLETED"
-
-def compensate(saga_id, completed, store, invoke):
-    for action, undo in reversed(STEPS[:completed]):
-        if undo:
-            invoke(undo, saga_id, idempotency_key=f"{saga_id}:{undo}")  # retried until it succeeds
-```
-
-Writing this machinery by hand — durable state, timers, retries, versioning of in-flight workflows — is where most home-grown sagas go wrong. **Durable execution** engines (Temporal, AWS Step Functions, Azure Durable Functions, Restate, DBOS and similar) provide it as a platform: the workflow is ordinary code whose progress is persisted after each step, so a crashed worker resumes where it stopped. They are the usual way to implement orchestrated sagas today.
-
-A choreographed version of an order saga, expressed as events:
-
-```text
-OrderCreated            -> Payment charges card,        emits PaymentCompleted
-PaymentCompleted        -> Inventory reserves stock,     emits StockReserved
-StockReserved           -> Shipping dispatches,          emits OrderShipped
-
-PaymentFailed           -> Order marks order failed (nothing to compensate)
-StockReservationFailed  -> Payment refunds (compensation); Order cancels
-```
+The orchestrator can crash too. It must record the outcome of each step durably before starting the next, and resume from that record. *Durable execution* engines (Temporal, AWS Step Functions, Azure Durable Functions, Restate, DBOS) supply this, along with timers and retries. Use one before writing your own.
 
 ### Sagas lack isolation
 
-Because each step commits independently, other transactions can see a saga's intermediate states: a flight appears booked for a few seconds before the saga fails and cancels it. The anomalies are the familiar ones — lost updates, dirty reads, non-repeatable reads — at the level of business entities. Standard countermeasures:
+Between steps, other requests see the half-finished state. A customer sees an order that is about to be cancelled, or two sagas both count on the last item in stock. Common countermeasures:
 
-- **Semantic lock** — mark records as `PENDING` so other sagas and readers know they are in flight.
-- **Commutative updates** — prefer increments and decrements that give the same result in any order over absolute sets.
-- **Reread and version check** — before acting or compensating, reread the record and verify its version (optimistic concurrency; see [Transactions & Concurrency](transactions-and-concurrency.html)).
-- **Hide pending state** — exclude in-flight entities from other users' views until the saga completes.
+- **Semantic lock:** mark the row `PENDING`, and make other code respect the mark.
+- **Commutative updates:** write `stock = stock - 1`, not `stock = 41`, so that interleaving does no harm.
+- **Check again:** re-read the row and compare its version just before acting on it.
+- **Order the steps** so that a wrong intermediate view costs little. Reserve stock before announcing the sale.
 
 ## The Outbox Pattern
 
-Event-driven services all face the same sub-problem: **update the database and publish a message, atomically**. The naive version is a *dual write*:
+A service that stores an order and announces it to a broker writes to two systems. There is no safe order for the two writes:
 
-```python
-# Broken: two systems, no shared transaction
-def place_order(order):
-    db.insert(order)                          # commits to PostgreSQL
-    broker.publish("OrderCreated", order)     # sends to Kafka / RabbitMQ
-```
-
-If the process crashes between the two calls, the order exists but no event is ever sent. If the calls are reversed, an event can describe an order that was never committed. Reordering or `try/except` cannot fix this, because the broker and the database do not share a transaction. XA across both would reintroduce 2PC's blocking, and most brokers do not support it.
+| Order of operations | Crash in between leaves |
+|---|---|
+| Commit the row, then publish | An order nobody hears about |
+| Publish, then commit the row | An announcement for an order that does not exist |
 
 ### The transactional outbox
 
-Write the message into an `outbox` table **in the same local transaction** as the state change, and let a separate relay move it to the broker:
+Write the message to a table in the *same local transaction* as the data. A separate relay delivers it afterwards.
 
 ```mermaid
 flowchart LR
-    APP["Service"] -->|"one local transaction"| DB[("Database<br/>orders + outbox")]
-    DB -->|"poll unpublished rows,<br/>or tail the WAL (CDC)"| RELAY["Relay<br/>(poller or Debezium)"]
-    RELAY -->|"publish, at-least-once"| BROKER["Message broker"]
-    BROKER --> C1["Consumer<br/>(dedup by message id)"]
+    APP["Service"] -->|"one tx"| DB[("orders +<br/>outbox")]
+    DB -->|"poll<br/>or CDC"| RELAY["Relay"]
+    RELAY -->|"at least<br/>once"| BROKER["Broker"]
+    BROKER --> C1["Consumer<br/>removes duplicates"]
 ```
 
 ```sql
 BEGIN;
   INSERT INTO orders (id, customer_id, total, status)
-  VALUES ('ord-1', 'cust-9', 49.99, 'created');
+  VALUES (8830, 1234, 49.99, 'created');
 
   INSERT INTO outbox (id, aggregate_id, topic, payload, created_at)
-  VALUES (gen_random_uuid(), 'ord-1', 'OrderCreated',
-          '{"orderId": "ord-1", "total": 49.99}', now());
-COMMIT;   -- both rows become durable together, through the local WAL
+  VALUES (gen_random_uuid(), '8830', 'OrderCreated',
+          '{"orderId": 8830, "total": 49.99}', now());
+COMMIT;
 ```
 
-The relay can work in two ways:
+The relay either **polls** the table (`SELECT ... WHERE published_at IS NULL ... FOR UPDATE SKIP LOCKED`) or reads the change stream with a **CDC** connector such as Debezium, which adds no query load and reacts faster but needs a replication slot to look after. [Event-Driven Patterns](../../event-driven/patterns.html#the-outbox--inbox-patterns) has code for both ends. Three details cause most of the bugs:
 
-- **Polling publisher.** A worker repeatedly selects unpublished rows, publishes them, and marks them sent. `FOR UPDATE SKIP LOCKED` lets several workers share the table without blocking each other (the same technique as a database-backed job queue; see [Transactions & Concurrency](transactions-and-concurrency.html)). Simple, but adds query load and polling latency.
+- **Do not track progress with "id greater than the last one sent".** Ids are assigned before commit, so row 101 can become visible before row 100. The relay moves on to 101 and never sends 100. Mark rows as published instead, or read the WAL, which is in commit order.
+- **Several polling workers break ordering.** `SKIP LOCKED` hands two events of the same order to two workers, which may publish them in either order. If order matters, use one worker per group of aggregates, and use the aggregate id as the message key.
+- **Delete what you have sent.** Otherwise the outbox becomes the largest table in the database.
 
-  ```python
-  def relay_batch():
-      with db.transaction():
-          rows = db.query(
-              "SELECT id, topic, aggregate_id, payload FROM outbox "
-              "WHERE published_at IS NULL ORDER BY created_at "
-              "LIMIT 100 FOR UPDATE SKIP LOCKED")
-          for row in rows:
-              broker.publish(row.topic, row.payload, key=row.aggregate_id)
-          db.execute("UPDATE outbox SET published_at = now() WHERE id = ANY(%s)",
-                     ([r.id for r in rows],))
-  ```
-
-- **Change data capture (CDC).** A connector such as Debezium reads the database's replication stream (PostgreSQL logical decoding, the MySQL binlog) and turns each committed outbox insert into a broker message; Debezium's *outbox event router* handles the routing. No polling and lower latency, at the cost of running the CDC infrastructure and managing a replication slot. In PostgreSQL, `pg_logical_emit_message()` can write a message directly into the WAL for a CDC reader, avoiding the outbox table altogether.
-
-Publish with the aggregate id as the message key so that events for one entity land in the same partition and stay in order. Delete or archive published rows regularly, or the outbox becomes the largest table in the database.
-
-The outbox gives **at-least-once** delivery, not exactly-once: the relay can crash after publishing but before marking the row sent, and will publish it again. That is by design. The outbox guarantees that no message is lost; making duplicates harmless is the consumer's job, through [idempotency](#idempotency-keys). The mirror image on the receiving side is the **inbox pattern**: the consumer records each processed message id in an `inbox` table inside the same transaction as the effect, and skips ids it has seen.
+The relay may crash after publishing and before marking the row, and will then publish it again. So the outbox promises **at-least-once** delivery: nothing is lost, and duplicates are the consumer's job.
 
 ## Idempotency Keys
 
-An operation is **idempotent** if applying it several times has the same effect as applying it once. Timeouts, broker redeliveries, relays and client retries all cause the same request to arrive more than once, so idempotency is what makes retries safe.
+A client sends "charge \$50" and the connection drops. Was the card charged? It cannot know, and both retrying and giving up may be wrong. An operation is **idempotent** if repeating it changes nothing further, which makes retrying always right.
 
-Some operations are naturally idempotent: `SET status = 'shipped'`, an HTTP `PUT` of a full resource, `DELETE`. Others are not: `balance = balance + 100`, "create order", "charge card". For those, the client attaches an **idempotency key** — a unique identifier for the *logical* operation, generated once and reused on every retry — and the server deduplicates on it. The pattern is widely used in payment APIs (Stripe's `Idempotency-Key` header is the best-known example), and an IETF HTTP API working-group draft standardises the header.
+Some operations are idempotent by nature: `SET status = 'shipped'`, `DELETE`, an HTTP `PUT`. For others, the client creates a unique **idempotency key** for the *intention* and sends the same key with every attempt. The server does the work once per key and replays the stored answer after that.
 
-A check-then-insert implementation has a race: two concurrent retries can both see "no such key" and both do the work. Claim the key first with a unique constraint, then do the work:
+A "look up the key, then insert" implementation has a race, because two simultaneous retries both find nothing. Let a unique constraint decide:
 
 ```python
-def charge(key, request):
-    # 1. Claim the key atomically. The PRIMARY KEY on idempotency.key makes
-    #    concurrent duplicates collide instead of both proceeding.
-    inserted = db.execute(
+def charge(db, gateway, key, request):
+    fingerprint = hash_of(request)
+
+    # 1. Claim the key. Its primary key lets exactly one attempt through.
+    claimed = db.execute(
         "INSERT INTO idempotency (key, request_hash, status, created_at) "
         "VALUES (%s, %s, 'started', now()) ON CONFLICT (key) DO NOTHING",
-        (key, hash_of(request)))
-    if not inserted:
-        row = db.query_one("SELECT request_hash, status, response "
-                           "FROM idempotency WHERE key = %s", (key,))
-        if row.request_hash != hash_of(request):
+        (key, fingerprint)).rowcount == 1
+    db.commit()
+
+    if not claimed:
+        prev_hash, status, response = db.execute(
+            "SELECT request_hash, status, response FROM idempotency WHERE key = %s",
+            (key,)).fetchone()
+        if prev_hash != fingerprint:
             raise Conflict("key reused with different parameters")
-        if row.status == "done":
-            return row.response                  # replay the stored result
-        raise RetryLater("original request still in progress")
+        if status == "done":
+            return response                       # replay the first answer
+        raise RetryLater("first attempt still running, or it crashed")
 
-    # 2. Do the work. Pass the key downstream so the payment provider
-    #    deduplicates too, in case we crash after it charged.
-    result = payment_gateway.charge(request, idempotency_key=key)
+    # 2. Pass the same key on, so the provider removes duplicates too
+    #    if we crash after it has charged the card.
+    result = gateway.charge(request, idempotency_key=key)
 
-    # 3. Record the outcome so retries get the same answer.
-    db.execute("UPDATE idempotency SET status = 'done', response = %s "
-               "WHERE key = %s", (result, key))
+    # 3. Record the answer for later retries.
+    db.execute("UPDATE idempotency SET status = 'done', response = %s WHERE key = %s",
+               (result, key))
+    db.commit()
     return result
 ```
 
-Rules that matter:
+- **The client makes the key once per intention**, not once per attempt. A fresh UUID inside the retry loop defeats the scheme.
+- **If the effect is local, put it in the same transaction as the key.** Then there is no `started` state to clean up.
+- **If it is not, something must finish abandoned attempts.** A crash between steps 1 and 3 leaves the key at `started` for ever. A sweeper should repeat step 2 with the same key, which is safe, and record the answer.
+- **Keep keys longer than clients retry.** Stripe's v1 API, the best-known example, may drop them once they are 24 hours old.
 
-- **The client owns the key.** It must generate the key (typically a random UUID) once per logical operation and reuse it on every retry. A fresh key per attempt defeats deduplication.
-- **Store the response, not just the key.** A retry should receive the same order id or charge id as the original. Stripe, for instance, stores the status code and body of the first request that began executing, including `500` errors.
-- **Reject reuse with different parameters.** Comparing a hash of the request catches client bugs that reuse keys.
-- **Make local effects atomic with the key.** When the effect is a local database write, perform it in the same transaction as the key update. When it is an external call, as above, propagate the key downstream so the external system deduplicates as well.
-- **Expire keys.** Keys only need to live as long as the retry window; Stripe may prune keys once they are 24 hours old.
-- **Plan for reconciliation.** A request that crashed mid-way (status `started` forever) needs a sweeper that checks the downstream system and completes or fails it. Idempotency reduces the need for reconciliation; it does not remove it.
+HTTP has no standard for this yet. The IETF draft that defines an `Idempotency-Key` header was revived in October 2026 after its previous version had expired.
 
 ## Distributed Deadlocks
 
-On one node, a [deadlock](transactions-and-concurrency.html) is a cycle in the local *wait-for graph*, and the lock manager finds it and aborts a victim. Across nodes the cycle can span machines, and no single node sees all of it:
+A [deadlock](transactions-and-concurrency.html) is a cycle of transactions waiting for each other. On one node the lock manager sees the cycle and aborts a victim. Across nodes, nobody sees all of it:
 
-```mermaid
-flowchart LR
-    subgraph N1["Node 1"]
-        T1["T1 holds row A"]
-    end
-    subgraph N2["Node 2"]
-        T2["T2 holds row B"]
-    end
-    T1 -->|"waits for row B"| T2
-    T2 -->|"waits for row A"| T1
-```
+<figure class="fig">
+<svg viewBox="0 0 720 208" role="img" aria-label="Node 1 sees that T2 waits for T1. Node 2 sees that T1 waits for T2. Neither is a cycle alone; together they are.">
+  <defs><marker id="dl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="box" x="8" y="34" width="210" height="130" rx="8"/><rect class="box" x="255" y="34" width="210" height="130" rx="8"/><rect class="hot" x="502" y="34" width="210" height="130" rx="8"/>
+  <text class="th" x="113" y="22" text-anchor="middle">Node 1 sees</text><text class="th" x="360" y="22" text-anchor="middle">Node 2 sees</text><text class="th" x="607" y="22" text-anchor="middle">The truth</text>
+  <circle class="w1" cx="58" cy="84" r="25"/><text x="58" y="89" text-anchor="middle">T1</text><circle class="w2" cx="168" cy="84" r="25"/><text x="168" y="89" text-anchor="middle">T2</text>
+  <path class="edge" d="M143 84H88" marker-end="url(#dl-a)"/><text class="t2" x="113" y="140" text-anchor="middle">T1 has row A, T2 wants it</text>
+  <circle class="w1" cx="305" cy="84" r="25"/><text x="305" y="89" text-anchor="middle">T1</text><circle class="w2" cx="415" cy="84" r="25"/><text x="415" y="89" text-anchor="middle">T2</text>
+  <path class="edge" d="M330 84H385" marker-end="url(#dl-a)"/><text class="t2" x="360" y="140" text-anchor="middle">T2 has row B, T1 wants it</text>
+  <circle class="w1" cx="552" cy="84" r="25"/><text x="552" y="89" text-anchor="middle">T1</text><circle class="w2" cx="662" cy="84" r="25"/><text x="662" y="89" text-anchor="middle">T2</text>
+  <path class="edge" d="M574 72Q607 52 637 69" marker-end="url(#dl-a)"/><path class="edge" d="M640 96Q607 116 577 99" marker-end="url(#dl-a)"/><text class="t2" x="607" y="140" text-anchor="middle">a cycle: neither can proceed</text>
+  <text x="360" y="194" text-anchor="middle">An arrow means "waits for"</text>
+</svg>
+<figcaption>Each local graph has one edge and looks healthy.</figcaption>
+</figure>
 
-Each node's local graph contains only one edge, so neither sees a cycle. Solutions fall into three families:
+- **Timeouts.** Abort whoever waits too long. Simple and robust, but too short a limit kills healthy transactions during a load spike, and their retries add load.
+- **Detection.** Follow the chain of waits from node to node. CockroachDB does this: a blocked transaction asks after the one blocking it, dependencies travel along the queues, and one member of a cycle is aborted.
+- **Prevention by age.** Give each transaction a timestamp at its start and let waiting go in one direction only, so a cycle cannot form.
 
-**Timeouts.** Abort any transaction that waits longer than a deadline, and retry with backoff. Simple and partition-tolerant, but hard to tune: too short aborts slow but healthy transactions, too long lets deadlocks linger. Many application-level lock managers rely on this.
-
-**Distributed detection.** Combine wait-for information across nodes and search for cycles. Doing it centrally is precise but expensive, and the combined graph may be stale (a *phantom deadlock* that has already resolved), so detectors confirm before aborting. CockroachDB does a distributed variant: a waiting transaction "pushes" the holder through the holder's transaction record, and the per-range wait queues propagate dependency information until a cycle is found and one transaction is aborted.
-
-**Prevention by timestamp ordering.** Give each transaction a start timestamp and allow waiting in only one direction of age, so no cycle can form:
-
-| Scheme | Older requests lock held by younger | Younger requests lock held by older |
+| Scheme | An older transaction wants a younger one's lock | A younger one wants an older one's lock |
 |---|---|---|
-| **Wait-die** (non-preemptive) | Older waits | Younger aborts ("dies") |
-| **Wound-wait** (preemptive) | Older aborts the younger ("wounds" it) | Younger waits |
+| **Wait-die** | It waits | It aborts itself |
+| **Wound-wait** (Spanner) | It aborts the younger holder | It waits |
 
-An aborted transaction restarts with its **original** timestamp, so it becomes relatively older over time and cannot starve. Spanner uses wound-wait for read-write transactions.
+The victim restarts with its *original* timestamp. It gets relatively older each time and so eventually wins. Optimistic systems such as Aurora DSQL never wait for locks and cannot deadlock. They pay with aborts at commit.
 
-A fourth option is to avoid locks entirely: optimistic systems such as Aurora DSQL cannot deadlock, and resolve conflicts by aborting at commit time instead.
-
-> **Cheapest mitigation: consistent lock ordering.** Most application-level deadlocks come from two code paths acquiring the same resources in opposite orders. Always acquire locks in a single global order — ascending primary key, lowest account id first — and the cycle cannot form, with no detector or timeout needed.
+> **Lock in a fixed order.** Most application deadlocks come from two code paths taking the same rows in opposite orders. If every transfer locks the lower account id first, no cycle can form, on one node or many.
+{: .tip }
 
 ## Exactly-Once Semantics
 
-Over an unreliable network, exactly-once *delivery* is impossible: a sender that receives no acknowledgement cannot tell whether the message or the acknowledgement was lost, so it must either risk loss (not retry) or risk duplication (retry).
+A sender that gets no acknowledgement cannot tell whether the message or the reply was lost. It can retry and risk a duplicate, or stop and risk a loss. No protocol removes that choice, so exactly-once *delivery* does not exist over an unreliable network. What can be built is exactly-once *effect*:
 
-| Guarantee | Mechanism | Risk |
-|---|---|---|
-| **At-most-once** | Send once, never retry | Messages can be lost |
-| **At-least-once** | Retry until acknowledged | Messages can be duplicated |
-| **Exactly-once processing** | At-least-once delivery plus deduplication, with effect and dedup record committed atomically | None at the level of effects, within the system's boundary |
-
-What systems actually provide under the name "exactly-once" is **exactly-once processing** (also called *effectively-once*): a message may be delivered several times, but its effect is applied once. The recipe combines the pieces above:
-
-1. **No loss at the producer** — the [outbox](#the-outbox-pattern) commits state change and message together; the relay publishes at least once.
-2. **Deduplication at the consumer** — each message carries a stable id, checked against an inbox or [idempotency](#idempotency-keys) table.
-3. **Atomic effect and dedup record** — the consumer records "processed message X" in the same transaction as X's effect, and acknowledges the broker only after that transaction commits.
+1. The producer loses nothing, because the [outbox](#the-outbox-pattern) commits with the data and the relay retries.
+2. The consumer records each message's id in an `inbox` table **in the same transaction** as the effect, and skips ids already present.
+3. It acknowledges the broker only after that transaction has committed.
 
 ```python
-def handle(message):
+def handle(message, db, broker):
     with db.transaction():
-        inserted = db.execute(
+        first_time = db.execute(
             "INSERT INTO inbox (msg_id, processed_at) VALUES (%s, now()) "
-            "ON CONFLICT (msg_id) DO NOTHING", (message.id,))
-        if not inserted:
-            return                          # duplicate delivery: already applied
-        apply_business_effect(message)      # same transaction as the inbox row
-    broker.ack(message)                     # a crash before this only causes a harmless redelivery
+            "ON CONFLICT (msg_id) DO NOTHING", (message.id,)).rowcount == 1
+        if first_time:
+            apply_business_effect(db, message)
+    broker.ack(message)        # crash before this line: redelivered, then skipped
 ```
 
-**Kafka's exactly-once semantics** implement the same idea inside the platform. The *idempotent producer* (enabled by default since Kafka 3.0) attaches a producer id and sequence numbers so brokers discard duplicate writes, and *transactions* (since 0.11) commit a consumer's input offsets and its output records atomically, so a read-process-write pipeline within Kafka applies each input once. The guarantee stops at Kafka's boundary: a consumer that writes to an external database or calls an external API still needs its own deduplication. KIP-939, an accepted Kafka improvement proposal, extends this by letting Kafka act as a participant in an external two-phase commit, so that a database write and a Kafka write can commit atomically.
+**Kafka's exactly-once** applies the same idea within Kafka. Idempotent producers number their writes so that brokers drop duplicates, and transactions commit the output records together with the consumed offsets. The guarantee ends at Kafka's edge. A consumer that writes to your database still needs the inbox, or must store its offsets in that database. KIP-939, which would let Kafka join an external two-phase commit, has been accepted, but the producer API in Kafka 4.4 (October 2026) does not include it.
 
-When to use which:
-
-- **At-most-once** suits loss-tolerant, high-volume data such as metrics and telemetry.
-- **At-least-once with idempotent processing** is the right default for anything with side effects: payments, orders, notifications.
-- Treat claims of "exactly-once delivery" as a prompt to ask what happens at the producer and at the consumer. The answer is almost always the outbox and deduplication pattern described here.
+When a product advertises exactly-once delivery, ask what happens if the consumer crashes after its side effect and before its acknowledgement. The answer shows where the guarantee ends.
 
 ## Putting It Together: A Distributed Order
 
-A typical checkout across services combines the techniques on this page without any distributed lock:
-
 ```mermaid
 sequenceDiagram
-    participant OS as Order service
+    participant OS as Orders
     participant K as Broker
-    participant PS as Payment service
-    participant IS as Inventory service
-    OS->>OS: one local transaction: insert order (pending) and outbox row
-    OS->>K: relay publishes OrderCreated (at-least-once)
-    K->>PS: OrderCreated
-    PS->>PS: dedupe on order id, charge card, outbox PaymentCompleted
-    PS->>K: PaymentCompleted
-    K->>IS: PaymentCompleted
-    IS->>IS: dedupe, reserve stock, outbox StockReserved
+    participant IS as Inventory
+    participant PS as Payment
+    OS->>OS: tx: order PENDING + outbox
+    OS->>K: OrderCreated
+    K->>IS: OrderCreated
+    IS->>IS: tx: inbox + reserve + outbox
     IS->>K: StockReserved
-    K->>OS: StockReserved
-    OS->>OS: mark order confirmed
-    Note over OS,IS: On failure: StockReservationFailed leads to refund (compensation) and order cancelled
+    K->>PS: StockReserved
+    PS->>PS: charge with key = order id
+    PS->>K: PaymentCompleted
+    K->>OS: PaymentCompleted
+    OS->>OS: tx: inbox + order CONFIRMED
+    Note over OS,PS: Card declined: PaymentFailed, so Inventory releases the stock and Orders cancels
 ```
 
-Each step is a local ACID transaction; the outbox guarantees that no event is lost, idempotent consumers make redelivery harmless, and compensations undo completed steps if a later step fails. No participant waits on another's locks, so one slow or failed service delays the order instead of blocking unrelated transactions.
+Each step marked *tx* is a local transaction. The outbox means no event is lost, the inbox and the payment key make redelivery harmless, and compensation cleans up after a refusal. No service holds a lock while waiting for another. If Payment is down for ten minutes, orders stay `PENDING` for ten minutes, and nothing else stops.
 
-> **Code reference:** Implementations of 2PC, sagas and related algorithms are in [`distributed_systems.py`](../../../code-examples/technology/database-design/distributed_systems.py).
+## See also
 
-## See Also
-
-- [Transactions & Concurrency](transactions-and-concurrency.html) — single-node ACID, locking, MVCC and isolation levels.
-- [Replication & Consensus](replication-and-consensus.html) — the Raft and Paxos groups that consensus-backed commit is built on.
-- [Distributed & NoSQL Databases](distributed-and-nosql.html) — CAP, PACELC and the distributed SQL systems that implement commit for you.
-- [Storage Engines & Recovery](storage-internals.html) — the write-ahead log that makes every local commit, and the outbox, durable.
-- **Up:** [Database Design hub](./)
-- Related: [Networking](../networking/) for the protocols beneath distributed coordination, and [AWS](../aws/) for managed queues, event buses and workflow services.
+- [Replication & Consensus](replication-and-consensus.html): the groups that make a commit coordinator survive.
+- [Transactions & Concurrency](transactions-and-concurrency.html): isolation levels, locking and MVCC on one node.
+- [Sagas, CQRS & Event Sourcing](../../event-driven/patterns.html): outbox, inbox and saga implementations in services.
+- [Message Brokers & Streaming](../../event-driven/message-brokers.html): delivery guarantees and ordering.
+- [Distributed & NoSQL Databases](distributed-and-nosql.html): partitioning, which decides how often you need any of this.

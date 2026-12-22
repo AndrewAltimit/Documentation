@@ -1,15 +1,13 @@
 ---
 layout: docs
 title: "Database Design: Storage Engines & Recovery"
-description: "How databases lay data out on disk and survive crashes: pages and heap files, the buffer pool, B+ trees, LSM trees and compaction, row vs. column storage, write-ahead logging, checkpoints, and ARIES-style recovery."
+description: "How a database lays rows out on disk, caches pages, chooses between B+ trees and LSM trees, and uses a write-ahead log to survive a crash."
 permalink: /docs/technology/database-design/storage-internals.html
 ---
 
-<p><a href="./">&larr; Database Design</a></p>
+The **storage engine** turns logical operations ("insert this row", "find rows where `id = 42`") into reads and writes of fixed-size pages, and guarantees that committed data survives a crash. Most of its design follows from two facts about hardware: storage moves data in blocks rather than rows, and forcing data to durable media is slow compared with changing it in memory. Knowing how engines deal with those facts explains behaviour you will meet in practice: why random primary keys hurt InnoDB, why a commit is one `fsync` however many pages it touched, why an LSM store can stall under steady load, and what a crash can and cannot lose.
 
-# Storage Engines & Recovery
-
-The **storage engine** is the part of a database that turns logical operations ("insert this row", "find rows where `id = 42`") into reads and writes of fixed-size pages on disk, and that guarantees committed data survives a crash. This page covers how data is laid out (pages, heap files, clustered indexes), how it is cached (the buffer pool), the two dominant index structures (B+ trees and log-structured merge trees), row versus column layouts, and the write-ahead log that makes durability and crash recovery possible. Operational topics built on these mechanisms — backups, point-in-time recovery, vacuuming, and tuning — live in [Operations & Monitoring](operations-and-monitoring.html).
+Backups, vacuuming and tuning build on these mechanisms and are covered in [Operations & Monitoring](operations-and-monitoring.html).
 
 ## The Storage Stack
 
@@ -33,20 +31,52 @@ Databases do not read or write individual rows. They move fixed-size **pages** (
 
 Most row stores use a **slotted page** layout:
 
-```
-+------------------------------------------------------------+
-| Page header: LSN of last change, checksum, free-space ptrs |
-+------------------------------------------------------------+
-| Slot array: [1][2][3][4] ->  grows forward                 |
-|                                                            |
-|                     free space                             |
-|                                                            |
-|             <- grows backward   [tuple 4][tuple 3]         |
-|                                 [tuple 2][tuple 1]         |
-+------------------------------------------------------------+
-```
+<figure class="fig">
+<svg viewBox="0 0 720 240" role="img" aria-label="A slotted page: header, slot array growing right, free space, and tuples packed from the end growing left. An index entry points to a slot, which points to a tuple.">
+  <defs><marker id="sp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="box" x="150" y="30" width="550" height="150" rx="4"/>
+  <rect class="w1" x="150" y="30" width="110" height="150" rx="4"/>
+  <text x="205" y="58" class="th" text-anchor="middle">Header</text>
+  <text x="205" y="82" class="t2" text-anchor="middle">page LSN</text>
+  <text x="205" y="102" class="t2" text-anchor="middle">checksum</text>
+  <text x="205" y="122" class="t2" text-anchor="middle">free-space</text>
+  <text x="205" y="139" class="t2" text-anchor="middle">pointers</text>
+  <rect class="w2" x="264" y="30" width="32" height="150" rx="4"/>
+  <text x="280" y="110" class="th" text-anchor="middle">1</text>
+  <rect class="hot" x="298" y="30" width="32" height="150" rx="4"/>
+  <text x="314" y="110" class="th" text-anchor="middle">2</text>
+  <rect class="w2" x="332" y="30" width="32" height="150" rx="4"/>
+  <text x="348" y="110" class="th" text-anchor="middle">3</text>
+  <rect class="w2" x="366" y="30" width="32" height="150" rx="4"/>
+  <text x="382" y="110" class="th" text-anchor="middle">4</text>
+  <text x="445" y="100" class="t2" text-anchor="middle">free</text>
+  <text x="445" y="118" class="t2" text-anchor="middle">space</text>
+  <path class="edge" d="M402 140H424" marker-end="url(#sp-a)"/>
+  <path class="edge" d="M488 140H466" marker-end="url(#sp-a)"/>
+  <rect class="w3" x="490" y="30" width="40" height="150" rx="4"/>
+  <text x="510" y="102" class="t2" text-anchor="middle">tuple</text>
+  <text x="510" y="122" class="th" text-anchor="middle">4</text>
+  <rect class="w3" x="533" y="30" width="62" height="150" rx="4"/>
+  <text x="564" y="102" class="t2" text-anchor="middle">tuple</text>
+  <text x="564" y="122" class="th" text-anchor="middle">3</text>
+  <rect class="hot" x="598" y="30" width="40" height="150" rx="4"/>
+  <text x="618" y="102" class="t2" text-anchor="middle">tuple</text>
+  <text x="618" y="122" class="th" text-anchor="middle">2</text>
+  <rect class="w3" x="641" y="30" width="57" height="150" rx="4"/>
+  <text x="669.5" y="102" class="t2" text-anchor="middle">tuple</text>
+  <text x="669.5" y="122" class="th" text-anchor="middle">1</text>
+  <path class="edge" d="M314 180V212H618V184" marker-end="url(#sp-a)"/>
+  <text x="466" y="230" class="t2" text-anchor="middle">slot 2 stores the byte offset of tuple 2</text>
+  <rect class="box" x="14" y="30" width="108" height="54" rx="4"/>
+  <text x="68" y="52" class="t2" text-anchor="middle">index entry</text>
+  <text x="68" y="72" class="tm" text-anchor="middle">(17, 2)</text>
+  <path class="edge" d="M122 57H136V14H314V26" marker-end="url(#sp-a)"/>
+  <text x="14" y="108" class="t2">page 17, slot 2</text>
+</svg>
+<figcaption>The slot adds one hop, and buys freedom to move things. Compacting the page rewrites the offsets inside the slots; the address (17, 2) held by every index stays valid.</figcaption>
+</figure>
 
-The slot array at the front holds the offset of each tuple; tuples are packed from the end of the page. A row is addressed by *(page number, slot number)* — PostgreSQL calls this the **TID** or `ctid`. Because other structures point at the slot rather than the byte offset, the engine can compact a page without updating every index.
+A row is addressed by *(page number, slot number)*, which PostgreSQL calls the **TID** or `ctid`.
 
 The page header's **LSN** (log sequence number) records the last WAL record applied to the page, which is how recovery knows whether a change still needs to be redone. The **checksum** detects corruption from bad disks or firmware; PostgreSQL 18 enables data checksums by default for newly initialized clusters.
 
@@ -62,11 +92,13 @@ Engines disagree on where rows physically live:
 | Secondary-index lookup | One index descent plus one heap fetch | Two descents (secondary, then primary) |
 | Effect of a random primary key (UUIDv4) | Mild: only the PK index fragments | Severe: every insert lands on a random leaf page, causing page splits and a cold cache |
 
+To see the size of the effect, take a clustered table of 100 million rows at 100 rows per 16 KB leaf: a million leaf pages, or 16 GB. Inserting 10,000 rows with increasing keys fills about 100 new pages. Inserting 10,000 rows with random keys touches about 9,950 different existing pages, each of which must be read if it is not cached and written back later.
+
 This is why InnoDB schemas favour compact, monotonically increasing primary keys. Time-ordered identifiers such as **UUIDv7** (RFC 9562; native `uuidv7()` in PostgreSQL 18) keep global uniqueness while inserting at the right-hand edge of the index.
 
 ### Large Values
 
-A tuple must fit within a page. Larger values are moved out of line: PostgreSQL's **TOAST** compresses and slices values over about 2 KB into a side table (with `lz4` or `pglz` compression); InnoDB stores long `BLOB`/`TEXT`/`JSON` values on overflow pages. Wide columns you rarely read therefore cost little on scans that do not touch them — but `SELECT *` pays to reassemble them.
+A tuple must fit within a page. Larger values are moved out of line: PostgreSQL's **TOAST** compresses and slices values over about 2 KB into a side table (compressing with `pglz`, or `lz4`, which became the default in PostgreSQL 19); InnoDB stores long `BLOB`/`TEXT`/`JSON` values on overflow pages. Wide columns you rarely read therefore cost little on scans that do not touch them — but `SELECT *` pays to reassemble them.
 
 ## Buffer Pool: Your Database's Cache
 
@@ -109,7 +141,7 @@ Plain LRU performs badly for databases because a single large sequential scan ev
 - **PostgreSQL** uses a **clock-sweep** approximation of LRU with per-buffer usage counts, and gives large sequential scans, `VACUUM`, and bulk writes a small **ring buffer** so they recycle a few frames instead of flushing the cache.
 - **InnoDB** splits its LRU list into a *young* and an *old* sublist; newly read pages enter at the midpoint (by default 3/8 from the tail) and are promoted only if accessed again after `innodb_old_blocks_time`.
 
-The two engines also differ in how they relate to the OS page cache. InnoDB is typically configured with `innodb_flush_method = O_DIRECT` and a buffer pool of 50–75% of RAM, bypassing the OS cache. PostgreSQL uses buffered I/O and relies on the OS cache as a second tier, so `shared_buffers` is conventionally about 25% of RAM, with `effective_cache_size` telling the planner how much the OS is likely caching. PostgreSQL 18 added an **asynchronous I/O** subsystem (`io_method = worker` by default, or `io_uring` on Linux) that issues reads ahead for sequential scans, bitmap heap scans, and vacuum instead of waiting on each one.
+The two engines also differ in how they relate to the OS page cache. InnoDB is typically configured with `innodb_flush_method = O_DIRECT` and a buffer pool of 50–75% of RAM, bypassing the OS cache. PostgreSQL uses buffered I/O and relies on the OS cache as a second tier, so `shared_buffers` is conventionally about 25% of RAM, with `effective_cache_size` telling the planner how much the OS is likely caching. PostgreSQL 18 added an **asynchronous I/O** subsystem (`io_method = worker` by default, or `io_uring` on Linux) that issues reads ahead for sequential scans, bitmap heap scans, and vacuum instead of waiting on each one; PostgreSQL 19 sizes the pool of I/O workers automatically.
 
 ```sql
 -- PostgreSQL: share of block requests served from shared_buffers
@@ -130,29 +162,72 @@ The **B+ tree** is the default index structure in essentially every relational d
 - **Leaf nodes** hold the keys plus either the row itself (clustered index) or a pointer to it, and are linked to their siblings so range scans walk sideways without returning to the root.
 - Every leaf is at the same depth.
 
-```mermaid
-flowchart TB
-    R["root: 40, 80"]
-    I1["10, 25"]
-    I2["55, 70"]
-    I3["90, 95"]
-    L1["leaf 1..9"]
-    L2["leaf 10..24"]
-    L3["leaf 25..39"]
-    L4["leaf 40..54"]
-    L5["leaf 55..69"]
-    L6["leaf 70..79"]
-    L7["leaf 80..89"]
-    L8["leaf 90..94"]
-    L9["leaf 95.."]
-    R --> I1 & I2 & I3
-    I1 --> L1 & L2 & L3
-    I2 --> L4 & L5 & L6
-    I3 --> L7 & L8 & L9
-    L1 -.-> L2 -.-> L3 -.-> L4 -.-> L5 -.-> L6 -.-> L7 -.-> L8 -.-> L9
-```
-
-A lookup for key 62 reads the root (62 ≥ 40 and < 80, go to the middle child), the internal node (62 ≥ 55 and < 70), then the leaf holding 55–69. A range query such as `BETWEEN 62 AND 85` finds the first leaf the same way and follows the dotted sibling links.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 288" role="img" aria-label="B+ tree with a root holding 40 and 80, three internal pages and nine linked leaves. The path to key 62 goes through the middle child to leaf 55 to 69, and a range scan continues along two sibling links.">
+  <defs><marker id="bt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <path class="edge" d="M320 50L115 100"/>
+  <path class="sa" d="M360 50V96" marker-end="url(#bt-a)"/>
+  <path class="edge" d="M400 50L605 100"/>
+  <path class="edge" d="M75 134L44 200"/>
+  <path class="edge" d="M115 134L123 200"/>
+  <path class="edge" d="M155 134L202 200"/>
+  <path class="edge" d="M320 134L281 200"/>
+  <path class="sa" d="M360 134L360 196" marker-end="url(#bt-a)"/>
+  <path class="edge" d="M400 134L439 200"/>
+  <path class="edge" d="M565 134L518 200"/>
+  <path class="edge" d="M605 134L597 200"/>
+  <path class="edge" d="M645 134L676 200"/>
+  <rect class="hot" x="300" y="16" width="120" height="34" rx="4"/>
+  <path class="grid" d="M360 16V50"/>
+  <text x="330" y="38" class="tm" text-anchor="middle">40</text>
+  <text x="390" y="38" class="tm" text-anchor="middle">80</text>
+  <rect class="box" x="55" y="100" width="120" height="34" rx="4"/>
+  <path class="grid" d="M115 100V134"/>
+  <text x="85" y="122" class="tm" text-anchor="middle">10</text>
+  <text x="145" y="122" class="tm" text-anchor="middle">25</text>
+  <rect class="hot" x="300" y="100" width="120" height="34" rx="4"/>
+  <path class="grid" d="M360 100V134"/>
+  <text x="330" y="122" class="tm" text-anchor="middle">55</text>
+  <text x="390" y="122" class="tm" text-anchor="middle">70</text>
+  <rect class="box" x="545" y="100" width="120" height="34" rx="4"/>
+  <path class="grid" d="M605 100V134"/>
+  <text x="575" y="122" class="tm" text-anchor="middle">90</text>
+  <text x="635" y="122" class="tm" text-anchor="middle">95</text>
+  <rect class="box" x="9" y="200" width="70" height="36" rx="4"/>
+  <text x="44" y="223" class="tm" text-anchor="middle">1–9</text>
+  <path class="edge" d="M79 218H87" marker-end="url(#bt-a)"/>
+  <rect class="box" x="88" y="200" width="70" height="36" rx="4"/>
+  <text x="123" y="223" class="tm" text-anchor="middle">10–24</text>
+  <path class="edge" d="M158 218H166" marker-end="url(#bt-a)"/>
+  <rect class="box" x="167" y="200" width="70" height="36" rx="4"/>
+  <text x="202" y="223" class="tm" text-anchor="middle">25–39</text>
+  <path class="edge" d="M237 218H245" marker-end="url(#bt-a)"/>
+  <rect class="box" x="246" y="200" width="70" height="36" rx="4"/>
+  <text x="281" y="223" class="tm" text-anchor="middle">40–54</text>
+  <path class="edge" d="M316 218H324" marker-end="url(#bt-a)"/>
+  <rect class="hot" x="325" y="200" width="70" height="36" rx="4"/>
+  <text x="360" y="223" class="tm" text-anchor="middle">55–69</text>
+  <path class="sa" d="M395 218H403" marker-end="url(#bt-a)"/>
+  <rect class="w1" x="404" y="200" width="70" height="36" rx="4"/>
+  <text x="439" y="223" class="tm" text-anchor="middle">70–79</text>
+  <path class="sa" d="M474 218H482" marker-end="url(#bt-a)"/>
+  <rect class="w1" x="483" y="200" width="70" height="36" rx="4"/>
+  <text x="518" y="223" class="tm" text-anchor="middle">80–89</text>
+  <path class="edge" d="M553 218H561" marker-end="url(#bt-a)"/>
+  <rect class="box" x="562" y="200" width="70" height="36" rx="4"/>
+  <text x="597" y="223" class="tm" text-anchor="middle">90–94</text>
+  <path class="edge" d="M632 218H640" marker-end="url(#bt-a)"/>
+  <rect class="box" x="641" y="200" width="70" height="36" rx="4"/>
+  <text x="676" y="223" class="tm" text-anchor="middle">95+</text>
+  <text x="432" y="38" class="t2">40 ≤ 62 &lt; 80: middle child</text>
+  <path class="edge" d="M325 246V256H553V246"/>
+  <text x="439" y="276" class="t2" text-anchor="middle">BETWEEN 62 AND 85 reads three leaves</text>
+  <text x="8" y="38" class="t2">root</text>
+  <text x="180" y="121" class="t2">internal pages</text>
+  <text x="8" y="258" class="t2">leaves</text>
+</svg>
+<figcaption>Finding key 62 touches one page per level. A range scan descends once, then follows sibling links and never returns to the root.</figcaption>
+</figure>
 
 **Why the tree is so shallow.** The height is logarithmic in the number of keys with a very large base, the **fan-out** $f$ (entries per internal page). With 8 KB pages and roughly 16-byte entries, $f$ is in the hundreds, so
 
@@ -178,7 +253,7 @@ def insert(tree, key, value):
 
 Practical consequences:
 
-- **Sequential keys fill pages; random keys fragment them.** Right-edge inserts leave pages nearly full, while random inserts split pages throughout the tree, leaving them about 70% full on average and touching many pages. PostgreSQL's `fillfactor` (and InnoDB's `innodb_fill_factor` for sorted index builds) reserve headroom for later updates.
+- **Sequential keys fill pages; random keys fragment them.** Right-edge inserts leave pages nearly full, while random inserts split pages throughout the tree, leaving them about 69% full on average ($\ln 2$, a classic result) and touching many pages. PostgreSQL's `fillfactor` (and InnoDB's `innodb_fill_factor` for sorted index builds) reserve headroom for later updates.
 - **Updates in place are cheap only when indexed columns do not change.** PostgreSQL's **HOT** (heap-only tuple) updates avoid touching any index when no indexed column changes and the new version fits on the same page.
 - **Concurrency** is handled with short-lived page latches and techniques such as B-link trees (Lehman and Yao), so readers never wait for a split to finish.
 
@@ -188,16 +263,42 @@ Index types beyond the B+ tree — hash, GIN, GiST, BRIN — and how the planner
 
 A **log-structured merge tree** gives up in-place updates entirely. Writes are buffered in memory and written out as immutable sorted files, which are merged in the background. It trades read cost and background CPU for very cheap, sequential writes, and is the engine behind RocksDB, LevelDB, Cassandra, ScyllaDB, HBase, and many distributed SQL stores (CockroachDB's Pebble, TiKV and YugabyteDB on RocksDB derivatives).
 
-```mermaid
-flowchart LR
-    W["write"] --> WAL["WAL<br/>(append)"]
-    W --> MT["memtable<br/>(sorted, in RAM)"]
-    MT -- "full" --> IMT["immutable<br/>memtable"]
-    IMT -- "flush" --> L0["L0 SSTables<br/>(may overlap)"]
-    L0 -- "compaction" --> L1["L1<br/>(non-overlapping)"]
-    L1 -- "compaction" --> L2["L2<br/>(about 10x L1)"]
-    L2 -- "compaction" --> LN["... Ln"]
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 148" role="img" aria-label="Write path of an LSM tree: a write goes to the WAL and the memtable, a full memtable is flushed to level 0, and compaction merges files into lower levels.">
+  <defs><marker id="lp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text x="70" y="20" class="t2" text-anchor="middle">RAM</text>
+  <text x="445" y="20" class="t2" text-anchor="middle">disk: immutable sorted files</text>
+  <path class="edge dash" d="M238 10V140"/>
+  <rect class="hot" x="8" y="34" width="92" height="44" rx="4"/>
+  <text x="54" y="53" class="th" text-anchor="middle">memtable</text>
+  <text x="54" y="70" class="t2" text-anchor="middle">sorted map</text>
+  <rect class="box" x="128" y="34" width="92" height="44" rx="4"/>
+  <text x="174" y="53" class="th" text-anchor="middle">immutable</text>
+  <text x="174" y="70" class="t2" text-anchor="middle">being flushed</text>
+  <rect class="w1" x="256" y="34" width="104" height="44" rx="4"/>
+  <text x="308" y="53" class="th" text-anchor="middle">L0</text>
+  <text x="308" y="70" class="t2" text-anchor="middle">may overlap</text>
+  <rect class="w2" x="396" y="34" width="130" height="44" rx="4"/>
+  <text x="461" y="53" class="th" text-anchor="middle">L1</text>
+  <text x="461" y="70" class="t2" text-anchor="middle">no overlap</text>
+  <rect class="w2" x="562" y="34" width="150" height="44" rx="4"/>
+  <text x="637" y="53" class="th" text-anchor="middle">L2 …</text>
+  <text x="637" y="70" class="t2" text-anchor="middle">about T × larger</text>
+  <rect class="w3" x="256" y="96" width="104" height="44" rx="4"/>
+  <text x="308" y="115" class="th" text-anchor="middle">WAL</text>
+  <text x="308" y="132" class="t2" text-anchor="middle">append, fsync</text>
+  <path class="edge" d="M100 56H126" marker-end="url(#lp-a)"/>
+  <path class="edge" d="M220 56H254" marker-end="url(#lp-a)"/>
+  <path class="edge" d="M360 56H394" marker-end="url(#lp-a)"/>
+  <path class="edge" d="M526 56H560" marker-end="url(#lp-a)"/>
+  <path class="edge" d="M54 118V80" marker-end="url(#lp-a)"/>
+  <path class="edge" d="M54 118H254" marker-end="url(#lp-a)"/>
+  <text x="12" y="136" class="th">write</text>
+  <text x="461" y="96" class="t2" text-anchor="middle">compaction merges files downward,</text>
+  <text x="461" y="113" class="t2" text-anchor="middle">dropping overwritten versions</text>
+</svg>
+<figcaption>Everything that crosses to the disk side is written sequentially. The WAL segment can be discarded once its memtable has been flushed.</figcaption>
+</figure>
 
 **Write path.** A write is appended to the WAL and inserted into the **memtable**, an in-memory sorted structure (typically a skip list). When the memtable fills it becomes immutable and is flushed to disk as a **sorted string table (SSTable)**: an immutable file of sorted key-value pairs with a block index and a Bloom filter. Updates and deletes are just newer entries; a delete writes a **tombstone** that shadows older values until compaction removes both.
 
@@ -232,15 +333,29 @@ Compaction merges SSTables, discards overwritten values and expired tombstones, 
 - **Read amplification** — disk reads per logical read.
 - **Space amplification** — bytes on disk per byte of live data.
 
+{% include lab.html id="lsm-tree" title="Leveled and size-tiered compaction on the same writes" caption="Both trees receive an identical stream of writes. Each block is an SSTable drawn across the key range it covers, so a dense level is a row of narrow blocks. Step with Next flush and watch the outlined blocks: the leveled tree rewrites part of a level almost every time, the tiered tree waits and then rewrites a whole level. Move the look-up key to count the files a read opens. Then raise T and compare the three charts." %}
+
+This is a real implementation at toy scale (32-entry memtable, 64-entry files, 2,048 keys), so the ratios are smaller than in production but the trade-offs are the real ones. After 16,000 random overwrites:
+
+| Size ratio T | Leveled: write / read / space | Tiered: write / read / space |
+|---|---|---|
+| 2 | 7.1 / 3.9 / 1.9 | 6.6 / 3.5 / 2.1 |
+| 4 | 7.3 / 3.3 / 1.3 | 3.5 / 4.7 / 2.3 |
+| 10 | 8.0 / 3.2 / 1.6 | 2.3 / 7.6 / 3.3 |
+
+Read is the number of files opened per successful lookup without Bloom filters; read and space are averaged over the second half of the run, and none of these counts includes the WAL. Raising T pushes the two strategies apart: tiering buys cheaper writes with more runs to search and more dead versions on disk. At T = 2 they nearly coincide, since merging every second run is close to always keeping one. Bloom filters remove most of the read penalty for point lookups, but not for range scans, which have to open every run.
+
+**Estimating it.** With $L$ levels below L0 and size ratio $T$, tiering writes each entry once per level, for a write amplification of about $L$. Leveling rewrites an entry each time a file from above lands on its part of the level, up to $T$ times per level, for a worst case near $T \cdot L$; measured values are usually well below that bound. For 1 TB of data over a 256 MB L1 with $T = 10$, $L \approx 1 + \log_{10}(4096) \approx 4.6$, so 5 levels: ingesting 20 MB/s could demand up to 1 GB/s of compaction writes. If the device cannot keep up, L0 files accumulate and the engine throttles or blocks writes, which is the **write stall** seen in RocksDB and Cassandra under sustained load.
+
 The RUM conjecture (Athanassoulis et al., 2016) observes that an access method can optimize at most two of Read, Update, and Memory/space overhead at the expense of the third.
 
 | Strategy | How it works | Write amp. | Read amp. | Space amp. | Used by |
 |---|---|---|---|---|---|
-| **Leveled** | Each level is one sorted run about 10x larger than the previous; a file is merged into the overlapping files of the next level | High (roughly 10x per level) | Low | Low (about 1.1x) | RocksDB default, LevelDB, Pebble |
-| **Size-tiered / universal** | Accumulate several similar-sized runs, then merge them together | Low | Higher | High (needs up to 2x free space while merging) | Cassandra STCS, RocksDB universal, ScyllaDB |
+| **Leveled** | Each level is one sorted run about 10x larger than the previous; a file is merged into the overlapping files of the next level | High (up to about T, usually 10, per level) | Low | Low (about 1.1x) | RocksDB default (its L0 is tiered), LevelDB, Pebble |
+| **Size-tiered / universal** | Accumulate several similar-sized runs, then merge them together | Low | Higher | High: up to about T copies of overwritten keys, plus room for the merge output | Cassandra STCS, RocksDB universal, ScyllaDB |
 | **Time-window** | Tier within fixed time buckets; old buckets are never rewritten | Low | Low for recent-time queries | Low with TTLs | Cassandra TWCS for time series |
 
-Cassandra 5.0 introduced the **Unified Compaction Strategy (UCS)**, which parameterizes the spectrum between tiered and leveled behaviour per level, so operators tune a density knob instead of switching strategies.
+Cassandra 5.0 introduced the **Unified Compaction Strategy (UCS)**, which parameterizes the spectrum between tiered and leveled behaviour per level (`T4` behaves like size-tiered, `L10` like leveled). The project recommends it for most workloads.
 
 ### B+ Tree or LSM?
 
@@ -262,6 +377,76 @@ On modern NVMe SSDs the gap in raw random-write cost has narrowed, but LSM trees
 Everything above assumes **row-oriented** storage: all columns of a row are stored together, which suits OLTP, where queries read or write whole rows by key. Analytical queries are different — they scan millions of rows but only a handful of columns.
 
 **Column-oriented** storage keeps each column in its own contiguous segments. A query reads only the columns it references; values of one type stored together compress very well (run-length, dictionary, delta, and bit-packing encodings often achieve 5–10x); and the executor can process them in **vectorized** batches with SIMD instructions. The costs are slow single-row inserts and updates, usually handled by buffering writes in a row-oriented delta store and merging them into column segments in the background.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 240" role="img" aria-label="The same four-row, four-column table stored row by row and column by column. A sum over one column reads everything in the row layout and one segment in the column layout.">
+  <text x="20" y="22" class="th">Table</text>
+  <text x="45" y="46" class="t2" text-anchor="middle">id</text>
+  <rect class="w1" x="24" y="54" width="42" height="20" rx="2"/>
+  <rect class="w1" x="24" y="78" width="42" height="20" rx="2"/>
+  <rect class="w1" x="24" y="102" width="42" height="20" rx="2"/>
+  <rect class="w1" x="24" y="126" width="42" height="20" rx="2"/>
+  <text x="91" y="46" class="t2" text-anchor="middle">cust</text>
+  <rect class="w2" x="70" y="54" width="42" height="20" rx="2"/>
+  <rect class="w2" x="70" y="78" width="42" height="20" rx="2"/>
+  <rect class="w2" x="70" y="102" width="42" height="20" rx="2"/>
+  <rect class="w2" x="70" y="126" width="42" height="20" rx="2"/>
+  <text x="137" y="46" class="t2" text-anchor="middle">date</text>
+  <rect class="w3" x="116" y="54" width="42" height="20" rx="2"/>
+  <rect class="w3" x="116" y="78" width="42" height="20" rx="2"/>
+  <rect class="w3" x="116" y="102" width="42" height="20" rx="2"/>
+  <rect class="w3" x="116" y="126" width="42" height="20" rx="2"/>
+  <text x="183" y="46" class="t2" text-anchor="middle">total</text>
+  <rect class="w4" x="162" y="54" width="42" height="20" rx="2"/>
+  <rect class="w4" x="162" y="78" width="42" height="20" rx="2"/>
+  <rect class="w4" x="162" y="102" width="42" height="20" rx="2"/>
+  <rect class="w4" x="162" y="126" width="42" height="20" rx="2"/>
+  <text x="114" y="176" class="tm" text-anchor="middle">SELECT sum(total)</text>
+  <text x="240" y="22" class="th">Row store: rows packed one after another</text>
+  <rect class="w1" x="240" y="34" width="26" height="30" rx="2"/>
+  <rect class="w2" x="268" y="34" width="26" height="30" rx="2"/>
+  <rect class="w3" x="296" y="34" width="26" height="30" rx="2"/>
+  <rect class="w4" x="324" y="34" width="26" height="30" rx="2"/>
+  <rect class="w1" x="352" y="34" width="26" height="30" rx="2"/>
+  <rect class="w2" x="380" y="34" width="26" height="30" rx="2"/>
+  <rect class="w3" x="408" y="34" width="26" height="30" rx="2"/>
+  <rect class="w4" x="436" y="34" width="26" height="30" rx="2"/>
+  <rect class="w1" x="464" y="34" width="26" height="30" rx="2"/>
+  <rect class="w2" x="492" y="34" width="26" height="30" rx="2"/>
+  <rect class="w3" x="520" y="34" width="26" height="30" rx="2"/>
+  <rect class="w4" x="548" y="34" width="26" height="30" rx="2"/>
+  <rect class="w1" x="576" y="34" width="26" height="30" rx="2"/>
+  <rect class="w2" x="604" y="34" width="26" height="30" rx="2"/>
+  <rect class="w3" x="632" y="34" width="26" height="30" rx="2"/>
+  <rect class="w4" x="660" y="34" width="26" height="30" rx="2"/>
+  <path class="edge" d="M240 74V82H686V74"/>
+  <text x="240" y="100" class="t2">the scan reads every byte to use a quarter of them</text>
+  <text x="240" y="136" class="th">Column store: one segment per column</text>
+  <rect class="box" x="240" y="148" width="22" height="30" rx="2"/>
+  <rect class="box" x="264" y="148" width="22" height="30" rx="2"/>
+  <rect class="box" x="288" y="148" width="22" height="30" rx="2"/>
+  <rect class="box" x="312" y="148" width="22" height="30" rx="2"/>
+  <text x="287" y="196" class="t2" text-anchor="middle">id</text>
+  <rect class="box" x="356" y="148" width="22" height="30" rx="2"/>
+  <rect class="box" x="380" y="148" width="22" height="30" rx="2"/>
+  <rect class="box" x="404" y="148" width="22" height="30" rx="2"/>
+  <rect class="box" x="428" y="148" width="22" height="30" rx="2"/>
+  <text x="403" y="196" class="t2" text-anchor="middle">cust</text>
+  <rect class="box" x="472" y="148" width="22" height="30" rx="2"/>
+  <rect class="box" x="496" y="148" width="22" height="30" rx="2"/>
+  <rect class="box" x="520" y="148" width="22" height="30" rx="2"/>
+  <rect class="box" x="544" y="148" width="22" height="30" rx="2"/>
+  <text x="519" y="196" class="t2" text-anchor="middle">date</text>
+  <rect class="w4" x="588" y="148" width="22" height="30" rx="2"/>
+  <rect class="w4" x="612" y="148" width="22" height="30" rx="2"/>
+  <rect class="w4" x="636" y="148" width="22" height="30" rx="2"/>
+  <rect class="w4" x="660" y="148" width="22" height="30" rx="2"/>
+  <text x="635" y="196" class="t2" text-anchor="middle">total</text>
+  <path class="edge" d="M588 204V212H682V204"/>
+  <text x="686" y="230" class="t2" text-anchor="end">only this segment is read</text>
+</svg>
+<figcaption>The same 16 values in two orders. Fetching one whole row is the mirror image: one contiguous read in the row store, four separate reads in the column store.</figcaption>
+</figure>
 
 | | Row store | Column store |
 |---|---|---|
@@ -329,13 +514,50 @@ Durability also depends on the storage stack honouring flushes. The 2018 "fsyncg
 
 Most disk-based engines follow the recovery scheme of **ARIES** (Mohan et al., 1992). After a crash it runs three passes over the log:
 
-```mermaid
-flowchart LR
-    CP["last checkpoint"] --> A["1. Analysis<br/>rebuild the dirty-page table<br/>and active-transaction table"]
-    A --> R["2. Redo<br/>repeat history: reapply every logged change<br/>whose LSN is newer than the page's LSN"]
-    R --> U["3. Undo<br/>roll back transactions with no commit record,<br/>newest change first, logging CLRs"]
-    U --> OK["database consistent<br/>and open for traffic"]
-```
+<figure class="fig">
+<svg viewBox="0 0 720 304" role="img" aria-label="Timeline of log sequence numbers with three transactions, a checkpoint at 120 and a crash at 200, and the span of the log each recovery pass reads.">
+  <defs><marker id="ar-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <path class="axis" d="M90.0 170H646.2"/>
+  <path class="axis" d="M90 166V174"/>
+  <text x="90" y="190" class="t2" text-anchor="middle">100</text>
+  <path class="axis" d="M198 166V174"/>
+  <text x="198" y="190" class="t2" text-anchor="middle">120</text>
+  <path class="axis" d="M306 166V174"/>
+  <text x="306" y="190" class="t2" text-anchor="middle">140</text>
+  <path class="axis" d="M414 166V174"/>
+  <text x="414" y="190" class="t2" text-anchor="middle">160</text>
+  <path class="axis" d="M522 166V174"/>
+  <text x="522" y="190" class="t2" text-anchor="middle">180</text>
+  <path class="axis" d="M630 166V174"/>
+  <text x="630" y="190" class="t2" text-anchor="middle">200</text>
+  <text x="8" y="190" class="t2">LSN</text>
+  <rect class="w1" x="111.6" y="40" width="248.4" height="22" rx="3"/>
+  <text x="8" y="56" class="th">T1</text>
+  <text x="352" y="56" class="t2" text-anchor="end">COMMIT</text>
+  <rect class="w1" x="262.8" y="75" width="248.4" height="22" rx="3"/>
+  <text x="8" y="91" class="th">T2</text>
+  <text x="503.2" y="91" class="t2" text-anchor="end">COMMIT</text>
+  <rect class="w2" x="327.6" y="110" width="302.4" height="22" rx="3"/>
+  <text x="8" y="126" class="th">T3</text>
+  <text x="622" y="126" class="t2" text-anchor="end">no commit record</text>
+  <path class="edge dash" d="M198 26V170"/>
+  <text x="198" y="18" class="t2" text-anchor="middle">checkpoint</text>
+  <path class="s2" d="M630 26V174"/>
+  <text x="630" y="18" class="th" text-anchor="middle">crash</text>
+  <path class="edge" d="M154.8 136V166" marker-end="url(#ar-a)"/>
+  <text x="154.8" y="130" class="t2" text-anchor="middle">page P dirtied</text>
+  <text x="8" y="227" class="th">1 Analysis</text>
+  <path class="s1" d="M198 222H628" marker-end="url(#ar-a)"/>
+  <text x="454" y="215" class="t2" text-anchor="middle">reads from the checkpoint</text>
+  <text x="8" y="261" class="th">2 Redo</text>
+  <path class="s3" d="M154.8 256H628" marker-end="url(#ar-a)"/>
+  <text x="454" y="249" class="t2" text-anchor="middle">starts at the oldest change not yet on disk</text>
+  <text x="8" y="295" class="th">3 Undo</text>
+  <path class="s2" d="M630 290H329.6" marker-end="url(#ar-a)"/>
+  <text x="454" y="283" class="t2" text-anchor="middle">only T3, newest change first</text>
+</svg>
+<figcaption>T1 and T2 committed, so their changes must survive even if no data page was written. T3 had not, so its changes must vanish even if some pages were. Redo can start before the checkpoint: page P was dirtied at LSN 112 and was still only in memory at 120.</figcaption>
+</figure>
 
 1. **Analysis** scans forward from the checkpoint to determine which transactions were active at the crash and which pages might be dirty.
 2. **Redo** *repeats history*: it reapplies every logged change — committed or not — to any page whose on-disk LSN shows it has not seen that change yet. After redo the database is exactly as it was at the instant of the crash.
@@ -344,7 +566,9 @@ flowchart LR
 ```python
 def recover(log, pages):
     # 1. Analysis
-    active, dirty = {}, {}
+    # Start from the tables saved in the checkpoint: a page dirtied before it
+    # may still have been only in memory when the crash came.
+    active, dirty = log.checkpoint_tables()
     for rec in log.scan_from(log.last_checkpoint()):
         if rec.kind == "commit" or rec.kind == "end":
             active.pop(rec.txid, None)
@@ -369,7 +593,7 @@ def recover(log, pages):
 
 The engines above adapt the scheme to their concurrency control. **InnoDB** replays its redo log and then rolls back incomplete transactions using undo logs, as ARIES describes. **PostgreSQL** needs only redo: because MVCC never overwrites a row in place, an uncommitted transaction's new tuple versions are simply invisible once the transaction is marked as aborted in the commit log (`pg_xact`), and `VACUUM` removes them later. **SQL Server's** Accelerated Database Recovery uses its persistent version store to make undo effectively instant regardless of transaction size.
 
-> **Code Reference:** Working toy implementations of a buffer pool, B+ tree, LSM tree, and WAL recovery are in [`storage_engines.py`](../../../code-examples/technology/database-design/storage_engines.py).
+Working toy implementations of a page layout, buffer pool, B+ tree, and LSM tree are in [`storage_engines.py`](../../../code-examples/technology/database-design/storage_engines.py).
 
 ## Partitioning
 
@@ -385,6 +609,7 @@ CREATE TABLE events (
 
 CREATE TABLE events_2026_09 PARTITION OF events
     FOR VALUES FROM ('2026-09-01') TO ('2026-10-01');
+-- ... one partition per month
 
 -- Retention: detach without blocking queries on the parent, then drop
 ALTER TABLE events DETACH PARTITION events_2026_03 CONCURRENTLY;
@@ -401,10 +626,9 @@ The write-ahead log is not only a recovery mechanism; it is the backbone of the 
 - **Streaming replication** ships the same log records to standbys, which stay in continuous recovery; **logical decoding** turns them into row-level change events for logical replication and change data capture. See [Replication & Consensus](replication-and-consensus.html).
 - **Disaggregated storage** takes the idea furthest: in Amazon Aurora and Neon, compute nodes send only log records to a replicated storage tier, which materializes pages from the log on demand — "the log is the database".
 
-## See Also
+## See also
 
 - [Transactions & Concurrency](transactions-and-concurrency.html) — MVCC and locking, the other half of how the engine keeps data consistent.
 - [Indexing & Query Execution](indexing-and-queries.html) — index types, the planner, and memory and lock internals.
 - [Operations & Monitoring](operations-and-monitoring.html) — backups, PITR, VACUUM, connection pooling, slow-query diagnosis, and tuning.
 - [Replication & Consensus](replication-and-consensus.html) — streaming the WAL to other machines.
-- **Previous:** [Transactions & Concurrency](transactions-and-concurrency.html) · **Next:** [Distributed Databases & NoSQL](distributed-and-nosql.html) · **Up:** [Database Design hub](./)

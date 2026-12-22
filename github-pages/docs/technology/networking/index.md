@@ -2,91 +2,131 @@
 layout: docs
 title: Networking
 permalink: /docs/technology/networking/
-description: "TCP/IP protocols, routing, performance, and modern network architecture"
+description: "How data crosses a network, from the bits of an address to TCP, BGP, queues, cloud networks and radio links."
 ---
 
-This hub covers computer networking from the protocol stack up to programmable, cloud, and wireless networks. It starts with a single request traced end to end, then maps each step of that request onto the page that explains it. The pages form a rough progression: vocabulary and addressing first, then how data moves (transport and routing), then how well it moves and how it is defended (performance and security), and finally how modern networks are built and where research is heading.
+Networks look complicated because many small mechanisms run at once. This section takes them one at a time: how hosts are addressed, how packets find a path, how the ends agree on a sending rate, and what goes wrong at each step. A useful first question for any network feature or fault is *which devices, and which layer, are involved?* The figure below answers it for a single web request.
 
-## Anatomy of a Web Request
+<figure class="fig fig--wide">
+<svg viewBox="0 0 728 250" role="img" aria-label="Seven devices between a laptop and a web server, each drawn with the protocol layers it processes. HTTP, TLS and TCP exist only at the two ends, IP at every router, and the link layer at every device.">
+  <defs><marker id="np-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="52" y="22" text-anchor="middle">Laptop</text>
+  <text class="t2" x="52" y="40" text-anchor="middle">host</text>
+  <rect class="w1" x="10" y="198" width="84" height="30" rx="3"/>
+  <text x="52" y="218" text-anchor="middle">Link</text>
+  <rect class="w2" x="10" y="164" width="84" height="30" rx="3"/>
+  <text x="52" y="184" text-anchor="middle">IP</text>
+  <rect class="w3" x="10" y="130" width="84" height="30" rx="3"/>
+  <text x="52" y="150" text-anchor="middle">TCP</text>
+  <rect class="w4" x="10" y="96" width="84" height="30" rx="3"/>
+  <text x="52" y="116" text-anchor="middle">TLS</text>
+  <rect class="w4" x="10" y="62" width="84" height="30" rx="3"/>
+  <text x="52" y="82" text-anchor="middle">HTTP</text>
+  <text class="th" x="156" y="22" text-anchor="middle">Wi-Fi AP</text>
+  <rect class="w1" x="114" y="198" width="84" height="30" rx="3"/>
+  <text x="156" y="218" text-anchor="middle">Link</text>
+  <text class="th" x="260" y="22" text-anchor="middle">Home router</text>
+  <text class="t2" x="260" y="40" text-anchor="middle">NAT</text>
+  <rect class="w1" x="218" y="198" width="84" height="30" rx="3"/>
+  <text x="260" y="218" text-anchor="middle">Link</text>
+  <rect class="w2" x="218" y="164" width="84" height="30" rx="3"/>
+  <text x="260" y="184" text-anchor="middle">IP</text>
+  <text class="th" x="364" y="22" text-anchor="middle">ISP router</text>
+  <text class="t2" x="364" y="40" text-anchor="middle">OSPF / IS-IS</text>
+  <rect class="w1" x="322" y="198" width="84" height="30" rx="3"/>
+  <text x="364" y="218" text-anchor="middle">Link</text>
+  <rect class="w2" x="322" y="164" width="84" height="30" rx="3"/>
+  <text x="364" y="184" text-anchor="middle">IP</text>
+  <text class="th" x="468" y="22" text-anchor="middle">Border router</text>
+  <text class="t2" x="468" y="40" text-anchor="middle">BGP</text>
+  <rect class="w1" x="426" y="198" width="84" height="30" rx="3"/>
+  <text x="468" y="218" text-anchor="middle">Link</text>
+  <rect class="w2" x="426" y="164" width="84" height="30" rx="3"/>
+  <text x="468" y="184" text-anchor="middle">IP</text>
+  <text class="th" x="572" y="22" text-anchor="middle">Switch</text>
+  <rect class="w1" x="530" y="198" width="84" height="30" rx="3"/>
+  <text x="572" y="218" text-anchor="middle">Link</text>
+  <text class="th" x="676" y="22" text-anchor="middle">Web server</text>
+  <text class="t2" x="676" y="40" text-anchor="middle">host</text>
+  <rect class="w1" x="634" y="198" width="84" height="30" rx="3"/>
+  <text x="676" y="218" text-anchor="middle">Link</text>
+  <rect class="w2" x="634" y="164" width="84" height="30" rx="3"/>
+  <text x="676" y="184" text-anchor="middle">IP</text>
+  <rect class="w3" x="634" y="130" width="84" height="30" rx="3"/>
+  <text x="676" y="150" text-anchor="middle">TCP</text>
+  <rect class="w4" x="634" y="96" width="84" height="30" rx="3"/>
+  <text x="676" y="116" text-anchor="middle">TLS</text>
+  <rect class="w4" x="634" y="62" width="84" height="30" rx="3"/>
+  <text x="676" y="82" text-anchor="middle">HTTP</text>
+  <path class="edge" d="M98 77H630" marker-end="url(#np-a)"/>
+  <path class="edge" d="M98 111H630" marker-end="url(#np-a)"/>
+  <path class="edge" d="M98 145H630" marker-end="url(#np-a)"/>
+  <text class="t2" x="364" y="72" text-anchor="middle">request and response</text>
+  <text class="t2" x="364" y="106" text-anchor="middle">encryption and server identity</text>
+  <text class="t2" x="364" y="140" text-anchor="middle">reliable, ordered bytes; congestion control</text>
+  <path class="edge" d="M96 179H216" marker-end="url(#np-a)"/>
+  <path class="edge" d="M304 179H320" marker-end="url(#np-a)"/>
+  <path class="edge" d="M408 179H424" marker-end="url(#np-a)"/>
+  <path class="edge" d="M512 179H632" marker-end="url(#np-a)"/>
+  <path class="edge" d="M96 213H112" marker-end="url(#np-a)"/>
+  <path class="edge" d="M200 213H216" marker-end="url(#np-a)"/>
+  <path class="edge" d="M304 213H320" marker-end="url(#np-a)"/>
+  <path class="edge" d="M408 213H424" marker-end="url(#np-a)"/>
+  <path class="edge" d="M512 213H528" marker-end="url(#np-a)"/>
+  <path class="edge" d="M616 213H632" marker-end="url(#np-a)"/>
+  <text class="t2" x="104" y="246" text-anchor="middle">Wi-Fi</text>
+  <text class="t2" x="208" y="246" text-anchor="middle">Ethernet</text>
+  <text class="t2" x="312" y="246" text-anchor="middle">fibre</text>
+  <text class="t2" x="416" y="246" text-anchor="middle">fibre</text>
+  <text class="t2" x="520" y="246" text-anchor="middle">Ethernet</text>
+  <text class="t2" x="624" y="246" text-anchor="middle">Ethernet</text>
+</svg>
+<figcaption>One request, seen as layers. HTTP, TLS and TCP run only in the two end hosts. Routers read as far as IP, switches and access points only the link header. (A home router with NAT cheats: it also rewrites TCP ports.)</figcaption>
+</figure>
 
-Typing a URL and pressing Enter exercises most of the stack. The browser resolves a name, opens an encrypted transport connection, and exchanges HTTP messages; every arrow below is one or more IP packets forwarded hop by hop through routers that know nothing about the web.
+## Anatomy of a web request
 
-```mermaid
-sequenceDiagram
-    participant B as Browser
-    participant R as DNS resolver
-    participant S as Web server
-    B->>R: Query A/AAAA/HTTPS records for example.com
-    R-->>B: 203.0.113.10 (+ "h3" advertised)
-    alt HTTP/2 over TCP + TLS 1.3
-        B->>S: TCP SYN
-        S-->>B: SYN-ACK
-        B->>S: ACK + TLS ClientHello
-        S-->>B: ServerHello ... Finished
-        B->>S: HTTP GET /
-    else HTTP/3 over QUIC
-        B->>S: QUIC Initial (TLS ClientHello inside)
-        S-->>B: Handshake ... Finished
-        B->>S: HTTP GET /
-    end
-    S-->>B: 200 OK + HTML
-    Note over B,S: TCP+TLS 1.3 costs 2 round trips before the request, QUIC costs 1
-```
+Suppose a browser fetches a small page from a server 80 ms of round-trip time away, over HTTP/2, with nothing cached. The packets make the trip several times before any content arrives:
 
-Each part of the exchange maps to a page in this section:
+| Step | What happens | Time | Explained in |
+|---|---|---|---|
+| Join the network | Radio association, then an address and default gateway from DHCP or SLAAC | Already done | [Wireless & Mobile](wireless-and-mobile.html), [Layers & Addressing](fundamentals.html) |
+| Look up the name | DNS query to a nearby resolver, which has the answer cached | about 10 ms | [DNS](transport-and-protocols.html#dns) |
+| Open a connection | TCP three-way handshake | 80 ms | [TCP](transport-and-protocols.html#tcp-reliable-byte-streams) |
+| Authenticate and encrypt | TLS 1.3 handshake | 80 ms | [Cryptography](../cybersecurity/cryptography.html#tls-in-practice) |
+| Request and first byte | HTTP `GET`, plus server time | 80 ms + server | [HTTP](transport-and-protocols.html#http) |
+| **Total** | | **about 250 ms + server** | |
 
-| Step in the request | What is happening | Covered in |
-|---|---|---|
-| Name lookup | DNS query over UDP, TCP, or an encrypted transport (DoH/DoT) | [Transport & Application Protocols](transport-and-protocols.html) |
-| Connection setup | TCP or QUIC handshake, TLS 1.3 key exchange | [Transport & Application Protocols](transport-and-protocols.html) |
-| Headers and addresses | Encapsulation through the layers; IPv4/IPv6 addressing | [Layers & Addressing](fundamentals.html) |
-| Hop-by-hop delivery | Longest-prefix-match forwarding, OSPF inside a network, BGP between networks | [Routing & Switching](routing.html) |
-| How fast it completes | Queueing delay, loss, and congestion at bottleneck links | [Performance, QoS & Security](performance-and-security.html) |
-| Where the server lives | VPCs, load balancers, CDNs, anycast | [Cloud Networking](cloud-networking.html) |
-| The first hop | Wi-Fi or cellular radio access | [Wireless & Mobile](wireless-and-mobile.html) |
+Every packet in that exchange is forwarded independently, by longest-prefix match on its destination ([Routing & Switching](routing.html)), and may wait in a queue at any hop ([Performance, QoS & Security](performance-and-security.html)).
 
-## Pages in This Section
+Notice what is missing: bandwidth. For a small page, a faster access link changes almost nothing, because the time is spent on round trips. The remedies are fewer of them (QUIC combines the TCP and TLS handshakes and saves 80 ms here; connection reuse saves both) or shorter ones (a [CDN](cloud-networking.html) edge 10 ms away cuts the three trips from 240 ms to 30 ms).
 
-| Page | Scope |
+## Pages in this section
+
+| Page | Read it to |
 |------|-------|
-| [Layers & Addressing](fundamentals.html) | OSI and TCP/IP models, encapsulation, IPv4/IPv6, CIDR subnetting |
-| [Transport & Application Protocols](transport-and-protocols.html) | TCP congestion control (Reno, BBR), TCP vs UDP, HTTP, DNS, DHCP, SSH, well-known ports |
-| [Routing & Switching](routing.html) | Shortest-path and max-flow algorithms, BGP, OSPF, static and dynamic routing, NAT, VLANs |
-| [Performance, QoS & Security](performance-and-security.html) | Queueing models, bufferbloat and AQM, QoS/DiffServ, firewalls and VPNs, troubleshooting, flow and streaming telemetry |
-| [Modern Architecture & Frontiers](modern-architecture.html) | Realistic traffic models, AI-cluster fabrics, and research directions: ICN, network coding, quantum networking, 6G |
-| [Programmable Networks](programmable-networks.html) | SDN and OpenFlow, P4, eBPF/XDP, NFV, MPLS, Segment Routing and SRv6, IPv6 transition |
-| [Cloud Networking](cloud-networking.html) | VPCs, subnets, route tables, load balancers, CDNs, NAT, shared responsibility |
-| [Wireless & Mobile](wireless-and-mobile.html) | Wi-Fi (802.11), 4G/5G, the 5G core, spectrum, modulation, mobility |
+| [Layers & Addressing](fundamentals.html) | Read packet headers and plan an address space; includes a subnet calculator |
+| [Routing & Switching](routing.html) | Follow a packet across routers, OSPF areas, BGP policy, NAT and VLANs |
+| [Transport & Protocols](transport-and-protocols.html) | Understand TCP, QUIC, HTTP, DNS, DHCP and SSH, and watch congestion control algorithms compete |
+| [Performance, QoS & Security](performance-and-security.html) | Predict queueing delay, fix bufferbloat, filter traffic and troubleshoot a slow path |
+| [Cloud Networking](cloud-networking.html) | Design VPCs, subnets, load balancing and egress |
+| [Wireless & Mobile](wireless-and-mobile.html) | See how Wi-Fi and cellular share a radio channel |
+| [Programmable Networks](programmable-networks.html) | Work with SDN, P4, eBPF/XDP, MPLS and segment routing |
+| [Modern Architecture](modern-architecture.html) | Explore realistic traffic models, AI-cluster fabrics and research directions |
 
-### Reading Order
+Start with Layers & Addressing. Routing and Transport can follow in either order, and Performance builds on both. The last four are independent of one another.
 
-```mermaid
-flowchart LR
-    F["Layers & Addressing"] --> T["Transport & Protocols"]
-    F --> R["Routing & Switching"]
-    T --> P["Performance, QoS & Security"]
-    R --> P
-    P --> M["Modern Architecture & Frontiers"]
-    M --> PN["Programmable Networks"]
-    M --> C["Cloud Networking"]
-    M --> W["Wireless & Mobile"]
-```
+## Core ideas
 
-The three pages on the right are independent deep dives and can be read in any order once the foundations are in place.
+- **Layering separates concerns.** Each layer depends only on the service of the one below. The same browser works over Wi-Fi, fibre or 5G, and QUIC could be deployed over an unchanged IP network.
+- **IP forwards, the ends deliver.** IP moves packets hop by hop with no guarantees. TCP, QUIC or the application decides what to do about loss, order and duplication.
+- **Performance is a queueing problem.** Distance sets a floor on latency. Above it, delay and loss come mostly from queues at the busiest link, and [grow without bound](performance-and-security.html#queueing-models) as that link fills.
+- **Routing optimizes inside a network and negotiates between them.** OSPF and IS-IS compute shortest paths within one organization. BGP picks paths that satisfy commercial policy among some 80,000 of them.
+- **Control and forwarding are separate.** Deciding where packets go and moving them are different jobs at different speeds. That split makes [programmable networks](programmable-networks.html) possible.
 
-## Core Ideas
+## See also
 
-- **Layering separates concerns.** Each layer depends only on the service of the layer below, so the same browser works over Wi-Fi, fibre, or 5G, and new transports such as QUIC can be deployed over unchanged IP networks.
-- **IP forwards, transport delivers.** IP moves datagrams hop by hop with no guarantees; TCP, UDP, and QUIC decide which application receives them and whether they arrive reliably and in order.
-- **Performance is a queueing problem.** Latency, jitter, and loss are dominated by queues at bottleneck links. Congestion control at the hosts and active queue management in the network exist to keep those queues short.
-- **Routing is hierarchical and policy-driven.** Interior protocols such as OSPF and IS-IS optimize paths inside one organization; BGP exchanges policy-constrained reachability between the tens of thousands of autonomous systems that make up the internet.
-- **Networks are becoming software.** SDN, P4, eBPF, NFV, and SRv6 move decisions that used to be fixed in vendor hardware into programs that operators write, test, and deploy like any other code.
-
-## See Also
-
-- [Cybersecurity](../cybersecurity/) — threat models, zero trust, and security operations built on the network primitives here
-- [AWS](../aws/) — VPC, Direct Connect, and managed load balancing in a production cloud
-- [Docker](../docker/) — bridge, overlay, and host networking for containers
-- [Kubernetes](../kubernetes/) — cluster networking, Services, and CNI plugins
-- [Observability](../../observability/) — metrics, logs, and traces across distributed systems
-- [Quantum Computing](../quantumcomputing.html) — the computing side of quantum networking and QKD
+- [Kernel Networking & eBPF](../../linux/networking-and-ebpf.html): what happens to a packet inside a Linux host.
+- [Docker Networking](../docker/docker-networking.html) and [Kubernetes Networking](../kubernetes/fundamentals-networking.html): the same primitives, assembled for containers.
+- [AWS Networking](../aws/networking.html): VPCs and connectivity in one provider.
+- [Attacks & Network Defense](../cybersecurity/attacks-and-defense.html): how these protocols are abused.

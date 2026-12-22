@@ -1,10 +1,11 @@
 ---
 layout: docs
-title: "Networking: Programmable Networks (SDN, P4, eBPF, SRv6)"
+title: "Networking: Programmable Networks"
+description: "SDN, P4, eBPF, NFV and segment routing: how the control plane, the switch pipeline and the path itself became software, and where each approach worked."
 permalink: /docs/technology/networking/programmable-networks.html
 ---
 
-A traditional router or switch bundles three things in one closed box: the **data plane** that forwards packets, the **control plane** that decides where they go, and fixed silicon that determines which protocols the box can understand. Programmable networking separates these and exposes each through an open interface. This page covers the main technologies in that shift: software-defined networking (SDN) for the control plane, P4 for switch pipelines, eBPF and XDP for the host data plane, network function virtualization (NFV) for middleboxes, and label- and segment-based forwarding (MPLS, Segment Routing, SRv6) with the overlays and IPv6 transition mechanisms that carry modern traffic.
+A traditional router bundles three things in one closed box: a **control plane** that decides where packets go, a **data plane** that forwards them, and silicon that fixes which protocols it can understand. Programmable networking pulls these apart and gives each an open interface. The gain is that network behaviour can be changed, tested and rolled back like other software. The cost is that you now own that software, inside a time budget of a few nanoseconds per packet.
 
 ## From Appliances to Software
 
@@ -17,32 +18,66 @@ A traditional router or switch bundles three things in one closed box: the **dat
 | Network functions | Dedicated hardware appliances | Software on commodity servers or Kubernetes | NFV (VNFs, CNFs), service chaining |
 | Forwarding fabric | Independent IP lookup at every hop | Path or service encoded in the packet | MPLS, Segment Routing, SRv6 |
 
-The recurring idea is **disaggregation**: separate the component that decides from the component that forwards, separate the function from the box, and put an open, programmable interface between them.
-
 ## Software-Defined Networking
 
-**Software-defined networking** (SDN) moves the control plane out of individual devices into a logically centralized controller that has a global view of the network, computes forwarding state, and installs it in comparatively simple switches.
+**Software-defined networking** (SDN) moves the control plane out of individual devices into a logically centralized controller that has a global view of the network, computes forwarding state, and installs it in comparatively simple switches. Distributed routing converges on *a* consistent answer; a program that sees every link and demand can look for a *good* one.
 
 ### Architecture
 
-```mermaid
-flowchart TB
-    subgraph APP["Application plane"]
-        TE["Traffic engineering"]
-        SEC["Access policy / firewall"]
-        MON["Monitoring"]
-    end
-    subgraph CTRL["Control plane"]
-        C["SDN controller cluster<br/>topology, path computation, policy"]
-    end
-    subgraph DP["Data plane"]
-        S1["Switch"]
-        S2["Switch"]
-        S3["Switch"]
-    end
-    APP <-->|"Northbound API (REST, gRPC)"| CTRL
-    CTRL <-->|"Southbound API (OpenFlow, P4Runtime, gNMI, NETCONF)"| DP
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 268" role="img" aria-label="Left: three routers each containing a control plane and a data plane and exchanging routes. Right: applications above a controller that programs three switches containing only data planes">
+<defs><marker id="pn-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<text class="th" x="20" y="20">Traditional: every box decides for itself</text>
+<text class="th" x="400" y="20">SDN: one program decides, boxes forward</text>
+<rect class="box" x="20" y="110" width="96" height="130" rx="6"/>
+<rect class="w2" x="28" y="120" width="80" height="48" rx="5"/>
+<text class="th" x="68" y="140" text-anchor="middle">control</text>
+<text class="t2" x="68" y="157" text-anchor="middle">OSPF, BGP</text>
+<rect class="w1" x="28" y="178" width="80" height="52" rx="5"/>
+<text class="th" x="68" y="198" text-anchor="middle">data</text>
+<text class="t2" x="68" y="216" text-anchor="middle">forwarding</text>
+<path class="edge dash" d="M116 144H130" marker-start="url(#pn-p)" marker-end="url(#pn-p)"/>
+<rect class="box" x="132" y="110" width="96" height="130" rx="6"/>
+<rect class="w2" x="140" y="120" width="80" height="48" rx="5"/>
+<text class="th" x="180" y="140" text-anchor="middle">control</text>
+<text class="t2" x="180" y="157" text-anchor="middle">OSPF, BGP</text>
+<rect class="w1" x="140" y="178" width="80" height="52" rx="5"/>
+<text class="th" x="180" y="198" text-anchor="middle">data</text>
+<text class="t2" x="180" y="216" text-anchor="middle">forwarding</text>
+<path class="edge dash" d="M228 144H242" marker-start="url(#pn-p)" marker-end="url(#pn-p)"/>
+<rect class="box" x="244" y="110" width="96" height="130" rx="6"/>
+<rect class="w2" x="252" y="120" width="80" height="48" rx="5"/>
+<text class="th" x="292" y="140" text-anchor="middle">control</text>
+<text class="t2" x="292" y="157" text-anchor="middle">OSPF, BGP</text>
+<rect class="w1" x="252" y="178" width="80" height="52" rx="5"/>
+<text class="th" x="292" y="198" text-anchor="middle">data</text>
+<text class="t2" x="292" y="216" text-anchor="middle">forwarding</text>
+<text class="t2" x="180" y="92" text-anchor="middle">neighbours exchange routes; each computes its own table</text>
+<rect class="box" x="400" y="36" width="300" height="30" rx="5"/>
+<text class="th" x="550" y="56" text-anchor="middle">applications: policy, traffic engineering</text>
+<rect class="w2" x="400" y="92" width="300" height="48" rx="5"/>
+<text class="th" x="550" y="113" text-anchor="middle">controller</text><text class="t2" x="550" y="130" text-anchor="middle">topology, paths, desired state</text>
+<path class="edge" d="M550 66V90" marker-start="url(#pn-p)" marker-end="url(#pn-p)"/>
+<text class="t2" x="558" y="84">northbound API</text>
+<rect class="box" x="400" y="178" width="92" height="62" rx="6"/>
+<rect class="w1" x="407" y="185" width="78" height="48" rx="5"/>
+<text class="th" x="446" y="205" text-anchor="middle">data</text>
+<text class="t2" x="446" y="222" text-anchor="middle">flow tables</text>
+<path class="edge" d="M446 140V176" marker-start="url(#pn-p)" marker-end="url(#pn-p)"/>
+<rect class="box" x="504" y="178" width="92" height="62" rx="6"/>
+<rect class="w1" x="511" y="185" width="78" height="48" rx="5"/>
+<text class="th" x="550" y="205" text-anchor="middle">data</text>
+<text class="t2" x="550" y="222" text-anchor="middle">flow tables</text>
+<path class="edge" d="M550 140V176" marker-start="url(#pn-p)" marker-end="url(#pn-p)"/>
+<rect class="box" x="608" y="178" width="92" height="62" rx="6"/>
+<rect class="w1" x="615" y="185" width="78" height="48" rx="5"/>
+<text class="th" x="654" y="205" text-anchor="middle">data</text>
+<text class="t2" x="654" y="222" text-anchor="middle">flow tables</text>
+<path class="edge" d="M654 140V176" marker-start="url(#pn-p)" marker-end="url(#pn-p)"/>
+<text class="t2" x="550" y="258" text-anchor="middle">southbound API: P4Runtime, gNMI, OpenFlow</text>
+</svg>
+<figcaption>What SDN moves. The orange control plane leaves the boxes and becomes one program with a view of the whole network; the blue forwarding hardware stays where it was, now filled in through an open interface.</figcaption>
+</figure>
 
 - The **controller** (historically ONOS, OpenDaylight, Ryu, Faucet) maintains the topology and computes forwarding decisions.
 - The **southbound API** programs devices: OpenFlow for flow tables, P4Runtime for P4 pipelines, and NETCONF or gNMI with YANG models for configuration and telemetry.
@@ -139,17 +174,49 @@ OpenFlow can only match the header fields its switch ASIC was built to parse. **
 
 P4 programs target the **Protocol-Independent Switch Architecture** (PISA) or a variation of it:
 
-```mermaid
-flowchart LR
-    IN["Packet in"] --> PA["Programmable parser<br/>(state machine)"]
-    PA --> IG["Ingress match-action stages"]
-    IG --> TM["Traffic manager<br/>(queues, replication)"]
-    TM --> EG["Egress match-action stages"]
-    EG --> DP["Deparser"]
-    DP --> OUT["Packet out"]
-    CP["Control plane via P4Runtime"] -.->|"populate tables"| IG
-    CP -.-> EG
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 300" role="img" aria-label="P4 pipeline of parser, ingress, queues, egress and deparser, with one ingress table expanded to show three entries; destination 10.7.1.9 matches the 10.7.0.0/16 row">
+<defs><marker id="pn-q" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="w1" x="84" y="40" width="96" height="50" rx="5"/>
+<text class="th" x="132" y="62" text-anchor="middle">Parser</text><text class="t2" x="132" y="79" text-anchor="middle">headers out</text>
+<path class="edge" d="M66 65H82" marker-end="url(#pn-q)"/>
+<rect class="w1" x="198" y="40" width="96" height="50" rx="5"/>
+<text class="th" x="246" y="62" text-anchor="middle">Ingress</text><text class="t2" x="246" y="79" text-anchor="middle">match, act</text>
+<path class="edge" d="M180 65H196" marker-end="url(#pn-q)"/>
+<rect class="box" x="312" y="40" width="96" height="50" rx="5"/>
+<text class="th" x="360" y="62" text-anchor="middle">Queues</text><text class="t2" x="360" y="79" text-anchor="middle">fixed function</text>
+<path class="edge" d="M294 65H310" marker-end="url(#pn-q)"/>
+<rect class="w1" x="426" y="40" width="96" height="50" rx="5"/>
+<text class="th" x="474" y="62" text-anchor="middle">Egress</text><text class="t2" x="474" y="79" text-anchor="middle">match, act</text>
+<path class="edge" d="M408 65H424" marker-end="url(#pn-q)"/>
+<rect class="w1" x="540" y="40" width="96" height="50" rx="5"/>
+<text class="th" x="588" y="62" text-anchor="middle">Deparser</text><text class="t2" x="588" y="79" text-anchor="middle">headers in</text>
+<path class="edge" d="M522 65H538" marker-end="url(#pn-q)"/>
+<path class="edge" d="M636 65H652" marker-end="url(#pn-q)"/>
+<text x="20" y="70">packet</text>
+<text x="656" y="70">packet</text>
+<text class="t2" x="84" y="24">blue: defined by your P4 program</text>
+<path class="edge dash" d="M210 90L84 124M282 90L636 124"/>
+<rect class="box" x="84" y="124" width="552" height="146" rx="6"/>
+<text class="th" x="98" y="146">ipv4_lpm, one match-action table</text>
+<text class="t2" x="98" y="170">key: dstAddr (lpm)</text>
+<text class="t2" x="300" y="170">action</text>
+<text class="t2" x="430" y="170">parameters</text>
+<path class="grid" d="M98 178H622"/>
+<text class="tm" x="98" y="200">10.0.0.0/8</text>
+<text class="tm" x="300" y="200">ipv4_forward</text>
+<text class="tm" x="430" y="200">port 1, MAC …:01</text>
+<rect class="hot" x="92" y="208" width="536" height="22" rx="3"/>
+<text class="tm" x="98" y="224">10.7.0.0/16</text>
+<text class="tm" x="300" y="224">ipv4_forward</text>
+<text class="tm" x="430" y="224">port 4, MAC …:04</text>
+<text class="tm" x="98" y="248">default</text>
+<text class="tm" x="300" y="248">drop</text>
+<text class="tm" x="430" y="248"></text>
+<text class="t2" x="360" y="292" text-anchor="middle">program fixes the columns; control plane fills the rows over P4Runtime</text>
+</svg>
+<figcaption>The PISA pipeline, with the table from the program below opened up. A packet for 10.7.1.9 matches both prefixes; the longer one wins (highlighted), its action runs with the stored parameters, and the packet moves on. Each stage takes a fixed time, which is why the pipeline runs at line rate whatever the program does.</figcaption>
+</figure>
 
 1. The **parser** is a state machine that extracts headers into typed structures; the programmer defines the protocol graph.
 2. **Ingress match-action** stages look up extracted fields in tables and run actions (rewrite headers, set metadata, choose an egress port, drop).
@@ -161,7 +228,36 @@ The P4 compiler maps the program onto a target (a switch ASIC, SmartNIC or DPU, 
 
 ### A Minimal P4 Program
 
-The program below, written against the `v1model` architecture used by the BMv2 reference software switch, parses Ethernet and IPv4 and forwards by longest-prefix match on the destination address, decrementing the TTL and recomputing the header checksum:
+The program below targets the `v1model` architecture of the BMv2 reference software switch. It parses Ethernet and IPv4, forwards by longest-prefix match, decrements the TTL and recomputes the checksum. The parts that carry the idea:
+
+```text
+header ipv4_t {
+    bit<4>  version;    bit<4>  ihl;       bit<8>  diffserv;
+    bit<16> totalLen;   bit<16> identification;
+    bit<3>  flags;      bit<13> fragOffset;
+    bit<8>  ttl;        bit<8>  protocol;  bit<16> hdrChecksum;
+    bit<32> srcAddr;    bit<32> dstAddr;
+}
+
+state parse_ipv4 { pkt.extract(hdr.ipv4); transition accept; }
+
+action ipv4_forward(bit<48> nextHopMac, bit<9> port) {
+    std.egress_spec      = port;
+    hdr.ethernet.srcAddr = hdr.ethernet.dstAddr;
+    hdr.ethernet.dstAddr = nextHopMac;
+    hdr.ipv4.ttl         = hdr.ipv4.ttl - 1;
+}
+
+table ipv4_lpm {
+    key            = { hdr.ipv4.dstAddr: lpm; }
+    actions        = { ipv4_forward; drop; }
+    size           = 1024;
+    default_action = drop();
+}
+```
+
+<details markdown="1">
+<summary>The complete program</summary>
 
 ```text
 #include <core.p4>
@@ -251,6 +347,8 @@ V1Switch(MyParser(), MyVerifyChecksum(), MyIngress(), MyEgress(),
          MyComputeChecksum(), MyDeparser()) main;
 ```
 
+</details>
+
 The program defines the *shape* of the `ipv4_lpm` table but none of its entries; a controller installs routes at runtime over P4Runtime, exactly as a routing daemon would program a conventional FIB.
 
 ### Match Kinds
@@ -272,63 +370,17 @@ The constraints are what make line rate possible: a hardware pipeline has a fixe
 
 ### Status in 2026
 
-The language is stable: the current P4<sub>16</sub> specification is version 1.2.5 (October 2024), and P4Runtime reached version 1.5.0 in February 2026. The hardware landscape has shifted. Intel's Tofino line was the flagship programmable switch ASIC, but Intel stopped developing new Tofino generations in 2023; its software development kit has since been released as open source (`open-p4studio`). P4 activity has moved toward SmartNICs and DPUs (with the **Portable NIC Architecture**, PNA), FPGAs, and software targets, including backends of the reference compiler `p4c` that generate DPDK and eBPF code. The P4 project is now hosted by the Linux Foundation.
+The language is stable: the current P4<sub>16</sub> specification is version 1.2.5 (October 2024), and P4Runtime reached version 1.6.0 in October 2026. The hardware landscape has shifted. Intel's Tofino line was the flagship programmable switch ASIC, but Intel stopped developing new Tofino generations in 2023; its software development kit has since been released as open source (`open-p4studio`). P4 activity has moved toward SmartNICs and DPUs (with the **Portable NIC Architecture**, PNA), FPGAs, and software targets, including backends of the reference compiler `p4c` that generate DPDK and eBPF code. The P4 project is now hosted by the Linux Foundation.
 
 ## eBPF and XDP: The Programmable Host
 
 **eBPF** lets verified programs run inside the Linux kernel, attached to hooks throughout the network stack, without writing kernel modules. The kernel's **verifier** proves each program terminates and only accesses memory it is allowed to, then a JIT compiles it to native code. Programs keep state and communicate with user space through **maps** (hash tables, arrays, ring buffers).
 
-| Hook | Runs | Typical use |
-|---|---|---|
-| XDP (eXpress Data Path) | In the NIC driver, before the kernel allocates a socket buffer | DDoS dropping, L4 load balancing, fast forwarding (`XDP_DROP`, `XDP_TX`, `XDP_REDIRECT`) |
-| tc (traffic control) ingress/egress | After the socket buffer exists, with full packet metadata | Container networking, policy enforcement, NAT, shaping |
-| Socket and cgroup hooks | At `connect()`, `sendmsg()`, and socket operations | Service load balancing without per-packet NAT, per-workload policy |
-| kprobes, tracepoints | Anywhere in the kernel | Observability: per-connection RTT, retransmissions, drops with reasons |
+For networking, two hooks matter most. **XDP** runs in the network driver before the kernel allocates anything for the packet, so it can drop, bounce or redirect at the lowest possible cost. **tc** runs later, when the packet's full metadata exists, and in both directions. Hooks at `connect()` can do better still: rewriting a service address once per connection removes per-packet NAT altogether. The verifier, maps, all attach points and a working XDP filter are on [Kernel Networking & eBPF](../../linux/networking-and-ebpf.html).
 
-A complete XDP program that drops UDP traffic to port 9999 before it reaches the kernel stack:
+Compared with P4, eBPF trades speed for generality. A switch pipeline forwards terabits per second with tiny per-flow memory; a host handles its own traffic, with gigabytes of state, on programs that can be replaced without interrupting a connection.
 
-```c
-// SPDX-License-Identifier: GPL-2.0
-#include <linux/bpf.h>
-#include <linux/if_ether.h>
-#include <linux/in.h>
-#include <linux/ip.h>
-#include <linux/udp.h>
-#include <bpf/bpf_helpers.h>
-#include <bpf/bpf_endian.h>
-
-SEC("xdp")
-int drop_udp_9999(struct xdp_md *ctx)
-{
-    void *data     = (void *)(long)ctx->data;
-    void *data_end = (void *)(long)ctx->data_end;
-
-    /* Every pointer must be bounds-checked, or the verifier rejects the program */
-    struct ethhdr *eth = data;
-    if ((void *)(eth + 1) > data_end || eth->h_proto != bpf_htons(ETH_P_IP))
-        return XDP_PASS;
-
-    struct iphdr *ip = (void *)(eth + 1);
-    if ((void *)(ip + 1) > data_end || ip->protocol != IPPROTO_UDP)
-        return XDP_PASS;
-
-    struct udphdr *udp = (void *)ip + ip->ihl * 4;
-    if ((void *)(udp + 1) > data_end)
-        return XDP_PASS;
-
-    return udp->dest == bpf_htons(9999) ? XDP_DROP : XDP_PASS;
-}
-
-char LICENSE[] SEC("license") = "GPL";
-```
-
-```bash
-clang -O2 -g -target bpf -c xdp_drop.c -o xdp_drop.o
-ip link set dev eth0 xdp obj xdp_drop.o sec xdp     # attach (native mode)
-ip link set dev eth0 xdp off                        # detach
-```
-
-eBPF is now a mainstream data plane in its own right. **Cilium**, a CNCF graduated project, implements Kubernetes networking, network policy, load balancing, and observability entirely in eBPF; Meta's **Katran** is an XDP-based L4 load balancer; large CDNs drop DDoS traffic with XDP; and the `netkit` device (Linux 6.7) gives containers an eBPF-programmable interface with host-level performance. See [Kubernetes](../kubernetes/) for the CNI context.
+eBPF is a mainstream data plane in its own right. **Cilium**, a CNCF graduated project, implements Kubernetes networking, network policy, load balancing, and observability entirely in eBPF; Meta's **Katran** is an XDP-based L4 load balancer; large CDNs drop DDoS traffic with XDP; and the `netkit` device (Linux 6.7) gives containers an eBPF-programmable interface with host-level performance. See [Kubernetes networking](../kubernetes/fundamentals-networking.html) for the CNI context.
 
 ## Network Function Virtualization
 
@@ -365,7 +417,40 @@ NFV and SDN are complementary. NFV virtualizes *what* a function is; SDN or segm
 
 ### Fast Packet Processing
 
-A function that moves every packet through the general-purpose kernel stack cannot keep up with a 100 Gb/s NIC (about 148 million minimum-size packets per second). Production NFV relies on:
+<figure class="fig">
+<svg viewBox="0 0 720 262" role="img" aria-label="Time available per packet: 1230 nanoseconds at 10 gigabits with full-size packets, 67 with minimum size, 123 and 6.7 at 100 gigabits, 1.7 at 400 gigabits, compared with about 100 nanoseconds for a memory access">
+<path class="grid" d="M190 30V214"/>
+<text class="t2" x="190" y="232" text-anchor="middle">1</text>
+<path class="grid" d="M330.6 30V214"/>
+<text class="t2" x="330.6" y="232" text-anchor="middle">10</text>
+<path class="grid" d="M471.3 30V214"/>
+<text class="t2" x="471.3" y="232" text-anchor="middle">100</text>
+<path class="grid" d="M611.9 30V214"/>
+<text class="t2" x="611.9" y="232" text-anchor="middle">1,000</text>
+<path class="axis" d="M190 214H640"/>
+<text class="t2" x="415" y="252" text-anchor="middle">nanoseconds per packet (logarithmic)</text>
+<text class="t2" x="180" y="55" text-anchor="end">10 Gb/s, 1,538 B on wire</text>
+<rect class="w1" x="190" y="38" width="434.5" height="24" rx="2"/>
+<text x="631.5" y="55">1,230 ns</text>
+<text class="t2" x="180" y="89" text-anchor="end">10 Gb/s, 84 B</text>
+<rect class="w1" x="190" y="72" width="257" height="24" rx="2"/>
+<text x="439" y="89" text-anchor="end">67.2 ns</text>
+<text class="t2" x="180" y="123" text-anchor="end">100 Gb/s, 1,538 B</text>
+<rect class="w1" x="190" y="106" width="293.9" height="24" rx="2"/>
+<text x="490.9" y="123">123 ns</text>
+<text class="t2" x="180" y="157" text-anchor="end">100 Gb/s, 84 B</text>
+<rect class="w1" x="190" y="140" width="116.3" height="24" rx="2"/>
+<text x="313.3" y="157">6.7 ns</text>
+<text class="t2" x="180" y="191" text-anchor="end">400 Gb/s, 84 B</text>
+<rect class="w1" x="190" y="174" width="31.7" height="24" rx="2"/>
+<text x="228.7" y="191">1.7 ns</text>
+<path class="s2 dash" d="M471.3 26V214"/>
+<text class="t2" x="471.3" y="18" text-anchor="middle">one main-memory access, about 100 ns</text>
+</svg>
+<figcaption>Time between packets on a saturated link, counting preamble and inter-frame gap (84 bytes on the wire for the smallest frame, 1,538 for a 1,500-byte packet). At 100 Gb/s a core has less than a tenth of one memory access per small packet, so software must batch, spread load over cores, and keep its state in cache.</figcaption>
+</figure>
+
+A 100 Gb/s NIC can deliver 148.8 million minimum-size packets per second. A function that sends each one through the general-purpose kernel stack cannot keep up. Production NFV relies on:
 
 | Technique | How it works | Trade-off |
 |---|---|---|
@@ -456,7 +541,53 @@ In SRv6 a SID is a 128-bit IPv6 address structured as **locator:function:argumen
 | End.DX2 | Decapsulate and send the inner Ethernet frame out an interface (L2VPN) |
 | H.Encaps | Head end: wrap the packet in an outer IPv6 header with an SRH |
 
-Because a SID can mean "deliver to VPN 42" or "send through this firewall", SRv6 unifies the underlay (traffic engineering), overlay (VPN), and service chaining in one IPv6-native mechanism with no MPLS in the core, which has made it attractive for 5G transport. Its main cost was header size: a list of full 128-bit SIDs is large. **Compressed SIDs** (RFC 9800, June 2025) pack several short micro-SIDs into one 128-bit container, bringing overhead close to that of MPLS.
+Because a SID can mean "deliver to VPN 42" or "send through this firewall", SRv6 unifies the underlay (traffic engineering), overlay (VPN), and service chaining in one IPv6-native mechanism with no MPLS in the core, which has made it attractive for 5G transport. Its main cost was header size, since each full SID takes 16 bytes. **Compressed SIDs** (RFC 9800, June 2025) pack several short micro-SIDs into one 128-bit container.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 232" role="img" aria-label="Encapsulation overhead to scale: VXLAN 50 bytes, SR-MPLS with five labels 20 bytes, SRv6 with five full SIDs 112 bytes, SRv6 with five micro-SIDs 40 bytes">
+<defs><marker id="pn-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<text class="th" x="10" y="34">VXLAN</text>
+<text class="t2" x="10" y="50">tenant overlay, IPv4</text>
+<rect class="box" x="170" y="20" width="56" height="30"/>
+<text class="t2" x="198" y="40" text-anchor="middle">Ethernet</text>
+<rect class="w1" x="226" y="20" width="80" height="30"/>
+<text class="t2" x="266" y="40" text-anchor="middle">IPv4</text>
+<rect class="w3" x="306" y="20" width="32" height="30"/>
+<text class="t2" x="322" y="40" text-anchor="middle">UDP</text>
+<rect class="w4" x="338" y="20" width="32" height="30"/>
+<text class="t2" x="354" y="40" text-anchor="middle">VNI</text>
+<text x="378" y="40">50 bytes</text>
+<text class="th" x="10" y="88">SR-MPLS</text>
+<text class="t2" x="10" y="104">5 labels</text>
+<rect class="w2" x="170" y="74" width="16" height="30"/>
+<rect class="w2" x="186" y="74" width="16" height="30"/>
+<rect class="w2" x="202" y="74" width="16" height="30"/>
+<rect class="w2" x="218" y="74" width="16" height="30"/>
+<rect class="w2" x="234" y="74" width="16" height="30"/>
+<text x="258" y="94">20 bytes</text>
+<text class="th" x="10" y="142">SRv6</text>
+<text class="t2" x="10" y="158">5 full SIDs, reduced</text>
+<rect class="w1" x="170" y="128" width="160" height="30"/>
+<text class="t2" x="250" y="148" text-anchor="middle">IPv6 (SID 1 as destination)</text>
+<rect class="w3" x="330" y="128" width="32" height="30"/>
+<text class="t2" x="346" y="148" text-anchor="middle">SRH</text>
+<rect class="w2" x="362" y="128" width="64" height="30"/>
+<text class="t2" x="394" y="148" text-anchor="middle">SID</text>
+<rect class="w2" x="426" y="128" width="64" height="30"/>
+<text class="t2" x="458" y="148" text-anchor="middle">SID</text>
+<rect class="w2" x="490" y="128" width="64" height="30"/>
+<text class="t2" x="522" y="148" text-anchor="middle">SID</text>
+<rect class="w2" x="554" y="128" width="64" height="30"/>
+<text class="t2" x="586" y="148" text-anchor="middle">SID</text>
+<text x="626" y="148">112 bytes</text>
+<text class="th" x="10" y="196">SRv6, compressed</text>
+<text class="t2" x="10" y="212">5 micro-SIDs</text>
+<rect class="w1" x="170" y="182" width="160" height="30"/>
+<text class="t2" x="250" y="202" text-anchor="middle">IPv6, all 5 in destination</text>
+<text x="338" y="202">40 bytes</text>
+</svg>
+<figcaption>Bytes added in front of the tenant packet, to scale. SRv6 rows use reduced encapsulation, which carries the first SID in the destination address and only the rest in the routing header. With a 32-bit block and 16-bit micro-SIDs, up to six fit in the address itself and the routing header disappears.</figcaption>
+</figure>
 
 ### Overlays: VXLAN, Geneve, and EVPN
 
@@ -468,7 +599,7 @@ Data-centre and cloud networks carry tenant layer-2 and layer-3 networks over a 
 
 ## The IPv6 Transition
 
-SRv6 and much modern infrastructure assume IPv6, yet the internet still runs both protocols. Close to half of Google's users now reach it over IPv6, with mobile networks and some national markets well above that, while many enterprise and legacy networks remain IPv4-only. Transition mechanisms fall into three families:
+SRv6 and much modern infrastructure assume IPv6, yet the internet still runs both protocols. Google's measurement of its users touched 50% IPv6 for the first time on 28 March 2026 and has hovered just below since (48.7% in mid-June), while APNIC's differently weighted measurement put worldwide capability at 42%. France and India are above 70%; many enterprise networks remain IPv4-only. Transition mechanisms fall into three families:
 
 | Family | Mechanism | How it works | Status |
 |---|---|---|---|
@@ -501,15 +632,10 @@ The trend is toward **IPv6-only** networks with translation at the edge. The **I
 
 The IPv6 header also suits programmable forwarding: a fixed 40-byte base header, no router fragmentation (sources rely on path-MTU discovery), no header checksum, and a chain of **extension headers**. SRv6 uses exactly that extension-header mechanism to carry its segment list.
 
-## Convergence
+## See also
 
-The technologies on this page are converging on one model. Switch pipelines are programmed in P4, host data planes in eBPF, NICs run their own programmable offloads, network functions run as containers, and paths and services are expressed as SRv6 segment lists computed by controllers from streaming telemetry. Every layer of the network, from control plane to NIC, has become software that can be versioned, tested, and rolled back, which is why network verification and safe automated change are now among the field's most active areas (see [Modern Architecture & Frontiers](modern-architecture.html#other-active-areas)).
-
-## See Also
-
-- [Routing & Switching](routing.html) — the distributed control plane: OSPF, BGP, and per-hop forwarding
-- [Transport & Application Protocols](transport-and-protocols.html) — TCP, QUIC, and the protocols carried over these fabrics
-- [Performance, QoS & Security](performance-and-security.html) — queueing, QoS, and the telemetry that programmable data planes extend
-- [Modern Architecture & Frontiers](modern-architecture.html) — traffic models, AI-cluster fabrics, and the research frontier
-- [Cloud Networking](cloud-networking.html) — VPCs and load balancers built on these ideas
-- [Kubernetes](../kubernetes/) — cluster networking, CNI plugins, and eBPF data planes
+- [Kernel Networking & eBPF](../../linux/networking-and-ebpf.html): the host data plane in detail.
+- [Routing & Switching](routing.html): the distributed control plane that SDN complements.
+- [Cloud Networking](cloud-networking.html): virtual networks built on these overlays.
+- [Modern Architecture](modern-architecture.html): AI-cluster fabrics, traffic models and research directions.
+- [Wireless & Mobile](wireless-and-mobile.html#the-5g-core-5gc-and-service-based-architecture): the 5G core as network functions.

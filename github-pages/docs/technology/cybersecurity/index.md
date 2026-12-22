@@ -2,155 +2,165 @@
 layout: docs
 title: Cybersecurity
 permalink: /docs/technology/cybersecurity/
-description: "Protecting systems, networks, and data from digital threats"
+description: "How attacks work and how systems are defended: cryptography, application, network and cloud security, and the operations that keep them running."
 ---
 
-**Cybersecurity** is the practice of protecting systems, networks, and data against unauthorized access, modification, and disruption. This hub covers the field in nine guides, from the cryptographic primitives that everything else depends on, through application, cloud, and network security, to the operational disciplines — security operations, incident response, governance, and privacy — that keep an organization defended over time. The recurring theme is **risk**: security does not aim for perfection but for reducing the likelihood and impact of realistic attacks at an acceptable cost.
-
-## Core Concepts
-
-A handful of ideas recur across every guide.
-
-| Concept | Meaning |
-|---------|---------|
-| **CIA triad** | The three properties security protects: **confidentiality** (only authorized parties can read), **integrity** (data and systems are not altered without authorization), and **availability** (they work when needed). Authenticity and non-repudiation are often added. |
-| **Threat model** | An explicit statement of what you are protecting, from whom, and how they could attack. A control is only meaningful relative to a threat model: disk encryption stops a laptop thief, not malware running as the logged-in user. |
-| **Attack surface** | Every point where an attacker can interact with the system — exposed services, APIs, identities, dependencies, people. Reducing it is often cheaper than defending it. |
-| **Defense in depth** | Layered, independent controls so that one failure does not become a full compromise. |
-| **Least privilege** | Every user, service, and workload gets only the access it needs, for only as long as it needs it — limiting the blast radius of any compromise. |
-| **Zero trust** | No implicit trust from network location: every request is authenticated, authorized, and encrypted based on identity and device posture (NIST SP 800-207). |
-| **Assume breach** | Design and staff on the assumption that some attacks will succeed; detection, containment, and recovery matter as much as prevention. |
+**Cybersecurity** protects systems and data against people who are trying to defeat the protection. That adversary is what separates it from reliability engineering: a disk fails at random, but an attacker looks for the one case you did not consider. The aim is not perfection. It is to make realistic attacks unlikely, visible, and survivable at a cost the organization can bear.
 
 ## How the Topics Fit Together
 
-Defense in depth places independent controls at each layer an attacker must cross, with security operations watching all of them. Each layer maps to a guide in this hub:
+An intrusion is a path through several layers, and each kind of attack takes a different path.
 
-```mermaid
-flowchart TD
-    A["Attacker"] --> ID["Identity: MFA, passkeys, SSO, conditional access"]
-    A --> E["Edge: firewall, WAF, DDoS protection"]
-    E --> N["Network: segmentation, VPN / ZTNA, IDS/IPS"]
-    ID --> C["Cloud and host: IAM, posture management, EDR, hardening"]
-    N --> C
-    C --> APP["Application: input validation, authn/authz, dependencies"]
-    APP --> D["Data: encryption at rest and in transit, key management"]
-    SOC["Security operations: telemetry, detection, response"] -.watches.-> ID
-    SOC -.watches.-> E
-    SOC -.watches.-> N
-    SOC -.watches.-> C
-    SOC -.watches.-> APP
-    GOV["Governance: risk, policy, compliance, people"] -.directs.-> SOC
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 744 312" role="img" aria-label="Matrix of three attacks against five layers of defence, showing which layer each attack bypasses and which control should stop it">
+  <text class="th" x="185" y="20" text-anchor="middle">Edge</text>
+  <text class="th" x="307" y="20" text-anchor="middle">Identity</text>
+  <text class="th" x="429" y="20" text-anchor="middle">Host or build</text>
+  <text class="th" x="551" y="20" text-anchor="middle">Application</text>
+  <text class="th" x="673" y="20" text-anchor="middle">Data</text>
+  <text class="th" x="4" y="64">Phished</text>
+  <text class="th" x="4" y="82">password</text>
+  <rect class="box dash" x="128" y="34" width="114" height="68" rx="5"/>
+  <text class="t2" x="185" y="64" text-anchor="middle">traffic looks</text>
+  <text class="t2" x="185" y="82" text-anchor="middle">normal</text>
+  <rect class="w1" x="250" y="34" width="114" height="68" rx="5"/>
+  <text class="t2" x="307" y="64" text-anchor="middle">passkeys: nothing</text>
+  <text class="t2" x="307" y="82" text-anchor="middle">to phish</text>
+  <rect class="w3" x="372" y="34" width="114" height="68" rx="5"/>
+  <text class="t2" x="429" y="64" text-anchor="middle">device posture</text>
+  <text class="t2" x="429" y="82" text-anchor="middle">check</text>
+  <rect class="w3" x="494" y="34" width="114" height="68" rx="5"/>
+  <text class="t2" x="551" y="64" text-anchor="middle">least</text>
+  <text class="t2" x="551" y="82" text-anchor="middle">privilege</text>
+  <rect class="w3" x="616" y="34" width="114" height="68" rx="5"/>
+  <text class="t2" x="673" y="64" text-anchor="middle">access</text>
+  <text class="t2" x="673" y="82" text-anchor="middle">alerts</text>
+  <text class="th" x="4" y="146">Exploited</text>
+  <text class="th" x="4" y="164">VPN gateway</text>
+  <rect class="w1" x="128" y="116" width="114" height="68" rx="5"/>
+  <text class="t2" x="185" y="146" text-anchor="middle">patch KEV</text>
+  <text class="t2" x="185" y="164" text-anchor="middle">entries in days</text>
+  <rect class="box dash" x="250" y="116" width="114" height="68" rx="5"/>
+  <text class="t2" x="307" y="146" text-anchor="middle">no login</text>
+  <text class="t2" x="307" y="164" text-anchor="middle">needed</text>
+  <rect class="box dash" x="372" y="116" width="114" height="68" rx="5"/>
+  <text class="t2" x="429" y="146" text-anchor="middle">no EDR on the</text>
+  <text class="t2" x="429" y="164" text-anchor="middle">appliance</text>
+  <rect class="w3" x="494" y="116" width="114" height="68" rx="5"/>
+  <text class="t2" x="551" y="154" text-anchor="middle">segmentation</text>
+  <rect class="w3" x="616" y="116" width="114" height="68" rx="5"/>
+  <text class="t2" x="673" y="146" text-anchor="middle">immutable</text>
+  <text class="t2" x="673" y="164" text-anchor="middle">backups</text>
+  <text class="th" x="4" y="228">Poisoned</text>
+  <text class="th" x="4" y="246">dependency</text>
+  <rect class="box dash" x="128" y="198" width="114" height="68" rx="5"/>
+  <text class="t2" x="185" y="228" text-anchor="middle">arrives with</text>
+  <text class="t2" x="185" y="246" text-anchor="middle">your build</text>
+  <rect class="box dash" x="250" y="198" width="114" height="68" rx="5"/>
+  <text class="t2" x="307" y="228" text-anchor="middle">runs as your</text>
+  <text class="t2" x="307" y="246" text-anchor="middle">service</text>
+  <rect class="w1" x="372" y="198" width="114" height="68" rx="5"/>
+  <text class="t2" x="429" y="228" text-anchor="middle">pinning,</text>
+  <text class="t2" x="429" y="246" text-anchor="middle">cool-down</text>
+  <rect class="w3" x="494" y="198" width="114" height="68" rx="5"/>
+  <text class="t2" x="551" y="228" text-anchor="middle">sandbox,</text>
+  <text class="t2" x="551" y="246" text-anchor="middle">egress rules</text>
+  <rect class="w3" x="616" y="198" width="114" height="68" rx="5"/>
+  <text class="t2" x="673" y="228" text-anchor="middle">scoped, short-</text>
+  <text class="t2" x="673" y="246" text-anchor="middle">lived keys</text>
+  <rect class="w1" x="128" y="290" width="20" height="16" rx="3"/>
+  <text class="t2" x="156" y="303">should stop it here</text>
+  <rect class="w3" x="330" y="290" width="20" height="16" rx="3"/>
+  <text class="t2" x="358" y="303">limits the damage</text>
+  <rect class="box dash" x="520" y="290" width="20" height="16" rx="3"/>
+  <text class="t2" x="548" y="303">never sees it</text>
+</svg>
+<figcaption>Three common intrusions read left to right. Each one bypasses different layers entirely, which is why no single control is enough and why the layers must not share a failure mode.</figcaption>
+</figure>
 
-Identity sits alongside the network edge as an entry point because, in cloud and SaaS environments, a stolen credential or session token often grants access without touching the network perimeter at all.
+Two lessons follow. First, find the layer where an attack can be *stopped* outright, and put the strongest control there: origin-bound credentials for phishing, fast patching for exposed appliances, pinning for dependencies. Second, assume that control sometimes fails and make the remaining layers independent of it. A backup that the stolen administrator account can delete is not a second layer.
 
-| Layer | Where it's covered |
-|-------|--------------------|
-| Data and encryption | [Cryptography](cryptography.html) |
-| Application | [Application Security](application-and-cloud-security.html) |
-| Cloud, host, and identity | [Cloud & Container Security](cloud-and-container-security.html) |
-| Edge and network | [Attacks & Network Defense](attacks-and-defense.html) |
-| Detection and response | [Security Operations](security-operations.html), [Incident Response & Forensics](incident-response.html) |
-| Governance and people | [Compliance & Governance](compliance-and-governance.html) |
+| Layer | Guide |
+|-------|-------|
+| Data, keys and protocols | [Cryptography](cryptography.html) |
+| Application code and APIs | [Application Security](application-and-cloud-security.html) |
+| Cloud, containers and workload identity | [Cloud & Container Security](cloud-and-container-security.html) |
+| Network, people and suppliers | [Attacks & Network Defense](attacks-and-defense.html) |
+| Detection | [Security Operations](security-operations.html) |
+| Response and evidence | [Incident Response & Forensics](incident-response.html) |
+| Law, audit and risk | [Compliance & Governance](compliance-and-governance.html) |
 | Personal data | [Privacy Engineering](privacy-engineering.html) |
+| What a security proof means | [Foundations & Research](operations-and-response.html) |
 
-## Guides in This Hub
+## Core Concepts
 
-| Guide | What it covers |
-|-------|----------------|
-| [Cryptography](cryptography.html) | Authenticated encryption, hashing and password storage, key exchange and signatures, TLS 1.3 and the Web PKI, post-quantum migration (ML-KEM, ML-DSA), zero-knowledge proofs, homomorphic encryption, and the math behind RSA, elliptic curves, and secret sharing |
-| [Application Security](application-and-cloud-security.html) | The OWASP Top 10, injection, XSS and CSRF, SSRF, authentication and authorization (JWT, OAuth, OIDC), sessions, API security, and the secure development lifecycle |
-| [Cloud & Container Security](cloud-and-container-security.html) | Shared responsibility, cloud IAM and least privilege, posture management, image hardening, container and Kubernetes runtime security, and admission control |
-| [Attacks & Network Defense](attacks-and-defense.html) | Firewalls, VPNs, and IDS/IPS; social engineering, supply-chain attacks, and ransomware; side-channel and ML attacks |
-| [Security Operations](security-operations.html) | Running a SOC: SIEM pipelines, detection engineering with MITRE ATT&CK, threat hunting, and offensive validation (penetration tests, red/blue/purple teams) |
-| [Incident Response & Forensics](incident-response.html) | The IR lifecycle (NIST SP 800-61r3, SANS), the first hour, regulatory notification deadlines, memory/disk/cloud forensics, chain of custody, and MTTD/MTTR |
-| [Compliance & Governance](compliance-and-governance.html) | GDPR, NIS2, DORA, and the Cyber Resilience Act; PCI DSS v4; SOC 2 and ISO 27001; NIST CSF 2.0; quantitative risk (ALE, FAIR); third-party risk; metrics and maturity |
-| [Privacy Engineering](privacy-engineering.html) | Privacy by design, LINDDUN threat modeling, data minimization, tokenization, differential privacy, consent, and data-subject rights in practice |
-| [Foundations, Operations & Research](operations-and-response.html) | Formal security (security games, universal composability) and research frontiers: secure multi-party computation, differential privacy, the quantum threat, and AI in attack and defense |
+| Concept | Meaning |
+|---------|---------|
+| **CIA triad** | The properties being protected: **confidentiality** (only authorized parties can read), **integrity** (no unauthorized change), **availability** (it works when needed). |
+| **Threat model** | A statement of what you protect, from whom, and how they could attack. A control only means something relative to one: disk encryption stops a laptop thief, not malware running as the logged-in user. |
+| **Attack surface** | Every point an attacker can touch: exposed services, APIs, identities, dependencies, people. Removing surface is usually cheaper than defending it. |
+| **Defense in depth** | Independent layers, so one failure is not a full compromise. |
+| **Least privilege** | Each user and workload gets only the access it needs, for only as long as it needs it. This sets the *blast radius* of a compromise. |
+| **Zero trust** | Network location grants nothing. Every request is authorized on identity, device state and context ([details](attacks-and-defense.html#zero-trust-never-trust-always-verify)). |
+| **Assume breach** | Some attack will succeed, so budget for detection, containment and recovery as well as prevention. |
 
-### Suggested Reading Paths
-
-- **Software engineers**: [Cryptography](cryptography.html) → [Application Security](application-and-cloud-security.html) → [Cloud & Container Security](cloud-and-container-security.html) → [Privacy Engineering](privacy-engineering.html).
-- **Security operations and incident responders**: [Attacks & Network Defense](attacks-and-defense.html) → [Security Operations](security-operations.html) → [Incident Response & Forensics](incident-response.html).
-- **Security leaders and GRC**: [Compliance & Governance](compliance-and-governance.html) → [Incident Response & Forensics](incident-response.html) → [Privacy Engineering](privacy-engineering.html).
-- **Theory**: [Cryptography](cryptography.html) → [Foundations, Operations & Research](operations-and-response.html) → [Advanced Cryptography](../../advanced/cryptography/).
+**A threat model in four questions.** For any design, write down: *What are we building? What can go wrong? What will we do about it? Did we do a good enough job?* For a photo-sharing service the second question might yield "someone guesses another user's photo URL", "a stolen laptop has a valid session", and "an administrator browses private albums". Each has a different control (object-level authorization, short sessions with revocation, access logging with review), and a firewall addresses none of them.
 
 ## The Threat Landscape
 
-Attack techniques change quickly, but the ways attackers get in are remarkably stable. Mandiant's M-Trends 2025 report, covering intrusions investigated in 2024, found that **exploitation of vulnerabilities** was the most common initial access vector (33%), followed by **stolen credentials** (16%) — the latter rising sharply with the growth of infostealer malware that harvests saved passwords and session cookies from personal and corporate devices. Other persistent patterns:
+Techniques change quickly, but the ways in are stable. Two large 2026 reports, covering mostly 2025 incidents, agree on the first one:
 
-- **Identity is the primary target.** Cloud and SaaS breaches overwhelmingly begin with a valid credential or token rather than a network exploit, and attackers increasingly bypass MFA through adversary-in-the-middle phishing kits, MFA-fatigue prompts, and help-desk social engineering. Phishing-resistant authentication (FIDO2 security keys and passkeys) is the structural fix.
-- **Edge devices are exploited at scale.** VPN concentrators, firewalls, and file-transfer appliances are internet-facing, run with high privilege, and often lack EDR; their vulnerabilities are regularly exploited within days of disclosure. CISA's Known Exploited Vulnerabilities (KEV) catalog is the standard prioritization list.
-- **Ransomware is a data-theft business.** Most groups now exfiltrate data before encrypting it, extorting victims twice, and some skip encryption entirely.
-- **Supply-chain compromise** — malicious packages in public registries, compromised build systems, and breaches of shared service providers — turns one intrusion into thousands.
-- **AI on both sides.** Attackers use generative AI for convincing phishing, voice cloning, and faster reconnaissance; defenders use it for alert triage and detection engineering. AI systems themselves add a new attack surface, including prompt injection against LLM-based agents.
+| Initial access | Mandiant M-Trends 2026 | Verizon DBIR 2026 |
+|----------------|------------------------|-------------------|
+| Vulnerability exploitation | 32% (first, for the sixth year running) | 31% (first, for the first time) |
+| Stolen or abused credentials | 9% | 13% |
+| Voice phishing | 11% (second) | reported under other categories |
 
-The implication is that the basics still stop most intrusions: patch internet-facing systems fast (especially KEV entries), deploy phishing-resistant MFA, remove standing administrative privilege, keep offline or immutable backups, and collect enough telemetry to detect what gets through.
+The percentages are not directly comparable: Mandiant counts its own investigations with an identified vector, and Verizon a broad set of breaches from many contributors. The DBIR also finds credential abuse *somewhere* in 39% of breaches, and a third party involved in 48%. Several patterns sit behind the numbers:
+
+- **Edge devices are exploited at scale.** VPN gateways and firewalls face the internet, run with high privilege, and rarely host endpoint detection.
+- **Attackers log in.** Phishing kits relay the real login page and steal the session after MFA succeeds; callers talk help desks into resetting it. Passkeys and strict reset procedures address the cause.
+- **Ransomware is a data-theft business.** Most groups steal data before encrypting, and some no longer bother to encrypt.
+- **Suppliers multiply the damage.** Self-spreading malware in package registries was a recurring event through 2025 and 2026.
+- **AI works for both sides.** It makes lures and voice clones cheap and speeds up alert triage. Agents that read untrusted text are a new target in their own right.
+
+> **The basics still stop most intrusions.** Patch internet-facing systems in days, starting with CISA's Known Exploited Vulnerabilities catalog. Use phishing-resistant MFA. Remove standing administrator rights. Keep backups that a stolen administrator account cannot delete. Collect enough logs to see what gets through.
+{: .key }
 
 ## Protecting Passwords: A Worked Example
 
-Password storage illustrates how several of these ideas combine. When a website's user database is stolen — LinkedIn's 2012 breach eventually exposed about 117 million unsalted SHA-1 hashes — the attacker attempts to recover passwords offline, at whatever speed their hardware allows.
+Password storage shows threat modeling in miniature. The assumption is that the user table *will* be stolen, as LinkedIn's was in 2012 (about 117 million password hashes from it, unsalted SHA-1, went on sale in 2016). The question is what the thief can then do.
 
-| Storage method | What an attacker with the database can do |
-|----------------|------------------------------------------|
-| Plaintext | Read every password immediately |
-| Unsalted fast hash (MD5, SHA-1, SHA-256) | Look up common passwords in precomputed (rainbow) tables; crack the rest at billions of guesses per second on GPUs |
-| Salted fast hash | Tables no longer work, but each account can still be attacked at billions of guesses per second |
-| Salted slow, memory-hard hash (Argon2id, scrypt, bcrypt) | Each guess costs milliseconds and megabytes of memory, making large-scale cracking expensive |
-| Passkeys (no shared secret) | Nothing to crack: the server stores only a public key |
+| Stored value | What the thief can do |
+|--------------|-----------------------|
+| Plaintext | Read every password |
+| Unsalted fast hash (MD5, SHA-1, SHA-256) | Look up common passwords in precomputed tables, and test one guess against all accounts at once |
+| Salted fast hash | No tables, one account at a time, but still billions of guesses per second on one GPU |
+| Salted slow, memory-hard hash (Argon2id, scrypt) | Thousands of guesses per second or fewer, so only weak passwords fall |
+| Passkey public key | Nothing: there is no secret on the server |
 
-The correct choice is the last row where possible and Argon2id otherwise, with MFA protecting against the passwords that are reused or phished regardless of how they are stored. Parameter recommendations and code are in [Cryptography: Password Hashing](cryptography.html#password-hashing).
+Each row defeats one attacker capability, and only the last defeats phishing and password reuse too. [Cryptography: Password Hashing](cryptography.html#password-hashing) has the measured speeds, parameters and code.
+
+## Suggested Reading Paths
+
+- **Software engineers**: [Cryptography](cryptography.html), [Application Security](application-and-cloud-security.html), [Cloud & Container Security](cloud-and-container-security.html), [Privacy Engineering](privacy-engineering.html).
+- **Defenders**: [Attacks & Network Defense](attacks-and-defense.html), [Security Operations](security-operations.html), [Incident Response & Forensics](incident-response.html).
+- **Managers and auditors**: [Compliance & Governance](compliance-and-governance.html), [Incident Response & Forensics](incident-response.html), [Privacy Engineering](privacy-engineering.html).
+- **Theory**: [Cryptography](cryptography.html), [Foundations & Research](operations-and-response.html), [Advanced Cryptography](../../advanced/cryptography/).
 
 ## References and Further Reading
 
-### Books
+**Books.** Anderson, *Security Engineering* (3rd ed., free online) for the whole field. Aumasson, *Serious Cryptography* (2nd ed., 2024), then Boneh and Shoup, *A Graduate Course in Applied Cryptography* (free online). Zalewski, *The Tangled Web*, on why browsers behave as they do.
 
-- Ferguson, Schneier & Kohno — *Cryptography Engineering*
-- Aumasson — *Serious Cryptography* (2nd ed., 2024)
-- Boneh & Shoup — *A Graduate Course in Applied Cryptography* (free online)
-- Katz & Lindell — *Introduction to Modern Cryptography*
-- Anderson — *Security Engineering* (3rd ed.)
-- Dowd, McDonald & Schuh — *The Art of Software Security Assessment*
-- Zalewski — *The Tangled Web*
+**Standards to keep open.** OWASP [Top 10](https://top10.owasp.org/2025/), ASVS and [Cheat Sheet Series](https://cheatsheetseries.owasp.org/); NIST Cybersecurity Framework 2.0, SP 800-53, SP 800-61r3 and SP 800-207; [MITRE ATT&CK](https://attack.mitre.org/); CIS Controls and Benchmarks; the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog).
 
-### Standards and Frameworks
+**Practice, legally.** [PortSwigger Web Security Academy](https://portswigger.net/web-security), picoCTF, OverTheWire, Hack The Box, TryHackMe, and CloudGoat for AWS. Bug bounty programs publish the scope you may test; anything outside a written scope is unauthorized access.
 
-- OWASP Top 10, Application Security Verification Standard (ASVS), and Cheat Sheet Series
-- NIST Cybersecurity Framework 2.0, SP 800-53, SP 800-61r3, SP 800-207 (zero trust)
-- MITRE ATT&CK — adversary tactics and techniques
-- CIS Controls v8.1 and CIS Benchmarks
-- CISA Known Exploited Vulnerabilities catalog
+**Code for this section.** [cryptographic_foundations.py](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/cryptographic_foundations.py), [ml_security.py](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/ml_security.py), [memory_forensics.py](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/memory_forensics.py), [advanced_attacks.py](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/advanced_attacks.py).
 
-### Staying Current
+## See also
 
-- Google Project Zero and vendor threat-intelligence reports (Mandiant M-Trends, Verizon DBIR, CrowdStrike Global Threat Report)
-- Krebs on Security; Schneier on Security
-- SANS Internet Storm Center
-- Podcasts: Risky Business, Darknet Diaries, Security Now
-- Academic venues: IEEE S&P, USENIX Security, ACM CCS, NDSS, Real World Crypto
-
-### Hands-On Practice
-
-- **CTFs and labs**: picoCTF, OverTheWire, Hack The Box, TryHackMe, PortSwigger Web Security Academy (free)
-- **Bug bounty platforms**: HackerOne, Bugcrowd, Intigriti
-- **Cloud**: intentionally vulnerable environments such as CloudGoat (AWS) and the cloud providers' own security services (AWS Security Hub, Microsoft Defender for Cloud, Google Security Command Center)
-- **Certifications**: entry — CompTIA Security+; practitioner — CySA+, GIAC GSEC/GCIH, OSCP; management — CISSP, CISM; advanced offensive — OffSec OSEP, OSWE, OSED (together OSCE3)
-
-<div class="code-reference">
-<i class="fas fa-code"></i> Full implementation examples:
-<a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/cryptographic_foundations.py">cryptographic_foundations.py</a>
-<a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/advanced_attacks.py">advanced_attacks.py</a>
-<a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/ml_security.py">ml_security.py</a>
-<a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/memory_forensics.py">memory_forensics.py</a>
-</div>
-
-## See Also
-
-Related sections elsewhere on the site:
-
-- [Networking](../networking/) — the protocols and routing that network security defends
-- [AWS Security](../aws/security.html) — cloud security controls and the shared-responsibility model on AWS
-- [Docker: Storage & Security](../docker/storage-security.html) — container isolation and image security
-- [Kubernetes](../kubernetes/) — orchestration and workload security
-- [Quantum Computing](../quantumcomputing.html) — the hardware behind the post-quantum threat
-- [Advanced Cryptography](../../advanced/cryptography/) — formal foundations of the primitives used here
+- [Networking](../networking/): the protocols that network security defends
+- [AWS Security](../aws/security.html): these ideas applied to one cloud
+- [Docker: Storage & Security](../docker/storage-security.html): container isolation in practice
+- [Quantum Computing](../quantumcomputing.html): the hardware behind the post-quantum migration

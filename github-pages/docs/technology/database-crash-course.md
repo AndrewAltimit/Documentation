@@ -1,12 +1,11 @@
 ---
 layout: docs
 title: Database Crash Course
+description: "Databases in one page: tables and keys, the SQL you will write most, indexes, transactions, and when a non-relational store fits better."
 permalink: /docs/technology/database-crash-course.html
-description: A concise introduction to databases — the relational model, core SQL, keys and constraints, indexes, transactions and isolation, and when to reach for NoSQL.
-section: technology
 ---
 
-This page is a compact introduction to databases: what a database management system does, how relational data is structured, the SQL you will write most often, and the three mechanisms that make databases fast and safe (indexes, constraints and transactions). It closes with when a non-relational store is the better fit. Examples use PostgreSQL syntax unless noted. For depth on normalization, index internals, query planning and distributed databases, see the [Database Design](database-design/) reference.
+By the end of this page you should be able to design a small schema, query it with joins and aggregates, know why an index makes a query fast, and avoid the concurrency bug that loses money. Examples use PostgreSQL syntax unless noted. The [Database Design](database-design/) section goes deeper on every topic here.
 
 ## What a database is
 
@@ -21,7 +20,7 @@ A **database** is an organized, persistent collection of data. A **database mana
 
 ### The database landscape
 
-"SQL vs NoSQL" is a useful first split, but in 2026 the landscape is better described by data model, and many products blur the lines (PostgreSQL stores JSON documents and, via the `pgvector` extension, vector embeddings; MongoDB supports multi-document ACID transactions).
+"SQL or NoSQL" is a useful first split, but data model is a better one, and many products blur the lines (PostgreSQL stores JSON documents and, via the `pgvector` extension, vector embeddings; MongoDB supports multi-document ACID transactions).
 
 | Model | Shape of data | Typical products | Reach for it when |
 |-------|---------------|------------------|-------------------|
@@ -74,7 +73,7 @@ erDiagram
 
 The crow's-foot notation reads as cardinality: one customer places zero or more orders; each order contains one or more items. `ORDER_ITEM` is a **junction table** resolving the many-to-many relationship between orders and products; its primary key is the composite `(order_id, product_id)`.
 
-**Normalization** is the discipline of storing each fact exactly once (a customer's email lives only in `customers`, never copied into `orders`) so that updates cannot leave contradictory copies behind. In practice, aim for third normal form and denormalize deliberately when measurements justify it; see [Database Design → Normalization](database-design/modeling.html#database-normalization-avoiding-data-disasters).
+**Normalization** is the discipline of storing each fact exactly once (a customer's email lives only in `customers`, never copied into `orders`) so that updates cannot leave contradictory copies behind. In practice, aim for third normal form and denormalize deliberately when measurements justify it; see [Normalization](database-design/modeling.html#database-normalization-avoiding-data-disasters).
 
 ## SQL essentials
 
@@ -110,7 +109,7 @@ CREATE INDEX orders_customer_id_idx ON orders (customer_id);
 ALTER TABLE customers ADD COLUMN phone text;
 ```
 
-Constraints are the cheapest data-quality tool available: they are checked on every write, by every client, forever.
+Constraints are the cheapest data-quality tool available, because they are checked on every write from every client.
 
 | Constraint | Guarantees |
 |------------|------------|
@@ -121,7 +120,7 @@ Constraints are the cheapest data-quality tool available: they are checked on ev
 | `CHECK` | An arbitrary boolean condition holds |
 | `DEFAULT` | Value used when an insert omits the column |
 
-Type choices worth getting right from the start: use `timestamptz` (a point in time) rather than `timestamp` for events, `numeric` rather than floating point for money, and `GENERATED ... AS IDENTITY` (standard SQL) rather than the older PostgreSQL-specific `SERIAL`. When you need UUID keys (for example, so that services can mint IDs without a round trip), prefer time-ordered UUIDv7 over random UUIDv4: new values land at the end of the B-tree instead of scattering writes across it. PostgreSQL 18 adds a built-in `uuidv7()` function.
+Type choices worth getting right from the start: use `timestamptz` (a point in time) rather than `timestamp` for events, `numeric` rather than floating point for money, and `GENERATED ... AS IDENTITY` (standard SQL) rather than the older PostgreSQL-specific `SERIAL`. When you need UUID keys (for example, so that services can mint IDs without a round trip), prefer time-ordered UUIDv7, built into PostgreSQL 18 and later as `uuidv7()`, over random UUIDv4; [the reason](database-design/indexing-and-queries.html#watch-a-b-tree-grow) is where new keys land in the index.
 
 ### Reading and writing rows
 
@@ -158,18 +157,153 @@ ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name;
 
 A `SELECT` is written in one order but logically evaluated in another. Knowing the evaluation order explains most "why can't I use that alias here?" errors: `WHERE` runs before `SELECT`, so it cannot see column aliases, and it runs before `GROUP BY`, so filters on aggregates belong in `HAVING`.
 
-```mermaid
-flowchart LR
-    A["FROM / JOIN<br/>build rows"] --> B["WHERE<br/>filter rows"]
-    B --> C["GROUP BY<br/>form groups"]
-    C --> D["HAVING<br/>filter groups"]
-    D --> E["SELECT<br/>compute columns"]
-    E --> F["DISTINCT"]
-    F --> G["ORDER BY"]
-    G --> H["LIMIT / OFFSET"]
+```sql
+SELECT customer_id, SUM(total) AS spent
+FROM orders
+WHERE status = 'paid'
+GROUP BY customer_id
+HAVING SUM(total) > 100
+ORDER BY spent DESC;
 ```
 
-This is the *logical* order that defines the result; the planner is free to execute the query physically in any order that produces the same answer.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 236" role="img" aria-label="Six order rows passing through FROM, WHERE, GROUP BY, HAVING, SELECT and ORDER BY">
+<defs><marker id="pl" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="head" d="M0 0L8 4L0 8z"/></marker></defs>
+<rect class="box" x="0" y="60" width="28" height="24"/>
+<text x="7" y="76.5" class="t2">id</text>
+<rect class="box" x="28" y="60" width="40" height="24"/>
+<text x="35" y="76.5" class="t2">cust</text>
+<rect class="box" x="68" y="60" width="52" height="24"/>
+<text x="75" y="76.5" class="t2">status</text>
+<rect class="box" x="120" y="60" width="44" height="24"/>
+<text x="127" y="76.5" class="t2">total</text>
+<rect class="w1" x="0" y="84" width="28" height="24"/>
+<text x="7" y="100.5" class="tm">1</text>
+<rect class="w1" x="28" y="84" width="40" height="24"/>
+<text x="35" y="100.5" class="tm">1</text>
+<rect class="w1" x="68" y="84" width="52" height="24"/>
+<text x="75" y="100.5" class="tm">paid</text>
+<rect class="w1" x="120" y="84" width="44" height="24"/>
+<text x="127" y="100.5" class="tm">40</text>
+<rect class="w1" x="0" y="108" width="28" height="24"/>
+<text x="7" y="124.5" class="tm">2</text>
+<rect class="w1" x="28" y="108" width="40" height="24"/>
+<text x="35" y="124.5" class="tm">1</text>
+<rect class="w1" x="68" y="108" width="52" height="24"/>
+<text x="75" y="124.5" class="tm">paid</text>
+<rect class="w1" x="120" y="108" width="44" height="24"/>
+<text x="127" y="124.5" class="tm">90</text>
+<rect class="w2" x="0" y="132" width="28" height="24"/>
+<text x="7" y="148.5" class="tm">3</text>
+<rect class="w2" x="28" y="132" width="40" height="24"/>
+<text x="35" y="148.5" class="tm">2</text>
+<rect class="w2" x="68" y="132" width="52" height="24"/>
+<text x="75" y="148.5" class="tm">open</text>
+<rect class="w2" x="120" y="132" width="44" height="24"/>
+<text x="127" y="148.5" class="tm">75</text>
+<rect class="w2" x="0" y="156" width="28" height="24"/>
+<text x="7" y="172.5" class="tm">4</text>
+<rect class="w2" x="28" y="156" width="40" height="24"/>
+<text x="35" y="172.5" class="tm">2</text>
+<rect class="w2" x="68" y="156" width="52" height="24"/>
+<text x="75" y="172.5" class="tm">paid</text>
+<rect class="w2" x="120" y="156" width="44" height="24"/>
+<text x="127" y="172.5" class="tm">50</text>
+<rect class="w4" x="0" y="180" width="28" height="24"/>
+<text x="7" y="196.5" class="tm">5</text>
+<rect class="w4" x="28" y="180" width="40" height="24"/>
+<text x="35" y="196.5" class="tm">3</text>
+<rect class="w4" x="68" y="180" width="52" height="24"/>
+<text x="75" y="196.5" class="tm">paid</text>
+<rect class="w4" x="120" y="180" width="44" height="24"/>
+<text x="127" y="196.5" class="tm">200</text>
+<rect class="w1" x="0" y="204" width="28" height="24"/>
+<text x="7" y="220.5" class="tm">6</text>
+<rect class="w1" x="28" y="204" width="40" height="24"/>
+<text x="35" y="220.5" class="tm">1</text>
+<rect class="w1" x="68" y="204" width="52" height="24"/>
+<text x="75" y="220.5" class="tm">open</text>
+<rect class="w1" x="120" y="204" width="44" height="24"/>
+<text x="127" y="220.5" class="tm">10</text>
+<rect class="box" x="196" y="60" width="40" height="24"/>
+<text x="203" y="76.5" class="t2">cust</text>
+<rect class="box" x="236" y="60" width="44" height="24"/>
+<text x="243" y="76.5" class="t2">total</text>
+<rect class="w1" x="196" y="84" width="40" height="24"/>
+<text x="203" y="100.5" class="tm">1</text>
+<rect class="w1" x="236" y="84" width="44" height="24"/>
+<text x="243" y="100.5" class="tm">40</text>
+<rect class="w1" x="196" y="108" width="40" height="24"/>
+<text x="203" y="124.5" class="tm">1</text>
+<rect class="w1" x="236" y="108" width="44" height="24"/>
+<text x="243" y="124.5" class="tm">90</text>
+<rect class="w2" x="196" y="132" width="40" height="24"/>
+<text x="203" y="148.5" class="tm">2</text>
+<rect class="w2" x="236" y="132" width="44" height="24"/>
+<text x="243" y="148.5" class="tm">50</text>
+<rect class="w4" x="196" y="156" width="40" height="24"/>
+<text x="203" y="172.5" class="tm">3</text>
+<rect class="w4" x="236" y="156" width="44" height="24"/>
+<text x="243" y="172.5" class="tm">200</text>
+<rect class="box" x="312" y="60" width="40" height="24"/>
+<text x="319" y="76.5" class="t2">cust</text>
+<rect class="box" x="352" y="60" width="44" height="24"/>
+<text x="359" y="76.5" class="t2">sum</text>
+<rect class="w1" x="312" y="84" width="40" height="24"/>
+<text x="319" y="100.5" class="tm">1</text>
+<rect class="w1" x="352" y="84" width="44" height="24"/>
+<text x="359" y="100.5" class="tm">130</text>
+<rect class="w2" x="312" y="108" width="40" height="24"/>
+<text x="319" y="124.5" class="tm">2</text>
+<rect class="w2" x="352" y="108" width="44" height="24"/>
+<text x="359" y="124.5" class="tm">50</text>
+<rect class="w4" x="312" y="132" width="40" height="24"/>
+<text x="319" y="148.5" class="tm">3</text>
+<rect class="w4" x="352" y="132" width="44" height="24"/>
+<text x="359" y="148.5" class="tm">200</text>
+<rect class="box" x="428" y="60" width="40" height="24"/>
+<text x="435" y="76.5" class="t2">cust</text>
+<rect class="box" x="468" y="60" width="44" height="24"/>
+<text x="475" y="76.5" class="t2">sum</text>
+<rect class="w1" x="428" y="84" width="40" height="24"/>
+<text x="435" y="100.5" class="tm">1</text>
+<rect class="w1" x="468" y="84" width="44" height="24"/>
+<text x="475" y="100.5" class="tm">130</text>
+<rect class="w4" x="428" y="108" width="40" height="24"/>
+<text x="435" y="124.5" class="tm">3</text>
+<rect class="w4" x="468" y="108" width="44" height="24"/>
+<text x="475" y="124.5" class="tm">200</text>
+<rect class="box" x="544" y="60" width="40" height="24"/>
+<text x="551" y="76.5" class="t2">cust</text>
+<rect class="box" x="584" y="60" width="48" height="24"/>
+<text x="591" y="76.5" class="t2">spent</text>
+<rect class="w4" x="544" y="84" width="40" height="24"/>
+<text x="551" y="100.5" class="tm">3</text>
+<rect class="w4" x="584" y="84" width="48" height="24"/>
+<text x="591" y="100.5" class="tm">200</text>
+<rect class="w1" x="544" y="108" width="40" height="24"/>
+<text x="551" y="124.5" class="tm">1</text>
+<rect class="w1" x="584" y="108" width="48" height="24"/>
+<text x="591" y="124.5" class="tm">130</text>
+<text x="0" y="24" class="th">1  FROM orders</text>
+<text x="0" y="44" class="t2">6 rows</text>
+<text x="196" y="24" class="th">2  WHERE</text>
+<text x="196" y="44" class="t2">paid: 4 rows</text>
+<text x="312" y="24" class="th">3  GROUP BY</text>
+<text x="312" y="44" class="t2">3 groups</text>
+<text x="428" y="24" class="th">4  HAVING</text>
+<text x="428" y="44" class="t2">sum &gt; 100: 2</text>
+<text x="544" y="24" class="th">5  SELECT, 6  ORDER BY</text>
+<text x="544" y="44" class="t2">names, then sorts</text>
+<path class="edge" d="M170 72H190" marker-end="url(#pl)"/>
+<path class="edge" d="M286 72H306" marker-end="url(#pl)"/>
+<path class="edge" d="M402 72H422" marker-end="url(#pl)"/>
+<path class="edge" d="M518 72H538" marker-end="url(#pl)"/>
+</svg>
+<figcaption>Each clause consumes the previous one's output. The alias <code>spent</code> is born at step 5, so step 6 can use it and steps 2 to 4 cannot.</figcaption>
+</figure>
+
+`DISTINCT` applies after `SELECT`, and `LIMIT` / `OFFSET` come last. This is the *logical* order that defines the result. The planner may execute the query in any physical order that produces the same answer.
 
 ### Joins
 
@@ -188,6 +322,142 @@ LEFT JOIN orders o ON o.customer_id = c.id
 GROUP BY c.id, c.name;
 ```
 
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 300" role="img" aria-label="Customers and orders tables joined two ways, and the resulting counts">
+<text x="0" y="26" class="th">customers</text>
+<rect class="box" x="0" y="34" width="34" height="24"/>
+<text x="7" y="50.5" class="t2">id</text>
+<rect class="box" x="34" y="34" width="66" height="24"/>
+<text x="41" y="50.5" class="t2">name</text>
+<rect class="w1" x="0" y="58" width="34" height="24"/>
+<text x="7" y="74.5" class="tm">1</text>
+<rect class="w1" x="34" y="58" width="66" height="24"/>
+<text x="41" y="74.5" class="tm">Ada</text>
+<rect class="w2" x="0" y="82" width="34" height="24"/>
+<text x="7" y="98.5" class="tm">2</text>
+<rect class="w2" x="34" y="82" width="66" height="24"/>
+<text x="41" y="98.5" class="tm">Grace</text>
+<rect class="w4" x="0" y="106" width="34" height="24"/>
+<text x="7" y="122.5" class="tm">3</text>
+<rect class="w4" x="34" y="106" width="66" height="24"/>
+<text x="41" y="122.5" class="tm">Alan</text>
+<text x="0" y="168" class="th">orders</text>
+<rect class="box" x="0" y="176" width="44" height="24"/>
+<text x="7" y="192.5" class="t2">id</text>
+<rect class="box" x="44" y="176" width="88" height="24"/>
+<text x="51" y="192.5" class="t2">customer_id</text>
+<rect class="box" x="132" y="176" width="52" height="24"/>
+<text x="139" y="192.5" class="t2">total</text>
+<rect class="w1" x="0" y="200" width="44" height="24"/>
+<text x="7" y="216.5" class="tm">101</text>
+<rect class="w1" x="44" y="200" width="88" height="24"/>
+<text x="51" y="216.5" class="tm">1</text>
+<rect class="w1" x="132" y="200" width="52" height="24"/>
+<text x="139" y="216.5" class="tm">40</text>
+<rect class="w1" x="0" y="224" width="44" height="24"/>
+<text x="7" y="240.5" class="tm">102</text>
+<rect class="w1" x="44" y="224" width="88" height="24"/>
+<text x="51" y="240.5" class="tm">1</text>
+<rect class="w1" x="132" y="224" width="52" height="24"/>
+<text x="139" y="240.5" class="tm">60</text>
+<rect class="w2" x="0" y="248" width="44" height="24"/>
+<text x="7" y="264.5" class="tm">103</text>
+<rect class="w2" x="44" y="248" width="88" height="24"/>
+<text x="51" y="264.5" class="tm">2</text>
+<rect class="w2" x="132" y="248" width="52" height="24"/>
+<text x="139" y="264.5" class="tm">75</text>
+<text x="262" y="26" class="th">INNER JOIN: 3 rows</text>
+<rect class="box" x="262" y="34" width="66" height="24"/>
+<text x="269" y="50.5" class="t2">name</text>
+<rect class="box" x="328" y="34" width="52" height="24"/>
+<text x="335" y="50.5" class="t2">order</text>
+<rect class="box" x="380" y="34" width="56" height="24"/>
+<text x="387" y="50.5" class="t2">total</text>
+<rect class="w1" x="262" y="58" width="66" height="24"/>
+<text x="269" y="74.5" class="tm">Ada</text>
+<rect class="w1" x="328" y="58" width="52" height="24"/>
+<text x="335" y="74.5" class="tm">101</text>
+<rect class="w1" x="380" y="58" width="56" height="24"/>
+<text x="387" y="74.5" class="tm">40</text>
+<rect class="w1" x="262" y="82" width="66" height="24"/>
+<text x="269" y="98.5" class="tm">Ada</text>
+<rect class="w1" x="328" y="82" width="52" height="24"/>
+<text x="335" y="98.5" class="tm">102</text>
+<rect class="w1" x="380" y="82" width="56" height="24"/>
+<text x="387" y="98.5" class="tm">60</text>
+<rect class="w2" x="262" y="106" width="66" height="24"/>
+<text x="269" y="122.5" class="tm">Grace</text>
+<rect class="w2" x="328" y="106" width="52" height="24"/>
+<text x="335" y="122.5" class="tm">103</text>
+<rect class="w2" x="380" y="106" width="56" height="24"/>
+<text x="387" y="122.5" class="tm">75</text>
+<text x="262" y="168" class="th">LEFT JOIN: 4 rows</text>
+<rect class="box" x="262" y="176" width="66" height="24"/>
+<text x="269" y="192.5" class="t2">name</text>
+<rect class="box" x="328" y="176" width="52" height="24"/>
+<text x="335" y="192.5" class="t2">order</text>
+<rect class="box" x="380" y="176" width="56" height="24"/>
+<text x="387" y="192.5" class="t2">total</text>
+<rect class="w1" x="262" y="200" width="66" height="24"/>
+<text x="269" y="216.5" class="tm">Ada</text>
+<rect class="w1" x="328" y="200" width="52" height="24"/>
+<text x="335" y="216.5" class="tm">101</text>
+<rect class="w1" x="380" y="200" width="56" height="24"/>
+<text x="387" y="216.5" class="tm">40</text>
+<rect class="w1" x="262" y="224" width="66" height="24"/>
+<text x="269" y="240.5" class="tm">Ada</text>
+<rect class="w1" x="328" y="224" width="52" height="24"/>
+<text x="335" y="240.5" class="tm">102</text>
+<rect class="w1" x="380" y="224" width="56" height="24"/>
+<text x="387" y="240.5" class="tm">60</text>
+<rect class="w2" x="262" y="248" width="66" height="24"/>
+<text x="269" y="264.5" class="tm">Grace</text>
+<rect class="w2" x="328" y="248" width="52" height="24"/>
+<text x="335" y="264.5" class="tm">103</text>
+<rect class="w2" x="380" y="248" width="56" height="24"/>
+<text x="387" y="264.5" class="tm">75</text>
+<rect class="w4" x="262" y="272" width="66" height="24"/>
+<text x="269" y="288.5" class="tm">Alan</text>
+<rect class="box dash" x="328" y="272" width="52" height="24"/>
+<text x="335" y="288.5" class="tm">NULL</text>
+<rect class="box dash" x="380" y="272" width="56" height="24"/>
+<text x="387" y="288.5" class="tm">NULL</text>
+<text x="496" y="168" class="th">then GROUP BY name</text>
+<rect class="box" x="496" y="176" width="66" height="24"/>
+<text x="503" y="192.5" class="t2">name</text>
+<rect class="box" x="562" y="176" width="72" height="24"/>
+<text x="569" y="192.5" class="t2">count(*)</text>
+<rect class="box" x="634" y="176" width="86" height="24"/>
+<text x="641" y="192.5" class="t2">count(o.id)</text>
+<rect class="w1" x="496" y="200" width="66" height="24"/>
+<text x="503" y="216.5" class="tm">Ada</text>
+<rect class="w1" x="562" y="200" width="72" height="24"/>
+<text x="569" y="216.5" class="tm">2</text>
+<rect class="w1" x="634" y="200" width="86" height="24"/>
+<text x="641" y="216.5" class="tm">2</text>
+<rect class="w2" x="496" y="224" width="66" height="24"/>
+<text x="503" y="240.5" class="tm">Grace</text>
+<rect class="w2" x="562" y="224" width="72" height="24"/>
+<text x="569" y="240.5" class="tm">1</text>
+<rect class="w2" x="634" y="224" width="86" height="24"/>
+<text x="641" y="240.5" class="tm">1</text>
+<rect class="w4" x="496" y="248" width="66" height="24"/>
+<text x="503" y="264.5" class="tm">Alan</text>
+<rect class="w4" x="562" y="248" width="72" height="24"/>
+<text x="569" y="264.5" class="tm">1</text>
+<rect class="w4" x="634" y="248" width="86" height="24"/>
+<text x="641" y="264.5" class="tm">0</text>
+<defs><marker id="jn" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="head" d="M0 0L8 4L0 8z"/></marker></defs>
+<path class="edge" d="M196 160H248" marker-end="url(#jn)"/>
+<path class="edge" d="M444 236H486" marker-end="url(#jn)"/>
+<text x="496" y="54">Alan has no orders.</text>
+<text x="496" y="74" class="t2">INNER drops him, LEFT keeps him</text>
+<text x="496" y="92" class="t2">once, padded with NULLs, so</text>
+<text x="496" y="110" class="t2">count(*) reports 1.</text>
+</svg>
+<figcaption>Each join row is a matching pair, so Ada appears twice. <code>LEFT JOIN</code> adds the padded row for Alan, and that row is why the count must be over <code>o.id</code>.</figcaption>
+</figure>
+
 | Join | Returns |
 |------|---------|
 | `INNER JOIN` (plain `JOIN`) | Only row pairs that satisfy the `ON` condition |
@@ -195,8 +465,6 @@ GROUP BY c.id, c.name;
 | `RIGHT JOIN` | Mirror image of `LEFT JOIN` (rarely used; swap the tables instead) |
 | `FULL JOIN` | Every row from both sides, matched where possible |
 | `CROSS JOIN` | Every combination of rows (Cartesian product) |
-
-Note `COUNT(o.id)` rather than `COUNT(*)` in the second query: `COUNT(*)` counts rows, so a customer with no orders would report 1 (the `NULL`-padded row), while `COUNT(column)` ignores `NULL`s.
 
 ### Aggregates, CTEs and window functions
 
@@ -226,7 +494,116 @@ SELECT customer_id, created_at, total,
 FROM orders;
 ```
 
-`GROUP BY` collapses each group to one row; a window function (`OVER (...)`) keeps every row and attaches a per-group calculation to it. Window functions are the standard tool for running totals, rankings and "latest row per group" queries.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 190" role="img" aria-label="The same five order rows under GROUP BY, giving two rows, and under a window function, giving five rows with a running total">
+<defs><marker id="wn" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="head" d="M0 0L8 4L0 8z"/></marker></defs>
+<text x="0" y="26" class="th">orders</text>
+<rect class="box" x="0" y="34" width="44" height="24"/>
+<text x="7" y="50.5" class="t2">cust</text>
+<rect class="box" x="44" y="34" width="60" height="24"/>
+<text x="51" y="50.5" class="t2">day</text>
+<rect class="box" x="104" y="34" width="52" height="24"/>
+<text x="111" y="50.5" class="t2">total</text>
+<rect class="w1" x="0" y="58" width="44" height="24"/>
+<text x="7" y="74.5" class="tm">1</text>
+<rect class="w1" x="44" y="58" width="60" height="24"/>
+<text x="51" y="74.5" class="tm">Jan 3</text>
+<rect class="w1" x="104" y="58" width="52" height="24"/>
+<text x="111" y="74.5" class="tm">40</text>
+<rect class="w1" x="0" y="82" width="44" height="24"/>
+<text x="7" y="98.5" class="tm">1</text>
+<rect class="w1" x="44" y="82" width="60" height="24"/>
+<text x="51" y="98.5" class="tm">Feb 1</text>
+<rect class="w1" x="104" y="82" width="52" height="24"/>
+<text x="111" y="98.5" class="tm">60</text>
+<rect class="w2" x="0" y="106" width="44" height="24"/>
+<text x="7" y="122.5" class="tm">2</text>
+<rect class="w2" x="44" y="106" width="60" height="24"/>
+<text x="51" y="122.5" class="tm">Jan 9</text>
+<rect class="w2" x="104" y="106" width="52" height="24"/>
+<text x="111" y="122.5" class="tm">75</text>
+<rect class="w2" x="0" y="130" width="44" height="24"/>
+<text x="7" y="146.5" class="tm">2</text>
+<rect class="w2" x="44" y="130" width="60" height="24"/>
+<text x="51" y="146.5" class="tm">Mar 4</text>
+<rect class="w2" x="104" y="130" width="52" height="24"/>
+<text x="111" y="146.5" class="tm">25</text>
+<rect class="w2" x="0" y="154" width="44" height="24"/>
+<text x="7" y="170.5" class="tm">2</text>
+<rect class="w2" x="44" y="154" width="60" height="24"/>
+<text x="51" y="170.5" class="tm">Mar 8</text>
+<rect class="w2" x="104" y="154" width="52" height="24"/>
+<text x="111" y="170.5" class="tm">50</text>
+<text x="236" y="26" class="th">GROUP BY: one row per group</text>
+<rect class="box" x="236" y="34" width="44" height="24"/>
+<text x="243" y="50.5" class="t2">cust</text>
+<rect class="box" x="280" y="34" width="52" height="24"/>
+<text x="287" y="50.5" class="t2">sum</text>
+<rect class="w1" x="236" y="58" width="44" height="24"/>
+<text x="243" y="74.5" class="tm">1</text>
+<rect class="w1" x="280" y="58" width="52" height="24"/>
+<text x="287" y="74.5" class="tm">100</text>
+<rect class="w2" x="236" y="82" width="44" height="24"/>
+<text x="243" y="98.5" class="tm">2</text>
+<rect class="w2" x="280" y="82" width="52" height="24"/>
+<text x="287" y="98.5" class="tm">150</text>
+<text x="470" y="26" class="th">OVER: every row kept</text>
+<rect class="box" x="470" y="34" width="44" height="24"/>
+<text x="477" y="50.5" class="t2">cust</text>
+<rect class="box" x="514" y="34" width="60" height="24"/>
+<text x="521" y="50.5" class="t2">day</text>
+<rect class="box" x="574" y="34" width="52" height="24"/>
+<text x="581" y="50.5" class="t2">total</text>
+<rect class="box" x="626" y="34" width="62" height="24"/>
+<text x="633" y="50.5" class="t2">running</text>
+<rect class="w1" x="470" y="58" width="44" height="24"/>
+<text x="477" y="74.5" class="tm">1</text>
+<rect class="w1" x="514" y="58" width="60" height="24"/>
+<text x="521" y="74.5" class="tm">Jan 3</text>
+<rect class="w1" x="574" y="58" width="52" height="24"/>
+<text x="581" y="74.5" class="tm">40</text>
+<rect class="w1" x="626" y="58" width="62" height="24"/>
+<text x="633" y="74.5" class="tm">40</text>
+<rect class="w1" x="470" y="82" width="44" height="24"/>
+<text x="477" y="98.5" class="tm">1</text>
+<rect class="w1" x="514" y="82" width="60" height="24"/>
+<text x="521" y="98.5" class="tm">Feb 1</text>
+<rect class="w1" x="574" y="82" width="52" height="24"/>
+<text x="581" y="98.5" class="tm">60</text>
+<rect class="w1" x="626" y="82" width="62" height="24"/>
+<text x="633" y="98.5" class="tm">100</text>
+<rect class="w2" x="470" y="106" width="44" height="24"/>
+<text x="477" y="122.5" class="tm">2</text>
+<rect class="w2" x="514" y="106" width="60" height="24"/>
+<text x="521" y="122.5" class="tm">Jan 9</text>
+<rect class="w2" x="574" y="106" width="52" height="24"/>
+<text x="581" y="122.5" class="tm">75</text>
+<rect class="w2" x="626" y="106" width="62" height="24"/>
+<text x="633" y="122.5" class="tm">75</text>
+<rect class="w2" x="470" y="130" width="44" height="24"/>
+<text x="477" y="146.5" class="tm">2</text>
+<rect class="w2" x="514" y="130" width="60" height="24"/>
+<text x="521" y="146.5" class="tm">Mar 4</text>
+<rect class="w2" x="574" y="130" width="52" height="24"/>
+<text x="581" y="146.5" class="tm">25</text>
+<rect class="w2" x="626" y="130" width="62" height="24"/>
+<text x="633" y="146.5" class="tm">100</text>
+<rect class="w2" x="470" y="154" width="44" height="24"/>
+<text x="477" y="170.5" class="tm">2</text>
+<rect class="w2" x="514" y="154" width="60" height="24"/>
+<text x="521" y="170.5" class="tm">Mar 8</text>
+<rect class="w2" x="574" y="154" width="52" height="24"/>
+<text x="581" y="170.5" class="tm">50</text>
+<rect class="w2" x="626" y="154" width="62" height="24"/>
+<text x="633" y="170.5" class="tm">150</text>
+<path class="edge" d="M166 106H226" marker-end="url(#wn)"/>
+<text x="236" y="146" class="t2">PARTITION BY picks the group,</text>
+<text x="236" y="164" class="t2">ORDER BY makes sum() cumulative</text>
+</svg>
+<figcaption>Aggregation collapses each group. A window function computes over the same group but leaves the detail rows in place.</figcaption>
+</figure>
+
+Window functions are the standard tool for running totals, rankings and "latest row per group" queries. For the last, compute `ROW_NUMBER()` in a CTE and keep the rows where it equals 1.
 
 ### NULL and three-valued logic
 
@@ -241,7 +618,7 @@ FROM orders;
 
 ## Indexes
 
-Without an index, finding rows that match a condition means reading the whole table (a **sequential scan**). An **index** is a separate, sorted structure (usually a B-tree) that maps column values to row locations, turning a scan of millions of rows into a handful of page reads.
+Without an index, finding rows that match a condition means reading the whole table (a **sequential scan**). An **index** is a separate, sorted structure (usually a B-tree) that maps column values to row locations, turning a scan of millions of rows into a handful of page reads. On a million-row test table, PostgreSQL 19 answered a query matching 12 rows by reading 15 pages (8 KB each) through an index, against 13,376 pages for the full scan.
 
 ```sql
 CREATE INDEX orders_customer_created_idx ON orders (customer_id, created_at);
@@ -255,16 +632,16 @@ SELECT * FROM orders WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 5;
 |--------------|--------------|
 | `WHERE`, `JOIN` and `ORDER BY` on the indexed columns | Disk space and memory |
 | Enforcing uniqueness (`UNIQUE` and `PRIMARY KEY` create one automatically) | Every `INSERT`, `UPDATE` and `DELETE` must also maintain the index |
-| Index-only scans, when the index contains every column the query needs | Planner overhead; unused indexes are pure cost |
+| Index-only scans, when the index contains every column the query needs | Planning time; unused indexes are pure cost |
 
 Practical guidance:
 
 - Index columns you filter, join or sort on frequently, including foreign keys.
-- In a composite index, column order matters: `(customer_id, created_at)` serves "orders for a customer, newest first" but is much less useful for a filter on `created_at` alone. (PostgreSQL 18's *skip scan* can use such an index when a leading column is missing, but only efficiently when that column has few distinct values.)
+- In a composite index, column order matters: `(customer_id, created_at)` serves "orders for a customer, newest first" but is much less useful for a filter on `created_at` alone. (The *skip scan* added in PostgreSQL 18 can use such an index when the leading column is missing, but efficiently only when that column has few distinct values.)
 - Wrapping an indexed column in a function (`WHERE lower(email) = ...`) prevents the index from being used unless you create an index on that expression.
 - Confirm with `EXPLAIN` rather than guessing.
 
-See [Database Design → Indexing](database-design/indexing-and-queries.html#indexing-making-queries-lightning-fast) for B-tree internals, other index types and reading query plans.
+See [Indexing & Queries](database-design/indexing-and-queries.html#indexing-making-queries-lightning-fast) for B-tree internals, other index types and reading query plans.
 
 ## Transactions and ACID
 
@@ -285,12 +662,12 @@ If anything fails before `COMMIT` (a crash, a constraint violation, a deadlock),
 |----------|---------|-----------------|
 | **Atomicity** | All statements take effect, or none do | Never a debit without the matching credit |
 | **Consistency** | Each commit moves the database from one valid state to another | A `CHECK (balance >= 0)` violation aborts the whole transfer |
-| **Isolation** | Concurrent transactions do not see each other's partial work | Another session sees the balances before or after the transfer, never in between |
+| **Isolation** | Concurrent transactions do not see each other's partial work | Another session summing both accounts in one query gets the same total before, during and after |
 | **Durability** | Once `COMMIT` returns, the change survives a crash | The commit record is flushed to the write-ahead log before the client is told it succeeded |
 
 ### Isolation levels
 
-Full isolation (every transaction behaving as if it ran alone) is expensive, so SQL defines weaker **isolation levels** that permit specific anomalies in exchange for concurrency:
+Full isolation (every transaction behaving as if it ran alone) is costs concurrency, so SQL defines weaker **isolation levels** that permit specific anomalies in exchange for throughput:
 
 | Level | Dirty read | Non-repeatable read | Phantom read | Notes |
 |-------|:----------:|:-------------------:|:------------:|-------|
@@ -313,7 +690,7 @@ sequenceDiagram
     Note over DB: Final balance 450, so A's withdrawal is lost
 ```
 
-Fixes, in order of preference: let the database do the arithmetic atomically (`SET balance = balance - 100`), lock the row while you work (`SELECT ... FOR UPDATE`), or run at `SERIALIZABLE` and retry on failure. See [Database Design → Isolation Levels](database-design/transactions-and-concurrency.html#isolation-levels-choosing-your-guarantees) for MVCC, locking and write skew.
+Fixes, in order of preference: let the database do the arithmetic atomically (`SET balance = balance - 100`), lock the row while you work (`SELECT ... FOR UPDATE`), or run at `SERIALIZABLE` and retry on failure. The [isolation-level lab](database-design/transactions-and-concurrency.html#lab-isolation-levels) lets you step through this and five other anomalies under each level.
 
 ## Querying from application code
 
@@ -366,18 +743,18 @@ HSET user:1000:prefs theme dark lang en
 INCR ratelimit:user:1000
 ```
 
-The benefit of embedding orders in the customer document is also its cost: "which customers bought a widget?" now requires scanning or separately indexing every document, while in SQL it is a simple join. Model non-relational stores around known access patterns, and default to relational while your queries are still evolving. See [Database Design → NoSQL Data Models](database-design/nosql-data-models.html).
+The benefit of embedding orders in the customer document is also its cost: "which customers bought a widget?" now requires scanning or separately indexing every document, while in SQL it is a simple join. Model non-relational stores around known access patterns, and default to relational while your queries are still evolving. See [NoSQL Data Models](database-design/nosql-data-models.html).
 
 ## Running a database locally
 
-With Docker, a disposable PostgreSQL server is one command. PostgreSQL 18 images expect the data volume at `/var/lib/postgresql` (earlier major versions used `/var/lib/postgresql/data`):
+With Docker, a disposable PostgreSQL server is one command. Images for PostgreSQL 18 and later expect the data volume at `/var/lib/postgresql` (earlier major versions used `/var/lib/postgresql/data`):
 
 ```bash
 docker run -d --name pg \
   -e POSTGRES_PASSWORD=dev \
   -p 5432:5432 \
   -v pgdata:/var/lib/postgresql \
-  postgres:18
+  postgres:19
 
 docker exec -it pg psql -U postgres
 ```
@@ -394,17 +771,15 @@ sqlite> .tables
 
 ## See also
 
-- [Database Design](database-design/) — normalization, indexing internals, query execution, replication and tuning
-- [AWS Databases](aws/databases.html) — managed RDS, Aurora and DynamoDB
-- [Docker Essentials](docker-essentials.html) — running databases locally
-- [Distributed Systems](../distributed-systems/) — consistency models, replication and the CAP theorem
+- [Database Design](database-design/): the in-depth guides, starting with a map of the whole system
+- [AWS Databases](aws/databases.html): managed RDS, Aurora and DynamoDB
+- [Distributed Systems](../distributed-systems/): consistency, replication and failure beyond one machine
 
 ## References
 
 - [PostgreSQL Documentation](https://www.postgresql.org/docs/current/)
-- [PostgreSQL 18 release announcement](https://www.postgresql.org/about/news/postgresql-18-released-3142/)
 - [MySQL Reference Manual](https://dev.mysql.com/doc/)
 - [SQLite Documentation](https://www.sqlite.org/docs.html)
 - [MongoDB Documentation](https://www.mongodb.com/docs/)
-- [Use The Index, Luke!](https://use-the-index-luke.com/) — a practical guide to SQL indexing
+- [Use The Index, Luke!](https://use-the-index-luke.com/): a practical guide to SQL indexing
 - [OWASP SQL Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html)

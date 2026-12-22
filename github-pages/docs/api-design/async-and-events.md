@@ -1,11 +1,11 @@
 ---
 layout: docs
 title: "API Design: Async & Event-Driven APIs"
-description: "Webhooks, Server-Sent Events, WebSockets, WebTransport, long polling, async request-reply, event streams, CloudEvents and AsyncAPI, plus the delivery semantics that keep them correct."
+description: "Webhooks, Server-Sent Events, WebSockets, WebTransport and long-running requests: how a server tells a client something happened."
 permalink: /docs/api-design/async-and-events.html
 ---
 
-A request-response API answers a question and hangs up. Many integrations need the opposite: the server learns something (a payment cleared, a build finished, a price moved) and needs to tell the client **when it happens**, not when the client next asks. This page covers the asynchronous API styles that do this: **long polling**, **webhooks**, **Server-Sent Events**, **WebSockets**, **WebTransport**, the **async request-reply** pattern for slow operations, and **event/streaming APIs** over brokers. It then covers the contracts that describe them (**CloudEvents**, **AsyncAPI**) and the delivery semantics (at-least-once, idempotency, ordering, acknowledgement) that decide whether an async API is correct.
+A request-response API answers a question and hangs up. Many integrations need the opposite: the server learns something (a payment cleared, a build finished, a price moved) and needs to tell the client **when it happens**, not when the client next asks. This page covers the ways to do that, how to choose between them, how to describe the contract, and what a receiver must do to stay correct when messages arrive twice or out of order. The brokers behind internal event streams have [their own page](../event-driven/message-brokers.html).
 
 ## Why Asynchronous APIs
 
@@ -16,16 +16,59 @@ Request-response assumes the answer exists when the question is asked. Two commo
 
 The simplest workaround is **polling**: the client asks "is it done yet?" on a timer. It works, but most polls return nothing, and on average the client learns of an event half a poll interval after it happens. Every style on this page avoids that waste by letting the server send first.
 
-```mermaid
-flowchart LR
-    subgraph Poll["Polling: the client asks repeatedly"]
-      C1["Client"] -->|"GET /status"| S1["Server"]
-      S1 -->|"not yet ... not yet ... done"| C1
-    end
-    subgraph Push["Push: the server sends when it happens"]
-      S2["Server"] -->|"event: done"| C2["Client"]
-    end
-```
+<figure class="fig">
+<svg viewBox="0 0 720 270" role="img" aria-label="When a client learns of four events under polling, long polling and a push stream">
+  <defs><marker id="ar-async-latency" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0 10 5 0 10z"/></marker></defs>
+  <path class="grid" d="M130 20V232"/>
+  <text x="130" y="248" class="t2" text-anchor="middle">0</text>
+  <path class="grid" d="M272.5 20V232"/>
+  <text x="272.5" y="248" class="t2" text-anchor="middle">5</text>
+  <path class="grid" d="M415 20V232"/>
+  <text x="415" y="248" class="t2" text-anchor="middle">10</text>
+  <path class="grid" d="M557.5 20V232"/>
+  <text x="557.5" y="248" class="t2" text-anchor="middle">15</text>
+  <path class="grid" d="M700 20V232"/>
+  <text x="700" y="248" class="t2" text-anchor="middle">20</text>
+  <text x="415" y="266" class="t2" text-anchor="middle">seconds</text>
+  <text x="0" y="38" class="th">Events</text>
+  <circle class="f2" cx="198.4" cy="33" r="5"/>
+  <circle class="f2" cx="332.35" cy="33" r="5"/>
+  <circle class="f2" cx="358" cy="33" r="5"/>
+  <circle class="f2" cx="594.55" cy="33" r="5"/>
+  <text x="0" y="92" class="th">Polling, 5 s</text>
+  <path class="axis" d="M130 88H700"/>
+  <path class="s1" d="M130 78V98"/>
+  <path class="s1" d="M272.5 78V98"/>
+  <path class="s1" d="M415 78V98"/>
+  <path class="s1" d="M557.5 78V98"/>
+  <path class="s1" d="M700 78V98"/>
+  <path class="edge dash" d="M198.4 40 269.5 76" marker-end="url(#ar-async-latency)"/>
+  <path class="edge dash" d="M332.35 40 412 76" marker-end="url(#ar-async-latency)"/>
+  <path class="edge dash" d="M358 40 412 76" marker-end="url(#ar-async-latency)"/>
+  <path class="edge dash" d="M594.55 40 697 76" marker-end="url(#ar-async-latency)"/>
+  <text x="0" y="152" class="th">Long polling</text>
+  <rect class="w1" x="130" y="140" width="65.4" height="18" rx="2"/>
+  <rect class="w1" x="198.4" y="140" width="130.95" height="18" rx="2"/>
+  <rect class="w1" x="332.35" y="140" width="22.65" height="18" rx="2"/>
+  <rect class="w1" x="358" y="140" width="233.55" height="18" rx="2"/>
+  <rect class="w1" x="594.55" y="140" width="102.45" height="18" rx="2"/>
+  <text x="474.85" y="154" class="t2" text-anchor="middle">request held open</text>
+  <text x="0" y="206" class="th">SSE, WebSocket</text>
+  <rect class="w3" x="130" y="194" width="570" height="18" rx="2"/>
+  <circle class="f2" cx="198.4" cy="149" r="4"/>
+  <circle class="f2" cx="198.4" cy="203" r="4"/>
+  <circle class="f2" cx="332.35" cy="149" r="4"/>
+  <circle class="f2" cx="332.35" cy="203" r="4"/>
+  <circle class="f2" cx="358" cy="149" r="4"/>
+  <circle class="f2" cx="358" cy="203" r="4"/>
+  <circle class="f2" cx="594.55" cy="149" r="4"/>
+  <circle class="f2" cx="594.55" cy="203" r="4"/>
+  <text x="474.85" y="208" class="t2" text-anchor="middle">one open stream</text>
+</svg>
+<figcaption>Four events in 20 seconds. Polling every 5 s delivers them 2.0 to 3.7 s late, and two of the five polls find nothing. Long polling delivers at once by keeping a request parked at the server, one new request per event. A stream does the same over a single response.</figcaption>
+</figure>
+
+Polling also costs load that has nothing to do with how much happens: 10,000 clients polling every 5 seconds send 2,000 requests per second even on a day with no events. Halving the delay doubles that. Polling is still the right answer when a delay of a minute is fine, because it needs no connection state and no public endpoint.
 
 ### The landscape
 
@@ -68,7 +111,7 @@ sequenceDiagram
     participant C as Client
     participant S as Server
     C->>S: GET /events?after=42
-    Note over S: hold open; no events yet
+    Note over S: hold open, no events yet
     Note over S: event 43 occurs
     S-->>C: 200 [event 43]
     C->>S: GET /events?after=43 (re-poll at once)
@@ -123,11 +166,13 @@ A receiver has to deal with five facts about webhook delivery:
 5. **Order is not guaranteed.** Retries and parallel delivery reorder events. Compare a version or timestamp with the state you already have, or treat the event as a notification and re-fetch the current resource.
 
 ```python
-import base64, hashlib, hmac, time
+import base64, hashlib, hmac, os, time
 from flask import Flask, request
 
 app = Flask(__name__)
 TOLERANCE = 5 * 60  # seconds
+# Standard Webhooks secrets look like "whsec_<base64>"; the HMAC key is the decoded part.
+SECRET = base64.b64decode(os.environ["WEBHOOK_SECRET"].removeprefix("whsec_"))
 
 def verify(secret: bytes, msg_id: str, ts: str, body: bytes, sig_header: str) -> bool:
     if abs(time.time() - int(ts)) > TOLERANCE:          # replay protection
@@ -135,7 +180,7 @@ def verify(secret: bytes, msg_id: str, ts: str, body: bytes, sig_header: str) ->
     signed = f"{msg_id}.{ts}.".encode() + body          # id.timestamp.body
     expected = base64.b64encode(hmac.new(secret, signed, hashlib.sha256).digest()).decode()
     # header may hold several "v1,<sig>" entries during key rotation
-    return any(hmac.compare_digest(expected, s.split(",", 1)[1])
+    return any(hmac.compare_digest(expected.encode(), s[3:].encode())
                for s in sig_header.split() if s.startswith("v1,"))
 
 @app.post("/hooks/payments")
@@ -149,6 +194,14 @@ def receive():
     store_and_enqueue_once(h["webhook-id"], raw)
     return "", 204                                       # ack fast
 ```
+
+**Check your implementation.** With the secret `whsec_c2VjcmV0LWtleS1mb3ItZG9jcw==`, ID `msg_2b7`, timestamp `1798000000` and this 45-byte body with no trailing newline
+
+```json
+{"type":"invoice.paid","data":{"id":"in_42"}}
+```
+
+the signature header must be `v1,/Tjf3zZKVAxvDgsLnRNjCD67/SkqZTvj9J+aBGC1l1A=`. If yours differs, the usual causes are using the secret without base64-decoding it, or signing a body that a framework has parsed and re-serialized. (Switch off the timestamp check for this test.)
 
 ### Payload design: fat or thin events
 
@@ -280,7 +333,7 @@ flowchart LR
 
 ## WebTransport
 
-**WebTransport** is a W3C browser API over **HTTP/3 (QUIC)**. It gives a client multiple independent **reliable streams** plus **unreliable datagrams** on one connection. Streams do not block each other when a packet is lost, unlike the single ordered stream of a WebSocket. Datagrams suit data where a late packet is useless anyway, such as game state, cursor positions and live media. Chromium and Firefox have shipped it for years, and **Safari 26.4 (March 2026)** made it Baseline in all major browsers.
+**WebTransport** is a W3C browser API over **HTTP/3 (QUIC)**. It gives a client multiple independent **reliable streams** plus **unreliable datagrams** on one connection. Streams do not block each other when a packet is lost, unlike the single ordered stream of a WebSocket. Datagrams suit data where a late packet is useless anyway, such as game state, cursor positions and live media. Chromium and Firefox have shipped it for years, and **Safari 26.4 (March 2026)** made it Baseline, meaning available in the current version of every major browser.
 
 ```javascript
 const wt = new WebTransport("https://example.com:4433/game");
@@ -361,22 +414,9 @@ flowchart LR
     B -->|"consumer group"| C3["Analytics"]
 ```
 
-Two broker models give different semantics:
-
-| | Message queue | Log-structured stream |
-|---|---|---|
-| Examples | RabbitMQ, Amazon SQS, Kafka share groups | Apache Kafka, Amazon Kinesis, Apache Pulsar, Redpanda |
-| A message is | a task, removed once acknowledged | an immutable, ordered fact kept for the retention period |
-| Consumers | compete; each message goes to one of them | each group tracks its own offset; every group sees every message |
-| Replay | no (unless dead-lettered) | yes, by rewinding the offset |
-| Ordering | usually per queue, weakened by redelivery | per partition |
-| Good for | work distribution | event streaming, many independent subscribers, rebuilding state |
-
-The two models are converging. **Apache Kafka 4.0** (March 2025) removed ZooKeeper and runs only in KRaft mode. **Kafka 4.2** (February 2026) made **share groups** ([KIP-932](https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka), "Queues for Kafka") production-ready. Share groups let consumers compete for records without partition assignment, with per-record acknowledgement and delivery-attempt counting, so one Kafka topic can serve both models.
+What the consumer may assume depends on the broker model. A **queue** hands each message to one worker and forgets it once acknowledged. A **log** such as Kafka keeps every record for a retention period, and each consumer group reads the whole stream at its own position, so it can also replay. [Message Brokers](../event-driven/message-brokers.html#storage-models-queues-and-logs) covers both, with partitions, consumer groups and lag.
 
 Streaming APIs can also be **exposed to external clients** directly: market-data feeds, change-data-capture endpoints, and model-inference token streams. They are usually carried over SSE, chunked HTTP, WebSockets, or a gRPC server-streaming call. What makes them streams is that the response has no end. The client keeps consuming until it disconnects.
-
-> This page treats async APIs as a **contract surface**. For the architecture behind them (partitions and offsets, choreography vs orchestration, sagas, the transactional outbox, event sourcing and CQRS) see [Microservices & Event-Driven Architecture](../distributed-systems/microservices-and-event-driven.html).
 
 ## Describing Events: CloudEvents
 
@@ -466,17 +506,7 @@ The AsyncAPI CLI and Generator produce HTML docs and typed producers and consume
 
 Every async style retries: a webhook resent after a slow acknowledgement, a Kafka record re-read after a consumer crash, a `POST` resent after a lost `202`. So a consumer is correct only if it knows what the channel guarantees and handles duplicates.
 
-### The three delivery guarantees
-
-| Guarantee | Behavior | Failure mode | Where used |
-|-----------|----------|--------------|------------|
-| **At-most-once** | Send once; never retry | Messages can be **lost** | Telemetry, presence, metrics where gaps are fine |
-| **At-least-once** | Retry until acknowledged | Messages can be **duplicated** | Default for webhooks, SQS, Kafka, almost every broker |
-| **Exactly-once** | No loss, no duplicates | Hard; limited scope | Kafka transactions (read-process-write inside Kafka); otherwise simulated |
-
-Exactly-once *delivery* across an unreliable network is not achievable in general. The sender cannot tell a lost message from a lost acknowledgement (the Two Generals problem). What systems actually provide is **exactly-once effects**: at-least-once delivery plus an idempotent consumer. Kafka's exactly-once semantics are real, but they only cover reads and writes within Kafka. As soon as a consumer writes to an external database or calls an API, you need idempotency again.
-
-**Assume at-least-once and make every consumer idempotent.**
+Assume **at-least-once** delivery. A sender that hears nothing cannot tell a lost message from a lost acknowledgement, so it must either risk losing the message or risk sending it twice, and almost every channel chooses the second. "Exactly-once" in practice means at-least-once delivery plus a consumer that ignores duplicates. [Message Brokers](../event-driven/message-brokers.html#ordering-delivery-semantics--exactly-once) compares the guarantees broker by broker.
 
 ### The acknowledgement contract
 
@@ -519,51 +549,16 @@ def handle(event, db):
         apply_effect(event, db)            # same transaction as the dedupe record
 ```
 
-On the producer side, the **transactional outbox** solves the matching problem of how to update the database *and* publish the event without losing one of them. The event is written to an outbox table in the same transaction as the state change, and a relay (often change data capture) publishes it afterward.
+The producer has the mirror-image problem: updating its database *and* publishing the event without losing one of them. The [transactional outbox](../event-driven/patterns.html#the-outbox--inbox-patterns) solves it.
 
 ### Ordering
 
 Brokers order messages within a partition or queue, not globally. If the domain needs per-entity ordering (all events for one account in order), **partition by a stable key** such as the account ID. Where ordering cannot be guaranteed (webhooks, multi-partition consumers, retries), make handlers insensitive to order: include a sequence number or version and ignore anything older than the current state.
 
-## Putting It Together
+## See also
 
-A real system combines these styles according to direction and audience:
-
-```mermaid
-flowchart TD
-    Browser["Browser"] -->|"SSE: live updates"| Edge["API edge"]
-    Browser <-->|"WebSocket: chat"| Edge
-    Browser -->|"POST job, 202 + status"| Edge
-    Edge -->|"outbox relay publishes events"| Broker[("Event log")]
-    Broker -->|"consumer groups"| Workers["Workers"]
-    Broker -->|"webhook dispatcher<br/>(signed, retried)"| Partner["Partner systems"]
-    Workers -->|"job done: SSE push or webhook"| Browser
-```
-
-- **SSE** for one-way browser feeds.
-- **WebSockets** when the browser has to send back.
-- **WebTransport** when you need datagrams or independent streams.
-- **Webhooks** (preferably Standard Webhooks) for callbacks to other servers.
-- **Long polling** as the compatibility fallback.
-- **Async request-reply** for slow work behind an HTTP API.
-- **A broker** for internal fan-out.
-
-Describe events with **CloudEvents** and document the API with **AsyncAPI**. Whatever the transport, assume at-least-once delivery, process and then acknowledge, and deduplicate in the same transaction as the effect.
-
-## See Also
-
-- **[API Design Hub](./)** — the synchronous styles this page complements, and concerns every style shares
-- **[REST](rest.html)** — `202 Accepted`, `Idempotency-Key`, and the HTTP semantics async request-reply builds on
-- **[gRPC & Protocol Buffers](grpc-and-protobuf.html)** — server, client, and bidirectional streaming RPCs as an alternative to WebSockets between services
-- **[GraphQL](graphql.html)** — subscriptions over `graphql-ws` and SSE
-- **[Microservices & Event-Driven Architecture](../distributed-systems/microservices-and-event-driven.html)** — brokers, partitions and offsets, sagas, the transactional outbox, event sourcing and CQRS
-- **[Resilience Patterns](../distributed-systems/resilience-patterns.html)** — retries with backoff and jitter, circuit breakers, and idempotency
-- **[Transport & Protocols](../technology/networking/transport-and-protocols.html)** — TCP, QUIC, HTTP/2, and HTTP/3 underneath SSE, WebSockets, and WebTransport
-
-### Further Reading
-
-- [Standard Webhooks specification](https://www.standardwebhooks.com/)
-- [HTML Living Standard: Server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
-- [MDN: WebTransport API](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport)
-- [CloudEvents specification](https://github.com/cloudevents/spec)
-- [AsyncAPI 3.x specification](https://www.asyncapi.com/docs/reference/specification/latest)
+- [API Design overview](./): the synchronous styles this page complements.
+- [REST](rest.html): `202 Accepted`, `Idempotency-Key` and the HTTP semantics that async request-reply builds on.
+- [Message Brokers and Streaming](../event-driven/message-brokers.html): what sits behind an internal event API.
+- [Sagas, CQRS and Event Sourcing](../event-driven/patterns.html): outbox, inbox, schema evolution and eventual consistency.
+- [Transport and Protocols](../technology/networking/transport-and-protocols.html): TCP, QUIC, HTTP/2 and HTTP/3 underneath these transports.

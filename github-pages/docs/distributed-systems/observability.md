@@ -1,152 +1,169 @@
 ---
 layout: docs
 title: "Distributed Systems: Observability"
+description: "Following one request through many services: reading traces, keeping context across queues, sampling, and budgeting reliability across dependencies."
 permalink: /docs/distributed-systems/observability.html
 ---
 
-In a distributed system a single user request crosses many processes, hosts, and queues, each with its own clock and logs, and the failure is often in the *interaction* between components rather than inside any one of them. This page covers observability from the distributed-systems angle: how request context is propagated across synchronous and asynchronous boundaries, how traces are collected and sampled at scale, how the OpenTelemetry pipeline is structured, how the signals are joined together, and how SLOs and error budgets turn telemetry into reliability decisions across chains of dependent services.
+When a request crosses a dozen services, the failure is often in the interaction between them: a retry storm, a slow shard, two versions that disagree during a rolling deploy. Each service's own dashboard can look normal. This page is about the problems that appear only when telemetry has to span several processes: reading a trace correctly, keeping its context intact across queues, choosing which traces to keep, instrumenting retries and breakers, and dividing an error budget among dependent services.
 
-Per-signal depth (PromQL and Alertmanager, log pipelines, tracing backends) is in the [Observability](../observability/) section: [Metrics](../observability/metrics.html), [Logging](../observability/logging.html), and [Tracing](../observability/tracing.html).
+The [Observability](../observability/) section owns the individual signals and tools: [Metrics](../observability/metrics.html) (PromQL, histograms, alerting), [Logging](../observability/logging.html), and [Tracing](../observability/tracing.html) (OpenTelemetry, Collectors, samplers, backends).
 
-## Monitoring vs Observability
+## From an alert to a cause
 
-- **Monitoring** answers questions decided in advance: is the error rate above 1%, is the disk 90% full? It covers failure modes you have already imagined.
-- **Observability** is the property of a system that lets you answer *new* questions about its behaviour from the telemetry it already emits, without shipping new code. The term comes from control theory, where a system is observable if its internal state can be reconstructed from its outputs.
+No single signal is enough. Each answers one question and hands over to the next:
 
-Distributed systems need the second, because their failures are emergent: a retry storm, a slow shard, a noisy neighbour, a version skew between two services during a rolling deploy. Nobody writes a dashboard for those in advance.
+| Signal | Question | Sees every request? | Hands over through |
+|--------|----------|---------------------|--------------------|
+| **Metrics** | Is something wrong, and how much? | Yes, but only as totals | Exemplar: a trace ID attached to a histogram sample |
+| **Traces** | Which service, on which call? | Usually a sample | Trace ID and span ID |
+| **Logs** | What exactly happened there? | Yes, if not sampled | Trace ID on every line |
+| **Profiles** | Which code used the time? | Statistical sample | Span ID |
 
-### The Signals
+The shared **trace ID** is what turns four tools into one investigation. Everything below depends on it surviving the whole journey of a request.
 
-| Signal | Answers | Cardinality | Cost profile | Maturity in OpenTelemetry |
-|--------|---------|-------------|--------------|---------------------------|
-| **Traces** | Where did the time go, and where did the error start, for one request across services? | Per request | Sampled; storage-heavy | Stable |
-| **Metrics** | How much and how often, aggregated over time? | Low (aggregated series) | Cheap and roughly constant regardless of traffic | Stable |
-| **Logs** | Exactly what happened in this event, in full detail? | Very high | Expensive at volume | Stable data model; bridges from existing log libraries |
-| **Profiles** | Which functions consumed CPU or memory? | Per stack sample | Low with continuous sampling (often eBPF) | Public alpha since March 2026 |
+## Reading a trace
 
-The signals are complementary. A metric shows *that* p99 latency rose; a trace shows *which* downstream call caused it; that span's logs show *why* (a specific exception or payload); a profile shows *which code* burned the CPU. What lets you move between them for one request is a shared **trace ID**.
+A **trace** is a tree of **spans**. Each span is one unit of work with a start, a duration, a parent, and attributes. (The [span data model](../observability/tracing.html#the-span-data-model) has the full field list.) Drawn against time, the tree becomes a waterfall.
 
-```mermaid
-flowchart LR
-    Alert["Metric alert<br/>SLO burn rate high"] -->|exemplar| Trace["Representative trace<br/>find the slow span"]
-    Trace -->|trace_id / span_id| Log["Logs from that span<br/>find the error"]
-    Trace -->|span-to-profile link| Prof["Profile<br/>find the hot code"]
-    Log --> Fix["Mitigate and fix"]
-    Prof --> Fix
-```
+<figure class="fig">
+<svg viewBox="0 0 720 300" role="img" aria-label="Trace waterfall of a 220 millisecond checkout with eight spans and the critical path marked">
+<path class="grid" d="M210 28L210 268"/>
+<text class="t2" x="210" y="22" text-anchor="middle">0</text>
+<path class="grid" d="M254 28L254 268"/>
+<path class="grid" d="M298 28L298 268"/>
+<text class="t2" x="298" y="22" text-anchor="middle">40</text>
+<path class="grid" d="M342 28L342 268"/>
+<path class="grid" d="M386 28L386 268"/>
+<text class="t2" x="386" y="22" text-anchor="middle">80</text>
+<path class="grid" d="M430 28L430 268"/>
+<path class="grid" d="M474 28L474 268"/>
+<text class="t2" x="474" y="22" text-anchor="middle">120</text>
+<path class="grid" d="M518 28L518 268"/>
+<path class="grid" d="M562 28L562 268"/>
+<text class="t2" x="562" y="22" text-anchor="middle">160</text>
+<path class="grid" d="M606 28L606 268"/>
+<path class="grid" d="M650 28L650 268"/>
+<text class="t2" x="650" y="22" text-anchor="middle">200</text>
+<path class="grid" d="M694 28L694 268"/>
+<text class="t2" x="202" y="22" text-anchor="end">ms</text>
+<text class="t2" x="8" y="48">frontend  GET /checkout</text>
+<rect class="w1" x="210" y="32" width="484" height="20" rx="3"/>
+<text class="t2" x="688" y="46" text-anchor="end">220 ms</text>
+<text class="t2" x="22" y="78">auth  verify_token</text>
+<rect class="w1" x="218.8" y="62" width="39.6" height="20" rx="3"/>
+<text class="t2" x="264.4" y="77">18 ms</text>
+<text class="t2" x="22" y="108">cart  get_items</text>
+<rect class="w1" x="262.8" y="92" width="209" height="20" rx="3"/>
+<text class="t2" x="465.8" y="106" text-anchor="end">95 ms</text>
+<text class="t2" x="36" y="138">db  SELECT items</text>
+<rect class="w1" x="306.8" y="122" width="132" height="20" rx="3"/>
+<text class="t2" x="432.8" y="136" text-anchor="end">60 ms</text>
+<text class="t2" x="36" y="168">cache  GET prices</text>
+<rect class="w1" x="271.6" y="152" width="26.4" height="20" rx="3"/>
+<text class="t2" x="304" y="167">12 ms</text>
+<text class="t2" x="22" y="198">recs  suggestions</text>
+<rect class="box" x="262.8" y="182" width="123.2" height="20" rx="3"/>
+<text class="t2" x="380" y="196" text-anchor="end">56 ms</text>
+<text class="t2" x="22" y="228">payment  charge</text>
+<rect class="w1" x="478.4" y="212" width="198" height="20" rx="3"/>
+<text class="t2" x="670.4" y="226" text-anchor="end">90 ms</text>
+<text class="t2" x="36" y="258">psp  POST /charges</text>
+<rect class="w1" x="487.2" y="242" width="180.4" height="20" rx="3"/>
+<text class="t2" x="661.6" y="256" text-anchor="end">82 ms</text>
+<rect class="fa" x="210" y="49" width="8.8" height="5" rx="0"/>
+<rect class="fa" x="218.8" y="79" width="39.6" height="5" rx="0"/>
+<rect class="fa" x="258.4" y="49" width="4.4" height="5" rx="0"/>
+<rect class="fa" x="262.8" y="109" width="8.8" height="5" rx="0"/>
+<rect class="fa" x="271.6" y="169" width="26.4" height="5" rx="0"/>
+<rect class="fa" x="298" y="109" width="8.8" height="5" rx="0"/>
+<rect class="fa" x="306.8" y="139" width="132" height="5" rx="0"/>
+<rect class="fa" x="438.8" y="109" width="33" height="5" rx="0"/>
+<rect class="fa" x="471.8" y="49" width="6.6" height="5" rx="0"/>
+<rect class="fa" x="478.4" y="229" width="8.8" height="5" rx="0"/>
+<rect class="fa" x="487.2" y="259" width="180.4" height="5" rx="0"/>
+<rect class="fa" x="667.6" y="229" width="8.8" height="5" rx="0"/>
+<rect class="fa" x="676.4" y="49" width="17.6" height="5" rx="0"/>
+<rect class="fa" x="210" y="283" width="26" height="5" rx="0"/>
+<text class="t2" x="244" y="290">critical path: the span the request is waiting for at each instant</text>
+</svg>
+<figcaption>A trace drawn to scale. The marked segments add up to exactly 220 ms. The payment provider holds 82 of them and the items query 60. Making recommendations twice as fast would save nothing: it runs beside the cart call and finishes first.</figcaption>
+</figure>
 
-## The OpenTelemetry Pipeline
+The **critical path** is what the request was waiting for at each instant. To find it, start at the end of the root span and walk backwards: at every moment, follow the child that finished last. Only work on that path can shorten the request, and only until another branch becomes the longest.
 
-**OpenTelemetry (OTel)** is the CNCF standard for producing and moving telemetry. It is not a backend. It provides:
+Three shapes are worth recognizing at a glance:
 
-- **APIs and SDKs** in the major languages, so instrumentation is written once and is independent of the storage backend.
-- **Automatic instrumentation**: language agents that instrument common HTTP, gRPC, database, and messaging libraries with no code changes, and **OpenTelemetry eBPF Instrumentation (OBI)**, donated by Grafana Labs from its Beyla project in 2025, which observes HTTP and gRPC traffic from the kernel without touching the process.
-- **Semantic conventions**: standard attribute names such as `http.request.method`, `http.response.status_code`, `server.address`, `db.system.name`, and `messaging.system`, so that dashboards and queries work across services written in different languages.
-- **OTLP**, the wire protocol, and the **OpenTelemetry Collector**, a standalone process that receives, processes, and exports telemetry.
+- **A staircase of similar short spans** is a loop making one call per item. Batch it or run the calls in parallel.
+- **A gap inside a span with no children** is time that nobody instrumented: queueing for a thread or a connection, garbage collection, or plain computation. A profile of that interval tells them apart.
+- **Several sibling calls of equal length to the same service** are retries, each ending at the timeout. The length gives away the configured timeout.
 
-A production pipeline usually has two tiers of Collectors:
+### Clocks disagree
 
-```mermaid
-flowchart LR
-    subgraph Node["Each node / pod"]
-      App1["Service A<br/>OTel SDK"]
-      App2["Service B<br/>auto-instrumented"]
-      eBPF["OBI eBPF<br/>instrumentation"]
-      Agent["Collector (agent)<br/>batch · k8s metadata"]
-      App1 -->|OTLP| Agent
-      App2 -->|OTLP| Agent
-      eBPF -->|OTLP| Agent
-    end
-    Agent -->|"loadbalancing exporter<br/>(route by trace ID)"| GW1["Collector (gateway) 1<br/>tail sampling · redaction"]
-    Agent --> GW2["Collector (gateway) 2"]
-    GW1 --> Traces[("Trace store<br/>Jaeger, Tempo")]
-    GW1 --> Metrics[("Metrics store<br/>Prometheus, Mimir")]
-    GW1 --> Logs[("Log store<br/>Loki, OpenSearch")]
-    GW2 --> Traces
-    GW2 --> Metrics
-    GW2 --> Logs
-```
+Each span is timed by the clock of its own host. NTP typically keeps hosts within milliseconds, which is also how long a call within a data center takes, so a child can appear to start before its parent.
 
-- The **agent** tier runs next to workloads (a DaemonSet or sidecar). It batches data, adds resource attributes such as pod, node, and namespace, and offloads export and retry logic from the application.
-- The **gateway** tier is a horizontally scaled pool that does whole-trace work (tail sampling), enforces redaction and filtering policy, and fans out to backends. Changing backends means changing Collector configuration, not application code.
+<figure class="fig">
+<svg viewBox="0 0 720 140" role="img" aria-label="A server span that appears to start before its client span, and the same span after a clock adjustment">
+<text class="th" x="70" y="20">As recorded: server clock 35 ms slow</text>
+<path class="axis dash" d="M70 30V100M340 30V100"/>
+<rect class="w1" x="70" y="34" width="270" height="24" rx="3"/>
+<text class="t2" x="205" y="51" text-anchor="middle">client span, 100 ms</text>
+<rect class="w2" x="29.5" y="68" width="162" height="24" rx="3"/>
+<text class="t2" x="110.5" y="85" text-anchor="middle">server span, 60 ms</text>
+<text class="t2" x="70" y="118">the reply seems to take 55 ms,</text>
+<text class="t2" x="70" y="134">the request -15 ms</text>
+<text class="th" x="430" y="20">After adjustment (+35 ms)</text>
+<path class="axis dash" d="M430 30V100M700 30V100"/>
+<rect class="w1" x="430" y="34" width="270" height="24" rx="3"/>
+<text class="t2" x="565" y="51" text-anchor="middle">client span, 100 ms</text>
+<rect class="w2" x="484" y="68" width="162" height="24" rx="3"/>
+<text class="t2" x="565" y="85" text-anchor="middle">server span, 60 ms</text>
+<text class="t2" x="430" y="118">20 ms each way, if the two legs</text>
+<text class="t2" x="430" y="134">are assumed equal</text>
+</svg>
+<figcaption>Durations come from one clock and can be trusted. Offsets between hosts cannot. A viewer that centres the child inside its parent is assuming a symmetric network, so do not read the two 20 ms gaps as measurements.</figcaption>
+</figure>
 
-Backends have converged on OTLP. **Jaeger v2** (released November 2024) is built on the OpenTelemetry Collector framework and accepts OTLP natively; Jaeger v1 reached end of life on 31 December 2025. **Prometheus 3** can ingest OTLP metrics directly (enabled with `--web.enable-otlp-receiver`), and Grafana Tempo, Loki, and most commercial vendors accept OTLP as well.
+Compare durations across hosts freely; they come from a single clock each. Treat small offsets between hosts as unknown. Network time is best estimated as client duration minus server duration (40 ms in the figure), which does not depend on either clock's offset.
 
-## Distributed Tracing
+## Context propagation
 
-A **trace** records one request's path through the system as a tree of **spans**. Each span is one unit of work: an HTTP handler, a database query, a message being processed.
-
-### The Span Data Model
-
-| Field | Purpose |
-|-------|---------|
-| Trace ID (16 bytes) | Shared by every span in the request; the join key for the whole picture |
-| Span ID (8 bytes) | Identifies this span |
-| Parent span ID | The span that caused this one; empty for the root. Parent links form the tree |
-| Name and kind | For example `GET /checkout`; kind is `SERVER`, `CLIENT`, `PRODUCER`, `CONSUMER`, or `INTERNAL` |
-| Start time and duration | Measured with the local clock of the host that recorded the span |
-| Attributes | Key/value pairs, following semantic conventions where they exist |
-| Events | Timestamped annotations within the span, such as a recorded exception |
-| Links | References to spans in *other* traces or other branches (used for batching and fan-in) |
-| Status | Unset, OK, or Error |
-
-A trace viewer draws the spans as a waterfall, with wall-clock time on the horizontal axis and nesting showing causality:
-
-```
-trace_id = 4bf92f3577b34da6a3ce929d0e0e4736
-[ frontend  GET /checkout ........................................ 220 ms ]
-   [ auth  verify_token ..... 18 ms ]
-   [ cart  get_items ........................ 95 ms ]
-      [ db  SELECT items .......... 60 ms ]
-      [ cache  GET cart:42 .. 5 ms ]
-   [ payment  charge ........................... 90 ms ]   <- critical path
-      [ psp  POST /charges ................ 82 ms ]
-```
-
-The **critical path** is the chain of sequential spans that determines total latency. Optimizing a span that is not on it (for example, one running in parallel that finishes early) does not make the request faster.
-
-Because each span is timed by its own host's clock, **clock skew** between hosts can make a child appear to start before its parent. Keep hosts synchronized with NTP or PTP, and interpret small cross-host offsets with care; some backends apply a skew adjustment when rendering.
-
-## Context Propagation
-
-A trace only exists if every hop passes the trace context along. Within a process, the current span lives in a context object (thread-local or async-local storage). Across a process boundary it must be **injected** into the outgoing request and **extracted** on the receiving side. Any hop that fails to do this splits the trace into disconnected fragments.
-
-### W3C Trace Context
-
-The vendor-neutral format is the W3C Trace Context recommendation, which defines two HTTP headers:
+A trace exists only if every hop passes its context along. Inside a process the current span lives in thread-local or async-local storage. At a process boundary it has to be **injected** into the outgoing message and **extracted** on the other side, usually as the W3C `traceparent` header:
 
 ```
 traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
-             |  |                                |                |
-             |  trace-id (16 bytes, hex)         parent-id        trace-flags
-             version                             (8 bytes, hex)   (01 = sampled)
-
-tracestate:  vendorA=opaque,vendorB=opaque      # optional vendor-specific data
+             version  trace ID (16 bytes)        parent span (8 bytes)  flags (01 = sampled)
 ```
 
-A third header, `baggage`, defined by the W3C Baggage specification, carries application key/value pairs (for example a tenant ID) to every downstream service. Baggage is sent on every hop and is visible to every service and proxy, so keep it small and never put credentials or personal data in it.
+Instrumentation libraries do this for common HTTP and gRPC clients. A hop that does not do it splits the trace: the downstream half appears as an unrelated trace with its own root. Common places where that happens:
+
+| Break | Symptom | Fix |
+|-------|---------|-----|
+| Work handed to a thread pool or background task | Child spans become roots | Capture the context and attach it in the worker |
+| A message queue without headers support in the client | Consumers start new traces | Inject into message headers yourself (below) |
+| A proxy or gateway that drops unknown headers | Every trace begins at the same service | Allow `traceparent` and `tracestate` through |
+| Two header formats in use (B3 and W3C) | Traces split at a team boundary | Configure both propagators during the migration |
+| An untrusted caller's `traceparent` accepted at the edge | Strangers decide what you sample | Start a new trace at the edge and link to theirs |
+
+To measure the damage, count root spans by service. A service that is never an entry point but keeps producing roots is losing context.
+
+### Across a queue
 
 ```mermaid
 sequenceDiagram
-    participant C as Client
     participant F as Frontend
     participant P as Payment
     participant K as Kafka
     participant W as Fulfilment worker
-    C->>F: GET /checkout
-    Note over F: no incoming context:<br/>start root span A in trace T
-    F->>P: POST /charge<br/>traceparent: 00-T-A-01
-    Note over P: extract, start child span B (parent A)
+    Note over F: start root span A in trace T
+    F->>P: POST /charge, traceparent T-A
     P-->>F: 200
-    F->>K: produce OrderPlaced<br/>header traceparent: 00-T-A-01
-    F-->>C: 200
+    F->>K: OrderPlaced, header traceparent T-A
     K->>W: consume, possibly minutes later
-    Note over W: extract, start CONSUMER span D<br/>in trace T (or link to it)
+    Note over W: child of A in trace T,<br/>or a new trace linked to A
 ```
 
-### Propagation in Code
-
-Most HTTP and gRPC client and server libraries propagate context automatically once the OTel instrumentation package for them is installed. Messaging clients often need it done explicitly. The example below propagates context through Kafka record headers with `aiokafka`:
+The example propagates context through Kafka record headers with `aiokafka`:
 
 ```python
 from opentelemetry import trace
@@ -155,235 +172,188 @@ from opentelemetry.trace import SpanKind, Link
 
 tracer = trace.get_tracer("order-service")
 
-# Producer: inject the current context into the record headers
 async def publish(producer, key: bytes, value: bytes) -> None:
-    with tracer.start_as_current_span("order-events publish", kind=SpanKind.PRODUCER) as span:
-        span.set_attribute("messaging.system", "kafka")
-        span.set_attribute("messaging.destination.name", "order-events")
+    with tracer.start_as_current_span("send order-events", kind=SpanKind.PRODUCER):
         carrier: dict[str, str] = {}
-        inject(carrier)  # adds traceparent (and tracestate, baggage if set)
+        inject(carrier)                       # adds traceparent, tracestate, baggage
         headers = [(k, v.encode()) for k, v in carrier.items()]
         await producer.send_and_wait("order-events", value, key=key, headers=headers)
 
 def context_from(msg):
     return extract({k: v.decode() for k, v in (msg.headers or [])})
 
-# Consumer, one record at a time: continue the producer's trace
-async def process_one(msg) -> None:
+async def process_one(msg) -> None:           # continue the producer's trace
     with tracer.start_as_current_span(
-        "order-events process", context=context_from(msg), kind=SpanKind.CONSUMER
+        "process order-events", context=context_from(msg), kind=SpanKind.CONSUMER
     ):
         await handle(msg)
 
-# Consumer, batch: one span cannot have many parents, so link to each producer
-async def process_batch(msgs) -> None:
+async def process_batch(msgs) -> None:        # one span, many causes: use links
     links = [Link(trace.get_current_span(context_from(m)).get_span_context()) for m in msgs]
     with tracer.start_as_current_span(
-        "order-events process", kind=SpanKind.CONSUMER, links=links
+        "process order-events", kind=SpanKind.CONSUMER, links=links
     ):
         for m in msgs:
             await handle(m)
 ```
 
-Asynchronous hops raise a modelling question: should a consumer that runs hours later really be part of the same trace? For short, request-driven pipelines, a parent-child relationship produces one readable trace. For batch processing, fan-in, and long-delayed work, OpenTelemetry's messaging conventions recommend **span links**, which keep traces bounded while preserving the causal connection.
+A parent-child relation gives one readable trace when the consumer runs promptly. For batches, fan-in, and work that waits for hours, use **links**: the consumer starts its own trace and points at its causes. Otherwise a trace can stay open for a day, and its duration says nothing about what the user experienced.
 
-## Sampling at Scale
+**Baggage** travels the same way and carries application values, such as a tenant ID, to every downstream service. Every hop and every proxy can read it, and outgoing calls to third parties may include it, so never put credentials or personal data there.
 
-Recording every span of every request at high volume is expensive in CPU, network, and storage. **Sampling** keeps a representative subset.
+## Which traces to keep
 
-| Strategy | Where the decision is made | Strengths | Weaknesses |
-|----------|----------------------------|-----------|------------|
-| **Head-based** (e.g. `ParentBased(TraceIdRatioBased(0.01))`) | At the root span, then propagated in `trace-flags` | Cheap; no buffering; downstream services honour the parent's decision | Blind to outcome: most rare errors and slow requests are discarded |
-| **Tail-based** (Collector `tail_sampling` processor) | After the whole trace has been collected | Keep 100% of errors and slow traces, a small fraction of the rest | Must buffer spans in memory; all spans of a trace must reach the same Collector |
-| **Hybrid** | Generous head sampling, then tail rules | Bounds cost at the source while keeping interesting traces | Two places to configure and reason about |
+Storing every span is expensive, so most systems sample. The mechanisms are described in [Tracing: Sampling](../observability/tracing.html#sampling). What matters across services is the arithmetic.
 
-Tail sampling has an architectural consequence. Because the decision needs the complete trace, spans from many services must converge on **one** gateway Collector per trace. The agent tier does this with the `loadbalancing` exporter, which routes by trace ID (the fan-out shown in the pipeline diagram above). The gateway waits a configured decision period for late spans, so choose it to cover the latency of your slowest normal request.
+Take 1,000 requests per second, of which 1 in 1,000 fails: 3,600 failures per hour.
 
-Sampling also biases metrics derived from traces. Compute request rates, error ratios, and latency percentiles from **metrics**, which see every request, not from sampled spans. Use traces to explain, not to count.
+- **Head sampling at 1%** decides at the root, before the outcome is known. It keeps about 36 of the failed traces per hour. A rarer bug, hitting 1 request in 100,000, leaves one trace every three hours.
+- **Independent decisions in each service** are worse than useless. If five services each keep 10% on their own, a complete trace survives with probability $0.1^5$, or 1 in 100,000. The decision has to be made once and carried in the `traceparent` flag.
+- **Tail sampling** decides after the trace is complete, so it can keep every failure. The price is a buffer. At 20 spans per request, 1 kB per span and a 30-second wait, that is $1000 \times 20 \times 1\,\text{kB} \times 30 = 600\ \text{MB}$ in memory at all times, and all spans of a trace must reach the same Collector instance.
 
-## Metrics for Distributed Services
+> **Do not count sampled spans.** Tail sampling keeps all errors and few successes, so an error rate computed from stored traces is wildly too high. Compute rates and percentiles from metrics recorded before sampling. Use traces to explain, not to count.
+{: .warning }
 
-Metrics are the right basis for dashboards and alerts because their cost does not grow with traffic: a counter is the same size after ten events or ten billion. Two complementary checklists cover most needs; both are developed in [Metrics & Monitoring](../observability/metrics.html#the-red-and-use-methods).
+## Watching the resilience patterns
 
-- **RED**, for every request-driven service and endpoint: **R**ate, **E**rrors, **D**uration (as a distribution, never an average).
-- **USE**, for every resource (CPU, memory, disk, network, connection pools, thread pools, queues): **U**tilization, **S**aturation, **E**rrors. Saturation (queued work) is the most predictive: a resource at 70% utilization with a growing queue is about to fail.
+Request rate, errors, and duration per service ([RED](../observability/metrics.html#the-red-and-use-methods)) show that something is wrong. They do not show whether timeouts, retries, and breakers are containing the problem or feeding it. [Those patterns](resilience-patterns.html) need signals of their own:
 
-In a microservice system, RED tells you *which* service is unhealthy, and USE tells you *which resource* inside it is the bottleneck. For consumers of a message broker, add **consumer lag** (how far the group is behind the head of each partition): a queue that grows faster than it drains is the asynchronous equivalent of rising latency.
+| Record | Why it matters |
+|--------|----------------|
+| Attempts and requests as separate counters | Their ratio is the retry amplification. A rise from 1.0 to 1.1 is a transient error; 3 is a storm. |
+| Errors split by who gave up: callee error, caller timeout, breaker open, shed | They need opposite responses, and a single 5xx count merges them. |
+| Latency as seen by the caller *and* by the callee | If the caller sees 1 s and the callee 20 ms, the time is in a queue or a connection pool between them. |
+| Age of the oldest queued item, not only queue length | Age compares directly with the caller's timeout. Beyond it, the work is wasted. |
+| Work finished after its deadline | The clearest sign of [metastable overload](resilience-patterns.html#metastable-failures): full utilization, no useful output. |
+| Consumer lag in seconds | For asynchronous hops this is the latency; nothing else will report it. |
 
-```promql
-# Rate: requests per second per route
-sum by (route) (rate(http_requests_total[5m]))
+Two properties of percentiles cause errors here. They cannot be averaged across instances (aggregate [histogram buckets](../observability/metrics.html#histogram) instead), and they [amplify with fan-out](testing-distributed-systems.html#tail-latency-amplification): a page that waits for 100 backends sees a backend's p99 on most requests.
 
-# Errors: fraction of requests returning 5xx
-sum by (route) (rate(http_requests_total{status=~"5.."}[5m]))
-  / sum by (route) (rate(http_requests_total[5m]))
+## Error budgets across a dependency chain
 
-# Duration: fleet-wide p99, aggregated from histogram buckets across instances
-histogram_quantile(0.99,
-  sum by (route, le) (rate(http_request_duration_seconds_bucket[5m])))
-```
+A **service level objective** states what "good enough" means: for example, 99.9% of checkout requests succeed within 300 ms over 30 days. The remainder is the **error budget**: 0.1%, equal to 43 minutes of complete failure. Definitions, SLIs, and policy are in [Service Level Objectives](../observability/index.html#service-level-objectives). The distributed-systems question is how budgets combine.
 
-Three details matter more in distributed systems than on a single host:
-
-- **Percentiles do not average.** You cannot average per-instance p99 values to get a fleet p99. Export **histograms** and aggregate the buckets, as the query above does. Prometheus **native histograms** (stable since Prometheus 3.8, enabled per scrape with `scrape_native_histograms`) use exponential buckets chosen automatically, giving much better quantile accuracy in a single series.
-- **Tail latency amplifies with fan-out.** If a request calls 100 backends in parallel and waits for all, and each backend is slow 1% of the time, the request is slow with probability $1 - 0.99^{100} \approx 63\%$. Service-level p99 matters because it becomes the median one level up.
-- **Cardinality is the main cost driver.** Every unique combination of label values is a separate time series. Never use unbounded values (user ID, raw URL, trace ID) as labels; use route templates and status classes, and put high-cardinality detail in traces and logs. See [Cardinality Pitfalls](../observability/metrics.html#cardinality-pitfalls).
-
-## Structured Logs and Correlation
-
-Free-text logs spread across hundreds of pods are close to useless. Two disciplines make them usable: **structure** (emit JSON or another key/value format so the backend can index and filter by field) and **correlation** (stamp every line with the active trace and span IDs so that a log line can be joined to its trace and vice versa).
-
-The filter below adds service identity and the current OTel trace context to every record. It uses `python-json-logger`, whose formatter moved to `pythonjsonlogger.json` in version 3 (the old `pythonjsonlogger.jsonlogger` import is a deprecated shim):
-
-```python
-import logging
-from pythonjsonlogger.json import JsonFormatter
-from opentelemetry import trace
-
-class TraceContextFilter(logging.Filter):
-    """Stamp service identity and the active trace/span IDs on every record."""
-    def __init__(self, service: str, instance: str):
-        super().__init__()
-        self.service, self.instance = service, instance
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        record.service = self.service
-        record.instance = self.instance
-        ctx = trace.get_current_span().get_span_context()
-        if ctx.is_valid:
-            record.trace_id = format(ctx.trace_id, "032x")   # same hex form the trace UI shows
-            record.span_id = format(ctx.span_id, "016x")
-        return True
-
-handler = logging.StreamHandler()
-handler.setFormatter(JsonFormatter("{asctime}{levelname}{name}{message}", style="{"))
-handler.addFilter(TraceContextFilter("order-service", "order-7c9f"))
-logging.basicConfig(level=logging.INFO, handlers=[handler])
-
-log = logging.getLogger("order")
-log.info("order processed", extra={"order_id": "12345"})
-# {"asctime": "...", "levelname": "INFO", "name": "order", "message": "order processed",
-#  "service": "order-service", "instance": "order-7c9f",
-#  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "span_id": "00f067aa0ba902b7",
-#  "order_id": "12345"}
-```
-
-Alternatively, the OTel logging instrumentation or a log bridge can attach trace context and export logs over OTLP through the same Collector pipeline as traces and metrics.
-
-Operational rules at scale:
-
-- Sample or rate-limit high-volume debug and info logs; always keep warnings and errors.
-- Redact secrets and personal data at the source or in the Collector, never downstream.
-- Log structured fields rather than interpolated strings, so the backend can aggregate by field.
-
-Collection pipelines, retention, and PII handling are covered in [Logging](../observability/logging.html).
-
-## SLIs, SLOs, and Error Budgets
-
-Telemetry says what is happening. **Service level objectives** say what "good enough" means, and turn reliability into a quantity that can be managed and traded against feature velocity.
-
-### Definitions
-
-- **SLI (service level indicator)**: a measure of user-visible behaviour, expressed as the ratio of good events to valid events. Example: the fraction of checkout requests that return a non-5xx response in under 300 ms, measured at the load balancer.
+For small failure rates they add. If a request needs all of $n$ services,
 
 $$
-\text{SLI} = \frac{\text{good events}}{\text{valid events}}
+A = \prod_{i=1}^{n} A_i \approx 1 - \sum_{i=1}^{n} (1 - A_i) .
 $$
 
-- **SLO (service level objective)**: a target for an SLI over a window. Example: 99.9% of checkout requests are good over a rolling 28 days. It is an internal goal.
-- **SLA (service level agreement)**: a contractual promise with financial consequences. It is set looser than the SLO, so that missing the SLO is an early warning rather than a breach.
+<figure class="fig">
+<svg viewBox="0 0 720 228" role="img" aria-label="Bars comparing a 43.2 minute error budget with the budgets of three hard dependencies">
+<text class="th" x="142" y="59" text-anchor="end">promised</text>
+<rect class="hot" x="150" y="40" width="319.68" height="28" rx="0"/>
+<text class="t2" x="309.84" y="59" text-anchor="middle">99.9% allows 43.2 min</text>
+<text class="th" x="142" y="107" text-anchor="end">three at 99.95%</text>
+<rect class="w2" x="150" y="88" width="159.84" height="28" rx="0"/>
+<text class="t2" x="229.92" y="107" text-anchor="middle">cart 21.6</text>
+<rect class="w4" x="309.84" y="88" width="159.84" height="28" rx="0"/>
+<text class="t2" x="389.76" y="107" text-anchor="middle">payment 21.6</text>
+<rect class="w5" x="469.68" y="88" width="159.84" height="28" rx="0"/>
+<text class="t2" x="549.6" y="107" text-anchor="middle">processor 21.6</text>
+<text class="th" x="142" y="155" text-anchor="end">three at 99.99%</text>
+<rect class="w2" x="150" y="136" width="31.82" height="28" rx="0"/>
+<text class="t2" x="165.91" y="155" text-anchor="middle"></text>
+<rect class="w4" x="181.82" y="136" width="31.82" height="28" rx="0"/>
+<text class="t2" x="197.73" y="155" text-anchor="middle"></text>
+<rect class="w5" x="213.64" y="136" width="31.82" height="28" rx="0"/>
+<text class="t2" x="229.55" y="155" text-anchor="middle"></text>
+<rect class="box" x="245.46" y="136" width="223.48" height="28" rx="0"/>
+<text class="t2" x="357.2" y="155" text-anchor="middle">30.2 left for the gateway itself</text>
+<path class="s2 dash" d="M469.68 30V176"/>
+<path class="axis" d="M150 184L682.8 184"/>
+<path class="axis" d="M150 184L150 189"/>
+<text class="t2" x="150" y="203" text-anchor="middle">0</text>
+<path class="axis" d="M224 184L224 189"/>
+<text class="t2" x="224" y="203" text-anchor="middle">10</text>
+<path class="axis" d="M298 184L298 189"/>
+<text class="t2" x="298" y="203" text-anchor="middle">20</text>
+<path class="axis" d="M372 184L372 189"/>
+<text class="t2" x="372" y="203" text-anchor="middle">30</text>
+<path class="axis" d="M446 184L446 189"/>
+<text class="t2" x="446" y="203" text-anchor="middle">40</text>
+<path class="axis" d="M520 184L520 189"/>
+<text class="t2" x="520" y="203" text-anchor="middle">50</text>
+<path class="axis" d="M594 184L594 189"/>
+<text class="t2" x="594" y="203" text-anchor="middle">60</text>
+<path class="axis" d="M668 184L668 189"/>
+<text class="t2" x="668" y="203" text-anchor="middle">70</text>
+<text class="t2" x="682.8" y="221" text-anchor="end">minutes of failure in 30 days</text>
+<text class="t2" x="150" y="24">A gateway with three hard dependencies</text>
+<text class="t2" x="477.68" y="58">budget ends here</text>
+</svg>
+<figcaption>Error budgets add along a synchronous chain. Three hard dependencies that each meet 99.95% can use 64.8 minutes between them, so a 99.9% promise can be broken while every team is within its own objective.</figcaption>
+</figure>
 
-Measure SLIs as close to the user as possible (the edge load balancer, gateway, or client), because internal metrics miss failures that happen before a request reaches your service.
+This assumes independent failures. If all three fail together because they share a database, less time is lost in total, but the budget goes in one long outage instead of several short ones. There are three ways out of an over-committed budget:
 
-### The Error Budget
+- **Turn hard dependencies into soft ones.** If the page can render without recommendations, their failures cost nothing. This is usually cheaper than another nine, and it has to be tested, because a soft dependency with a missing timeout is a hard one.
+- **Give each dependency a share of the budget.** To leave the gateway room for its own mistakes, critical dependencies need roughly one more nine than their caller.
+- **Move work behind a queue.** An outage then becomes lag, which has its own, separate objective.
 
-The error budget is the unreliability the SLO permits:
+Retries hide some dependency failures from the user, but only independent, transient ones. They do nothing for the correlated failures that consume most real budgets.
+
+### Burn rate
+
+The **burn rate** is how fast the budget is being spent relative to the pace that would use it up exactly at the end of the window:
 
 $$
-\text{error budget} = 1 - \text{SLO}, \qquad \text{e.g. } 1 - 0.999 = 0.001
+\text{burn rate} = \frac{\text{observed error ratio}}{1 - \text{SLO}} .
 $$
 
-| SLO | Error budget | Allowed full unavailability per 30 days |
-|-----|--------------|-----------------------------------------|
-| 99% | 1% | 7 h 12 min |
-| 99.5% | 0.5% | 3 h 36 min |
-| 99.9% | 0.1% | 43 min 12 s |
-| 99.95% | 0.05% | 21 min 36 s |
-| 99.99% | 0.01% | 4 min 19 s |
-| 99.999% | 0.001% | 26 s |
+<figure class="fig">
+<svg viewBox="0 0 720 276" role="img" aria-label="Remaining error budget against time at burn rates 1, 6 and 14.4">
+<path class="grid" d="M64 230L619 230"/>
+<text class="t2" x="56" y="234" text-anchor="end">0%</text>
+<path class="grid" d="M64 182.5L619 182.5"/>
+<text class="t2" x="56" y="186.5" text-anchor="end">25%</text>
+<path class="grid" d="M64 135L619 135"/>
+<text class="t2" x="56" y="139" text-anchor="end">50%</text>
+<path class="grid" d="M64 87.5L619 87.5"/>
+<text class="t2" x="56" y="91.5" text-anchor="end">75%</text>
+<path class="grid" d="M64 40L619 40"/>
+<text class="t2" x="56" y="44" text-anchor="end">100%</text>
+<text class="t2" x="64" y="248" text-anchor="middle">0</text>
+<text class="t2" x="175" y="248" text-anchor="middle">2</text>
+<text class="t2" x="286" y="248" text-anchor="middle">4</text>
+<text class="t2" x="397" y="248" text-anchor="middle">6</text>
+<text class="t2" x="508" y="248" text-anchor="middle">8</text>
+<text class="t2" x="619" y="248" text-anchor="middle">10</text>
+<path class="s2" d="M64 40L179.625 230"/>
+<path class="s4" d="M64 40L341.5 230"/>
+<path class="s1" d="M64 40L619 103.333"/>
+<path class="axis" d="M64 230L619 230"/>
+<text class="t2" x="341" y="268" text-anchor="middle">days at a constant burn rate</text>
+<text class="t2" x="64" y="20">error budget remaining</text>
+<circle class="f2" cx="66.3125" cy="43.8" r="5"/>
+<circle class="f4" cx="77.875" cy="49.5" r="5"/>
+<circle class="f1" cx="230.5" cy="59" r="5"/>
+<text class="t2" x="172.225" y="207.2">14.4: gone in 50 h</text>
+<text class="t2" x="255.475" y="165.4">6: gone in 5 days</text>
+<text class="t2" x="397" y="68.5">1: lasts exactly 30 days</text>
+<text class="t2" x="210.5" y="45">dots: when each alert fires (2%, 5%, 10% spent)</text>
+</svg>
+<figcaption>Burn rate is the slope. The three alerts fire at almost the same height on this chart but on very different slopes, which is what decides whether to wake someone or open a ticket.</figcaption>
+</figure>
 
-The budget reframes reliability as a resource to spend. While budget remains, the team ships features and takes risks. When it is exhausted, risky changes pause and effort shifts to reliability until it recovers. A service that never spends its budget is probably over-engineered for its SLO, and the unused budget is velocity that was never used.
+The rules and queries for multi-window alerts are in [Burn-rate alerting](../observability/metrics.html#burn-rate-alerting). In a chain, page only on the burn rate of the user-facing objective. The same outage consumes the budget of every caller, and alerting at each level wakes five teams for one fault.
 
-### SLOs Across Dependency Chains
+## Worked example
 
-Availabilities multiply along synchronous chains, so a service cannot be more reliable than the product of its hard dependencies. If a checkout path depends synchronously on four services at 99.95% each, the best achievable availability is about $0.9995^4 \approx 99.8\%$ before counting its own failures. Consequences:
+A shop promises 99.9% successful checkouts over 30 days. The numbers are illustrative.
 
-- **Hard dependencies need tighter SLOs than their callers.** A common rule of thumb is roughly an order of magnitude less unreliability (one extra "nine") for critical dependencies.
-- **Soft dependencies need graceful degradation.** If recommendations are down, show the page without them. Make optional calls asynchronous, cached, or time-boxed so they do not consume the caller's budget.
-- **Retries trade budget for load.** Retrying can hide transient failures from the SLI, but uncoordinated retries across layers multiply load during an incident. Budget retries and apply them at one layer; see [Resilience Patterns](resilience-patterns.html#retries-backoff-and-jitter).
+1. **Alert.** Over the last hour 2% of checkouts failed. The burn rate is $0.02 / 0.001 = 20$: the hour has cost $20/720 = 2.8\%$ of the monthly budget, and the rest would be gone in about a day and a half. This pages.
+2. **Exemplar.** The checkout latency histogram has a new cluster near 3 s. A trace from that cluster shows three sibling `charge` spans of exactly 1 s each. That shape means a 1 s timeout with three attempts.
+3. **Both sides.** The payment service reports a p99 of 40 ms and no errors. Caller and callee disagree, so the time is spent between them. Attempts per request have risen from 1.0 to 2.6.
+4. **Logs.** Filtering on the trace ID finds no log line in payment for the first two attempts: they never reached a handler. The connection pool in front of it is at 100% with a growing wait.
+5. **Cause.** A deploy an hour earlier had halved the pool size. Requests that waited over 1 s for a connection were retried and joined the same queue again.
+6. **Mitigation.** Disable retries on that call first, to stop the amplification; then restore the pool size. In the opposite order, the larger pool first has to work through the storm.
 
-```mermaid
-flowchart LR
-    U["User"] --> GW["Gateway<br/>SLO 99.9%"]
-    GW -->|hard| Cart["Cart<br/>99.95%"]
-    GW -->|hard| Pay["Payment<br/>99.95%"]
-    GW -. "soft, degrade if down" .-> Rec["Recommendations<br/>99%"]
-    Pay -->|hard| PSP["Payment processor<br/>99.95% (external)"]
-```
+No service was slow, and none reported errors. The evidence was in the relation between two services' measurements, which is what the trace ID and matching metrics on both sides of a call are for.
 
-### Burn-Rate Alerting
+## See also
 
-Alerting whenever the SLI dips below the SLO is both noisy (it fires on brief blips) and slow (it tolerates a steady leak that quietly exhausts the budget). The approach in Google's *Site Reliability Workbook* alerts on the **burn rate**, the rate of budget consumption relative to the rate that would use it up exactly at the end of the SLO window:
-
-$$
-\text{burn rate} = \frac{\text{observed error ratio}}{1 - \text{SLO}}, \qquad
-\text{budget consumed} = \text{burn rate} \times \frac{\text{alert window}}{\text{SLO window}}
-$$
-
-A burn rate of 1 spends the budget exactly over the window. A burn rate of 14.4 sustained for 1 hour spends $14.4 \times 1/720 = 2\%$ of a 30-day budget. The workbook's recommended multi-window, multi-burn-rate set for a 30-day SLO:
-
-| Severity | Long window | Short window | Burn rate | Budget consumed when it fires |
-|----------|-------------|--------------|-----------|-------------------------------|
-| Page | 1 h | 5 min | 14.4 | 2% |
-| Page | 6 h | 30 min | 6 | 5% |
-| Ticket | 3 d | 6 h | 1 | 10% |
-
-Each alert requires both windows to exceed the threshold: the long window proves the burn is significant, and the short window proves it is still happening, so the alert resets quickly after recovery. For a 99.9% SLO, the fast-burn page is:
-
-```promql
-(
-  sum(rate(http_requests_total{job="checkout", status=~"5.."}[1h]))
-    / sum(rate(http_requests_total{job="checkout"}[1h]))
-  > (14.4 * 0.001)
-)
-and
-(
-  sum(rate(http_requests_total{job="checkout", status=~"5.."}[5m]))
-    / sum(rate(http_requests_total{job="checkout"}[5m]))
-  > (14.4 * 0.001)
-)
-```
-
-In practice the error ratios are precomputed as Prometheus recording rules, and tools such as Sloth or Pyrra, or the OpenSLO specification, generate the whole rule set from a short SLO definition.
-
-## Putting It Together
-
-A working setup connects everything on this page into one incident loop:
-
-1. **SLIs** are computed from edge **RED metrics**, which see every request.
-2. **Burn-rate alerts** page an engineer when the error budget is at risk.
-3. An **exemplar** on the latency histogram, or a query for error traces, leads from the metric to a representative **trace**, kept by **tail sampling**.
-4. The trace's **critical path** identifies the slow or failing span, even when it sits behind a queue, thanks to **context propagation** through message headers.
-5. The span's `trace_id` joins it to its **structured logs**, which show the exception, and to a **profile**, which shows the hot code.
-6. **USE metrics** and consumer lag confirm whether an exhausted resource or a backlog is the underlying cause.
-
-The shared trace ID and a consistent OpenTelemetry pipeline make this possible. The SLO decides whether it is worth waking someone up.
-
-## See Also
-
-- [Observability](../observability/): the section hub, with dedicated pages on [Metrics](../observability/metrics.html), [Logging](../observability/logging.html), and [Tracing](../observability/tracing.html)
-- [Resilience Patterns](resilience-patterns.html): the mechanisms whose behaviour SLOs and burn rates measure
-- [Microservices & Event-Driven](microservices-and-event-driven.html): the synchronous and asynchronous hops that context propagation must cross
-- [Testing & Chaos Engineering](testing-distributed-systems.html): using telemetry to verify hypotheses during fault injection
-- [Kubernetes](../technology/kubernetes/): where most of these services and Collectors run
-- [CI/CD Pipelines](../technology/ci-cd/): gating rollouts on SLOs and burn rates
+- [Tracing](../observability/tracing.html): OpenTelemetry setup, Collectors, and sampler configuration
+- [Metrics](../observability/metrics.html): histograms, PromQL, and burn-rate alert rules
+- [Resilience Patterns](resilience-patterns.html): the mechanisms these signals watch
+- [Testing & Chaos Engineering](testing-distributed-systems.html): using the same signals as the steady state of an experiment

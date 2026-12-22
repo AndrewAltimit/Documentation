@@ -1,11 +1,11 @@
 ---
 layout: docs
 title: "Distributed Systems: Service Discovery & Configuration"
-description: "How services find healthy instances of each other (registries, DNS, APIs, xDS, Kubernetes) and how configuration changes reach a running fleet without a redeploy."
+description: "How a caller finds a healthy instance of another service, how quickly dead ones disappear, and how configuration reaches a running fleet safely."
 permalink: /docs/distributed-systems/service-discovery.html
 ---
 
-**Service discovery** is how a caller turns a logical service name such as `payments` into the network address of a healthy instance, in a fleet where instances start, stop, and move all the time. **Dynamic configuration** is the closely related problem of changing how running instances behave (timeouts, feature flags, rate limits) without redeploying them. This page covers the service registry, client-side and server-side discovery, DNS versus API-based lookup, the xDS protocol used by service meshes, registration and health checking, load-balancing choices, and how to propagate configuration changes safely.
+**Service discovery** is how a caller turns a logical service name such as `payments` into the network address of a healthy instance, in a fleet where instances start, stop, and move all the time. **Dynamic configuration** is the closely related problem of changing how running instances behave (timeouts, feature flags, rate limits) without redeploying them. Two decisions shape any design, *where* the lookup runs and *how* the caller reads the registry, and one number tells you whether it is any good: how long callers keep picking an instance that is already dead.
 
 ## The Problem
 
@@ -99,9 +99,9 @@ flowchart LR
 
 - **Services and EndpointSlices.** A `Service` selects pods by label. The EndpointSlice controller records each matching pod's IP, port, readiness, and zone in **EndpointSlice** objects. The older `Endpoints` API was deprecated in Kubernetes 1.33 (April 2025). Newer features such as dual-stack networking and traffic distribution exist only in EndpointSlices, so any tooling that reads endpoints should use them.
 - **DNS.** CoreDNS answers `payments.<namespace>.svc.cluster.local` with the Service's stable `ClusterIP`. It also serves SRV records for named ports.
-- **Dataplane.** kube-proxy (iptables, IPVS, or the nftables mode added in recent releases) or an eBPF dataplane such as Cilium translates the virtual `ClusterIP` to a ready pod IP on each node.
+- **Dataplane.** kube-proxy or an eBPF dataplane such as Cilium translates the virtual `ClusterIP` to a ready pod IP on each node. kube-proxy still defaults to iptables on Linux as of Kubernetes 1.38. The nftables mode, stable since 1.33, is the recommended replacement; IPVS mode was deprecated in 1.35 and is due to be off by default in 1.40.
 - **Headless Services** (`clusterIP: None`) skip the virtual IP. DNS returns the pod IPs directly, for client-side load balancing (for example with gRPC) or for stateful sets whose members need stable individual names.
-- **Topology-aware routing.** Setting `spec.trafficDistribution` on a Service prefers nearby endpoints. `PreferSameZone` (the renamed `PreferClose`) and `PreferSameNode` were added in Kubernetes 1.34, and both fall back to more distant endpoints when no local one is ready. Keeping traffic in-zone reduces both latency and cross-zone data-transfer cost.
+- **Topology-aware routing.** Setting `spec.trafficDistribution` on a Service prefers nearby endpoints. `PreferSameZone` (the new name of `PreferClose`) and `PreferSameNode` have been stable since Kubernetes 1.35, and both fall back to more distant endpoints when no local one is ready. Keeping traffic in-zone reduces both latency and cross-zone data-transfer cost.
 
 Across clusters and outside Kubernetes, the same role is filled by the Multi-Cluster Services API (`ServiceExport` and `ServiceImport`), mesh federation, Consul, or cloud registries such as AWS Cloud Map, which ECS Service Connect is built on. [Kubernetes Networking](../technology/kubernetes/fundamentals-networking.html) covers Services, kube-proxy, and Ingress and Gateway API in more depth.
 
@@ -135,7 +135,7 @@ dig @127.0.0.1 -p 8600 payments.service.consul SRV +short
 The advantage is that nothing in the client changes: any process that can resolve a hostname can use it. The cost is **staleness**, because DNS was designed for records that rarely change and caching happens at many layers:
 
 - **Recursive resolvers** (the node-local cache, `systemd-resolved`, `dnsmasq`, NodeLocal DNSCache) respect TTLs, but some enforce a minimum.
-- **The JVM caches lookups itself** for 30 seconds by default (`networkaddress.cache.ttl`), regardless of the record's TTL, and forever if a security manager is installed. glibc does not cache at all unless `nscd` or a local resolver is in use.
+- **The JVM caches lookups itself** for 30 seconds by default (`networkaddress.cache.ttl`), regardless of the record's TTL. Before JDK 24 it cached them forever if a security manager was installed. glibc does not cache at all unless `nscd` or a local resolver is in use.
 - **Connection pools** keep connections to an address open long after its DNS record has changed. This is often the largest source of staleness in practice: long-lived HTTP/2 and gRPC connections never re-resolve unless the client is told to (for example with a maximum connection age on the server).
 
 Consul serves service records with a TTL of 0 by default for this reason. Low TTLs, healthy-only answers, and a bounded connection lifetime reduce staleness, but DNS-based discovery is always somewhat eventual. The newer **SVCB and HTTPS** record types (RFC 9460, 2023) let DNS carry ports, ALPN protocols, and alternative endpoints, which closes some of the gap with SRV for HTTP clients.
@@ -166,7 +166,7 @@ def watch_service(service, consul="http://localhost:8500"):
 
 ### xDS: The Control-Plane Protocol
 
-**xDS** began as Envoy's discovery API and is now the common protocol between service-mesh control planes and their data planes: Envoy, Istio's ztunnel, and proxyless gRPC clients. A control plane (istiod, Consul, Kuma, Google Cloud Service Mesh, or a custom one built with `go-control-plane`) watches the registry and streams configuration to every proxy over one gRPC stream (ADS, the aggregated discovery service):
+**xDS** began as Envoy's discovery API and is now the common protocol between service-mesh control planes and their data planes: Envoy, proxyless gRPC clients and, with resource types of its own, Istio's ztunnel. A control plane (istiod, Consul, Kuma, Google Cloud Service Mesh, or a custom one built with `go-control-plane`) watches the registry and streams configuration to every proxy over one gRPC stream (ADS, the aggregated discovery service):
 
 | Resource | Discovery service | Describes |
 |----------|-------------------|-----------|
@@ -179,7 +179,7 @@ def watch_service(service, consul="http://localhost:8500"):
 ```mermaid
 flowchart LR
     Reg[("Registry<br/>(K8s API, Consul)")] -->|watch| CP["Control plane<br/>(istiod, etc.)"]
-    CP -->|ADS stream:<br/>LDS, RDS, CDS, EDS, SDS| E1["Envoy / ztunnel"]
+    CP -->|ADS stream:<br/>LDS, RDS, CDS, EDS, SDS| E1["Envoy"]
     CP -->|ADS stream| G1["Proxyless gRPC<br/>client"]
     E1 -->|traffic| Svc["Service instances"]
     G1 -->|traffic| Svc
@@ -248,7 +248,57 @@ class ConsulRegistration:
 
 ## Health-Checking Integration
 
-Registration adds instances. Health checking removes the ones that can no longer serve. Discovery without health checking is harmful, because it keeps sending traffic to instances that drop or refuse it.
+Registration adds instances. Health checking removes the ones that can no longer serve. Discovery without health checking is harmful, because it keeps sending traffic to instances that drop or refuse it. How long that lasts is the detection time plus every cache between the registry and the caller:
+
+<figure class="fig">
+<svg viewBox="0 0 740 290" role="img" aria-label="Worst-case time during which callers still pick a dead instance, for five detection paths, to scale in seconds.">
+  <path class="grid" d="M300 24L300 246"/>
+  <text class="t2" x="300" y="262" text-anchor="middle">0</text>
+  <path class="grid" d="M352.5 24L352.5 246"/>
+  <text class="t2" x="352.5" y="262" text-anchor="middle">10</text>
+  <path class="grid" d="M405 24L405 246"/>
+  <text class="t2" x="405" y="262" text-anchor="middle">20</text>
+  <path class="grid" d="M457.5 24L457.5 246"/>
+  <text class="t2" x="457.5" y="262" text-anchor="middle">30</text>
+  <path class="grid" d="M510 24L510 246"/>
+  <text class="t2" x="510" y="262" text-anchor="middle">40</text>
+  <path class="grid" d="M562.5 24L562.5 246"/>
+  <text class="t2" x="562.5" y="262" text-anchor="middle">50</text>
+  <path class="grid" d="M615 24L615 246"/>
+  <text class="t2" x="615" y="262" text-anchor="middle">60</text>
+  <path class="grid" d="M667.5 24L667.5 246"/>
+  <text class="t2" x="667.5" y="262" text-anchor="middle">70</text>
+  <path class="grid" d="M720 24L720 246"/>
+  <text class="t2" x="720" y="262" text-anchor="middle">80</text>
+  <text class="t2" x="510" y="282" text-anchor="middle">seconds after the crash (worst case)</text>
+  <text x="290" y="45" text-anchor="end">Outlier detection in the proxy</text>
+  <text class="t2" x="290" y="62" text-anchor="end">5 failed requests</text>
+  <circle class="f3" cx="300" cy="48" r="6"/>
+  <text class="t2" x="307.875" y="52">as soon as traffic fails</text>
+  <text x="290" y="88" text-anchor="end">Consul TTL check, API watch</text>
+  <text class="t2" x="290" y="105" text-anchor="end">TTL 15 s</text>
+  <rect class="w1" x="300" y="78" width="78.75" height="26" rx="2"/>
+  <text class="t2" x="384.75" y="96">15 s</text>
+  <text x="290" y="131" text-anchor="end">Readiness probe, Service IP</text>
+  <text class="t2" x="290" y="148" text-anchor="end">5 s × 3, 1 s timeout</text>
+  <rect class="w1" x="300" y="121" width="84" height="26" rx="2"/>
+  <text class="t2" x="390" y="139">16 s</text>
+  <text x="290" y="174" text-anchor="end">Same, headless Service + JVM client</text>
+  <text class="t2" x="290" y="191" text-anchor="end">+ 30 s DNS TTL, + 30 s JVM cache</text>
+  <rect class="w1" x="300" y="164" width="84" height="26" rx="2"/>
+  <rect class="w4" x="384" y="164" width="157.5" height="26" rx="2"/>
+  <rect class="w2" x="541.5" y="164" width="157.5" height="26" rx="2"/>
+  <text x="290" y="217" text-anchor="end">Whole node loses power</text>
+  <text class="t2" x="290" y="234" text-anchor="end">lease grace period 50 s</text>
+  <rect class="w1" x="300" y="207" width="262.5" height="26" rx="2"/>
+  <text class="t2" x="568.5" y="225">50 s</text>
+  <text class="t2" x="342" y="182" text-anchor="middle">probe</text>
+  <text class="t2" x="462.75" y="182" text-anchor="middle">resolver</text>
+  <text class="t2" x="620.25" y="182" text-anchor="middle">JVM</text>
+  <text class="t2" x="704" y="182">76 s</text>
+</svg>
+<figcaption>Detection time plus every cache on the way, using the settings on this page and ignoring sub-second propagation. The rows describe a crash in which the process or node stops answering; a clean shutdown that deregisters first skips the detection part.</figcaption>
+</figure>
 
 | Mechanism | How it works | Detects | Misses |
 |-----------|-------------|---------|--------|
@@ -294,14 +344,86 @@ Health signals are noisy, so use thresholds: a `failureThreshold` so one lost pr
 
 ## Load Balancing After Discovery
 
-Discovery produces a set of instances. The load-balancing policy chooses one per request (or per connection) and has a large effect on tail latency.
+Discovery produces a set of instances. The load-balancing policy chooses one per request (or per connection) and has a large effect on tail latency. The cheapest improvement available is to look at two random instances instead of one:
+
+<figure class="fig">
+<svg viewBox="0 0 720 320" role="img" aria-label="Fraction of servers with at least k requests at 90 percent load, random choice against two choices.">
+  <path class="grid" d="M70 30L690 30"/>
+  <text class="t2" x="62" y="34" text-anchor="end">100%</text>
+  <path class="grid" d="M70 76.4L690 76.4"/>
+  <text class="t2" x="62" y="80.4" text-anchor="end">10%</text>
+  <path class="grid" d="M70 122.8L690 122.8"/>
+  <text class="t2" x="62" y="126.8" text-anchor="end">1%</text>
+  <path class="grid" d="M70 169.2L690 169.2"/>
+  <text class="t2" x="62" y="173.2" text-anchor="end">0.1%</text>
+  <path class="grid" d="M70 215.6L690 215.6"/>
+  <text class="t2" x="62" y="219.6" text-anchor="end">0.01%</text>
+  <path class="grid" d="M70 262L690 262"/>
+  <text class="t2" x="62" y="266" text-anchor="end">0.001%</text>
+  <text class="t2" x="70" y="280" text-anchor="middle">0</text>
+  <text class="t2" x="173.333" y="280" text-anchor="middle">5</text>
+  <text class="t2" x="276.667" y="280" text-anchor="middle">10</text>
+  <text class="t2" x="380" y="280" text-anchor="middle">15</text>
+  <text class="t2" x="483.333" y="280" text-anchor="middle">20</text>
+  <text class="t2" x="586.667" y="280" text-anchor="middle">25</text>
+  <text class="t2" x="690" y="280" text-anchor="middle">30</text>
+  <path class="axis" d="M70 262L690 262"/>
+  <text class="t2" x="380" y="304" text-anchor="middle">k, requests at a server (waiting or in service)</text>
+  <text class="t2" x="10" y="16">servers with at least k requests</text>
+  <path class="s2" d="M70.0 30.0L90.7 32.1L111.3 34.2L132.0 36.4L152.7 38.5L173.3 40.6L194.0 42.7L214.7 44.9L235.3 47.0L256.0 49.1L276.7 51.2L297.3 53.4L318.0 55.5L338.7 57.6L359.3 59.7L380.0 61.8L400.7 64.0L421.3 66.1L442.0 68.2L462.7 70.3L483.3 72.5L504.0 74.6L524.7 76.7L545.3 78.8L566.0 81.0L586.7 83.1L607.3 85.2L628.0 87.3L648.7 89.4L669.3 91.6L690.0 93.7"/>
+  <circle class="f2" cx="70" cy="30" r="3.5"/>
+  <circle class="f2" cx="90.6667" cy="32.1231" r="3.5"/>
+  <circle class="f2" cx="111.333" cy="34.2463" r="3.5"/>
+  <circle class="f2" cx="132" cy="36.3694" r="3.5"/>
+  <circle class="f2" cx="152.667" cy="38.4926" r="3.5"/>
+  <circle class="f2" cx="173.333" cy="40.6157" r="3.5"/>
+  <circle class="f2" cx="194" cy="42.7389" r="3.5"/>
+  <circle class="f2" cx="214.667" cy="44.862" r="3.5"/>
+  <circle class="f2" cx="235.333" cy="46.9852" r="3.5"/>
+  <circle class="f2" cx="256" cy="49.1083" r="3.5"/>
+  <circle class="f2" cx="276.667" cy="51.2315" r="3.5"/>
+  <circle class="f2" cx="297.333" cy="53.3546" r="3.5"/>
+  <circle class="f2" cx="318" cy="55.4778" r="3.5"/>
+  <circle class="f2" cx="338.667" cy="57.6009" r="3.5"/>
+  <circle class="f2" cx="359.333" cy="59.7241" r="3.5"/>
+  <circle class="f2" cx="380" cy="61.8472" r="3.5"/>
+  <circle class="f2" cx="400.667" cy="63.9704" r="3.5"/>
+  <circle class="f2" cx="421.333" cy="66.0935" r="3.5"/>
+  <circle class="f2" cx="442" cy="68.2167" r="3.5"/>
+  <circle class="f2" cx="462.667" cy="70.3398" r="3.5"/>
+  <circle class="f2" cx="483.333" cy="72.463" r="3.5"/>
+  <circle class="f2" cx="504" cy="74.5861" r="3.5"/>
+  <circle class="f2" cx="524.667" cy="76.7092" r="3.5"/>
+  <circle class="f2" cx="545.333" cy="78.8324" r="3.5"/>
+  <circle class="f2" cx="566" cy="80.9555" r="3.5"/>
+  <circle class="f2" cx="586.667" cy="83.0787" r="3.5"/>
+  <circle class="f2" cx="607.333" cy="85.2018" r="3.5"/>
+  <circle class="f2" cx="628" cy="87.325" r="3.5"/>
+  <circle class="f2" cx="648.667" cy="89.4481" r="3.5"/>
+  <circle class="f2" cx="669.333" cy="91.5713" r="3.5"/>
+  <circle class="f2" cx="690" cy="93.6944" r="3.5"/>
+  <path class="s1" d="M70.0 30.0L90.7 32.1L111.3 36.4L132.0 44.9L152.7 61.8L173.3 95.8L194.0 163.8"/>
+  <circle class="f1" cx="70" cy="30" r="3.5"/>
+  <circle class="f1" cx="90.6667" cy="32.1231" r="3.5"/>
+  <circle class="f1" cx="111.333" cy="36.3694" r="3.5"/>
+  <circle class="f1" cx="132" cy="44.862" r="3.5"/>
+  <circle class="f1" cx="152.667" cy="61.8472" r="3.5"/>
+  <circle class="f1" cx="173.333" cy="95.8176" r="3.5"/>
+  <circle class="f1" cx="194" cy="163.758" r="3.5"/>
+  <text class="th" x="421.333" y="52.0935">one random server</text>
+  <text class="th" x="206" y="168.759">shorter of two random queues</text>
+</svg>
+<figcaption>Servers at 90% load with random arrivals and service times, in the limit of many servers. With random choice the fraction holding at least <em>k</em> requests is 0.9<sup><em>k</em></sup>; with two choices it is 0.9<sup>2<sup><em>k</em></sup>−1</sup> (Vvedenskaya et al., 1996; Mitzenmacher, 1996). The mean number of requests per server falls from 9 to 2.4.</figcaption>
+</figure>
+
+Two choices remove most of the queueing, and unlike "always pick the least loaded" they do not stampede: many clients with the same slightly stale view would all send to the same instance.
 
 | Policy | How it chooses | Good for |
 |--------|---------------|----------|
 | Round robin | Rotates through the instances | Uniform instances and request costs |
 | Weighted round robin | Rotation proportional to weights, which may come from server-reported load | Mixed instance sizes; gradual traffic shifts |
 | Least request / power of two choices (P2C) | Picks two instances at random and sends to the one with fewer outstanding requests | Variable request costs; Envoy's and Linkerd's usual choice |
-| Ring hash / Maglev | Consistent hashing on a request key | Cache affinity and sticky sessions with minimal reshuffling when instances change |
+| Ring hash / Maglev | [Consistent hashing](replication-strategies.html#which-nodes-hold-a-key) on a request key | Cache affinity and sticky sessions with minimal reshuffling when instances change |
 | Zone-aware / locality | Prefers the caller's zone, spills over when it is unhealthy or overloaded | Lower latency and cross-zone cost |
 
 gRPC deserves a specific note. HTTP/2 multiplexes every request over one long-lived connection, so a connection-level (L4) load balancer such as a plain `ClusterIP` pins each client to one backend. Use request-level balancing: a gRPC client with a headless Service and the `round_robin` policy (the default policy, `pick_first`, uses a single connection), an L7 proxy or mesh, or proxyless gRPC with xDS.
@@ -332,7 +454,7 @@ sequenceDiagram
 
 ```python
 # Watch a JSON config document in Consul KV; validate before swapping in.
-import base64, json, logging, threading
+import base64, json, logging, threading, time
 import requests
 
 log = logging.getLogger(__name__)
@@ -349,8 +471,11 @@ class DynamicConfig:
             try:
                 r = requests.get(f"{self.consul}/v1/kv/{self.key}",
                                  params={"index": index, "wait": "55s"}, timeout=65)
-                index = int(r.headers.get("X-Consul-Index", 0))
-                if r.status_code != 200:
+                if r.status_code != 404:                  # 404: key not created yet, keep waiting
+                    r.raise_for_status()
+                new_index = int(r.headers["X-Consul-Index"])
+                index = new_index if new_index >= index else 0
+                if r.status_code == 404:
                     continue
                 entry = r.json()[0]
                 candidate = json.loads(base64.b64decode(entry["Value"]))
@@ -358,6 +483,7 @@ class DynamicConfig:
                 self.current, self.version = candidate, entry["ModifyIndex"]  # atomic rebind
             except Exception as exc:
                 log.warning("config %s rejected or unavailable: %s", self.key, exc)  # keep last known good
+                time.sleep(1)                             # do not spin while Consul is down
 
     def get(self, name, default=None):
         return self.current.get(name, default)
@@ -377,37 +503,13 @@ Pushing configuration to a whole fleet at once is a deployment without a deploym
 
 Feature-flag platforms (LaunchDarkly, Unleash, Flagsmith, flagd) add targeting, percentage rollouts, and audit logs on top of this basic watch mechanism. **OpenFeature**, a CNCF incubating project, standardizes the SDK API so application code is not tied to one vendor.
 
-## Putting It Together
+## One Problem Seen Twice
 
-```mermaid
-flowchart TD
-    subgraph Store["Registry and config store (CP, Raft)"]
-        Catalog[("Service catalog<br/>and health")]
-        Config[("Config and flags")]
-    end
-    Sched["Scheduler<br/>(third-party registration)"] --> Catalog
-    Probes["Probes, gossip,<br/>outlier detection"] -->|remove unhealthy| Catalog
-    Catalog -->|watch| CP["DNS / xDS control plane"]
-    CP --> Proxy["Proxy, mesh, or<br/>gRPC client"]
-    Proxy -->|load-balanced call| Svc["Healthy instances"]
-    Ops["Operator / CD"] -->|CAS write| Config
-    Config -->|watch, validate, swap| Svc
-```
+Service discovery and dynamic configuration are the same problem seen twice: delivering a small, frequently changing piece of authoritative state (an address set or a config value) from a consistent store to a large fleet of consumers, quickly, while tolerating the store being briefly unreachable. The same three habits serve both. Watch instead of polling, keep the last known good copy, and never let the store be a dependency of the request path.
 
-1. A **registry** (the Kubernetes API, Consul, or etcd) holds membership and configuration, kept consistent by Raft.
-2. Instances enter it through **registration**, almost always done by the scheduler today.
-3. **Health checks** (readiness probes, gossip, passive outlier detection) keep only instances that can serve in the registry.
-4. Callers **discover** instances through DNS, which works everywhere, or through watches and xDS, which are faster and carry more data, and choose one with a **load-balancing** policy suited to the traffic.
-5. **Dynamic configuration** uses the same watch mechanism, protected by compare-and-set writes, validation, and staged rollout.
+## See also
 
-Service discovery and dynamic configuration are the same problem seen twice: delivering a small, frequently changing piece of authoritative state (an address set or a config value) from a consistent store to a large fleet of consumers, quickly, while tolerating the store being briefly unreachable.
-
-## See Also
-
-- [Distributed Systems Hub](./#why-distributed-systems-are-hard): why dynamic topology is one of the fallacies of distributed computing
-- [Consensus and Coordination](consensus-and-coordination.html): the Raft consensus behind CP registries, and CAP
-- [Failure Detection](failure-detection.html): heartbeats, phi-accrual detection, and SWIM gossip as used by Consul
-- [Resilience Patterns](resilience-patterns.html): health-probe design, timeouts, retries, and circuit breakers
-- [Microservices and Event-Driven Architecture](microservices-and-event-driven.html#service-mesh): API gateways and service meshes
-- [Kubernetes Networking](../technology/kubernetes/fundamentals-networking.html): Services, EndpointSlices, DNS, and Ingress
-- [Networking](../technology/networking/): DNS and resolver caching behavior
+- [Failure Detection & Gossip](failure-detection.html): heartbeats, phi-accrual detection, and the SWIM protocol Consul uses
+- [Resilience Patterns](resilience-patterns.html): probe design, timeouts, retries and circuit breakers
+- [Microservices](microservices-and-event-driven.html#service-mesh): API gateways and service meshes
+- [Kubernetes Networking](../technology/kubernetes/fundamentals-networking.html): Services, EndpointSlices, DNS and Ingress

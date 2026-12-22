@@ -1,249 +1,282 @@
 ---
 layout: docs
-title: "Cybersecurity: Foundations, Operations & Research"
-description: "The formal foundations of security — security games, reductions, and universal composability — and the research frontiers reshaping it: secure multi-party computation, differential privacy, blockchain, the quantum threat, and AI."
+title: "Cybersecurity: Foundations & Research"
+description: "What a security proof does and does not promise, how proofs compose, and where the research is moving: multi-party computation, verified code, transparency logs and AI."
 permalink: /docs/technology/cybersecurity/operations-and-response.html
 ---
 
-# Foundations, Operations & Research
+"Is it secure?" has no answer until you say what an attacker may do and what counts as a win. This page explains how cryptographers make the question precise, how to read the resulting theorems as an engineer (including the numbers in them), and how proofs about parts become proofs about systems. The second half covers research that has reached production: computing on data nobody reveals, machine-checked implementations, public logs that replace trust, and AI on both sides. The full mathematical treatment is in [Advanced Cryptography](../../advanced/cryptography/).
 
-Security has a rigorous side and a practical side. This page covers the **formal foundations** — how cryptographers prove a scheme is secure and how those proofs compose into larger systems — and the **research frontiers** reshaping both attack and defense, from secure multi-party computation and differential privacy to the quantum threat and AI on both sides of the fight. It also serves as the **hub** for the operational disciplines that grew out of this material: incident response, security operations, and compliance and governance now each have their own dedicated page, linked below.
-
-## The Operations Disciplines
-
-The day-to-day practice of running security used to live on this page. It has been split into three focused guides, each covering one discipline end to end. Start here when you need the practical playbooks.
-
-| Guide | What it covers |
-|-------|----------------|
-| [Incident Response & Forensics](incident-response.html) | The IR lifecycle (NIST SP 800-61 / SANS PICERL), the first critical minutes after detection, digital forensics, chain of custody, blameless post-mortems, and MTTD/MTTR metrics |
-| [Security Operations](security-operations.html) | Building and running a SOC: SIEM log pipelines, detection engineering with MITRE ATT&CK, continuous monitoring, threat hunting, and offensive validation via pentests and red/blue/purple teaming |
-| [Compliance & Governance](compliance-and-governance.html) | Turning security into a program: GDPR and PCI DSS, SOC 2 and ISO 27001 attestation, risk assessment, the human firewall, and the KPIs and maturity models that prove it works |
+This page once also covered day-to-day operations. Those now have their own guides: [Security Operations](security-operations.html), [Incident Response & Forensics](incident-response.html) and [Compliance & Governance](compliance-and-governance.html).
 
 ## Formal Security: Proving Systems Safe
 
-How do we know our security measures actually work? This is where formal security models come in—mathematical frameworks that prove security properties. Rather than testing a scheme against the attacks we happen to think of, a security proof establishes a guarantee against *every* attacker in a defined class, reducing the security of the scheme to a problem we believe is hard (like factoring or computing discrete logarithms). The two cornerstones are the **security game**, which defines what "secure" means for a single primitive, and the **composability** frameworks, which let us reason about whole systems built from many primitives.
-
 ### Security Games: Defining What "Secure" Means
 
-A security definition is an *experiment* (a "game") played between a **challenger** and an **adversary** $\mathcal{A}$. The challenger sets up the scheme and answers the adversary's queries; the adversary tries to break some property. The scheme is secure if no efficient adversary can win the game with probability meaningfully better than guessing. The canonical example is **IND-CPA** (indistinguishability under chosen-plaintext attack): an encryption scheme is IND-CPA secure if an adversary, given the encryption of one of two messages *it chose itself*, cannot tell which message was encrypted.
+A definition is a game between a **challenger**, who runs the scheme, and an **adversary**, who is any efficient program at all. For encryption the standard game is **IND-CPA**, indistinguishability under chosen-plaintext attack:
+
+1. The challenger picks a random key.
+2. The adversary may ask for encryptions of any messages it likes.
+3. It submits two messages of equal length, $m_0$ and $m_1$. The challenger flips a coin $b$ and returns an encryption of $m_b$.
+4. After more queries if it wants them, the adversary guesses $b$.
+
+Guessing blindly wins half the time, so what counts is the **advantage**, the distance from a coin flip:
+
+$$
+\mathrm{Adv}(\mathcal{A}) = \left\lvert \Pr[\text{guess} = b] - \tfrac{1}{2} \right\rvert
+$$
+
+The game looks generous to the attacker, and that is the point. If an adversary who chose both messages cannot tell them apart, then a real eavesdropper who knows less cannot learn even one bit about either.
+
+**Worked example: ECB fails in one move.** Submit $m_0$ = two identical blocks and $m_1$ = two different blocks. ECB encrypts equal blocks to equal blocks, so look at whether the two halves of the ciphertext match. This wins every time, for an advantage of $\tfrac12$, the maximum, without touching AES.
 
 ```python
-# IND-CPA Game (Indistinguishability under Chosen Plaintext Attack)
-def ind_cpa_game(encryption_scheme, adversary):
-    # 1. Generate keys
-    public_key, private_key = encryption_scheme.generate_keys()
+import os, secrets
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-    # 2. Adversary can encrypt anything they want
-    # (simulating real-world where attacker can trigger encryptions)
+def encrypt(key, msg, mode):
+    m = modes.ECB() if mode == "ECB" else modes.CTR(os.urandom(16))
+    enc = Cipher(algorithms.AES(key), m).encryptor()
+    return enc.update(msg) + enc.finalize()
 
-    # 3. Adversary chooses two messages
-    m0, m1 = adversary.choose_messages(public_key)
-
-    # 4. We randomly encrypt one of them
-    b = random.choice([0, 1])
-    ciphertext = encryption_scheme.encrypt(public_key, [m0, m1][b])
-
-    # 5. Adversary tries to guess which one
-    guess = adversary.guess(ciphertext)
-
-    # 6. Adversary wins if they guess correctly
+def play(mode):
+    key, b = os.urandom(16), secrets.randbelow(2)
+    m0, m1 = b"A" * 32, b"A" * 16 + b"B" * 16          # chosen by the adversary
+    c = encrypt(key, [m0, m1][b], mode)
+    guess = 0 if c[:16] == c[16:32] else 1             # the whole attack
     return guess == b
 
-# Secure if: Pr[adversary wins] ≈ 1/2 (random guessing)
-# If adversary can win significantly more than 50%, encryption is broken!
+for mode in ("ECB", "CTR"):
+    wins = sum(play(mode) for _ in range(10_000))
+    print(mode, wins / 10_000)                         # ECB 1.0, CTR about 0.5
 ```
 
-The security goal is captured by the adversary's **advantage** — how much better than a coin flip it does:
+The same template defines the other goals. Only the attacker's powers and the winning condition change:
+
+| Notion | The adversary may | It wins by |
+|--------|-------------------|------------|
+| IND-CPA | encrypt anything | telling two encryptions apart |
+| IND-CCA2 | also decrypt anything except the challenge | the same; this models servers that react to bad ciphertexts |
+| EUF-CMA | obtain signatures or tags on chosen messages | producing a valid one on any new message |
+| PRF security | query a box | telling the keyed function from a truly random one |
+
+Padding-oracle attacks are what the gap between the first two rows looks like in practice: CBC with random IVs is IND-CPA secure, but a server that answers "bad padding" hands the attacker a piece of the decryption oracle.
+
+### Reductions and what they cost
+
+A proof does not show that breaking the scheme is impossible. It shows a **reduction**: any program that breaks the scheme can be turned into a program that solves a problem we believe is hard, such as distinguishing AES from a random permutation. The theorem comes with an inequality, and the inequality is what an engineer should read. For CBC encryption of $q$ blocks with an $n$-bit block cipher it is roughly
 
 $$
-\mathrm{Adv}^{\mathrm{IND\text{-}CPA}}_{\mathcal{A}} = \left\lvert \Pr[\text{guess} = b] - \tfrac{1}{2} \right\rvert
+\mathrm{Adv}_{\text{CBC}} \;\le\; \mathrm{Adv}_{\text{cipher}} + \frac{q^2}{2^{\,n}} .
 $$
 
-A scheme is IND-CPA secure if this advantage is **negligible** for every probabilistic polynomial-time adversary — that is, it shrinks faster than the inverse of any polynomial in the security parameter $\lambda$ (the key length). Formally, a function $\nu(\lambda)$ is negligible if for every constant $c$ there is an $N$ such that $\nu(\lambda) < \lambda^{-c}$ for all $\lambda > N$:
+The first term is about AES. The second is a birthday bound that no key length improves: after about $2^{n/2}$ blocks, two ciphertext blocks are likely to match.
 
-$$
-\forall c > 0 \ \ \exists N \ \ \forall \lambda > N: \ \nu(\lambda) < \lambda^{-c}
-$$
+<figure class="fig">
+<svg viewBox="0 0 720 300" role="img" aria-label="Log-log plot of the probability of a block collision against data encrypted under one key, for 64-bit and 128-bit block ciphers">
+  <path class="grid" d="M70 30V250"/>
+  <text class="t2" x="70" y="270" text-anchor="middle">1 MiB</text>
+  <path class="grid" d="M190 30V250"/>
+  <text class="t2" x="190" y="270" text-anchor="middle">1 GiB</text>
+  <path class="grid" d="M310 30V250"/>
+  <text class="t2" x="310" y="270" text-anchor="middle">1 TiB</text>
+  <path class="grid" d="M430 30V250"/>
+  <text class="t2" x="430" y="270" text-anchor="middle">1 PiB</text>
+  <path class="grid" d="M550 30V250"/>
+  <text class="t2" x="550" y="270" text-anchor="middle">1 EiB</text>
+  <path class="grid" d="M670 30V250"/>
+  <text class="t2" x="670" y="270" text-anchor="middle">1 ZiB</text>
+  <path class="grid" d="M70 30H670"/>
+  <text class="t2" x="64" y="34" text-anchor="end">1</text>
+  <path class="grid" d="M70 85H670"/>
+  <text class="t2" x="64" y="89" text-anchor="end">0.001</text>
+  <path class="grid" d="M70 140H670"/>
+  <text class="t2" x="64" y="144" text-anchor="end">10⁻⁶</text>
+  <path class="grid" d="M70 195H670"/>
+  <text class="t2" x="64" y="199" text-anchor="end">10⁻⁹</text>
+  <path class="grid" d="M70 250H670"/>
+  <text class="t2" x="64" y="254" text-anchor="end">10⁻¹²</text>
+  <path class="s2" d="M70.0 201.1L73.0 198.3L76.0 195.6L79.0 192.8L82.0 190.0L85.0 187.3L88.0 184.5L91.0 181.8L94.0 179.0L97.0 176.3L100.0 173.5L103.0 170.7L106.0 168.0L109.0 165.2L112.0 162.5L115.0 159.7L118.0 156.9L121.0 154.2L124.0 151.4L127.0 148.7L130.0 145.9L133.0 143.1L136.0 140.4L139.0 137.6L142.0 134.9L145.0 132.1L148.0 129.3L151.0 126.6L154.0 123.8L157.0 121.1L160.0 118.3L163.0 115.5L166.0 112.8L169.0 110.0L172.0 107.3L175.0 104.5L178.0 101.7L181.0 99.0L184.0 96.2L187.0 93.5L190.0 90.7L193.0 88.0L196.0 85.2L199.0 82.4L202.0 79.7L205.0 76.9L208.0 74.2L211.0 71.4L214.0 68.7L217.0 65.9L220.0 63.2L223.0 60.4L226.0 57.7L229.0 55.0L232.0 52.3L235.0 49.7L238.0 47.0L241.0 44.5L244.0 42.0L247.0 39.6L250.0 37.4L253.0 35.4L256.0 33.7L259.0 32.2L262.0 31.2L265.0 30.5L268.0 30.1L271.0 30.0L274.0 30.0L277.0 30.0L280.0 30.0L283.0 30.0L286.0 30.0L289.0 30.0L292.0 30.0L295.0 30.0L298.0 30.0L301.0 30.0L304.0 30.0L307.0 30.0L310.0 30.0L313.0 30.0L316.0 30.0L319.0 30.0L322.0 30.0L325.0 30.0L328.0 30.0L331.0 30.0L334.0 30.0L337.0 30.0L340.0 30.0L343.0 30.0L346.0 30.0L349.0 30.0L352.0 30.0L355.0 30.0L358.0 30.0L361.0 30.0L364.0 30.0L367.0 30.0L370.0 30.0L373.0 30.0L376.0 30.0L379.0 30.0L382.0 30.0L385.0 30.0L388.0 30.0L391.0 30.0L394.0 30.0L397.0 30.0L400.0 30.0L403.0 30.0L406.0 30.0L409.0 30.0L412.0 30.0L415.0 30.0L418.0 30.0L421.0 30.0L424.0 30.0L427.0 30.0L430.0 30.0L433.0 30.0L436.0 30.0L439.0 30.0L442.0 30.0L445.0 30.0L448.0 30.0L451.0 30.0L454.0 30.0L457.0 30.0L460.0 30.0L463.0 30.0L466.0 30.0L469.0 30.0L472.0 30.0L475.0 30.0L478.0 30.0L481.0 30.0L484.0 30.0L487.0 30.0L490.0 30.0L493.0 30.0L496.0 30.0L499.0 30.0L502.0 30.0L505.0 30.0L508.0 30.0L511.0 30.0L514.0 30.0L517.0 30.0L520.0 30.0L523.0 30.0L526.0 30.0L529.0 30.0L532.0 30.0L535.0 30.0L538.0 30.0L541.0 30.0L544.0 30.0L547.0 30.0L550.0 30.0L553.0 30.0L556.0 30.0L559.0 30.0L562.0 30.0L565.0 30.0L568.0 30.0L571.0 30.0L574.0 30.0L577.0 30.0L580.0 30.0L583.0 30.0L586.0 30.0L589.0 30.0L592.0 30.0L595.0 30.0L598.0 30.0L601.0 30.0L604.0 30.0L607.0 30.0L610.0 30.0L613.0 30.0L616.0 30.0L619.0 30.0L622.0 30.0L625.0 30.0L628.0 30.0L631.0 30.0L634.0 30.0L637.0 30.0L640.0 30.0L643.0 30.0L646.0 30.0L649.0 30.0L652.0 30.0L655.0 30.0L658.0 30.0L661.0 30.0L664.0 30.0L667.0 30.0L670.0 30.0"/>
+  <path class="s1" d="M415.0 248.0L418.0 245.2L421.0 242.5L424.0 239.7L427.0 237.0L430.0 234.2L433.0 231.4L436.0 228.7L439.0 225.9L442.0 223.2L445.0 220.4L448.0 217.6L451.0 214.9L454.0 212.1L457.0 209.4L460.0 206.6L463.0 203.8L466.0 201.1L469.0 198.3L472.0 195.6L475.0 192.8L478.0 190.0L481.0 187.3L484.0 184.5L487.0 181.8L490.0 179.0L493.0 176.3L496.0 173.5L499.0 170.7L502.0 168.0L505.0 165.2L508.0 162.5L511.0 159.7L514.0 156.9L517.0 154.2L520.0 151.4L523.0 148.7L526.0 145.9L529.0 143.1L532.0 140.4L535.0 137.6L538.0 134.9L541.0 132.1L544.0 129.3L547.0 126.6L550.0 123.8L553.0 121.1L556.0 118.3L559.0 115.5L562.0 112.8L565.0 110.0L568.0 107.3L571.0 104.5L574.0 101.7L577.0 99.0L580.0 96.2L583.0 93.5L586.0 90.7L589.0 88.0L592.0 85.2L595.0 82.4L598.0 79.7L601.0 76.9L604.0 74.2L607.0 71.4L610.0 68.7L613.0 65.9L616.0 63.2L619.0 60.4L622.0 57.7L625.0 55.0L628.0 52.3L631.0 49.7L634.0 47.0L637.0 44.5L640.0 42.0L643.0 39.6L646.0 37.4L649.0 35.4L652.0 33.7L655.0 32.2L658.0 31.2L661.0 30.5L664.0 30.1L667.0 30.0L670.0 30.0"/>
+  <circle class="f2" cx="250" cy="37.4266" r="5"/>
+  <text x="262" y="59.4266">32 GiB: 39%</text>
+  <text class="th" x="114" y="92" text-anchor="middle">64-bit blocks</text>
+  <text class="t2" x="114" y="110" text-anchor="middle">(3DES, Blowfish)</text>
+  <text class="th" x="478" y="130" text-anchor="end">128-bit blocks</text>
+  <text class="t2" x="478" y="148" text-anchor="end">(AES)</text>
+  <text class="t2" x="370" y="292" text-anchor="middle">data encrypted under one key</text>
+  <text class="t2" x="70" y="18">probability that two ciphertext blocks collide</text>
+</svg>
+<figcaption>The birthday term of the CBC security bound, computed for both block sizes. A collision reveals the XOR of two plaintext blocks. The proof predicted the failure of 64-bit ciphers long before the Sweet32 attack (2016) demonstrated it on HTTPS.</figcaption>
+</figure>
 
-This "negligible advantage against any efficient adversary" template generalizes far beyond encryption. The same structure defines:
+For a 64-bit cipher, 32 GiB under one key already gives a 39% chance. For AES the same probability needs hundreds of exbibytes. This is why protocols limit how much data one key may protect, and why "the proof is asymptotic" is a reason to look up the concrete bound.
 
-- **IND-CCA** — like IND-CPA but the adversary also gets a *decryption oracle* (it may decrypt any ciphertext except the challenge), modeling attackers who can probe a system's responses. This is the right notion for real protocols like TLS.
-- **EUF-CMA** (existential unforgeability under chosen-message attack) — for signatures and MACs: the adversary, after requesting signatures on messages of its choice, cannot produce a valid signature on any *new* message.
-- **Pseudorandomness** — a PRF is secure if no adversary can distinguish its outputs from those of a truly random function, given oracle access to one or the other.
-
-Most proofs proceed by **reduction**: assume an adversary $\mathcal{A}$ breaks the scheme with non-negligible advantage, then build an algorithm $\mathcal{B}$ that uses $\mathcal{A}$ as a subroutine to solve a problem assumed hard (factoring, discrete log, LWE). Because the hard problem is believed intractable, no such $\mathcal{A}$ can exist. A closely related technique, the **hybrid argument**, proves indistinguishability between two distributions by interpolating a sequence of intermediate "hybrid" games, each negligibly close to the next, so the endpoints are negligibly close overall.
+> **What a proof leaves out.** It covers the attacker in the game, the assumption, and the scheme as written. It says nothing about timing leaks, bad random numbers, reused nonces, stolen keys, or code that does not match the paper. Most real failures are on that list; see [Common Failure Modes](cryptography.html#common-failure-modes).
+{: .warning }
 
 ### Universal Composability: Building Secure Systems
 
-A scheme proven secure in isolation can still fail when combined with others — its proof only guarantees security in the specific stand-alone game it was analyzed in. Real systems run many protocols *concurrently*, sharing state and feeding each other's outputs as inputs. The **Universal Composability (UC)** framework, introduced by Ran Canetti, gives security definitions that survive arbitrary composition.
+A scheme proved secure alone can fail in company. Two protocols that share a key, or one that feeds another's output back in, can create an oracle that neither proof considered. **Universal composability (UC)**, introduced by Ran Canetti in 2001, gives definitions that survive any surroundings.
 
-The core idea is the **real/ideal paradigm**. We define an *ideal functionality* $\mathcal{F}$ — an incorruptible trusted party that simply does the right thing (e.g., "receive both inputs, return only the agreed output"). A protocol $\pi$ **UC-realizes** $\mathcal{F}$ if no environment $\mathcal{Z}$ — an adversarial program that chooses inputs, sees outputs, and interacts with everything — can distinguish between two worlds:
+The method is to compare the protocol with an ideal. Describe a trusted party $\mathcal{F}$ that simply does the job: takes the inputs, returns the output, leaks only what you allow. Then require that nobody can tell the protocol from the ideal.
 
-- the **real world**, where parties run $\pi$ against a real adversary, and
-- the **ideal world**, where parties just hand inputs to $\mathcal{F}$ and a **simulator** $\mathcal{S}$ tries to fake the adversary's view.
-
-```mermaid
-flowchart TB
-    Z["Environment Z<br/>(chooses inputs, sees outputs)"]
-    subgraph REAL["Real world"]
-        P["Parties run protocol π"]
-        A["Adversary A"]
-    end
-    subgraph IDEAL["Ideal world"]
-        F["Ideal functionality F<br/>(trusted, does the right thing)"]
-        Sim["Simulator S<br/>(fakes A's view)"]
-    end
-    Z --> REAL
-    Z --> IDEAL
-    P <--> A
-    F <--> Sim
-    REAL -. "Z cannot tell which world it is in" .- IDEAL
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 256" role="img" aria-label="The environment interacts either with a real protocol and adversary or with a trusted party and a simulator, and must tell which">
+  <defs><marker id="uc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="hot" x="170" y="8" width="380" height="40" rx="5"/>
+  <text x="360" y="33" text-anchor="middle">Environment Z: picks inputs, sees outputs, outputs one bit</text>
+  <rect class="box" x="10" y="78" width="330" height="170" rx="8"/>
+  <text class="th" x="175" y="100" text-anchor="middle">Real world</text>
+  <rect class="box" x="380" y="78" width="330" height="170" rx="8"/>
+  <text class="th" x="545" y="100" text-anchor="middle">Ideal world</text>
+  <path class="edge" d="M250 48L200 76" marker-end="url(#uc-a)"/>
+  <path class="edge" d="M470 48L520 76" marker-end="url(#uc-a)"/>
+  <rect class="w1" x="30" y="124" width="130" height="46" rx="5"/>
+  <text x="95" y="144" text-anchor="middle">Parties run</text>
+  <text x="95" y="161" text-anchor="middle">the protocol π</text>
+  <rect class="w2" x="200" y="124" width="120" height="46" rx="5"/>
+  <text x="260" y="152" text-anchor="middle">Adversary A</text>
+  <path class="edge" d="M162 147H196" marker-end="url(#uc-a)"/>
+  <rect class="w3" x="400" y="124" width="130" height="46" rx="5"/>
+  <text x="465" y="144" text-anchor="middle">Trusted party F</text>
+  <text class="t2" x="465" y="161" text-anchor="middle">computes result</text>
+  <rect class="w4" x="570" y="124" width="120" height="46" rx="5"/>
+  <text x="630" y="144" text-anchor="middle">Simulator S</text>
+  <text class="t2" x="630" y="161" text-anchor="middle">fakes A's view</text>
+  <path class="edge" d="M532 147H566" marker-end="url(#uc-a)"/>
+  <text class="t2" x="175" y="200" text-anchor="middle">messages, corruptions, timing</text>
+  <text class="t2" x="175" y="220" text-anchor="middle">all follow from the real protocol</text>
+  <text class="t2" x="545" y="200" text-anchor="middle">S learns only what F leaks on purpose</text>
+  <text class="t2" x="545" y="220" text-anchor="middle">(for example, a message length)</text>
+</svg>
+<figcaption>The protocol is secure if no efficient Z can tell the two boxes apart. Whatever the adversary achieves on the left, a simulator achieves on the right knowing only what the trusted party is allowed to leak.</figcaption>
+</figure>
 
 $$
 \forall \mathcal{A}\ \exists \mathcal{S}\ \forall \mathcal{Z}: \quad
 \mathrm{REAL}_{\pi,\mathcal{A},\mathcal{Z}} \ \approx_c\ \mathrm{IDEAL}_{\mathcal{F},\mathcal{S},\mathcal{Z}}
 $$
 
-If the environment cannot tell the two apart ($\approx_c$ denotes computational indistinguishability), then $\pi$ leaks nothing the ideal functionality wouldn't — *whatever else is running alongside it*. That last clause is the payoff: the **UC composition theorem** guarantees that if $\pi$ securely realizes $\mathcal{F}$, you may replace any call to $\mathcal{F}$ inside a larger protocol with $\pi$ and the larger protocol stays secure.
+Here $\pi$ is the protocol, $\mathcal{A}$ the adversary, $\mathcal{S}$ the simulator, $\mathcal{Z}$ the environment, and $\approx_c$ means no efficient program can tell the difference. Because $\mathcal{Z}$ stands for *everything else running at the same time*, the **composition theorem** follows: design a larger system as if it called the trusted party, then replace each call with the real protocol, and security carries over.
 
-```python
-# Example: Secure voting system combining multiple protocols
-# - Encryption (for ballot privacy)
-# - Digital signatures (for voter authentication)
-# - Zero-knowledge proofs (to verify vote validity)
-# - Commitment schemes (to prevent vote changing)
+The demand is strict. Commitments and general zero-knowledge proofs, for example, cannot be UC-secure between two parties without some setup such as a common reference string.
 
-# UC Framework proves: If each component UC-realizes its ideal
-# functionality, the combined system also UC-realizes the ideal
-# "secure voting" functionality — no fresh whole-system proof needed.
-```
+### From paper to machine-checked code
 
-This modularity is what makes large secure systems tractable to reason about: prove each building block once against its ideal functionality, then compose freely. The cost is that UC is a demanding standard — many natural protocols are *not* UC-secure without extra setup assumptions such as a common reference string or trusted hardware, a limitation made precise by impossibility results for UC commitments and zero-knowledge in the plain model.
+The gap between a proof and the running program has narrowed considerably:
+
+- **Protocol verification.** Tools such as Tamarin and ProVerif explore every interleaving of messages under an active attacker. TLS 1.3 was analyzed this way while it was still a draft, and the findings changed the design.
+- **Verified implementations.** HACL\* (used in Firefox's NSS and in CPython's `hashlib`) and fiat-crypto (used in BoringSSL) generate C code with a machine-checked proof that it computes the specified mathematics.
+- **Verified systems.** The seL4 microkernel has a proof that its C code implements its specification.
+
+These proofs too rest on assumptions about compilers, hardware and the specification itself. They move the risk to fewer, clearer places.
 
 ## Research Frontiers
 
-Beyond the established foundations, several research areas are actively reshaping what security can deliver. Each tackles a problem that classical cryptography couldn't: computing on data you're not allowed to see, learning from data without exposing individuals, distributing trust without a central authority, or surviving the arrival of quantum computers.
-
 ### Secure Multi-Party Computation
 
-Imagine multiple hospitals wanting to collaborate on cancer research without sharing patient data. **Secure multi-party computation (MPC)** lets a set of parties jointly compute a function over their private inputs while revealing *only* the output — no party learns anything about another's input beyond what the result itself implies.
+Several parties want the result of a computation without showing anyone their input: hospitals comparing outcomes, banks looking for shared fraud patterns, or the original example, Yao's two millionaires who want to know who is richer. **Secure multi-party computation (MPC)** does this with no trusted third party. Addition shows the idea.
+
+<figure class="fig fig--small">
+<svg viewBox="0 0 620 304" role="img" aria-label="Additive secret sharing of three salaries: each input is split into three random shares, columns are summed and only the column sums are published">
+  <defs><marker id="mpc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="100" y="20" text-anchor="middle">private input</text>
+  <text class="th" x="260" y="20" text-anchor="middle">share for Ana</text>
+  <text class="th" x="390" y="20" text-anchor="middle">share for Ben</text>
+  <text class="th" x="520" y="20" text-anchor="middle">share for Cai</text>
+  <rect class="w2" x="30" y="34" width="140" height="38" rx="5"/>
+  <text x="100" y="58" text-anchor="middle">Ana: 52</text>
+  <rect class="box" x="205" y="34" width="110" height="38" rx="5"/>
+  <text class="tm" x="260" y="58" text-anchor="middle">417</text>
+  <rect class="box" x="335" y="34" width="110" height="38" rx="5"/>
+  <text class="tm" x="390" y="58" text-anchor="middle">802</text>
+  <rect class="box" x="465" y="34" width="110" height="38" rx="5"/>
+  <text class="tm" x="520" y="58" text-anchor="middle">833</text>
+  <rect class="w2" x="30" y="84" width="140" height="38" rx="5"/>
+  <text x="100" y="108" text-anchor="middle">Ben: 71</text>
+  <rect class="box" x="205" y="84" width="110" height="38" rx="5"/>
+  <text class="tm" x="260" y="108" text-anchor="middle">95</text>
+  <rect class="box" x="335" y="84" width="110" height="38" rx="5"/>
+  <text class="tm" x="390" y="108" text-anchor="middle">310</text>
+  <rect class="box" x="465" y="84" width="110" height="38" rx="5"/>
+  <text class="tm" x="520" y="108" text-anchor="middle">666</text>
+  <rect class="w2" x="30" y="134" width="140" height="38" rx="5"/>
+  <text x="100" y="158" text-anchor="middle">Cai: 60</text>
+  <rect class="box" x="205" y="134" width="110" height="38" rx="5"/>
+  <text class="tm" x="260" y="158" text-anchor="middle">748</text>
+  <rect class="box" x="335" y="134" width="110" height="38" rx="5"/>
+  <text class="tm" x="390" y="158" text-anchor="middle">529</text>
+  <rect class="box" x="465" y="134" width="110" height="38" rx="5"/>
+  <text class="tm" x="520" y="158" text-anchor="middle">783</text>
+  <path class="edge" d="M260 174V200" marker-end="url(#mpc-a)"/>
+  <rect class="w1" x="205" y="204" width="110" height="38" rx="5"/>
+  <text class="tm" x="260" y="228" text-anchor="middle">260</text>
+  <path class="edge" d="M390 174V200" marker-end="url(#mpc-a)"/>
+  <rect class="w1" x="335" y="204" width="110" height="38" rx="5"/>
+  <text class="tm" x="390" y="228" text-anchor="middle">641</text>
+  <path class="edge" d="M520 174V200" marker-end="url(#mpc-a)"/>
+  <rect class="w1" x="465" y="204" width="110" height="38" rx="5"/>
+  <text class="tm" x="520" y="228" text-anchor="middle">282</text>
+  <text class="t2" x="100" y="222" text-anchor="middle">each party adds the</text>
+  <text class="t2" x="100" y="239" text-anchor="middle">column it received</text>
+  <text class="th" x="30" y="272">Published: 260 + 641 + 282 = 1183</text>
+  <text class="th" x="30" y="294">1183 mod 1000 = 183 = 52 + 71 + 60</text>
+</svg>
+<figcaption>Three people compute the sum of their salaries (in thousands). Each row of shares is random and adds up to the input modulo 1000. Each party sees only one column, which is uniformly random on its own.</figcaption>
+</figure>
 
 ```python
-# Each hospital has private patient data
-hospital_a_data = [patient_records_a]
-hospital_b_data = [patient_records_b]
-hospital_c_data = [patient_records_c]
+import secrets
+M = 1000                       # modulus: must exceed any possible result
 
-# Using MPC, they can compute statistics without sharing data
-result = secure_multiparty_computation(
-    function="calculate_treatment_effectiveness",
-    inputs=[hospital_a_data, hospital_b_data, hospital_c_data]
-)
+def share(x, n):
+    r = [secrets.randbelow(M) for _ in range(n - 1)]
+    return r + [(x - sum(r)) % M]
 
-# Each hospital learns only the final result
-# No individual patient data is ever shared!
+salaries = [52, 71, 60]
+shares = [share(x, 3) for x in salaries]                  # row i is sent out by person i
+columns = [sum(row[j] for row in shares) % M for j in range(3)]
+print(sum(columns) % M)                                   # 183
 ```
 
-The classic illustration is **Yao's Millionaires' Problem**: two millionaires want to learn who is richer without revealing their actual wealth. The two foundational techniques are **Yao's garbled circuits** (one party encrypts a boolean circuit so the other can evaluate it without learning intermediate wire values) and **secret-sharing-based protocols** in the GMW / BGW line, where each input is split into shares such that any unauthorized subset of parties learns nothing. A common building block is **Shamir secret sharing**, which splits a secret $s$ into $n$ shares using a random degree-$(t-1)$ polynomial $f$ with $f(0) = s$; any $t$ shares reconstruct $s$ by Lagrange interpolation, while any $t-1$ reveal nothing:
+Addition is free because the shares add. Multiplication needs interaction, and that is where the cost lies. The two main families are **garbled circuits**, where one party encrypts a Boolean circuit gate by gate and the other evaluates it blind (few rounds, much data), and **secret-sharing protocols** in the GMW and BGW line (little data, a round trip per layer of multiplications). A related threshold scheme, in which any $k$ of $n$ shares suffice, is [Shamir's secret sharing](cryptography.html#shamirs-secret-sharing).
 
-$$
-f(x) = s + a_1 x + a_2 x^2 + \cdots + a_{t-1} x^{t-1} \pmod{p}
-$$
+Two cautions apply. Protocols secure against **semi-honest** parties, who follow the rules but take notes, are much cheaper than those secure against **malicious** ones, so check which you are being sold. And MPC protects the *inputs*, not what the *output* reveals: if Ana and Ben subtract their salaries from the total, they learn Cai's. Limiting that leak is the job of differential privacy.
 
-Security models distinguish **semi-honest** adversaries (who follow the protocol but try to infer extra information) from **malicious** adversaries (who deviate arbitrarily); the latter requires more expensive protocols with consistency checks. MPC is no longer purely theoretical — it underpins privacy-preserving analytics, private set intersection (used in contact discovery and ad measurement), and threshold signing for cryptocurrency custody.
+MPC is in production for threshold signing in cryptocurrency custody, private set intersection, and privacy-preserving measurement.
 
 ### Differential Privacy
 
-How can we publish useful statistics about a dataset while provably protecting every individual in it? **Differential privacy (DP)** answers this with a precise mathematical guarantee: the output of a computation should be *almost the same* whether or not any single person's data is included. An adversary seeing the result therefore cannot confidently tell if you participated at all.
-
-```python
-def differentially_private_average(data, epsilon=1.0):
-    # Add carefully calibrated noise
-    true_average = sum(data) / len(data)
-
-    # Laplace noise scaled to sensitivity/epsilon
-    sensitivity = max_value - min_value
-    noise = numpy.random.laplace(0, sensitivity/epsilon)
-
-    private_average = true_average + noise
-
-    # Result is useful for analysis but doesn't reveal
-    # information about any individual
-    return private_average
-```
-
-Formally, a randomized mechanism $\mathcal{M}$ is **$\varepsilon$-differentially private** if for every pair of *neighboring* datasets $D$ and $D'$ (differing in one individual's record) and every set of outputs $S$:
-
-$$
-\Pr[\mathcal{M}(D) \in S] \le e^{\varepsilon}\,\Pr[\mathcal{M}(D') \in S]
-$$
-
-The parameter $\varepsilon$ (the **privacy budget**) tunes the trade-off: smaller $\varepsilon$ means stronger privacy and noisier, less useful answers. The amount of noise needed depends on the query's **sensitivity** $\Delta f$ — the most its output can change when one record is added or removed. The **Laplace mechanism** achieves $\varepsilon$-DP by adding noise drawn from $\mathrm{Laplace}(0, \Delta f / \varepsilon)$:
-
-$$
-\mathcal{M}(D) = f(D) + \mathrm{Lap}\!\left(\frac{\Delta f}{\varepsilon}\right)
-$$
-
-Two properties make DP composable and practical. **Composition**: running an $\varepsilon_1$- and an $\varepsilon_2$-private query yields at most $(\varepsilon_1 + \varepsilon_2)$-privacy, so a fixed budget can be spent across many queries. **Post-processing**: any function applied to a DP output stays DP, so released results can be freely analyzed without eroding the guarantee. DP is deployed at scale — the U.S. Census Bureau used it for the 2020 census, and Apple and Google use *local* DP (noise added on-device before data ever leaves) for telemetry.
+**Differential privacy** answers the question MPC leaves open: how much does a published result reveal about one person? It adds calibrated noise so that every result is almost equally likely with or without any individual's record, within a factor $e^{\varepsilon}$. The US Census Bureau used it for the 2020 census. The definition, the Laplace mechanism, budgets and code are in [Privacy Engineering](privacy-engineering.html#differential-privacy-in-practice).
 
 ### Blockchain Security
 
-Beyond cryptocurrency, blockchains enable security models that don't depend on a single trusted authority. The core primitive is an **append-only, tamper-evident ledger**: each block commits to the previous block's hash, so altering any historical record would change every subsequent hash and be immediately detectable.
+Strip away the currency and a blockchain combines two separable ideas.
 
-```python
-# Transparent Certificate Authority
-class BlockchainCA:
-    def issue_certificate(self, domain, public_key):
-        cert = {
-            "domain": domain,
-            "public_key": public_key,
-            "timestamp": time.now(),
-            "issuer": self.identity
-        }
+**A tamper-evident log.** Each entry commits to the hash of what came before, so changing history changes every later hash. This needs no mining, only a few independent parties who compare what they were shown. Certificate Transparency, Sigstore's Rekor and the Go module checksum database are all logs of this kind, and they are probably the most useful security export of the field. They do not prevent a bad entry. They ensure that somebody can see it.
 
-        # Add to public blockchain
-        # Anyone can verify certificates
-        # Impossible to issue fake certs without detection
-        blockchain.add_block(cert)
-```
+**Agreement among strangers.** Deciding *which* log is the real one, with liars among the participants, is **Byzantine consensus**. With $n$ known participants and no timing guarantees, agreement is possible only if fewer than a third are faulty ($n \ge 3f + 1$). To see why, suppose $f$ nodes are silent, so you must act on $n - f$ replies. Up to $f$ of *those* may be liars, and the honest ones must still outnumber them: $n - 2f > f$. When anyone can join under many names, counting nodes means nothing, so open systems count something scarce: computation in proof of work, staked capital in proof of stake. Safety then depends on economics as well as mathematics.
 
-The hard problem a blockchain solves is **distributed consensus under adversarial conditions** — getting mutually distrusting nodes to agree on a single history despite faulty or malicious participants. This is the **Byzantine fault tolerance** problem: a protocol stays correct as long as fewer than a threshold of nodes misbehave (classically, fewer than one-third). Two consensus families dominate:
-
-- **Proof of Work** (Bitcoin) — nodes compete to solve a hash puzzle; rewriting history requires redoing all the work, so an attacker needs a majority of total hash power (the "51% attack" threshold).
-- **Proof of Stake** (Ethereum post-Merge) — validators are chosen in proportion to staked capital and lose their stake ("slashing") for misbehaving, making attacks economically self-defeating.
-
-The security ideas generalize well beyond currency. **Certificate Transparency** is essentially an append-only log of issued TLS certificates that makes mis-issuance publicly detectable — the same auditability the snippet above sketches. The major caveat is that on-chain integrity does *not* extend to off-chain code: **smart contracts** are programs, and bugs in them (reentrancy, integer overflow, oracle manipulation) have caused nine-figure losses. The ledger faithfully records the theft.
+A ledger's integrity does not extend to the programs on it. Reentrancy bugs, manipulated price feeds and stolen signing keys have caused losses in the hundreds of millions of dollars, all faithfully recorded.
 
 ### The Quantum Threat
 
-Quantum computers threaten to break most current public-key encryption. A classical computer factoring a 2048-bit RSA modulus needs far longer than the age of the universe; a sufficiently large quantum computer running **Shor's algorithm** could do it in hours or days, because Shor's algorithm factors integers and computes discrete logarithms in polynomial time. That single result undermines RSA, Diffie–Hellman, and elliptic-curve cryptography simultaneously — essentially all of today's public-key infrastructure. Symmetric ciphers fare better: **Grover's algorithm** gives only a quadratic speedup on brute-force search, so doubling the key length (e.g., AES-256) restores the security margin.
-
-No machine can run Shor's algorithm at that scale yet, but the resource estimates keep falling. In 2025 Craig Gidney revised his own widely cited 2019 figure of ~20 million noisy qubits down to **under one million qubits, factoring RSA-2048 in under a week** — a reminder that the threat timeline depends on algorithmic and error-correction progress, not just qubit counts, and that it moves in the attacker's favor.
-
-The response — **post-quantum cryptography** (lattice-based, hash-based, code-based, and multivariate schemes) — is covered in full in [Cryptography → The Quantum Threat](cryptography.html#the-quantum-threat-why-we-need-new-cryptography). NIST finalized its first three standards in August 2024: **ML-KEM (Kyber, FIPS 203)** for key encapsulation, and **ML-DSA (Dilithium, FIPS 204)** plus the hash-based **SLH-DSA (SPHINCS+, FIPS 205)** for signatures, with the lattice signature **FN-DSA (Falcon)** and the code-based **HQC** — chosen in 2025 as a backup KEM built on different math than ML-KEM — following as later standards. Operationally, two concerns drive action *today*, before large quantum computers exist:
-
-- **"Harvest now, decrypt later."** An adversary can record encrypted traffic now and decrypt it once a quantum computer is available. Any data that must stay confidential for a decade or more is already at risk, which is why hybrid post-quantum key exchange (X25519 combined with ML-KEM) is already the default in TLS 1.3 stacks such as Chrome and OpenSSL.
-- **Crypto-agility.** The practical task is inventorying where systems use RSA/ECC and being ready to swap in the standardized algorithms without re-architecting everything.
+A large fault-tolerant quantum computer would break RSA, Diffie–Hellman and elliptic curves, but not AES or SHA-2. In the terms used above, the reductions still hold and the *assumption* fails. Estimates of the machine required keep falling, and traffic recorded today can be decrypted later. Standards, deadlines and a migration plan are in [Cryptography: The Quantum Threat](cryptography.html#the-quantum-threat-why-we-need-new-cryptography).
 
 ### AI: Both Sword and Shield
 
-AI is reshaping both attack and defense, and the two are locked in an escalating loop. Three distinct threads are worth separating, because they are often conflated.
+Three topics are often run together under "AI security":
 
-**AI for defense.** Machine learning excels at the volume-and-anomaly problems that overwhelm human analysts: establishing behavioral baselines and flagging deviations across billions of events (the UEBA model), triaging and summarizing alerts, and drafting response steps. Large-language-model "SOC copilots" now sit inside detection platforms, turning natural-language questions into queries and condensing an incident's evidence into a narrative. The gain is speed; the risk is over-trust, since a confident but wrong summary can send an investigation down the wrong path.
+- **AI for defense.** Models summarize alerts, draft queries, and find bugs. The gain is speed. The risk is a fluent, wrong summary that closes a real incident, so keep the evidence one click away and measure the miss rate, not only the time saved.
+- **AI for attack.** Convincing text, cloned voices and code analysis are cheap, which removes the old cues for spotting a lure and shortens the time between a patch and an exploit. The defenses are procedural and structural: call-backs, phishing-resistant login, faster patching.
+- **Attacks on AI.** Models can be fooled, poisoned, copied, or steered by instructions hidden in the data they read. See [Machine Learning Under Attack](attacks-and-defense.html#machine-learning-under-attack) and [LLM and agentic application security](application-and-cloud-security.html#llm-and-agentic-application-security).
 
-**AI for attack.** AI lowers the cost of *scaling* offense — hyper-personalized phishing at volume, deepfake voice and video for social engineering (increasingly used against IT help desks to bypass MFA), and ML-guided fuzzing that widens automated vulnerability discovery. It compresses the time from a leaked credential to a working intrusion, shrinking defenders' margin.
+The third is still an open problem in the sense of this page. For SQL injection we have a construction (bound parameters) that provably separates code from data. For language models no such separation exists yet, so the guarantees have to come from the system around the model.
 
-**Attacks on AI.** Distinct from either is the security problem *of* AI systems themselves. Models can be subverted through **adversarial examples** (inputs perturbed to force misclassification), **data poisoning** (corrupting the training set), **model extraction** (reconstructing a model through its API), and, for large language models, **prompt injection** (smuggling instructions through untrusted input) — the top entry in the OWASP Top 10 for LLM Applications. These ML-specific attacks are treated in [Attacks & Network Defense → Machine Learning Under Attack](attacks-and-defense.html#machine-learning-under-attack).
+## See also
 
-The defensive trajectory bends toward **Zero Trust** — assuming compromise and verifying continuously rather than trusting the perimeter — which pairs naturally with continuous ML-driven monitoring. Its full treatment lives in [Attacks & Network Defense → Zero Trust](attacks-and-defense.html#zero-trust-never-trust-always-verify).
-
-
-## See Also
-
-- [Incident Response & Forensics](incident-response.html) — the playbook for when prevention fails
-- [Security Operations](security-operations.html) — SOC, SIEM, detection engineering, threat hunting, and pentesting
-- [Compliance & Governance](compliance-and-governance.html) — GDPR/PCI, SOC 2/ISO 27001, risk, and security programs
-- [Cryptography](cryptography.html) — post-quantum migration and the math behind formal proofs
-- [Attacks & Network Defense](attacks-and-defense.html) — adversarial ML, Zero Trust, and the attacks these defenses answer
-- [Web, Cloud & Container Security](application-and-cloud-security.html) — securing the systems you operate
+- [Advanced Cryptography](../../advanced/cryptography/): the formal definitions and proofs in full
+- [Cryptography](cryptography.html): the schemes themselves, TLS and post-quantum migration
+- [Privacy Engineering](privacy-engineering.html): differential privacy and data minimization in practice
+- [Security Operations](security-operations.html): running the defense day to day

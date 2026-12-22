@@ -1,362 +1,383 @@
 ---
 layout: docs
 title: "Optimization: Platform-Specific Tuning"
-description: "Tuning for mobile thermals and power, fixed console hardware, scalable PC and handheld targets, dynamic resolution and upscaling, and compiler-level optimization with LTO, PGO, and BOLT."
+description: "What limits a phone, a console and a PC, how to hold a frame rate on each, and what the compiler and linker can add on all of them."
 permalink: /docs/optimization/platform-tuning.html
 ---
 
-The same frame-time budget means different things on different hardware. A 16.67 ms frame that is easy on a desktop GPU can overheat a phone within minutes, is a precisely known quantity on a console, and must hold across a wide range of PC configurations. This page covers tuning for each class: **power and thermal** limits on mobile, **fixed hardware** on consoles, **scalability** on PC and handheld PCs, **dynamic resolution and upscaling** as the common tool for holding a frame rate, and the **compiler and linker** optimizations (LTO, PGO, post-link optimization) that apply everywhere.
+The same 16.7 ms frame is easy for a desktop GPU, overheats a phone in minutes, and is a precisely known quantity on a console. Each class of hardware has its own binding constraint, and each needs a different question asked of every frame.
 
-## Why Platform Matters
+| Platform | Binding constraint | The question |
+|----------|--------------------|-----------------|
+| **Phone, tablet, standalone headset** | Heat and battery | Does the ten-thousandth frame, on a warm device, still hit the target? |
+| **Console** | Fixed hardware, one shared memory bus | Does the worst scene fit? |
+| **PC** | Unknown hardware, spanning far more than a factor of ten | Does the minimum run, and does the maximum scale? |
+| **Handheld PC** | PC software on 15 to 30 W | Does it hold its target within the power limit? |
 
-Each platform class has a different binding constraint, and therefore a different question to ask of every frame.
-
-| Platform | Binding constraint | Question to ask | Optimization posture |
-|----------|--------------------|-----------------|----------------------|
-| **Mobile** (phones, tablets, standalone VR) | Sustained power and heat | Does the thousandth consecutive frame, on a warm device, still hit the target? | Minimize energy per frame; degrade gradually |
-| **Console** | Fixed, known hardware; shared memory bandwidth | Does the worst frame fit, given exact specs? | Tune to the silicon; count bytes per frame |
-| **PC** | Unknown hardware spanning more than an order of magnitude in performance | Does the minimum spec run acceptably, and does high-end hardware scale up? | Presets, auto-detection, dynamic resolution |
-| **Handheld PC** (Steam Deck and similar) | PC software on a mobile-class power budget | Does it hold its target within a 15-30 W envelope? | Treat as a fixed-ish console target with mobile thermals |
+The last part of the page is about [builds](#compiler-and-build-optimizations), where the same methods apply everywhere.
 
 ## Mobile
 
-Phones and tablets have no fan, or only a small one, so nearly all power drawn becomes heat that the chassis must dissipate passively. The SoC can run at peak clocks for a short time; then the thermal governor lowers clocks to protect the silicon and keep the surface temperature tolerable. Mobile optimization is therefore about **sustained** performance, not peak.
+A phone has no fan. Almost all the power it draws becomes heat that must leave through the case. The chip can exceed what the case can shed for a few minutes, while the body warms up. Then the system lowers the clocks.
 
-### The Thermal Curve
+<figure class="fig">
+<svg viewBox="0 0 720 340" role="img" aria-label="Modelled temperature and performance of a phone under continuous full load, without and with a cap">
+  <path class="grid" d="M64 264L540 264"/>
+  <text class="t2" x="56" y="268" text-anchor="end">0%</text>
+  <path class="grid" d="M64 211.7L540 211.7"/>
+  <text class="t2" x="56" y="215.7" text-anchor="end">25%</text>
+  <path class="grid" d="M64 159.5L540 159.5"/>
+  <text class="t2" x="56" y="163.5" text-anchor="end">50%</text>
+  <path class="grid" d="M64 107.2L540 107.2"/>
+  <text class="t2" x="56" y="111.2" text-anchor="end">75%</text>
+  <path class="grid" d="M64 54.9L540 54.9"/>
+  <text class="t2" x="56" y="58.9" text-anchor="end">100%</text>
+  <path class="axis" d="M64 264L64 269"/>
+  <text class="t2" x="64" y="284" text-anchor="middle">0</text>
+  <path class="axis" d="M183 264L183 269"/>
+  <text class="t2" x="183" y="284" text-anchor="middle">5</text>
+  <path class="axis" d="M302 264L302 269"/>
+  <text class="t2" x="302" y="284" text-anchor="middle">10</text>
+  <path class="axis" d="M421 264L421 269"/>
+  <text class="t2" x="421" y="284" text-anchor="middle">15</text>
+  <path class="axis" d="M540 264L540 269"/>
+  <text class="t2" x="540" y="284" text-anchor="middle">20</text>
+  <path class="axis" d="M64 34V264H540"/>
+  <text class="t2" x="302" y="304" text-anchor="middle">minutes of continuous load</text>
+  <text class="t2" x="18" y="22">clock speed, share of maximum</text>
+  <path class="s2" d="M64 55.4L68.8 60.6L73.5 65.7L78.3 70.5L83 75.1L87.8 79.5L92.6 83.7L97.3 87.7L102.1 91.5L106.8 95.2L111.6 98.6L116.4 101.9L121.1 105.1L125.9 108.1L130.6 110.9L135.4 113.6L140.2 116.2L144.9 118.6L149.7 120.9L154.4 123.1L159.2 125.1L164 127.1L168.7 128.9L173.5 130.6L178.2 132.2L183 133.6L187.8 135L192.5 136.3L197.3 137.6L202 138.7L206.8 139.7L211.6 140.7L216.3 141.6L221.1 142.4L225.8 143.2L230.6 143.9L235.4 144.5L240.1 145.1L244.9 145.7L249.6 146.2L254.4 146.6L259.2 147L263.9 147.4L268.7 147.7L273.4 148L278.2 148.2L283 148.5L287.7 148.7L292.5 148.8L297.2 149L302 149.1L306.8 149.3L311.5 149.4L316.3 149.4L321 149.5L325.8 149.6L330.6 149.6L335.3 149.7L340.1 149.7L344.8 149.7L349.6 149.7L354.4 149.7L359.1 149.8L363.9 149.8L368.6 149.8L373.4 149.8L378.2 149.7L382.9 149.7L387.7 149.7L392.4 149.7L397.2 149.7L402 149.7L406.7 149.7L411.5 149.7L416.2 149.6L421 149.6L425.8 149.6L430.5 149.6L435.3 149.6L440 149.6L444.8 149.6L449.6 149.6L454.3 149.5L459.1 149.5L463.8 149.5L468.6 149.5L473.4 149.5L478.1 149.5L482.9 149.5L487.6 149.5L492.4 149.5L497.2 149.5L501.9 149.5L506.7 149.5L511.4 149.5L516.2 149.5L521 149.5L525.7 149.4L530.5 149.4L535.2 149.4L540 149.4"/>
+  <path class="s1" d="M64 152.9L540 152.9"/>
+  <text class="th" x="548" y="139.4">run flat out</text>
+  <text class="th" x="548" y="170.9">capped from the start</text>
+</svg>
+<figcaption>A model, not a measurement: a chassis with a heat capacity of 40 J/K loses heat through 9 K/W, power rises with clock speed to the power 2.5, and a governor holds 44 °C. The clock starts at its maximum, sags while the case warms up, and settles at 55%. A game that asks for slightly less than the sustainable level from the beginning never throttles.</figcaption>
+</figure>
 
-```mermaid
-xychart-beta
-    title "Illustrative sustained performance on a passively cooled device"
-    x-axis "Minutes of continuous load" [0, 1, 2, 3, 5, 8, 12, 16, 20]
-    y-axis "Relative performance (%)" 0 --> 100
-    line [100, 100, 92, 80, 72, 66, 63, 62, 62]
-```
+So **peak performance is not the target**. Measure after 10 to 20 minutes of continuous load, in a case, at normal room temperature, on the slowest device you support. A benchmark of the first minute measures something players see once.
 
-The shape is typical: a burst at boost clocks, a drop as the chassis heats, then a sustained floor that is often 50-70% of the initial burst. The exact figures vary by device, ambient temperature, case, and whether the device is charging. **Benchmarks that capture only the first minute measure performance players do not experience.** Measure after 10-20 minutes of continuous load, on a device in its case, at a realistic room temperature, and on the lowest-tier device you support.
+### Energy per frame
 
-### Energy per Frame
-
-Battery drain and heat are driven by energy, not instantaneous power:
-
-$$E = \int_{0}^{T} P(t)\, dt \approx \sum_{i=1}^{N} P_i \, \Delta t_i$$
-
-Two consequences follow:
-
-- **Race to idle.** A core that finishes quickly and enters a deep sleep state often uses less total energy than one running longer at a lower clock, because leakage and the fixed cost of being awake dominate. This holds on most mobile CPUs, though not at the very top of the voltage-frequency curve, where power rises steeply with clock speed.
-- **Do not render frames nobody sees.** Cap the frame rate at the display refresh rate or an exact divisor of it. An uncapped 45 FPS on a 60 Hz display costs energy for frames that are discarded or cause judder. Variable-refresh (LTPO) displays on current phones let the panel itself drop to match content.
-
-A first-order model of battery life $L$ for battery energy $Q$, baseline power $P_0$ (display, radios, OS), energy per frame $e$, and frame rate $f$:
+Power is energy per frame times frame rate, plus a constant $P_0$ for the display, radios and system. Battery life with a charge of $Q$ joules is
 
 $$L = \frac{Q}{P_0 + e f}$$
 
-Halving $f$ does not double battery life, because $P_0$ is unchanged, but for GPU-heavy games where $e f \gg P_0$ it comes close. A 30 FPS "battery saver" mode is one of the highest-value options a mobile game can offer.
+A worked case: 50 kJ (about 14 Wh), $P_0 = 1.5$ W and $e = 60$ mJ per frame. At 60 FPS the device draws 5.1 W and lasts 2.7 hours; at 30 FPS it draws 3.3 W and lasts 4.2 hours. Halving the frame rate does not double battery life, but it is the largest single lever a game has.
 
-### Tile-Based GPUs
+How fast should a core run while it works?
 
-Most mobile GPUs (Apple, Arm Mali and Immortalis, Qualcomm Adreno, Imagination PowerVR) are **tile-based**. The screen is divided into small tiles; geometry is first binned per tile, then each tile is shaded entirely in fast on-chip memory and written to DRAM once. External memory bandwidth is the largest energy cost in rendering, so the rules differ from desktop GPUs:
+<figure class="fig">
+<svg viewBox="0 0 720 320" role="img" aria-label="Energy per task against clock speed, with leakage and dynamic parts">
+  <path class="grid" d="M64 260L540 260"/>
+  <text class="t2" x="56" y="264" text-anchor="end">0</text>
+  <path class="grid" d="M64 165.8L540 165.8"/>
+  <text class="t2" x="56" y="169.8" text-anchor="end">1</text>
+  <path class="grid" d="M64 71.7L540 71.7"/>
+  <text class="t2" x="56" y="75.7" text-anchor="end">2</text>
+  <path class="axis" d="M64 260L64 265"/>
+  <text class="t2" x="64" y="280" text-anchor="middle">20%</text>
+  <path class="axis" d="M183 260L183 265"/>
+  <text class="t2" x="183" y="280" text-anchor="middle">40%</text>
+  <path class="axis" d="M302 260L302 265"/>
+  <text class="t2" x="302" y="280" text-anchor="middle">60%</text>
+  <path class="axis" d="M421 260L421 265"/>
+  <text class="t2" x="421" y="280" text-anchor="middle">80%</text>
+  <path class="axis" d="M540 260L540 265"/>
+  <text class="t2" x="540" y="280" text-anchor="middle">100%</text>
+  <path class="axis" d="M64 34V260H540"/>
+  <text class="t2" x="302" y="300" text-anchor="middle">clock speed, share of maximum</text>
+  <text class="t2" x="18" y="22">energy per task (at full speed = 1)</text>
+  <path class="s1" d="M64 139.5L70 144.8L75.9 149.6L81.8 153.9L87.8 157.8L93.8 161.4L99.7 164.7L105.7 167.7L111.6 170.4L117.6 172.9L123.5 175.2L129.4 177.3L135.4 179.2L141.4 181L147.3 182.6L153.2 184.1L159.2 185.5L165.1 186.7L171.1 187.8L177.1 188.9L183 189.8L188.9 190.7L194.9 191.5L200.9 192.2L206.8 192.8L212.8 193.4L218.7 193.9L224.7 194.3L230.6 194.7L236.5 195L242.5 195.3L248.4 195.5L254.4 195.6L260.4 195.7L266.3 195.8L272.2 195.8L278.2 195.8L284.1 195.8L290.1 195.7L296.1 195.5L302 195.3L308 195.1L313.9 194.9L319.9 194.6L325.8 194.3L331.8 193.9L337.7 193.6L343.7 193.2L349.6 192.7L355.5 192.3L361.5 191.8L367.4 191.2L373.4 190.7L379.3 190.1L385.3 189.5L391.2 188.9L397.2 188.2L403.2 187.6L409.1 186.9L415.1 186.1L421 185.4L427 184.6L432.9 183.8L438.9 183L444.8 182.1L450.8 181.3L456.7 180.4L462.7 179.5L468.6 178.6L474.6 177.6L480.5 176.6L486.4 175.6L492.4 174.6L498.3 173.6L504.3 172.6L510.2 171.5L516.2 170.4L522.2 169.3L528.1 168.1L534 167L540 165.8"/>
+  <path class="s4 dash" d="M64 142.3L70 147.9L75.9 153L81.8 157.6L87.8 161.9L93.8 165.8L99.7 169.5L105.7 172.8L111.6 175.9L117.6 178.8L123.5 181.5L129.4 184.1L135.4 186.4L141.4 188.7L147.3 190.8L153.2 192.7L159.2 194.6L165.1 196.4L171.1 198L177.1 199.6L183 201.1L188.9 202.6L194.9 203.9L200.9 205.3L206.8 206.5L212.8 207.7L218.7 208.8L224.7 209.9L230.6 211L236.5 212L242.5 212.9L248.4 213.8L254.4 214.7L260.4 215.6L266.3 216.4L272.2 217.2L278.2 218L284.1 218.7L290.1 219.4L296.1 220.1L302 220.8L308 221.4L313.9 222L319.9 222.6L325.8 223.2L331.8 223.8L337.7 224.3L343.7 224.9L349.6 225.4L355.5 225.9L361.5 226.4L367.4 226.8L373.4 227.3L379.3 227.8L385.3 228.2L391.2 228.6L397.2 229L403.2 229.4L409.1 229.8L415.1 230.2L421 230.6L427 230.9L432.9 231.3L438.9 231.6L444.8 232L450.8 232.3L456.7 232.6L462.7 232.9L468.6 233.2L474.6 233.5L480.5 233.8L486.4 234.1L492.4 234.4L498.3 234.7L504.3 235L510.2 235.2L516.2 235.5L522.2 235.7L528.1 236L534 236.2L540 236.5"/>
+  <path class="s2 dash" d="M64 257.2L70 256.9L75.9 256.6L81.8 256.3L87.8 255.9L93.8 255.6L99.7 255.2L105.7 254.9L111.6 254.5L117.6 254.1L123.5 253.6L129.4 253.2L135.4 252.8L141.4 252.3L147.3 251.8L153.2 251.3L159.2 250.8L165.1 250.3L171.1 249.8L177.1 249.3L183 248.7L188.9 248.1L194.9 247.5L200.9 246.9L206.8 246.3L212.8 245.7L218.7 245.1L224.7 244.4L230.6 243.7L236.5 243L242.5 242.3L248.4 241.6L254.4 240.9L260.4 240.2L266.3 239.4L272.2 238.6L278.2 237.9L284.1 237.1L290.1 236.2L296.1 235.4L302 234.6L308 233.7L313.9 232.9L319.9 232L325.8 231.1L331.8 230.2L337.7 229.2L343.7 228.3L349.6 227.3L355.5 226.4L361.5 225.4L367.4 224.4L373.4 223.4L379.3 222.4L385.3 221.3L391.2 220.3L397.2 219.2L403.2 218.1L409.1 217L415.1 215.9L421 214.8L427 213.7L432.9 212.5L438.9 211.3L444.8 210.2L450.8 209L456.7 207.8L462.7 206.5L468.6 205.3L474.6 204.1L480.5 202.8L486.4 201.5L492.4 200.2L498.3 198.9L504.3 197.6L510.2 196.3L516.2 194.9L522.2 193.5L528.1 192.2L534 190.8L540 189.4"/>
+  <circle class="f1" cx="272.4" cy="195.8" r="5"/>
+  <text class="t2" x="272.4" y="181.8" text-anchor="middle">least energy: 55% clock, 0.68</text>
+  <text class="th" x="548" y="169.8">total</text>
+  <text class="th" x="548" y="201.4">switching</text>
+  <text class="th" x="548" y="240.5">being awake</text>
+</svg>
+<figcaption>Energy to finish a fixed piece of work when a quarter of full power is a constant cost of being awake and the rest rises with the cube of the clock. Too slow, and the constant cost is paid for longer. Too fast, and each operation needs a higher voltage. The best point lies between, and it moves right as the constant share grows.</figcaption>
+</figure>
+
+"Finish fast and sleep" is therefore right near the bottom of the range and wrong at the top. The operating system chooses the clock; your part is to tell it the truth about deadlines, as below, and not to do work nobody sees. Cap the frame rate at a divisor of the refresh rate.
+
+### Tile-based GPUs
+
+Phone GPUs (Apple, Arm, Qualcomm, Imagination) divide the screen into small tiles and shade each one completely in on-chip memory.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 262" role="img" aria-label="Data flow in an immediate-mode and in a tile-based GPU">
+  <text class="th" x="20" y="20">Immediate: every pixel write goes to memory</text>
+  <rect class="box" x="20" y="34" width="120" height="46" rx="5"/>
+  <text x="80" y="62" text-anchor="middle">Triangles</text>
+  <rect class="box" x="210" y="34" width="150" height="46" rx="5"/>
+  <text x="285" y="62" text-anchor="middle">Shade pixels</text>
+  <rect class="w2" x="500" y="34" width="200" height="46" rx="5"/>
+  <text x="600" y="54" text-anchor="middle">DRAM</text>
+  <text class="t2" x="600" y="71" text-anchor="middle">color, depth, G-buffer</text>
+  <path class="edge" d="M140 57L202 57"/>
+  <path class="head" d="M208 57L199.7 53.5L199.7 60.5Z"/>
+  <path class="edge" d="M360 48L492 48"/>
+  <path class="head" d="M498 48L489.7 44.5L489.7 51.5Z"/>
+  <path class="edge" d="M500 68L368 68"/>
+  <path class="head" d="M362 68L370.3 71.5L370.3 64.5Z"/>
+  <text class="t2" x="430" y="40" text-anchor="middle">write</text>
+  <text class="t2" x="430" y="86" text-anchor="middle">read back</text>
+  <text class="th" x="20" y="130">Tile-based: shade one small tile at a time on the chip</text>
+  <rect class="box" x="20" y="146" width="120" height="46" rx="5"/>
+  <text x="80" y="174" text-anchor="middle">Triangles</text>
+  <rect class="box" x="180" y="146" width="120" height="46" rx="5"/>
+  <text x="240" y="174" text-anchor="middle">Sort by tile</text>
+  <rect class="w1" x="340" y="146" width="140" height="46" rx="5"/>
+  <text x="410" y="166" text-anchor="middle">Shade one tile</text>
+  <text class="t2" x="410" y="183" text-anchor="middle">in tile memory</text>
+  <rect class="w2" x="580" y="146" width="120" height="46" rx="5"/>
+  <text x="640" y="174" text-anchor="middle">DRAM</text>
+  <path class="edge" d="M140 169L172 169"/>
+  <path class="head" d="M178 169L169.7 165.5L169.7 172.5Z"/>
+  <path class="edge" d="M300 169L332 169"/>
+  <path class="head" d="M338 169L329.7 165.5L329.7 172.5Z"/>
+  <path class="edge" d="M480 169L572 169"/>
+  <path class="head" d="M578 169L569.7 165.5L569.7 172.5Z"/>
+  <text class="t2" x="530" y="160" text-anchor="middle">once</text>
+  <path class="edge" d="M372 192C372 226 448 226 448 198"/>
+  <path class="head" d="M448 192l-5 9h10Z"/>
+  <text class="t2" x="410" y="238" text-anchor="middle">depth, blending, MSAA stay here</text>
+</svg>
+<figcaption>Why the rules differ on phones. A desktop GPU spends power on a wide memory bus; a tile-based GPU avoids the bus. Anything that needs a finished render target in the middle of the frame forces the tile out to DRAM and back.</figcaption>
+</figure>
 
 | Practice | Why |
 |----------|-----|
-| Avoid reading a render target in the same frame it is written | Forces the tile to be flushed to DRAM and reloaded |
-| Use load and store actions correctly (`DONT_CARE` / `CLEAR` on load, `DONT_CARE` on store for transient attachments) | Avoids reading or writing attachments to DRAM needlessly; depth is rarely needed after the pass |
-| Use memoryless / lazily allocated attachments (Metal `.memoryless`, Vulkan `LAZILY_ALLOCATED`) | Transient depth and MSAA buffers never occupy DRAM |
-| Keep post-processing inside one render pass (Vulkan subpasses or dynamic rendering local read, Metal tile shaders / programmable blending) | Data stays in tile memory |
-| Prefer MSAA over post-process AA when possible | The MSAA resolve happens on-chip, so 4x MSAA is comparatively cheap |
-| Prefer forward or forward+ shading over fat G-buffers | Large G-buffers spill out of tile memory |
+| Do not read a render target in the pass that writes it, unless through a tile-local mechanism | It forces the tile out to DRAM and back |
+| Clear or discard on load, and discard depth on store | Otherwise data is loaded or saved that nobody needs |
+| Use memoryless or lazily allocated attachments for depth and MSAA | They never occupy DRAM |
+| Keep post-processing in the pass (subpasses, tile shaders, framebuffer fetch) | The data is already in tile memory |
+| Consider MSAA | The samples stay on the chip and only the resolved color leaves |
+| Keep the G-buffer small | A fat one does not fit in the tile |
 
-### Reacting to Thermal State
+### Reacting to thermal state
 
-Mobile operating systems expose thermal pressure so applications can reduce load **before** the governor imposes a sudden, large clock cut.
+Both systems report heat before they throttle:
 
-| Platform | API | Notes |
+| Platform | API | What it gives |
 |----------|-----|-------|
-| Android | `PowerManager.getThermalHeadroom()` (Android 11+), `getCurrentThermalStatus()` | Headroom forecasts how close the device is to severe throttling, so the app can act early |
-| Android | Performance Hint API: `PerformanceHintManager.createHintSession()` (Android 12+) | Reports target and actual work durations per frame so the scheduler picks appropriate clocks and cores; part of the Android Dynamic Performance Framework (ADPF) |
-| Android | Game Mode API, `setPreferPowerEfficiency` (Android 15+) | User- and OS-selected performance vs. battery preference |
-| iOS / iPadOS | `ProcessInfo.thermalState` and its change notification | States: nominal, fair, serious, critical |
-| iOS / iPadOS | Low Power Mode (`isLowPowerModeEnabled`) | Signal to reduce frame rate and background work |
+| Android 11 and later | `PowerManager.getThermalHeadroom()` | A forecast of how close the device is to severe throttling |
+| Android 12 and later | `PerformanceHintManager` | You report target and actual work time per frame, and the scheduler picks clocks and cores |
+| iOS, iPadOS | `ProcessInfo.thermalState` | Nominal, fair, serious or critical, with a notification |
+| iOS, iPadOS | `isLowPowerModeEnabled` | The user wants battery over quality |
 
-A thermal governor in the engine maps these signals to quality tiers:
+Map the state to a quality tier and lower the resolution first, then the effects, and the frame rate last. Step down promptly and step up only after the state has been stable for some seconds, or the game will oscillate between two tiers.
 
-```cpp
-// Engine-side governor. Feed it from getThermalHeadroom()/getCurrentThermalStatus()
-// on Android, or ProcessInfo.thermalState on iOS.
-enum class ThermalState { Nominal, Fair, Serious, Critical };
+### Memory limits
 
-struct QualityTier {
-    int   target_fps;
-    float render_scale;
-    int   shadow_quality;   // 0 = off .. 3 = high
-    bool  post_effects;
-};
+A phone does not swap an application to disk. It terminates the one that uses too much, usually without a chance to react.
 
-constexpr QualityTier kTiers[] = {
-    /* Nominal  */ {60, 1.00f, 3, true},
-    /* Fair     */ {60, 0.85f, 2, true},
-    /* Serious  */ {30, 0.70f, 1, true},
-    /* Critical */ {30, 0.60f, 0, false},
-};
-
-QualityTier select_tier(ThermalState s) {
-    return kTiers[static_cast<int>(s)];
-}
-```
-
-Change tiers with hysteresis (require the state to persist for several seconds before stepping back up), so the game does not oscillate between tiers. The goal is gradual, barely noticeable degradation instead of an abrupt drop in frame rate.
-
-### Memory Limits
-
-Mobile memory is shared among the OS, the GPU, and every background app, and the OS terminates the process that exceeds its allowance, usually without warning (the Android low-memory killer, iOS jetsam).
-
-- Compress all textures: ASTC on current hardware, with ETC2 only for older OpenGL ES devices. Never ship uncompressed RGBA8 color textures.
-- Stream content rather than loading entire levels; unload assets as soon as they leave use.
-- Treat memory warnings (`onTrimMemory` on Android, `didReceiveMemoryWarning` on iOS) as commands to release caches immediately.
-- On iOS, query `os_proc_available_memory()` for the remaining allowance instead of guessing from device RAM.
-- Budget well below physical RAM: the OS, compositor, and other apps claim a large, invisible share. Profile on the cheapest supported device, not the flagship.
-
-See [Memory Optimization](memory-optimization.html) for texture formats and streaming.
+- Compress all textures with ASTC. ETC2 is for old devices only.
+- Treat `onTrimMemory` (Android) and `didReceiveMemoryWarning` (iOS) as orders to free caches now.
+- On iOS, ask `os_proc_available_memory()` how much is left.
+- Budget well below the physical size. See [Streaming and Budgets](memory-optimization.html#streaming-and-budgets).
 
 ## Consoles
 
-A console generation is a fixed hardware specification shared by every unit for years. That makes profiling results transferable: a frame that fits the budget on a development kit fits it for every player.
+One specification, shared by every unit for years. A frame that fits on the development kit fits for every player.
 
-### Current Hardware (2026)
+| Console | CPU | GPU | Memory |
+|---------|-----|-----|--------|
+| PlayStation 5 | 8 cores Zen 2, up to 3.5 GHz | 36 CUs, up to 2.23 GHz | 16 GB at 448 GB/s |
+| PlayStation 5 Pro | Same family | 60 CUs, better ray tracing, ML upscaling | 16 GB at 576 GB/s |
+| Xbox Series X | 8 cores Zen 2, 3.8 GHz | 52 CUs, 1.825 GHz | 10 GB at 560 GB/s and 6 GB at 336 GB/s |
+| Xbox Series S | 8 cores Zen 2, 3.6 GHz | 20 CUs, 1.565 GHz | 8 GB at 224 GB/s and 2 GB at 56 GB/s |
+| Nintendo Switch 2 | 8 Arm cores | NVIDIA Ampere generation, 1,536 shader cores | 12 GB at 102 GB/s docked, 68 GB/s handheld |
 
-| Console | CPU | GPU | Memory | Notes |
-|---------|-----|-----|--------|-------|
-| PlayStation 5 | 8-core Zen 2, up to 3.5 GHz | 36 CUs RDNA 2, up to 2.23 GHz | 16 GB GDDR6, 448 GB/s | Variable-frequency (power-budget) clocking; hardware Kraken decompression |
-| PlayStation 5 Pro | Same CPU family | 60 CUs, upgraded ray tracing | 16 GB GDDR6, 576 GB/s | ML upscaler (PSSR) |
-| Xbox Series X | 8-core Zen 2, 3.8 GHz (3.66 GHz with SMT) | 52 CUs RDNA 2, 1.825 GHz | 16 GB GDDR6: 10 GB at 560 GB/s + 6 GB at 336 GB/s | Split-bandwidth memory; hardware decompression |
-| Xbox Series S | 8-core Zen 2, 3.6 GHz (3.4 GHz with SMT) | 20 CUs RDNA 2, 1.565 GHz | 10 GB GDDR6: 8 GB at 224 GB/s + 2 GB at 56 GB/s | Must be supported by every Series title; usually the memory-limited target |
-| Nintendo Switch 2 | Arm, custom NVIDIA SoC | NVIDIA Ampere-class, with tensor cores | 12 GB LPDDR5X | Different clocks docked vs. handheld; supports DLSS |
+<small>Switch 2 figures from Digital Foundry's hardware analysis of May 2025; Nintendo does not publish them.</small>
 
-The PS5's clocks vary with a deterministic power budget: the frequency depends on the workload, not on the temperature of the individual unit, so every console behaves identically for the same content. The Xbox Series S is the reason "fixed hardware" on Xbox actually means two specifications; its smaller, slower memory is the common bottleneck for cross-generation titles.
+What this allows:
 
-### What Fixed Hardware Enables
+- **Exact budgets**, and optimizations worth a tenth of a millisecond, because they reach every player.
+- **Precompiled shaders.** The GPU is known, so there is no compilation at run time and no stutter from it.
+- **Unconditional use of features** such as the decompression hardware, without a fallback path.
 
-- **Exact budgets.** Core count, cache sizes, GPU compute units, memory bandwidth, and storage throughput are known. There is no minimum spec to estimate.
-- **No driver variance.** Graphics drivers and shader compilers ship with the SDK, so shaders can be precompiled for the exact GPU and behave identically on every unit. PC games, by contrast, must manage runtime shader compilation and pipeline caches.
-- **Low-level APIs.** Consoles expose thinner graphics APIs than portable abstractions (Sony's proprietary PlayStation graphics APIs, the Xbox variant of Direct3D 12 with console-specific extensions), recovering CPU time and allowing explicit control of memory and synchronization.
-- **Unconditional feature use.** Hardware decompression, ray-tracing units, and specific GPU features can be relied on without fallbacks.
-- **Chasing the last millisecond.** Because a win on one unit is a win on all, teams can profitably optimize individual passes by fractions of a millisecond.
+"Fixed" still means several targets. The Series S has the smallest memory and is usually where an Xbox title runs out first.
 
-### Unified Memory and the Bandwidth Budget
+### The bandwidth budget
 
-Current consoles use **unified memory**: the CPU and GPU share one physical pool. There is no PCIe copy between system and video memory, but both processors contend for the same bus. The per-frame bandwidth budget is:
+CPU and GPU share one memory. Nothing needs copying between them, but both use the same bus. Divide it by the frame rate:
 
-$$B_{\text{frame}} = \frac{B}{f}$$
+$$B_{\text{frame}} = \frac{448\ \text{GB/s}}{60\ \text{s}^{-1}} \approx 7.5\ \text{GB per frame}$$
 
-At 448 GB/s and 60 FPS this is about 7.5 GB of memory traffic per frame, and in practice less, because achievable bandwidth is below the theoretical peak and CPU traffic reduces what remains for the GPU. Every G-buffer write, texture fetch, and resolve counts against it. Profiling bytes moved per pass, not only shader time, is a large part of console optimization.
-
-### Offloading Work
-
-Parallel CPU work such as culling, particle simulation, skinning, and animation blending often moves to GPU **compute shaders**, and asynchronous compute queues can overlap it with graphics work that leaves shader units idle (shadow-map rendering, depth-only passes). Fixed hardware makes this overlap predictable enough to schedule deliberately. (The PlayStation 3's SPUs were the earlier incarnation of the same idea.)
-
-### Fixed-Spec Constants
-
-On a console, values that would be reckless assumptions on PC are simply facts of the platform:
-
-```cpp
-// Example values for an 8-core console where the OS reserves part of the CPU.
-// Real reservations come from the platform SDK documentation.
-constexpr int kHardwareThreads   = 16;  // 8 cores x 2 SMT
-constexpr int kReservedForSystem = 2;
-constexpr int kGameWorkerThreads = kHardwareThreads - kReservedForSystem;
-constexpr int kCacheLineBytes    = 64;
-
-// Hot per-entity data sized to exactly one cache line.
-struct alignas(kCacheLineBytes) HotEntityData {
-    float position[3];
-    float velocity[3];
-    float health;
-    std::uint32_t flags;
-    std::uint8_t  padding[kCacheLineBytes - 8 * sizeof(float)];
-};
-static_assert(sizeof(HotEntityData) == kCacheLineBytes);
-```
+That sounds like plenty. At 4K, one full-screen pass over a single 8-byte-per-pixel target moves 66 MB, or 133 MB if it reads and writes. A G-buffer of five such targets, overdraw of 2 and a dozen full-screen passes already exceed 2 GB, before textures, shadows, ray tracing and the CPU. Peak bandwidth is never reached in practice either. On consoles, count the bytes per pass as carefully as the milliseconds.
 
 ## PC and Handheld PC
 
-PC performance spans integrated laptop graphics to flagship desktop GPUs, a range of well over 10x, and the same binary must run on all of it. The strategy is to **scale**: expose settings, choose good defaults automatically, and adjust resolution dynamically.
+Integrated laptop graphics and a flagship GPU run the same binary. The only strategy is to scale.
 
-### Quality Settings and Presets
+| Setting | Main cost | Notes |
+|---------|-----------|-------|
+| Texture quality | Video memory | Almost free in time, until it no longer fits; then severe stutter |
+| Shadows | Geometry, fill rate, CPU draws | Often good value in the middle of the range |
+| Draw distance, LOD | Geometry, CPU | The setting for slow CPUs |
+| Global illumination, reflections | Ray tracing or shader time | Largest range from low to high |
+| Volumetrics, post-processing | Fill rate | Half resolution is rarely noticed |
+| Internal resolution | Everything per pixel | See [below](#dynamic-resolution) |
 
-Presets (Low, Medium, High, Ultra) are curated bundles of individual settings. Each setting stresses a different part of the hardware, which is why per-setting controls matter: a player with ample VRAM but a slow GPU can raise texture quality at almost no cost.
+- **Order settings by visible gain per millisecond**, and build presets from that list.
+- **Low must run** on the real minimum hardware, tested there and not extrapolated.
+- **Detect and choose a preset** at first launch, and show how much video memory the current settings need.
+- **Compile shaders before play.** Compilation during play is still among the most common complaints about PC versions.
 
-| Setting | Low | High / Ultra | Primary cost |
-|---------|-----|--------------|--------------|
-| Texture quality | Lower-resolution mips | Full-resolution textures | VRAM capacity (little GPU time if it fits) |
-| Shadow quality | Low-resolution, short-range cascades | High-resolution cascades, more casters, ray-traced shadows | Rasterization, fill rate, draw calls |
-| Anti-aliasing / upscaling | Upscaler performance mode | Native-resolution AA (DLAA, FSR Native AA) | Shader time, bandwidth |
-| Draw distance / LOD | Aggressive culling and LOD | Far distances, detailed LODs | Geometry, draw calls, CPU submission |
-| Global illumination / reflections | Screen-space or baked | Ray-traced or path-traced | GPU ray-tracing throughput |
-| Effects and post-processing | Half-resolution, fewer samples | Full resolution, more samples | Fill rate, shader ALU |
+**Handhelds** such as the Steam Deck, and small fixed boxes such as Valve's Steam Machine (June 2026), are PCs that can be treated like consoles: one known configuration deserves its own tested preset. On battery, a cap at a divisor of the refresh rate (45 FPS on a 90 Hz screen) works as it does on a phone.
 
-Preset design guidelines:
+### Dynamic resolution
 
-- **Spend budget in order of visual return per millisecond.** Texture resolution and shadow resolution usually give more visible improvement per cost than full-resolution volumetrics or reflections.
-- **Low must actually run** at playable frame rates on the minimum-spec GPU, validated on real hardware.
-- **Ultra may exceed current hardware**, as headroom for future GPUs.
-- **Auto-detect on first launch** (GPU model, VRAM, CPU core count, display resolution) and choose a preset so players do not start in an unplayable configuration.
-- **Show the cost.** A VRAM usage estimate in the settings menu prevents the stutter that follows from exceeding VRAM.
-- **Precompile shaders** (a pipeline-cache warm-up at first launch or load time) so shader compilation does not cause hitches during play; this remains one of the most common PC-specific performance complaints.
+The heaviest scene is always heavier than the one you tuned for. **Dynamic resolution** adjusts the internal resolution every frame to hold a time target. If GPU time were proportional to the number of pixels, which is the square of the scale $s$, the correct new scale would be
 
-### Handheld PCs
+$$s_{n+1} = s_n \sqrt{\frac{t_{\text{target}}}{t_n}}$$
 
-Devices such as the Steam Deck run PC builds on a 15-30 W mobile-class APU. They combine PC software with mobile constraints: a fixed, known configuration per model (so a dedicated preset is worthwhile), limited memory bandwidth shared by CPU and GPU, and battery life that responds to frame caps exactly as on phones. A dedicated handheld preset with a 30 or 40 FPS cap (the Steam Deck OLED's display supports refresh rates up to 90 Hz, making 45 FPS a clean divisor) and aggressive upscaling is typical.
+Part of the cost does not depend on resolution, and timings are noisy, so controllers move only a part of the way at each step.
 
-### Dynamic Resolution
-
-A fixed preset cannot guarantee a frame rate, because the heaviest scene is always heavier than the average. **Dynamic resolution scaling** adjusts the internal render resolution each frame to hold a GPU time target, then upscales to the output resolution.
-
-```mermaid
-flowchart LR
-    M["Measure GPU<br/>frame time t(n)"] --> C["Controller<br/>compare to target"]
-    C --> S["Render scale s(n+1)<br/>clamped, damped"]
-    S --> R["Render scene at<br/>s x native resolution"]
-    R --> U["Temporal upscaler<br/>(DLSS, FSR, XeSS, TSR,<br/>PSSR, MetalFX)"]
-    U --> O["Output at<br/>native resolution"]
-    R --> M
-```
-
-GPU cost scales roughly with pixel count, which is the square of the linear scale factor $s$. To bring frame time $t_n$ to the target $t^{\ast}$, the linear scale must change by the square root of the time ratio:
-
-$$s_{n+1} = \mathrm{clamp}\left( s_n \sqrt{\frac{t^{\ast}}{t_n}},\; s_{\min},\; s_{\max} \right)$$
-
-In practice the update is damped to avoid visible "resolution pumping", and fixed per-frame costs that do not scale with resolution (geometry, shadow maps, UI) make the square-root rule an approximation that the damping absorbs.
+<figure class="fig">
+<svg viewBox="0 0 720 400" role="img" aria-label="Frame time and render scale through a load spike with no scaling and with two controllers">
+  <path class="grid" d="M64 190L540 190"/>
+  <text class="t2" x="56" y="194" text-anchor="end">10</text>
+  <path class="grid" d="M64 134.3L540 134.3"/>
+  <text class="t2" x="56" y="138.3" text-anchor="end">15</text>
+  <path class="grid" d="M64 78.6L540 78.6"/>
+  <text class="t2" x="56" y="82.6" text-anchor="end">20</text>
+  <path class="axis" d="M64 34V190H540"/>
+  <text class="t2" x="18" y="22">GPU ms per frame</text>
+  <path class="edge dash" d="M64 115.7L540 115.7"/>
+  <text class="t2" x="536" y="110.7" text-anchor="end">budget 16.7 ms</text>
+  <path class="s4" d="M64 145.4L68 145.4L71.9 145.4L75.9 145.4L79.9 145.4L83.8 145.4L87.8 145.4L91.8 145.4L95.7 145.4L99.7 145.4L103.7 145.4L107.6 145.4L111.6 145.4L115.6 145.4L119.5 145.4L123.5 145.4L127.5 145.4L131.4 145.4L135.4 145.4L139.4 145.4L143.3 53.5L147.3 53.5L151.3 53.5L155.2 53.5L159.2 53.5L163.2 53.5L167.1 53.5L171.1 53.5L175.1 53.5L179 53.5L183 53.5L187 53.5L190.9 53.5L194.9 53.5L198.9 53.5L202.8 53.5L206.8 53.5L210.8 53.5L214.7 53.5L218.7 53.5L222.7 53.5L226.6 53.5L230.6 53.5L234.6 53.5L238.5 53.5L242.5 53.5L246.5 53.5L250.4 53.5L254.4 53.5L258.4 53.5L262.3 53.5L266.3 53.5L270.3 53.5L274.2 53.5L278.2 53.5L282.2 53.5L286.1 53.5L290.1 53.5L294.1 53.5L298 53.5L302 53.5L306 53.5L309.9 53.5L313.9 53.5L317.9 53.5L321.8 53.5L325.8 53.5L329.8 53.5L333.7 53.5L337.7 53.5L341.7 120.9L345.6 120.9L349.6 120.9L353.6 120.9L357.5 120.9L361.5 120.9L365.5 120.9L369.4 120.9L373.4 120.9L377.4 120.9L381.3 120.9L385.3 120.9L389.3 120.9L393.2 120.9L397.2 120.9L401.2 120.9L405.1 120.9L409.1 120.9L413.1 120.9L417 120.9L421 120.9L425 120.9L428.9 120.9L432.9 120.9L436.9 120.9L440.8 120.9L444.8 120.9L448.8 120.9L452.7 120.9L456.7 120.9L460.7 120.9L464.6 120.9L468.6 120.9L472.6 120.9L476.5 120.9L480.5 120.9L484.5 120.9L488.4 120.9L492.4 120.9L496.4 120.9L500.3 120.9L504.3 120.9L508.3 120.9L512.2 120.9L516.2 120.9L520.2 120.9L524.1 120.9L528.1 120.9L532.1 120.9L536 120.9"/>
+  <path class="s2" d="M64 145.4L68 145.4L71.9 145.4L75.9 145.4L79.9 145.4L83.8 145.4L87.8 145.4L91.8 145.4L95.7 145.4L99.7 145.4L103.7 145.4L107.6 145.4L111.6 145.4L115.6 145.4L119.5 145.4L123.5 145.4L127.5 145.4L131.4 145.4L135.4 145.4L139.4 145.4L143.3 53.5L147.3 72.3L151.3 86.3L155.2 96.9L159.2 105L163.2 111.3L167.1 116.1L171.1 119.9L175.1 122.9L179 125.2L183 127.1L187 128.6L190.9 129.7L194.9 130.6L198.9 131.4L202.8 132L206.8 132.4L210.8 132.8L214.7 133.1L218.7 133.3L222.7 133.5L226.6 133.7L230.6 133.8L234.6 133.9L238.5 134L242.5 134L246.5 134.1L250.4 134.1L254.4 134.2L258.4 134.2L262.3 134.2L266.3 134.2L270.3 134.2L274.2 134.2L278.2 134.3L282.2 134.3L286.1 134.3L290.1 134.3L294.1 134.3L298 134.3L302 134.3L306 134.3L309.9 134.3L313.9 134.3L317.9 134.3L321.8 134.3L325.8 134.3L329.8 134.3L333.7 134.3L337.7 134.3L341.7 176.3L345.6 169L349.6 162.8L353.6 157.6L357.5 153.2L361.5 149.7L365.5 146.7L369.4 144.3L373.4 142.4L377.4 140.8L381.3 139.5L385.3 138.5L389.3 137.6L393.2 137L397.2 136.4L401.2 136L405.1 135.7L409.1 135.4L413.1 135.2L417 135L421 134.9L425 134.7L428.9 134.7L432.9 134.6L436.9 134.5L440.8 134.5L444.8 134.4L448.8 134.4L452.7 134.4L456.7 134.4L460.7 134.3L464.6 134.3L468.6 134.3L472.6 134.3L476.5 134.3L480.5 134.3L484.5 134.3L488.4 134.3L492.4 134.3L496.4 134.3L500.3 134.3L504.3 134.3L508.3 134.3L512.2 134.3L516.2 134.3L520.2 134.3L524.1 134.3L528.1 134.3L532.1 134.3L536 134.3"/>
+  <path class="s1" d="M64 145.4L68 145.4L71.9 145.4L75.9 145.4L79.9 145.4L83.8 145.4L87.8 145.4L91.8 145.4L95.7 145.4L99.7 145.4L103.7 145.4L107.6 145.4L111.6 145.4L115.6 145.4L119.5 145.4L123.5 145.4L127.5 145.4L131.4 145.4L135.4 145.4L139.4 145.4L143.3 53.5L147.3 110.5L151.3 126.3L155.2 131.5L159.2 133.3L163.2 133.9L167.1 134.2L171.1 134.2L175.1 134.3L179 134.3L183 134.3L187 134.3L190.9 134.3L194.9 134.3L198.9 134.3L202.8 134.3L206.8 134.3L210.8 134.3L214.7 134.3L218.7 134.3L222.7 134.3L226.6 134.3L230.6 134.3L234.6 134.3L238.5 134.3L242.5 134.3L246.5 134.3L250.4 134.3L254.4 134.3L258.4 134.3L262.3 134.3L266.3 134.3L270.3 134.3L274.2 134.3L278.2 134.3L282.2 134.3L286.1 134.3L290.1 134.3L294.1 134.3L298 134.3L302 134.3L306 134.3L309.9 134.3L313.9 134.3L317.9 134.3L321.8 134.3L325.8 134.3L329.8 134.3L333.7 134.3L337.7 134.3L341.7 176.3L345.6 173.4L349.6 170.7L353.6 168.2L357.5 165.7L361.5 163.5L365.5 161.4L369.4 159.4L373.4 157.5L377.4 155.8L381.3 154.2L385.3 152.7L389.3 151.3L393.2 150L397.2 148.8L401.2 147.7L405.1 146.7L409.1 145.7L413.1 144.8L417 144L421 143.3L425 142.6L428.9 141.9L432.9 141.3L436.9 140.8L440.8 140.3L444.8 139.8L448.8 139.4L452.7 139L456.7 138.6L460.7 138.3L464.6 137.9L468.6 137.6L472.6 137.4L476.5 137.1L480.5 136.9L484.5 136.7L488.4 136.5L492.4 136.3L496.4 136.2L500.3 136L504.3 135.9L508.3 135.8L512.2 135.6L516.2 135.5L520.2 135.4L524.1 135.3L528.1 135.3L532.1 135.2L536 135.1"/>
+  <text class="th" x="548" y="61.9">no scaling</text>
+  <path class="grid" d="M64 340L540 340"/>
+  <text class="t2" x="56" y="344" text-anchor="end">60%</text>
+  <path class="grid" d="M64 289.5L540 289.5"/>
+  <text class="t2" x="56" y="293.5" text-anchor="end">80%</text>
+  <path class="grid" d="M64 239L540 239"/>
+  <text class="t2" x="56" y="243" text-anchor="end">100%</text>
+  <path class="axis" d="M64 340L64 345"/>
+  <text class="t2" x="64" y="360" text-anchor="middle">0</text>
+  <path class="axis" d="M222.7 340L222.7 345"/>
+  <text class="t2" x="222.7" y="360" text-anchor="middle">40</text>
+  <path class="axis" d="M381.3 340L381.3 345"/>
+  <text class="t2" x="381.3" y="360" text-anchor="middle">80</text>
+  <path class="axis" d="M540 340L540 345"/>
+  <text class="t2" x="540" y="360" text-anchor="middle">120</text>
+  <path class="axis" d="M64 234V340H540"/>
+  <text class="t2" x="302" y="380" text-anchor="middle">frame number</text>
+  <text class="t2" x="18" y="222">render scale (per axis)</text>
+  <path class="s2" d="M64 239L68 239L71.9 239L75.9 239L79.9 239L83.8 239L87.8 239L91.8 239L95.7 239L99.7 239L103.7 239L107.6 239L111.6 239L115.6 239L119.5 239L123.5 239L127.5 239L131.4 239L135.4 239L139.4 239L143.3 239L147.3 250.3L151.3 259.1L155.2 266L159.2 271.4L163.2 275.7L167.1 279.1L171.1 281.7L175.1 283.8L179 285.5L183 286.9L187 287.9L190.9 288.8L194.9 289.5L198.9 290L202.8 290.4L206.8 290.8L210.8 291.1L214.7 291.3L218.7 291.5L222.7 291.6L226.6 291.7L230.6 291.8L234.6 291.9L238.5 291.9L242.5 292L246.5 292L250.4 292L254.4 292.1L258.4 292.1L262.3 292.1L266.3 292.1L270.3 292.1L274.2 292.1L278.2 292.1L282.2 292.1L286.1 292.1L290.1 292.2L294.1 292.2L298 292.2L302 292.2L306 292.2L309.9 292.2L313.9 292.2L317.9 292.2L321.8 292.2L325.8 292.2L329.8 292.2L333.7 292.2L337.7 292.2L341.7 292.2L345.6 284.4L349.6 278L353.6 272.8L357.5 268.5L361.5 265L365.5 262.3L369.4 260L373.4 258.2L377.4 256.7L381.3 255.5L385.3 254.6L389.3 253.8L393.2 253.2L397.2 252.7L401.2 252.4L405.1 252L409.1 251.8L413.1 251.6L417 251.4L421 251.3L425 251.2L428.9 251.1L432.9 251.1L436.9 251L440.8 251L444.8 250.9L448.8 250.9L452.7 250.9L456.7 250.9L460.7 250.8L464.6 250.8L468.6 250.8L472.6 250.8L476.5 250.8L480.5 250.8L484.5 250.8L488.4 250.8L492.4 250.8L496.4 250.8L500.3 250.8L504.3 250.8L508.3 250.8L512.2 250.8L516.2 250.8L520.2 250.8L524.1 250.8L528.1 250.8L532.1 250.8L536 250.8"/>
+  <path class="s1" d="M64 239L68 239L71.9 239L75.9 239L79.9 239L83.8 239L87.8 239L91.8 239L95.7 239L99.7 239L103.7 239L107.6 239L111.6 239L115.6 239L119.5 239L123.5 239L127.5 239L131.4 239L135.4 239L139.4 239L143.3 239L147.3 275.2L151.3 286.3L155.2 290.1L159.2 291.4L163.2 291.9L167.1 292.1L171.1 292.1L175.1 292.2L179 292.2L183 292.2L187 292.2L190.9 292.2L194.9 292.2L198.9 292.2L202.8 292.2L206.8 292.2L210.8 292.2L214.7 292.2L218.7 292.2L222.7 292.2L226.6 292.2L230.6 292.2L234.6 292.2L238.5 292.2L242.5 292.2L246.5 292.2L250.4 292.2L254.4 292.2L258.4 292.2L262.3 292.2L266.3 292.2L270.3 292.2L274.2 292.2L278.2 292.2L282.2 292.2L286.1 292.2L290.1 292.2L294.1 292.2L298 292.2L302 292.2L306 292.2L309.9 292.2L313.9 292.2L317.9 292.2L321.8 292.2L325.8 292.2L329.8 292.2L333.7 292.2L337.7 292.2L341.7 292.2L345.6 289.1L349.6 286.2L353.6 283.5L357.5 281L361.5 278.7L365.5 276.5L369.4 274.6L373.4 272.7L377.4 271L381.3 269.4L385.3 268L389.3 266.6L393.2 265.4L397.2 264.3L401.2 263.2L405.1 262.2L409.1 261.3L413.1 260.5L417 259.7L421 259L425 258.4L428.9 257.8L432.9 257.2L436.9 256.7L440.8 256.2L444.8 255.8L448.8 255.4L452.7 255L456.7 254.7L460.7 254.4L464.6 254.1L468.6 253.8L472.6 253.6L476.5 253.4L480.5 253.2L484.5 253L488.4 252.8L492.4 252.6L496.4 252.5L500.3 252.4L504.3 252.2L508.3 252.1L512.2 252L516.2 251.9L520.2 251.8L524.1 251.7L528.1 251.7L532.1 251.6L536 251.5"/>
+  <text class="th" x="548" y="254.8">even damping, 25%</text>
+  <text class="th" x="548" y="273.5">fast down, slow up</text>
+</svg>
+<figcaption>Simulated: 3 ms of fixed GPU work plus 11 ms that scales with pixels, and a scene that becomes 75% heavier at frame 20. Without scaling 50 frames miss the budget. The damped controller misses 6. Reacting quickly to a miss and slowly to spare time cuts that to 2, and the slow recovery is not visible.</figcaption>
+</figure>
 
 ```cpp
 #include <algorithm>
 #include <cmath>
 
-// Run once per frame with the GPU time of the previous frame.
+// Once per frame, with the measured GPU time of a recent frame.
 float update_render_scale(float gpu_ms, float target_ms, float scale,
                           float min_s = 0.5f, float max_s = 1.0f) {
-    float proposed = scale * std::sqrt(target_ms / std::max(gpu_ms, 0.01f));
-    float damped   = scale + 0.25f * (proposed - scale);   // ease toward target
-    return std::clamp(damped, min_s, max_s);
+    float wanted = scale * std::sqrt(target_ms / std::max(gpu_ms, 0.01f));
+    float gain   = wanted < scale ? 0.8f : 0.1f;   // quick to help, slow to recover
+    return std::clamp(scale + gain * (wanted - scale), min_s, max_s);
 }
 ```
 
-Use a target somewhat below the frame budget (for example 15 ms for a 16.67 ms budget) so the controller has headroom, and react faster to over-budget frames than to under-budget ones: a dropped frame is visible, while a slightly lower resolution usually is not.
+Aim below the budget (15 ms of 16.7 in the figure). Real measurements arrive a few frames late, so lower the fast gain if the scale starts to oscillate.
 
 ### Upscaling and Frame Generation
 
-Temporal upscalers reconstruct a high-resolution image from a lower-resolution render plus motion vectors and previous frames. Since 2025 the leading ones are machine-learned:
+Temporal upscalers rebuild a sharp image from a smaller render, motion vectors and earlier frames. [How they work](../graphics/3d-rendering.html#temporal-accumulation) is on the graphics page. The options in December 2026:
 
-| Technology | Vendor | Hardware | Notes |
-|------------|--------|----------|-------|
-| DLSS 4 | NVIDIA | GeForce RTX (tensor cores) | Transformer-based super resolution and ray reconstruction on all RTX GPUs; Multi Frame Generation on RTX 50-series |
-| FSR 4 | AMD | Radeon RX 9000 (RDNA 4) for the ML upscaler | FSR 3.1 remains the open-source, vendor-agnostic option for other GPUs |
-| XeSS 2 | Intel | ML path on Intel Arc; fallback path on other GPUs | Adds frame generation (XeFG) and latency reduction (XeLL) |
-| TSR | Epic (Unreal Engine) | Any GPU | Engine-integrated, non-ML |
-| PSSR | Sony | PS5 Pro | ML upscaler |
-| MetalFX | Apple | Apple silicon | Spatial and temporal upscaling; frame interpolation in newer releases |
+| Technology | Runs on | Notes |
+|------------|----------|-------|
+| DLSS 4.5 Super Resolution (NVIDIA) | All GeForce RTX GPUs | Second-generation transformer model; slower on RTX 20 and 30, which lack FP8 |
+| FSR 4.1 (AMD) | Radeon RX 9000; RX 7000 since June 2026 and desktop RX 6000 since October 2026 | Machine-learned. The older cards use an INT8 model. FSR 3.1 remains for all other GPUs |
+| XeSS 3 (Intel) | Best on Arc; fallback path on other GPUs | Multi-frame generation on Intel hardware only |
+| PSSR (Sony) | PS5 Pro | Upgraded model released in March 2026 |
+| MetalFX (Apple) | Apple silicon | Upscaling, denoising and frame interpolation |
+| TSR (Unreal Engine) | Any GPU | Part of the engine; not machine-learned |
 
-**Frame generation** synthesizes intermediate frames between rendered ones. It raises the displayed frame rate and smoothness, but it does not reduce input latency (it adds some, which is why it ships alongside latency-reduction features such as NVIDIA Reflex, AMD Anti-Lag, and Intel XeLL) and it does not speed up simulation. Vendors recommend a base frame rate of roughly 60 FPS before enabling it. It is a presentation-layer improvement, not a substitute for meeting the frame budget.
+**Frame generation** inserts synthesized frames between rendered ones: up to five per rendered frame with DLSS 4.5 on the RTX 50 series, up to three with XeSS 3. Motion looks smoother. The game does not respond faster: input is still sampled at the rendered rate, and holding a frame back for interpolation adds delay. Meet the budget first and use it on top.
 
 ## Compiler and Build Optimizations
 
-A significant, often overlooked share of performance is determined by how the binary is built. The same source can run noticeably faster through build settings alone, and those gains stack with every algorithmic and data-layout improvement.
+The build can be worth as much as weeks of source changes, and it applies to the entire program.
 
 ```mermaid
 flowchart LR
-    S["Source"] --> C["Compile<br/>-O2 / -O3, -march"]
-    C --> L["Link<br/>LTO / ThinLTO"]
-    L --> P["PGO<br/>profile-driven<br/>inlining and layout"]
-    P --> B["Post-link<br/>BOLT / Propeller<br/>code layout"]
-    B --> BIN["Shipping binary"]
+    S["Source"] --> C["Compile<br/>-O2, -march"]
+    C --> L["Link<br/>LTO"]
+    L --> P["Rebuild with<br/>a profile (PGO)"]
+    P --> B["Reorder the binary<br/>(BOLT, Propeller)"]
 ```
 
-### Optimization Levels
+| GCC, Clang | MSVC | Meaning |
+|-------------|------|---------|
+| `-O0` | `/Od` | None. Debugging only |
+| `-O2` | `/O2` | The default for release builds |
+| `-O3` | | More inlining, unrolling and vectorization. Usually helps numeric code, and can hurt by growing the program |
+| `-Os`, `-Oz` | `/O1` | Small code |
+| `-Ofast` | `/fp:fast` | `-O3` plus unsafe floating-point math: assumes no NaN, reorders sums. Prefer the specific flag you need |
 
-| GCC / Clang | MSVC | Meaning | Use |
-|-------------|------|---------|-----|
-| `-O0` | `/Od` | No optimization | Debugging only |
-| `-O1` | (no direct equivalent) | Light optimization | Rare |
-| `-O2` | `/O2` | Full optimization without large size increases | Default for release builds |
-| `-O3` | (no direct equivalent) | More aggressive inlining, unrolling, and vectorization | Hot numeric code; measure, since it can regress through code growth |
-| `-Os` / `-Oz` | `/O1` | Optimize for size | Constrained or instruction-cache-bound code |
-| `-Ofast` | `/fp:fast` (floating-point part) | `-O3` plus non-IEEE-conforming floating-point math | Only where strict floating-point semantics are not required |
+Never profile an unoptimized build. Use `-O2 -g`, or `/O2 /Zi`.
 
-**Never profile or ship an unoptimized build.** A debug build can be several to tens of times slower, and its hotspots differ from those of the release build, which misleads every decision made from its profile. Profile an optimized build with debug symbols (`-O2 -g`, or MSVC `/O2 /Zi`) and, on x86-64, frame pointers (`-fno-omit-frame-pointer`) for reliable stack traces; several Linux distributions now build their packages with frame pointers for this reason.
+### Link-time optimization
 
-### Link-Time Optimization
-
-Normal compilation optimizes one translation unit at a time. **LTO** (`-flto`; MSVC `/GL` with `/LTCG`) defers optimization to link time, when the whole program is visible, enabling inlining across files, whole-program dead-code elimination, and better devirtualization. **ThinLTO** (`-flto=thin`, Clang) keeps most of the benefit with parallel, incremental builds and is the practical choice for large codebases.
+Normally the compiler sees one source file at a time and cannot inline a function from another. **LTO** (`-flto`; MSVC `/GL` with `/LTCG`) postpones optimization until the whole program is visible. Clang's **ThinLTO** (`-flto=thin`) gets most of the benefit with parallel, incremental links, and is the practical choice for large code bases.
 
 ### Targeting the CPU
 
-| Target | Instruction sets | Use |
+| Target | Adds | Safe for |
 |--------|------------------|-----|
-| `-march=x86-64` (baseline) | SSE2 | Maximum compatibility |
-| `-march=x86-64-v2` | Up to SSE4.2, POPCNT | Nearly all x86-64 PCs still in use; baseline for RHEL 9 |
-| `-march=x86-64-v3` | AVX2, FMA, BMI1/2 | Most PCs from about 2015 onward; baseline for RHEL 10 |
-| `-march=x86-64-v4` | AVX-512 subsets | Servers and some desktop CPUs; not safe as a PC baseline |
-| `-march=native` | Everything on the build machine | Local builds and fixed-hardware targets only |
-| `-mcpu=<core>` (Arm) | Exact Arm core features and tuning | Mobile and Apple silicon, where the target is known |
+| `x86-64` (default) | SSE2 | Everything since 2003 |
+| `x86-64-v2` | SSE4.2, POPCNT | Almost all PCs in use; baseline of RHEL 9 |
+| `x86-64-v3` | AVX2, FMA, BMI | Most PCs since about 2015, but not some low-end chips of later years; baseline of RHEL 10 |
+| `x86-64-v4` | AVX-512 | Servers and recent AMD desktops. Not a safe PC baseline |
+| `-march=native` | Whatever the build machine has | Only programs that never leave it |
 
-On consoles, targeting the exact CPU is free. On PC, either choose a baseline your minimum spec supports or ship multiple code paths selected at runtime: GCC and Clang **function multiversioning** (`__attribute__((target_clones("avx2", "default")))`) generates and dispatches variants automatically.
+On fixed hardware, name the exact CPU (`-mcpu=` on Arm). On PCs, set a modest baseline and compile the few hot functions several times. The best version is chosen when the program loads:
 
-### Profile-Guided Optimization
+```cpp
+#include <cstddef>
 
-Many of the compiler's most consequential decisions (which branch is likely, which calls are worth inlining, how to order code so the hot path is contiguous) are heuristic guesses without runtime information. **PGO** replaces those guesses with measurements from a representative run.
-
-```mermaid
-flowchart LR
-    A["1. Instrument<br/>-fprofile-generate"] --> B["2. Train<br/>run representative workload<br/>writes .profraw"]
-    B --> C["3. Merge<br/>llvm-profdata merge"]
-    C --> D["4. Optimize<br/>-fprofile-use"]
-    D -->|"code or workload changes"| A
+// GCC, and recent Clang, on Linux
+__attribute__((target_clones("avx2", "default")))
+void scale(float* v, std::size_t n, float k) {
+    for (std::size_t i = 0; i < n; ++i) v[i] *= k;
+}
 ```
 
+### Profile-guided optimization
+
+Which side of a branch is common? Which calls deserve inlining? A compiler guesses. **PGO** replaces the guesses by counts from a training run.
+
 ```bash
-# Clang instrumentation-based PGO
 clang++ -O2 -fprofile-generate -o app.inst app.cpp
 ./app.inst --run-representative-workload     # writes default_*.profraw
-llvm-profdata merge -output=app.profdata *.profraw
+llvm-profdata merge -output=app.profdata default_*.profraw
 clang++ -O2 -fprofile-use=app.profdata -o app app.cpp
 ```
 
-GCC uses the same `-fprofile-generate` / `-fprofile-use` flags with its own `.gcda` profile files. MSVC uses `/GENPROFILE` and `/USEPROFILE` together with `/LTCG`.
+GCC uses the same two flags with its own file format, and MSVC uses `/GENPROFILE` and `/USEPROFILE`. The result has likely paths laid out in a straight line, hot calls inlined even when large, cold code moved elsewhere, and frequent targets of indirect calls tested first.
 
-What PGO improves:
+It helps large, branchy programs such as compilers, databases, interpreters and browsers, often by 5 to 20 percent. A small numeric loop gains nothing. **The training run must resemble real use**: a profile of the test suite optimizes error handling. Automate the cycle in CI, because a stale profile fades as the code changes.
 
-- **Branch layout.** The likely side of each branch becomes the fall-through path.
-- **Inlining.** Frequently called functions are inlined even when large; rarely called ones stay out of line, keeping hot code compact.
-- **Code placement.** Hot blocks and functions are grouped, and cold paths (error handling) are moved to separate sections, improving instruction-cache and branch-predictor behavior.
-- **Indirect-call promotion and switch lowering.** A dominant virtual-call target or `switch` case is checked directly first.
+**Sampling-based** PGO (AutoFDO) takes the profile from `perf` on an ordinary release build, even in production, and is easier to keep fresh. Other languages have it too: Rust (`cargo-pgo`), Go (a `default.pgo` file in the main package, since Go 1.21), and .NET, where the JIT does it by default since .NET 8.
 
-Gains of roughly 5-20% are common for branch-heavy code such as interpreters, compilers, databases, and game logic, with no source changes. Large projects including Chromium, Firefox, and CPython release builds use PGO.
+### Post-link optimization
 
-**The profile must be representative.** Training on an unrepresentative workload can make the real one slower. Train on realistic gameplay or production-like traffic, not a main menu or a unit test suite; regenerate profiles when code or workload changes substantially; and automate the instrument-train-rebuild cycle in CI.
+**BOLT** (part of LLVM) and **Propeller** reorder the functions and basic blocks of a finished binary according to a sampled profile. They matter when hot code is larger than the instruction cache, as in large servers and compilers, and add to the gains from LTO and PGO. The top-down category *front end* tells you [whether you have that problem](./cpu-optimization.html#top-down-microarchitecture-analysis).
 
-**Sampling-based PGO** (AutoFDO, and Clang's CSSPGO) builds the profile from hardware samples collected with `perf` on an ordinary optimized binary, including in production. It is somewhat less precise than instrumentation but far easier to keep current.
+## See also
 
-PGO is also available beyond C and C++: Rust (`-Cprofile-generate` / `-Cprofile-use`, or `cargo-pgo`), Go (a `default.pgo` CPU profile in the main package, generally available since Go 1.21), and .NET, where dynamic PGO in the JIT is enabled by default since .NET 8.
-
-### Post-Link Optimization
-
-**BOLT** (part of the LLVM project) and **Propeller** rewrite or relink an already optimized binary using a sampled profile, reordering functions and basic blocks for instruction-cache and TLB locality. They matter most for very large binaries whose hot code exceeds the instruction cache, such as servers, databases, compilers, and browsers, and they stack on top of LTO and PGO.
-
-## Summary
-
-| Platform | Measure first | First levers | Build configuration |
-|----------|---------------|--------------|---------------------|
-| **Mobile** | Sustained frame time on a thermally soaked, low-tier device | Frame cap, ADPF/thermal-state governor, stay in tile memory, ASTC | `-O2` (or `-Os` for cold code), LTO, PGO; `-mcpu` for the target cores |
-| **Console** | Bytes moved per frame; worst-case frame on the weakest SKU (Series S) | Async compute, low-level APIs, precompiled shaders | Exact CPU target, LTO, PGO |
-| **PC** | Worst-case frame on minimum spec; shader-compilation hitches | Presets with auto-detection, dynamic resolution, upscalers | `-O2`, ThinLTO, PGO, `x86-64-v2`/`v3` baseline with multiversioned hot paths |
-| **Handheld PC** | Sustained frame time and battery drain at the device's power limit | Dedicated preset, frame cap at a refresh divisor, upscaling | Same as PC |
-
-Across all of them the method is the same: **profile on the real target, optimize the binding constraint, and verify the result.** The platform determines which constraint binds: energy on mobile, shared bandwidth on console, and hardware diversity on PC. The build pipeline adds a final, nearly free increment on every platform.
-
-## See Also
-
-- [Performance Optimization](./) - section hub and the optimization loop
-- [GPU Optimization](gpu-optimization.html) - bottleneck classes, draw calls, and shader cost
-- [CPU Optimization](cpu-optimization.html) - profiling, caches, SIMD, and threading
-- [Memory Optimization](memory-optimization.html) - texture compression, streaming, and memory budgets
-- [3D Graphics & Rendering](../graphics/3d-rendering.html) - rendering pipelines that platform tuning targets
-- [VR/AR Development](../vr-ar/) - standalone headsets share mobile's thermal and power limits
-- [Unreal Engine](../technology/unreal.html) - engine scalability settings and platform profiling tools
-- [Game Development](../gamedev/) - frame budgets and production workflows
+- [GPU Optimization](gpu-optimization.html): finding the unit that limits a frame
+- [CPU Profiling & Tuning](cpu-optimization.html): the measurements that justify a build change
+- [VR & AR](../vr-ar/): phone-class heat limits with stricter frame deadlines
+- [Unreal Engine](../technology/unreal.html): scalability groups and platform profiling in practice

@@ -1,29 +1,17 @@
 ---
 layout: docs
 title: "Distributed Systems: Consensus & Coordination"
-description: "CAP, PACELC and FLP; consistency models; quorum arithmetic; Paxos, Raft and Byzantine consensus; and how production systems use them."
+description: "How unreliable machines agree: consistency models, quorums, Paxos, Raft and Byzantine protocols, and what limits all of them."
 permalink: /docs/distributed-systems/consensus-and-coordination.html
 ---
 
-**Consensus** is the problem of getting a group of unreliable machines to agree on a value, or on a sequence of values, even though some of them crash and messages are delayed or lost. It underlies every replicated database, lock service, and cluster orchestrator. This page starts with the limits that make agreement hard (CAP, PACELC, FLP). It then covers the consistency guarantees a system can offer, the quorum arithmetic that makes agreement safe, the main algorithms (Paxos, Raft, and Byzantine protocols from PBFT to HotStuff), and how production systems use them in 2026. Formal proofs are on the [Distributed Systems Theory](../advanced/distributed-systems-theory/) page.
+**Consensus** is the problem of getting a group of unreliable machines to agree on a value, or on a sequence of values, even though some of them crash and messages are delayed or lost. It underlies every replicated database, lock service and cluster orchestrator. This page covers the limits on agreement, the guarantees a system can offer its clients, the counting argument that makes agreement safe, and the algorithms built on it. If you want to see consensus before reading about it, start with the [Raft cluster](#raft) and come back. Proofs are in [Distributed Systems Theory](../advanced/distributed-systems-theory/).
 
 ## Why Coordination Is Hard
 
-A single machine has one clock, one memory, and a simple failure mode: it either works or it stops. A distributed system has none of these properties. Coordination is the work of making several such nodes behave as though they were one reliable machine. Three facts shape everything on this page:
-
-1. **The network is asynchronous and unreliable.** Messages can be delayed, reordered, duplicated, or lost. You cannot tell "the remote node is slow" from "the remote node is dead" by waiting, because any finite timeout can be wrong (see [Failure Detection](failure-detection.html)).
-2. **Failures are partial.** Some nodes keep running while others crash, so the system has to make progress with an incomplete and possibly contradictory view of the world.
-3. **There is no global clock.** Ordering events across nodes needs explicit machinery such as logical clocks, leaders, or consensus. Wall-clock timestamps are not enough.
+A single machine either works or stops. A group of machines can be half working, and its members cannot tell which half: a silent peer may have crashed, or it may be slow, or only the link to it may be broken (see [why distributed systems are hard](./#why-distributed-systems-are-hard)). Coordination is the work of making such a group behave like one reliable machine.
 
 The **Two Generals Problem** shows the core difficulty. Two armies must attack at the same time, and they can communicate only through messengers who may be captured. No finite exchange of messages can guarantee that both generals commit, because the sender of the last message never knows whether it arrived. Real systems therefore settle for *eventual* or *probabilistic* certainty rather than the absolute kind (see the [formal statement](../advanced/distributed-systems-theory/#two-generals-problem)).
-
-```mermaid
-flowchart LR
-    Reality["Physical reality<br/>async network, partial failure, no global clock"] --> Limits["Limits<br/>CAP / PACELC, FLP"]
-    Limits --> Models["Consistency models<br/>linearizable ... eventual"]
-    Models --> Quorum["Quorums<br/>the arithmetic of overlap"]
-    Quorum --> Algos["Algorithms<br/>Paxos, Raft, BFT"]
-```
 
 ## CAP and PACELC
 
@@ -35,16 +23,9 @@ The CAP theorem (conjectured by Brewer in 2000, proved by Gilbert and Lynch in 2
 - **Availability (A):** every request to a non-failing node eventually gets a non-error response.
 - **Partition tolerance (P):** the system keeps operating even when messages between groups of nodes are lost.
 
-Real networks do partition, so P is not optional. The theorem therefore comes down to one choice, which only applies *while a partition is in progress*:
+Real networks do partition, so P is not optional. The theorem therefore comes down to one choice, which only applies *while a partition is in progress*.
 
-```mermaid
-flowchart TD
-    P{"Network partition<br/>occurs"} --> Q{"During the partition,<br/>what do you give up?"}
-    Q -- "reject requests on the minority side<br/>to stay consistent" --> CP["CP<br/>etcd, ZooKeeper, Spanner, CockroachDB"]
-    Q -- "keep answering on both sides,<br/>reconcile later" --> AP["AP<br/>Cassandra, Riak, DynamoDB (eventual reads)"]
-```
-
-A **CP** system refuses requests it cannot prove are consistent, so the minority side of a partition stops accepting writes and often stops serving linearizable reads too. An **AP** system keeps answering on both sides and reconciles divergent writes afterwards, so some reads will be stale.
+A **CP** system (etcd, ZooKeeper, Spanner, CockroachDB) refuses requests it cannot prove are consistent, so the minority side of a partition stops accepting writes and often stops serving linearizable reads too. An **AP** system (Cassandra, Riak, DynamoDB with eventually consistent reads) keeps answering on both sides and reconciles divergent writes afterwards, so some reads will be stale.
 
 "Pick two of three" is a common misreading. CAP forces a choice only during a partition, and only for the two narrow definitions of C and A above. Most real systems are neither fully CP nor fully AP. Many offer per-operation choices, and many satisfy neither definition exactly (Kleppmann, *A Critique of the CAP Theorem*, 2015). PACELC is the more useful way to describe them.
 
@@ -92,12 +73,37 @@ Consistency is a spectrum. Stronger guarantees need more coordination and cost m
 |-------|-----------|----------------------------|-------------|
 | **Linearizable** | Each operation appears to happen atomically at one instant between its call and its return, in real-time order | No | Locks, leader election, config stores, uniqueness |
 | **Sequential** | One global order consistent with each process's program order, not necessarily with real time | No | Replicated state machines without real-time reads |
-| **Causal** | Operations related by happens-before are seen in that order everywhere; concurrent operations may appear in different orders | Yes (the strongest model that is) | Comment threads, collaborative editing |
+| **Causal** | Operations related by happens-before are seen in that order everywhere; concurrent operations may appear in different orders | Yes, if each client stays with its replica | Comment threads, collaborative editing |
 | **Eventual** | If writes stop, replicas converge; intermediate reads may be stale | Yes | Caches, DNS, shopping carts, feeds |
 
 Consistency models describe **single operations on single objects**. Isolation levels (serializable, snapshot isolation, and so on) describe **multi-object transactions**. The two meet in **strict serializability**: transactions that are serializable *and* respect real-time order. Spanner, CockroachDB, FoundationDB, and Cassandra 6's Accord transactions aim for this. For how these claims are tested, see [Testing Distributed Systems](testing-distributed-systems.html).
 
 ### Linearizability
+
+<figure class="fig">
+<svg viewBox="0 0 740 232" role="img" aria-label="Timeline of a write and two reads on a register. Client B reads the new value and finishes before client C starts, but C reads the old value.">
+  <text x="14" y="53">Client A</text>
+  <path class="grid" d="M90 48L720 48"/>
+  <text x="14" y="109">Client B</text>
+  <path class="grid" d="M90 104L720 104"/>
+  <text x="14" y="165">Client C</text>
+  <path class="grid" d="M90 160L720 160"/>
+  <rect class="w1" x="130" y="32" width="420" height="32" rx="4"/>
+  <text class="tm" x="340" y="53" text-anchor="middle">write x = 1</text>
+  <rect class="w3" x="220" y="88" width="120" height="32" rx="4"/>
+  <text class="tm" x="280" y="109" text-anchor="middle">read → 1</text>
+  <rect class="w2" x="455" y="144" width="120" height="32" rx="4"/>
+  <text class="tm" x="515" y="165" text-anchor="middle">read → 0</text>
+  <path class="edge dash" d="M340 88L340 196"/>
+  <path class="edge dash" d="M455 140L455 196"/>
+  <text class="t2" x="397" y="182" text-anchor="middle">B is done</text>
+  <text class="t2" x="397" y="197" text-anchor="middle">before C starts</text>
+  <path class="axis" d="M90 218L714.4 218"/>
+  <path class="head" d="M720.0 218.0L712.7 214.7L712.7 221.3Z"/>
+  <text class="t2" x="715" y="210" text-anchor="end">real time</text>
+</svg>
+<figcaption>Each box runs from call to return. While the write is in progress a read may return either value, so B is fine. But B’s answer proves the write has taken effect, and C starts later, so C’s 0 is not linearizable. It is still sequentially consistent: the order C, A, B respects each client’s own order.</figcaption>
+</figure>
 
 A linearizable register behaves exactly like a single, non-replicated variable. If operation A completes before operation B starts in wall-clock time, then A is ordered before B. Linearizability is also *composable*: a system made of linearizable objects is linearizable as a whole. Consensus protocols exist to provide linearizable replicated state. For example, etcd's default reads and writes are linearizable, and its `serializable` read option trades that for lower latency.
 
@@ -107,7 +113,7 @@ There is *some* total order of all operations that respects each process's progr
 
 ### Causal Consistency
 
-If one operation happens-before another (Lamport's relation), every node sees them in that order. Concurrent operations may be seen in different orders on different nodes. This is the strongest model that can stay available on both sides of a partition, so it fits well where cause and effect must be preserved but global agreement is too expensive. A reply must never appear before the comment it answers.
+If one operation happens-before another (Lamport's relation), every node sees them in that order. Concurrent operations may be seen in different orders on different nodes. No model much stronger than this can stay available on both sides of a partition, so it fits well where cause and effect must be preserved but global agreement is too expensive. A reply must never appear before the comment it answers.
 
 ### Eventual Consistency
 
@@ -117,7 +123,55 @@ Formal definitions are in [Distributed Systems Theory](../advanced/distributed-s
 
 ## Quorums: The Arithmetic Underneath
 
-Every algorithm below rests on one counting argument. A **quorum** is a set of nodes chosen so that *any two quorums that must not conflict share at least one node*. If every committed decision is recorded by a quorum, any later quorum includes at least one node that knows about it. That shared node prevents a contradictory decision from committing.
+Every algorithm below rests on one counting argument.
+
+<figure class="fig">
+<svg viewBox="0 0 740 250" role="img" aria-label="Two pairs of quorums. With five servers, two majorities of three share one server. With seven servers and two Byzantine, two quorums of five share three.">
+  <text class="th" x="152" y="22" text-anchor="middle">Crash faults: N = 5, f = 2</text>
+  <text class="t2" x="152" y="42" text-anchor="middle">quorum = 3</text>
+  <rect class="w1" x="34" y="72" width="144" height="62" rx="28"/>
+  <rect class="w2" x="126" y="102" width="144" height="62" rx="28"/>
+  <circle class="box" cx="60" cy="118" r="15"/>
+  <text x="60" y="123" text-anchor="middle">1</text>
+  <circle class="box" cx="106" cy="118" r="15"/>
+  <text x="106" y="123" text-anchor="middle">2</text>
+  <circle class="fa" cx="152" cy="118" r="15"/>
+  <text class="inv th" x="152" y="123" text-anchor="middle">3</text>
+  <circle class="box" cx="198" cy="118" r="15"/>
+  <text x="198" y="123" text-anchor="middle">4</text>
+  <circle class="box" cx="244" cy="118" r="15"/>
+  <text x="244" y="123" text-anchor="middle">5</text>
+  <text class="t2" x="36" y="64">quorum A (3)</text>
+  <text class="t2" x="268" y="182" text-anchor="end">quorum B (3)</text>
+  <text x="152" y="212" text-anchor="middle">Overlap 1. That server is honest,</text>
+  <text x="152" y="231" text-anchor="middle">so one is enough.</text>
+  <text class="th" x="538" y="22" text-anchor="middle">Byzantine faults: N = 7, f = 2</text>
+  <text class="t2" x="538" y="42" text-anchor="middle">quorum = 2f + 1 = 5</text>
+  <rect class="w1" x="374" y="72" width="236" height="62" rx="28"/>
+  <rect class="w2" x="466" y="102" width="236" height="62" rx="28"/>
+  <circle class="box" cx="400" cy="118" r="15"/>
+  <text x="400" y="123" text-anchor="middle">1</text>
+  <circle class="box" cx="446" cy="118" r="15"/>
+  <text x="446" y="123" text-anchor="middle">2</text>
+  <circle class="fa" cx="492" cy="118" r="15"/>
+  <text class="inv th" x="492" y="123" text-anchor="middle">3</text>
+  <circle class="fa" cx="538" cy="118" r="15"/>
+  <text class="inv th" x="538" y="123" text-anchor="middle">4</text>
+  <circle class="fa" cx="584" cy="118" r="15"/>
+  <text class="inv th" x="584" y="123" text-anchor="middle">5</text>
+  <circle class="box" cx="630" cy="118" r="15"/>
+  <text x="630" y="123" text-anchor="middle">6</text>
+  <circle class="box" cx="676" cy="118" r="15"/>
+  <text x="676" y="123" text-anchor="middle">7</text>
+  <text class="t2" x="376" y="64">quorum A (5)</text>
+  <text class="t2" x="700" y="182" text-anchor="end">quorum B (5)</text>
+  <text x="538" y="212" text-anchor="middle">Overlap 3. Two of them may lie,</text>
+  <text x="538" y="231" text-anchor="middle">so at least one tells the truth.</text>
+</svg>
+<figcaption>Agreement survives because any two quorums share a member. If members only crash, one shared member suffices. If members can lie, the overlap must exceed the number of liars, and that is where 3<em>f</em> + 1 comes from.</figcaption>
+</figure>
+
+ A **quorum** is a set of nodes chosen so that *any two quorums that must not conflict share at least one node*, or in the Byzantine case at least one honest node. If every committed decision is recorded by a quorum, any later quorum includes at least one node that knows about it. That shared node prevents a contradictory decision from committing.
 
 For $N$ replicas with read quorum $R$ and write quorum $W$:
 
@@ -130,15 +184,15 @@ $$
 
 The usual choice is a **strict majority**, $W = R = \lfloor N/2 \rfloor + 1$:
 
-| Cluster size $N$ | Majority | Crash failures tolerated |
-|:---:|:---:|:---:|
-| 3 | 2 | 1 |
-| 4 | 3 | 1 |
-| 5 | 3 | 2 |
-| 7 | 4 | 3 |
-| $2f+1$ | $f+1$ | $f$ |
+| Cluster size $N$ | Majority | Crash failures tolerated | A majority is up, if each node is up 99% of the time |
+|:---:|:---:|:---:|:---:|
+| 3 | 2 | 1 | 99.970% |
+| 4 | 3 | 1 | 99.941% |
+| 5 | 3 | 2 | 99.9990% |
+| 7 | 4 | 3 | 99.99997% |
+| $2f+1$ | $f+1$ | $f$ | |
 
-The $N=4$ row shows why consensus clusters use odd sizes: a fourth node adds no fault tolerance and makes the quorum larger. Clusters larger than 5 or 7 voters are rare because each write waits for more acknowledgements. Systems scale reads with **non-voting members** instead (etcd learners, ZooKeeper observers).
+The $N=4$ row shows why consensus clusters use odd sizes. A fourth node adds no fault tolerance, makes the quorum larger, and gives the cluster one more thing to lose, so it is *less* available than three. (The last column assumes independent failures, which shared racks, power and software versions make optimistic.) Clusters larger than 5 or 7 voters are rare because each write waits for more acknowledgements. Systems scale reads with **non-voting members** instead (etcd learners, ZooKeeper observers).
 
 Dynamo-style stores expose $N$, $R$ and $W$ as per-request settings. $R = W = 1$ is fast but gives no overlap. $R + W > N$ gives overlap but not linearizability, because concurrent writes and read repair still allow anomalies without extra machinery. Consensus systems fix both quorums at a majority.
 
@@ -146,7 +200,7 @@ Dynamo-style stores expose $N$, $R$ and $W$ as per-request settings. $R = W = 1$
 
 ## Paxos
 
-Paxos (Lamport; written in 1989, published in 1998 as *The Part-Time Parliament*, and re-explained in *Paxos Made Simple*, 2001) was the first practical consensus algorithm proven correct, and almost every later protocol derives from it. It lets a set of nodes agree on one value despite crashes and lost, delayed, or reordered messages. Its safety does not depend on timing at all. FLP costs it only liveness.
+Paxos (Lamport; written in 1989, published in 1998 as *The Part-Time Parliament*, and re-explained in *Paxos Made Simple*, 2001) is the protocol most later ones are described in terms of. (Viewstamped Replication, by Oki and Liskov in 1988, arrived at a similar design independently.) It lets a set of nodes agree on one value despite crashes and lost, delayed, or reordered messages. Its safety does not depend on timing at all. FLP costs it only liveness.
 
 ### Roles
 
@@ -190,6 +244,15 @@ sequenceDiagram
 
 The safety invariant: **once a value is chosen, every higher-numbered proposal that completes carries the same value.** Phase 1 makes a new proposer adopt the highest accepted value reported by a majority, and that majority overlaps the majority that chose the value.
 
+**A worked case.** Three acceptors, two rival proposers. P1 completes phase 1 with number 1 and sends `Accept(1, "red")`, but only A1 receives it before P1 stalls. "Red" is on one acceptor of three, so it is not chosen. Now P2 starts with number 2. What happens depends on which majority answers:
+
+| P2 hears from | Promises report | P2 must propose | Outcome |
+|---|---|---|---|
+| A1 and A2 | A1: `(1, red)`; A2: nothing | red | Red is chosen, although P2 wanted blue |
+| A2 and A3 | nothing | anything; it picks blue | Blue is chosen. P1's late `Accept(1, red)` is refused by A2 and A3, which promised 2 |
+
+In the first row P2 cannot tell whether red had already been chosen, since A3 may have accepted it too, so it has to assume the worst. Proposers in Paxos often finish somebody else's proposal.
+
 ### Multi-Paxos
 
 Basic Paxos agrees on *one* value. A replicated state machine needs agreement on an unbounded *log* of commands. Running a separate two-phase instance for each log slot is slow. Competing proposers can also **livelock**: each keeps raising its proposal number above the other's, so neither ever finishes phase 2. This is the liveness gap FLP predicts, showing up in practice.
@@ -197,6 +260,8 @@ Basic Paxos agrees on *one* value. A replicated state machine needs agreement on
 **Multi-Paxos** addresses both problems. It elects a stable **leader** (a distinguished proposer), which runs phase 1 once for all future slots and then commits each new command with a single phase-2 round trip. Google's Chubby and Spanner use this form. Raft has the same structure, described more concretely.
 
 ## Raft
+
+{% include lab.html id="raft" title="A five-server Raft cluster" caption="Press Cut off the leader, then Client write a few times: the old leader still accepts entries but can never commit them, while the other three servers elect a leader and carry on. Press Heal and watch the stranded entries get overwritten. Click single servers to build other partitions, or switch to crashing them; three crashes stop the cluster without losing anything committed. The grey ring round a server is its election timer." %}
 
 Raft (Ongaro and Ousterhout, 2014) was designed to be *understandable* while giving the same guarantees as Multi-Paxos. It splits consensus into **leader election**, **log replication**, and **safety**. etcd (and therefore Kubernetes), Consul, CockroachDB, TiKV, YugabyteDB, and Kafka's KRaft metadata quorum all use Raft or a close variant.
 
@@ -225,6 +290,7 @@ The receiving side of `RequestVote` is where the safety rules are enforced:
 def handle_request_vote(self, term, candidate_id, last_log_index, last_log_term):
     if term > self.current_term:              # newer term: step down, forget old vote
         self.current_term, self.voted_for, self.state = term, None, "follower"
+        self.persist()                        # the new term must survive a crash too
     if term < self.current_term:
         return self.current_term, False       # stale candidate
 
@@ -235,7 +301,7 @@ def handle_request_vote(self, term, candidate_id, last_log_index, last_log_term)
 
     if self.voted_for in (None, candidate_id) and log_ok:
         self.voted_for = candidate_id
-        self.persist()                        # term + vote must hit disk before replying
+        self.persist()                        # the vote must hit disk before replying
         self.reset_election_timer()
         return self.current_term, True
     return self.current_term, False
@@ -284,6 +350,145 @@ Log Matching gives an inductive guarantee: if two logs have an entry with the sa
 | **Leader append-only** | A leader never overwrites or deletes its own entries | Divergence is always repaired on followers, never on the leader |
 | **Current-term commit rule** | A leader counts replicas only for entries **from its own term**. Earlier entries commit indirectly when a current-term entry above them commits. | Closes the case (Figure 8 in the paper) where an old entry stored on a majority could still be overwritten by a later leader. New leaders therefore commit a no-op entry at once. |
 
+The third rule is the subtle one. Without it, a majority would not be enough:
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 760 300" role="img" aria-label="Five snapshots of the logs of five servers, from Figure 8 of the Raft paper.">
+  <text class="th" x="82" y="20" text-anchor="middle">(a)</text>
+  <text class="t2" x="82" y="40" text-anchor="middle">S1 leads term 2</text>
+  <text class="t2" x="50" y="62" text-anchor="middle">1</text>
+  <text class="t2" x="84" y="62" text-anchor="middle">2</text>
+  <text class="t2" x="118" y="62" text-anchor="middle">3</text>
+  <text class="th" x="6" y="91">S1</text>
+  <rect class="hot" x="29" y="67" width="108" height="36" rx="5"/>
+  <rect class="w8" x="36" y="71" width="28" height="28" rx="3"/>
+  <text x="50" y="90" text-anchor="middle">1</text>
+  <rect class="w1" x="70" y="71" width="28" height="28" rx="3"/>
+  <text x="84" y="90" text-anchor="middle">2</text>
+  <text class="th" x="6" y="129">S2</text>
+  <rect class="w8" x="36" y="109" width="28" height="28" rx="3"/>
+  <text x="50" y="128" text-anchor="middle">1</text>
+  <rect class="w1" x="70" y="109" width="28" height="28" rx="3"/>
+  <text x="84" y="128" text-anchor="middle">2</text>
+  <text class="th" x="6" y="167">S3</text>
+  <rect class="w8" x="36" y="147" width="28" height="28" rx="3"/>
+  <text x="50" y="166" text-anchor="middle">1</text>
+  <text class="th" x="6" y="205">S4</text>
+  <rect class="w8" x="36" y="185" width="28" height="28" rx="3"/>
+  <text x="50" y="204" text-anchor="middle">1</text>
+  <text class="th" x="6" y="243">S5</text>
+  <rect class="w8" x="36" y="223" width="28" height="28" rx="3"/>
+  <text x="50" y="242" text-anchor="middle">1</text>
+  <text class="th" x="229" y="20" text-anchor="middle">(b)</text>
+  <text class="t2" x="229" y="40" text-anchor="middle">S5 leads term 3</text>
+  <text class="t2" x="197" y="62" text-anchor="middle">1</text>
+  <text class="t2" x="231" y="62" text-anchor="middle">2</text>
+  <text class="t2" x="265" y="62" text-anchor="middle">3</text>
+  <rect class="w8" x="183" y="71" width="28" height="28" rx="3"/>
+  <text x="197" y="90" text-anchor="middle">1</text>
+  <rect class="w1" x="217" y="71" width="28" height="28" rx="3"/>
+  <text x="231" y="90" text-anchor="middle">2</text>
+  <rect class="w8" x="183" y="109" width="28" height="28" rx="3"/>
+  <text x="197" y="128" text-anchor="middle">1</text>
+  <rect class="w1" x="217" y="109" width="28" height="28" rx="3"/>
+  <text x="231" y="128" text-anchor="middle">2</text>
+  <rect class="w8" x="183" y="147" width="28" height="28" rx="3"/>
+  <text x="197" y="166" text-anchor="middle">1</text>
+  <rect class="w8" x="183" y="185" width="28" height="28" rx="3"/>
+  <text x="197" y="204" text-anchor="middle">1</text>
+  <rect class="hot" x="176" y="219" width="108" height="36" rx="5"/>
+  <rect class="w8" x="183" y="223" width="28" height="28" rx="3"/>
+  <text x="197" y="242" text-anchor="middle">1</text>
+  <rect class="w2" x="217" y="223" width="28" height="28" rx="3"/>
+  <text x="231" y="242" text-anchor="middle">3</text>
+  <text class="th" x="376" y="20" text-anchor="middle">(c)</text>
+  <text class="t2" x="376" y="40" text-anchor="middle">S1 leads term 4</text>
+  <text class="t2" x="344" y="62" text-anchor="middle">1</text>
+  <text class="t2" x="378" y="62" text-anchor="middle">2</text>
+  <text class="t2" x="412" y="62" text-anchor="middle">3</text>
+  <rect class="hot" x="323" y="67" width="108" height="36" rx="5"/>
+  <rect class="w8" x="330" y="71" width="28" height="28" rx="3"/>
+  <text x="344" y="90" text-anchor="middle">1</text>
+  <rect class="w1" x="364" y="71" width="28" height="28" rx="3"/>
+  <text x="378" y="90" text-anchor="middle">2</text>
+  <rect class="w3" x="398" y="71" width="28" height="28" rx="3"/>
+  <text x="412" y="90" text-anchor="middle">4</text>
+  <rect class="w8" x="330" y="109" width="28" height="28" rx="3"/>
+  <text x="344" y="128" text-anchor="middle">1</text>
+  <rect class="w1" x="364" y="109" width="28" height="28" rx="3"/>
+  <text x="378" y="128" text-anchor="middle">2</text>
+  <rect class="w8" x="330" y="147" width="28" height="28" rx="3"/>
+  <text x="344" y="166" text-anchor="middle">1</text>
+  <rect class="w1" x="364" y="147" width="28" height="28" rx="3"/>
+  <text x="378" y="166" text-anchor="middle">2</text>
+  <rect class="w8" x="330" y="185" width="28" height="28" rx="3"/>
+  <text x="344" y="204" text-anchor="middle">1</text>
+  <rect class="w8" x="330" y="223" width="28" height="28" rx="3"/>
+  <text x="344" y="242" text-anchor="middle">1</text>
+  <rect class="w2" x="364" y="223" width="28" height="28" rx="3"/>
+  <text x="378" y="242" text-anchor="middle">3</text>
+  <text class="th" x="523" y="20" text-anchor="middle">(d)</text>
+  <text class="t2" x="523" y="40" text-anchor="middle">S5 leads term 5</text>
+  <text class="t2" x="491" y="62" text-anchor="middle">1</text>
+  <text class="t2" x="525" y="62" text-anchor="middle">2</text>
+  <text class="t2" x="559" y="62" text-anchor="middle">3</text>
+  <rect class="w8" x="477" y="71" width="28" height="28" rx="3"/>
+  <text x="491" y="90" text-anchor="middle">1</text>
+  <rect class="w2" x="511" y="71" width="28" height="28" rx="3"/>
+  <text x="525" y="90" text-anchor="middle">3</text>
+  <rect class="w8" x="477" y="109" width="28" height="28" rx="3"/>
+  <text x="491" y="128" text-anchor="middle">1</text>
+  <rect class="w2" x="511" y="109" width="28" height="28" rx="3"/>
+  <text x="525" y="128" text-anchor="middle">3</text>
+  <rect class="w8" x="477" y="147" width="28" height="28" rx="3"/>
+  <text x="491" y="166" text-anchor="middle">1</text>
+  <rect class="w2" x="511" y="147" width="28" height="28" rx="3"/>
+  <text x="525" y="166" text-anchor="middle">3</text>
+  <rect class="w8" x="477" y="185" width="28" height="28" rx="3"/>
+  <text x="491" y="204" text-anchor="middle">1</text>
+  <rect class="w2" x="511" y="185" width="28" height="28" rx="3"/>
+  <text x="525" y="204" text-anchor="middle">3</text>
+  <rect class="hot" x="470" y="219" width="108" height="36" rx="5"/>
+  <rect class="w8" x="477" y="223" width="28" height="28" rx="3"/>
+  <text x="491" y="242" text-anchor="middle">1</text>
+  <rect class="w2" x="511" y="223" width="28" height="28" rx="3"/>
+  <text x="525" y="242" text-anchor="middle">3</text>
+  <text class="t2" x="523" y="284" text-anchor="middle">entry 2 overwritten</text>
+  <text class="th" x="670" y="20" text-anchor="middle">(e)</text>
+  <text class="t2" x="670" y="40" text-anchor="middle">instead of d</text>
+  <text class="t2" x="638" y="62" text-anchor="middle">1</text>
+  <text class="t2" x="672" y="62" text-anchor="middle">2</text>
+  <text class="t2" x="706" y="62" text-anchor="middle">3</text>
+  <rect class="hot" x="617" y="67" width="108" height="36" rx="5"/>
+  <rect class="w8" x="624" y="71" width="28" height="28" rx="3"/>
+  <text x="638" y="90" text-anchor="middle">1</text>
+  <rect class="w1" x="658" y="71" width="28" height="28" rx="3"/>
+  <text x="672" y="90" text-anchor="middle">2</text>
+  <rect class="w3" x="692" y="71" width="28" height="28" rx="3"/>
+  <text x="706" y="90" text-anchor="middle">4</text>
+  <rect class="w8" x="624" y="109" width="28" height="28" rx="3"/>
+  <text x="638" y="128" text-anchor="middle">1</text>
+  <rect class="w1" x="658" y="109" width="28" height="28" rx="3"/>
+  <text x="672" y="128" text-anchor="middle">2</text>
+  <rect class="w3" x="692" y="109" width="28" height="28" rx="3"/>
+  <text x="706" y="128" text-anchor="middle">4</text>
+  <rect class="w8" x="624" y="147" width="28" height="28" rx="3"/>
+  <text x="638" y="166" text-anchor="middle">1</text>
+  <rect class="w1" x="658" y="147" width="28" height="28" rx="3"/>
+  <text x="672" y="166" text-anchor="middle">2</text>
+  <rect class="w3" x="692" y="147" width="28" height="28" rx="3"/>
+  <text x="706" y="166" text-anchor="middle">4</text>
+  <rect class="w8" x="624" y="185" width="28" height="28" rx="3"/>
+  <text x="638" y="204" text-anchor="middle">1</text>
+  <rect class="w8" x="624" y="223" width="28" height="28" rx="3"/>
+  <text x="638" y="242" text-anchor="middle">1</text>
+  <rect class="w2" x="658" y="223" width="28" height="28" rx="3"/>
+  <text x="672" y="242" text-anchor="middle">3</text>
+  <text class="t2" x="670" y="284" text-anchor="middle">S5 can no longer win</text>
+</svg>
+<figcaption>After Figure 8 of the Raft paper. Numbers in boxes are terms; the outlined row is the leader. In (c) the term-2 entry is on three of five servers, a majority, yet S5 can still win an election, because its last entry has a higher term, and erase it (d). Once a term-4 entry is on a majority (e), S5 loses every election, so everything below that entry is safe too.</figcaption>
+</figure>
+
 Together these rules give **State Machine Safety**: if any node has applied an entry at some index, no node will ever apply a different entry at that index.
 
 ### Linearizable Reads
@@ -293,7 +498,7 @@ A leader cannot simply answer reads from local state, because it may have been d
 | Technique | How | Cost |
 |-----------|-----|------|
 | **Log read** | Append the read to the log like a write | A full replication round and a disk write |
-| **ReadIndex** | Record the commit index, confirm leadership with one heartbeat round to a majority, wait until that index is applied, then read locally | One network round trip, no disk write. etcd's default. |
+| **ReadIndex** | Record the commit index (once an entry of the current term has committed), confirm leadership with one heartbeat round to a majority, wait until that index is applied, then read locally | One network round trip, no disk write. etcd's default. |
 | **Lease read** | The leader assumes that no rival can be elected until its lease expires, so it reads locally with no network round | No extra round, but **depends on bounded clock drift** |
 | **Follower read** | A follower asks the leader for the current ReadIndex, waits to catch up, then serves the read | Spreads read load across followers |
 
@@ -301,7 +506,7 @@ A leader cannot simply answer reads from local state, because it may have been d
 
 - **PreVote.** Before incrementing its term, a would-be candidate asks whether it *could* win. This stops a node that has been partitioned away, and has been raising its term in isolation, from disrupting a healthy leader when it rejoins.
 - **CheckQuorum.** A leader that has not heard from a majority within an election timeout steps down, so a leader on the minority side of a partition stops acting as leader.
-- **Membership changes.** The paper's **joint consensus** moves through a configuration that requires majorities of *both* the old and new member sets, so two disjoint majorities cannot exist during the change. Ongaro's dissertation adds a simpler method: change **one server at a time**, since any two majorities of configurations that differ by one node overlap. etcd adds **learners**, non-voting members that catch up before being promoted.
+- **Membership changes.** The paper's **joint consensus** moves through a configuration that requires majorities of *both* the old and new member sets, so two disjoint majorities cannot exist during the change. Ongaro's dissertation adds a simpler method: change **one server at a time**, since any majorities of two configurations that differ by one node overlap. As published, this had a bug when leadership changes in the middle, which Ongaro [reported in 2015](https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E) with a fix: a leader must commit an entry of its own term before it appends a configuration change. etcd adds **learners**, non-voting members that catch up before being promoted.
 - **Snapshots.** Nodes periodically snapshot the state machine and discard the log prefix it covers. A follower that falls behind the snapshot is caught up with `InstallSnapshot`.
 
 ## Beyond a Single Leader
@@ -311,7 +516,7 @@ A single stable leader is simple, but the leader is a throughput bottleneck, and
 | Approach | Idea | Examples |
 |----------|------|----------|
 | **Sharded consensus** | Split the keyspace into ranges, each with its own Raft or Paxos group and its own leader, spread across nodes | Spanner, CockroachDB, TiKV, YugabyteDB |
-| **Leaderless / multi-leader Paxos** | Any replica can lead a command. Commands that don't conflict commit in one round trip. | EPaxos (2013), Accord (Cassandra 6, pre-GA in 2026) |
+| **Leaderless / multi-leader Paxos** | Any replica can lead a command. Commands that don't conflict commit in one round trip. | EPaxos (2013), Accord (Cassandra 6, not yet generally available in December 2026) |
 | **Flexible quorums** | Smaller replication quorums, larger election quorums | Flexible Paxos |
 | **Consensus for metadata only** | Replicate data with a simpler primary-backup protocol, and use consensus only to choose the primary and configuration | Kafka (KRaft controller quorum), FoundationDB, many storage systems |
 
@@ -341,32 +546,77 @@ nodes, so at least one node in the overlap is honest. Crash tolerance needs only
 
 **Practical Byzantine Fault Tolerance** (Castro and Liskov, 1999) was the first BFT protocol fast enough for real use. It runs with $N = 3f + 1$ replicas under partial synchrony and uses MACs or signatures to authenticate messages. One replica is the **primary** and the others are **backups**. Each request goes through three phases:
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant P as Primary
-    participant B1 as Backup 1
-    participant B2 as Backup 2
-    participant B3 as Backup 3 (faulty)
-    C->>P: request
-    Note over P,B3: PRE-PREPARE: primary fixes the order
-    P->>B1: pre-prepare(v, seq, d)
-    P->>B2: pre-prepare(v, seq, d)
-    P->>B3: pre-prepare(v, seq, d)
-    Note over P,B3: PREPARE: all-to-all (B3 silent)
-    B1->>B2: prepare
-    B2->>B1: prepare
-    B1->>P: prepare
-    B2->>P: prepare
-    Note over P,B3: COMMIT: all-to-all once prepared
-    P->>B1: commit
-    B1->>B2: commit
-    B2->>P: commit
-    Note over P,B3: execute after 2f+1 commits
-    P-->>C: reply
-    B1-->>C: reply
-    B2-->>C: reply
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 760 300" role="img" aria-label="Message pattern of PBFT with four replicas: request, pre-prepare, prepare, commit and reply.">
+  <text x="6" y="55">Client</text>
+  <path class="edge" d="M88 50L740 50"/>
+  <text x="6" y="105">Primary</text>
+  <path class="edge" d="M88 100L740 100"/>
+  <text x="6" y="155">Backup 1</text>
+  <path class="edge" d="M88 150L740 150"/>
+  <text x="6" y="205">Backup 2</text>
+  <path class="edge" d="M88 200L740 200"/>
+  <text x="6" y="255">Backup 3</text>
+  <path class="edge dash" d="M88 250L740 250"/>
+  <text class="th" x="150" y="24" text-anchor="middle">request</text>
+  <path class="grid" d="M200 34L200 262"/>
+  <text class="th" x="260" y="24" text-anchor="middle">pre-prepare</text>
+  <path class="grid" d="M320 34L320 262"/>
+  <text class="th" x="390" y="24" text-anchor="middle">prepare</text>
+  <path class="grid" d="M460 34L460 262"/>
+  <text class="th" x="530" y="24" text-anchor="middle">commit</text>
+  <path class="grid" d="M600 34L600 262"/>
+  <text class="th" x="665" y="24" text-anchor="middle">reply</text>
+  <path class="grid" d="M730 34L730 262"/>
+  <path class="s1" d="M100 50L189.056 97.3702"/>
+  <path class="f1" d="M194.0 100.0L189.1 93.7L186.0 99.4Z"/>
+  <path class="s1" d="M204 100L306.918 147.647"/>
+  <path class="f1" d="M312.0 150.0L306.7 144.0L304.0 149.9Z"/>
+  <path class="s1" d="M204 100L307.891 196.195"/>
+  <path class="f1" d="M312.0 200.0L308.9 192.6L304.4 197.4Z"/>
+  <path class="s1" d="M204 100L308.728 245.455"/>
+  <path class="f1" d="M312.0 250.0L310.4 242.2L305.1 246.0Z"/>
+  <path class="s3" d="M324 150L442.806 102.094"/>
+  <path class="f3" d="M448.0 100.0L440.0 99.7L442.4 105.8Z"/>
+  <path class="s3" d="M324 150L442.806 197.906"/>
+  <path class="f3" d="M448.0 200.0L442.4 194.2L440.0 200.3Z"/>
+  <path class="s3" d="M324 150L443.641 246.485"/>
+  <path class="f3" d="M448.0 250.0L444.4 242.9L440.3 248.0Z"/>
+  <path class="s3" d="M324 200L443.641 103.515"/>
+  <path class="f3" d="M448.0 100.0L440.3 102.0L444.4 107.1Z"/>
+  <path class="s3" d="M324 200L442.806 152.094"/>
+  <path class="f3" d="M448.0 150.0L440.0 149.7L442.4 155.8Z"/>
+  <path class="s3" d="M324 200L442.806 247.906"/>
+  <path class="f3" d="M448.0 250.0L442.4 244.2L440.0 250.3Z"/>
+  <path class="s5" d="M464 100L582.806 147.906"/>
+  <path class="f5" d="M588.0 150.0L582.4 144.2L580.0 150.3Z"/>
+  <path class="s5" d="M464 100L583.641 196.485"/>
+  <path class="f5" d="M588.0 200.0L584.4 192.9L580.3 198.0Z"/>
+  <path class="s5" d="M464 100L584.432 245.684"/>
+  <path class="f5" d="M588.0 250.0L585.9 242.3L580.8 246.4Z"/>
+  <path class="s5" d="M464 150L582.806 102.094"/>
+  <path class="f5" d="M588.0 100.0L580.0 99.7L582.4 105.8Z"/>
+  <path class="s5" d="M464 150L582.806 197.906"/>
+  <path class="f5" d="M588.0 200.0L582.4 194.2L580.0 200.3Z"/>
+  <path class="s5" d="M464 150L583.641 246.485"/>
+  <path class="f5" d="M588.0 250.0L584.4 242.9L580.3 248.0Z"/>
+  <path class="s5" d="M464 200L583.641 103.515"/>
+  <path class="f5" d="M588.0 100.0L580.3 102.0L584.4 107.1Z"/>
+  <path class="s5" d="M464 200L582.806 152.094"/>
+  <path class="f5" d="M588.0 150.0L580.0 149.7L582.4 155.8Z"/>
+  <path class="s5" d="M464 200L582.806 247.906"/>
+  <path class="f5" d="M588.0 250.0L582.4 244.2L580.0 250.3Z"/>
+  <path class="s1" d="M604 100L718.831 52.1538"/>
+  <path class="f1" d="M724.0 50.0L716.0 49.8L718.5 55.8Z"/>
+  <path class="s1" d="M604 150L719.698 53.585"/>
+  <path class="f1" d="M724.0 50.0L716.3 52.2L720.5 57.2Z"/>
+  <path class="s1" d="M604 200L720.502 54.3729"/>
+  <path class="f1" d="M724.0 50.0L716.9 53.7L722.0 57.7Z"/>
+  <path class="s2" d="M104 244L116 256M104 256L116 244"/>
+  <text class="t2" x="124" y="270">faulty: sends nothing</text>
+</svg>
+<figcaption>PBFT with <em>N</em> = 4 and <em>f</em> = 1. Backup 3 says nothing and the other three still form a quorum of 2<em>f</em> + 1 in every phase. The prepare and commit phases are all-to-all, which is why message count grows as <em>N</em>².</figcaption>
+</figure>
 
 1. **Pre-prepare.** The primary assigns the request a sequence number in the current view `v` and broadcasts `pre-prepare` with the request digest `d`.
 2. **Prepare.** Each backup that accepts the pre-prepare broadcasts `prepare`. A replica with the pre-prepare and $2f$ matching prepares from other replicas is **prepared**. A quorum of $2f + 1$ replicas has endorsed this order in this view, so no conflicting order can be prepared.
@@ -384,7 +634,7 @@ PBFT's all-to-all phases cost $O(N^2)$ messages per decision, and its view chang
 |----------|----------|-------------|
 | **Tendermint / CometBFT** | Round-based BFT with a rotating proposer and gossip dissemination | Cosmos-ecosystem chains |
 | **HotStuff** (Yin et al., 2019) | Leader gathers votes into threshold or aggregated signatures. Linear communication, including view change. Pipelined phases. | Diem (discontinued), and descendants in Aptos and others |
-| **DAG-based BFT** (Narwhal/Bullshark, Mysticeti) | Separate data dissemination (a DAG of certified or uncertified blocks) from ordering. The order is read off the DAG with no extra messages. | Sui (Mysticeti on mainnet since 2024) |
+| **DAG-based BFT** (Narwhal/Bullshark, Mysticeti) | Separate data dissemination (a DAG of certified or uncertified blocks) from ordering. The order is read off the DAG with no extra messages. | Sui (Mysticeti on mainnet since 2024, v2 announced in late 2025) |
 
 ### When to Pay for BFT
 
@@ -394,13 +644,13 @@ Byzantine tolerance is expensive: more replicas, more messages, and cryptographi
 
 | System | Protocol | Notes |
 |--------|----------|-------|
-| **etcd** (Kubernetes control plane) | Raft | v3.6 (May 2025) removed the v2 store and added `/livez` and `/readyz` endpoints. Linearizable reads use ReadIndex. |
+| **etcd** (Kubernetes control plane) | Raft | v3.7 (July 2026) streams large range reads and no longer needs the legacy v2 store to start. Linearizable reads use ReadIndex. |
 | **Apache Kafka** | KRaft (Raft variant) | ZooKeeper mode was removed in Kafka 4.0 (March 2025). Metadata lives in a Raft-replicated log on controller nodes. |
 | **ZooKeeper** | ZAB (atomic broadcast, Paxos-like) | Still widely used (HBase, older Hadoop stacks, Solr). |
 | **Consul, Nomad, Vault** | Raft (`hashicorp/raft`) | Consul and Nomad also use SWIM gossip (Serf/memberlist) for membership (see [Failure Detection](failure-detection.html#swim)). |
 | **Spanner** | Multi-Paxos per split | TrueTime commit-wait gives external consistency. |
 | **CockroachDB, TiKV, YugabyteDB** | Raft per range or tablet | Thousands of Raft groups per node, with batched heartbeats. |
-| **Apache Cassandra** | Paxos (LWT); Accord and Transactional Cluster Metadata in 6.0 | Cassandra 6.0 was still pre-GA as of September 2026. It moves cluster metadata from gossip to a linearized log. |
+| **Apache Cassandra** | Paxos (LWT); Accord and Transactional Cluster Metadata in 6.0 | Cassandra 6.0 had published alpha builds but no general release as of December 2026. It moves cluster metadata from gossip to a linearized log. |
 
 ## Choosing the Right Tool
 
@@ -416,20 +666,14 @@ flowchart TD
     Q4 -->|no| Tunable["Tunable quorums<br/>Cassandra, DynamoDB"]
 ```
 
-In short: if nodes can lie, you need **BFT**. Otherwise, if you need a single real-time-ordered truth, you need **consensus** (Raft or Paxos). Otherwise, use **quorums or CRDTs** at the weakest consistency your application tolerates, and take the latency and availability gains.
+## See also
 
-## See Also
+- [Failure Detection & Gossip](failure-detection.html): the timeouts and membership views that liveness relies on
+- [Replication Strategies](replication-strategies.html): what to build on these primitives, and what to build without them
+- [Testing Distributed Systems](testing-distributed-systems.html): checking consistency claims, Jepsen style
+- [Distributed Systems Theory](../advanced/distributed-systems-theory/): proofs of FLP, CAP and the Byzantine bound, and TLA+
 
-- **[Distributed Systems Hub](./)**: section index
-- **[Failure Detection & Gossip](failure-detection.html)**: the timeouts and membership views that consensus relies on for liveness
-- **[Replication Strategies](replication-strategies.html)**: leader, multi-leader and leaderless replication built on these primitives
-- **[Client-Side Consistency & Sync](client-side-consistency.html)**: CRDTs, session guarantees, offline-first sync
-- **[Testing Distributed Systems](testing-distributed-systems.html)**: Jepsen-style checking of consistency claims
-- **[Distributed Systems Theory](../advanced/distributed-systems-theory/)**: proofs of FLP, CAP and the Byzantine bound, plus TLA+ specifications
-- **[Kubernetes](../technology/kubernetes/)**: etcd as the cluster's consistent control-plane store
-- **[Database Design](../technology/database-design/)**: replication, sharding and consistency in databases
-
-### Foundational References
+### References
 
 - Lamport, Shostak, Pease, *The Byzantine Generals Problem* (1982)
 - Fischer, Lynch, Paterson, *Impossibility of Distributed Consensus with One Faulty Process* (1985)

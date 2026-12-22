@@ -1,258 +1,247 @@
 ---
 layout: docs
 title: "Database Design: NoSQL Data Models"
-description: "How to model data for document, key-value, wide-column, graph, time-series, and vector stores: query-first design, partition keys, embedding vs referencing, single-table design, and choosing a model."
+description: "How to design data for document, key-value, wide-column, graph, time-series and vector stores, starting from the queries."
 permalink: /docs/technology/database-design/nosql-data-models.html
 ---
 
-<p><a href="./">&larr; Database Design</a></p>
-
-# NoSQL Data Models
-
-"NoSQL" is an umbrella term for databases that do not use the relational table-and-join model as their primary abstraction. It covers several genuinely different **data models** — document, key-value, wide-column, graph, and time-series, with vector search emerging as a sixth — each optimized for a particular shape of data and a particular set of queries. This page explains how each model stores data, how to design schemas for it, and how to choose between them. Distribution concerns (CAP, consensus, replication) are covered in [Distributed Databases & NoSQL](distributed-and-nosql.html) and [Replication & Consensus](replication-and-consensus.html).
+"NoSQL" names what a database is not. It covers several unrelated **data models**, each built around one cheap access path: fetch a document, look up a key, scan a sorted partition, follow an edge, read a time range, find similar vectors. Designing for one means arranging your data so that the common queries use that path. This page shows how, model by model, with the mistakes that hurt later. How these stores replicate and partition is covered in [Distributed & NoSQL Databases](distributed-and-nosql.html).
 
 ## Query-First Modeling
 
-The single most important idea in NoSQL modeling reverses the relational habit.
+Relational design starts from the *data*. Normalize it so that each fact is stored once, then let joins and the planner answer whatever questions arrive. Most NoSQL stores have no general join, and only the key gives fast access, so design starts from the *queries*. The same order looks different in each store:
 
-- In a **relational** database you model the *data*: normalize it to remove redundancy, then rely on joins and the query planner to answer whatever queries arrive later.
-- In most **NoSQL** stores there are no general-purpose joins at query time, and efficient access is only possible through the key the data is partitioned or indexed by. So you model the *queries*: enumerate the access patterns first, then shape — and often duplicate — the data so each pattern is a single, cheap lookup.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 760 452" role="img" aria-label="One customer order represented five ways: three normalized relational tables, one nested document, several key-value entries, one sorted wide-column partition, and a small graph">
+  <defs><marker id="nm-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="8" y="20">Relational: each fact once, joined on demand</text>
+  <rect class="w1" x="8" y="32" width="104" height="70" rx="5"/><text class="th" x="18" y="52">customers</text><text class="tm" x="18" y="72">id&#160;&#160;9</text><text class="tm" x="18" y="90">name&#160;&#160;Ada</text>
+  <rect class="w1" x="136" y="32" width="112" height="70" rx="5"/><text class="th" x="146" y="52">orders</text><text class="tm" x="146" y="72">id&#160;&#160;1001</text><text class="tm" x="146" y="90">cust&#160;&#160;9</text>
+  <rect class="w1" x="272" y="32" width="112" height="70" rx="5"/><text class="th" x="282" y="52">order_items</text><text class="tm" x="282" y="72">1001&#160;&#160;LAP&#160;&#160;1</text><text class="tm" x="282" y="90">1001&#160;&#160;BAG&#160;&#160;2</text>
+  <path class="edge" d="M136 86H116" marker-end="url(#nm-a)"/><path class="edge" d="M272 68H252" marker-end="url(#nm-a)"/>
+  <text class="th" x="412" y="20">Document: one aggregate</text>
+  <rect class="w2" x="412" y="32" width="340" height="146" rx="5"/>
+  <text class="tm" x="424" y="54">{ _id: 1001,</text><text class="tm" x="424" y="74">&#160;&#160;customer: { id: 9, name: "Ada" },</text><text class="tm" x="424" y="94">&#160;&#160;items: [ { sku: "LAP", qty: 1 },</text><text class="tm" x="424" y="114">&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;{ sku: "BAG", qty: 2 } ],</text><text class="tm" x="424" y="134">&#160;&#160;total: 1579.00 }</text>
+  <text class="t2" x="424" y="164">name copied in, as it was at purchase</text>
+  <text class="th" x="8" y="142">Key-value: the key is the query</text>
+  <rect class="w3" x="8" y="154" width="152" height="28" rx="4"/><text class="tm" x="18" y="173">order:1001</text><path class="edge" d="M164 168H196" marker-end="url(#nm-a)"/><rect class="box" x="200" y="154" width="184" height="28" rx="4"/><text class="tm" x="210" y="173">{ …whole order… }</text>
+  <rect class="w3" x="8" y="188" width="152" height="28" rx="4"/><text class="tm" x="18" y="207">cust:9:orders</text><path class="edge" d="M164 202H196" marker-end="url(#nm-a)"/><rect class="box" x="200" y="188" width="184" height="28" rx="4"/><text class="tm" x="210" y="207">[1001, 987, 954]</text>
+  <text class="t2" x="8" y="238">The second key is an index you maintain yourself.</text>
+  <text class="th" x="8" y="282">Wide-column: one sorted partition per query</text>
+  <rect class="box" x="8" y="294" width="376" height="122" rx="5"/>
+  <text class="tm" x="20" y="316">partition key: customer 9</text>
+  <rect class="w4" x="18" y="326" width="356" height="24"/><rect class="w4" x="18" y="354" width="356" height="24"/><rect class="w4" x="18" y="382" width="356" height="24"/>
+  <text class="tm" x="28" y="343">2026-12-20</text><text class="tm" x="128" y="343">order 1001</text><text class="tm" x="238" y="343">1579.00&#160;&#160;2 items</text>
+  <text class="tm" x="28" y="371">2026-11-28</text><text class="tm" x="128" y="371">order 987</text><text class="tm" x="238" y="371">24.50&#160;&#160;1 item</text>
+  <text class="tm" x="28" y="399">2026-11-02</text><text class="tm" x="128" y="399">order 954</text><text class="tm" x="238" y="399">310.00&#160;&#160;4 items</text>
+  <text class="t2" x="8" y="438">"Latest orders of customer 9" is one short sequential read.</text>
+  <text class="th" x="412" y="218">Graph: edges stored as data</text>
+  <circle class="w5" cx="452" cy="318" r="33"/><text x="452" y="323" text-anchor="middle">Ada</text>
+  <circle class="w5" cx="582" cy="318" r="33"/><text x="582" y="323" text-anchor="middle">1001</text>
+  <circle class="w5" cx="714" cy="262" r="33"/><text x="714" y="267" text-anchor="middle">LAP</text>
+  <circle class="w5" cx="714" cy="374" r="33"/><text x="714" y="379" text-anchor="middle">BAG</text>
+  <path class="edge" d="M485 318H546" marker-end="url(#nm-a)"/><text class="t2" x="516" y="308" text-anchor="middle">PLACED</text>
+  <path class="edge" d="M613 305L680 277" marker-end="url(#nm-a)"/><path class="edge" d="M613 331L680 359" marker-end="url(#nm-a)"/>
+  <text class="t2" x="636" y="268" text-anchor="middle">CONTAINS</text><text class="t2" x="626" y="372" text-anchor="middle">CONTAINS</text>
+  <text class="t2" x="412" y="438">Good for "who else bought what Ada bought?"</text>
+</svg>
+<figcaption>Moving away from the relational form, reads get cheaper and copies multiply. Renaming a customer is one row update in the first form. In the others, you must decide which copies change. Here the order deliberately keeps the name used at the time of purchase.</figcaption>
+</figure>
 
-```mermaid
-flowchart LR
-    subgraph Relational["Relational: schema-first"]
-        direction TB
-        R1[Entities and dependencies] --> R2[Normalized tables] --> R3[Any query, via joins]
-    end
-    subgraph NoSQL["NoSQL: query-first"]
-        direction TB
-        N1[List access patterns<br/>and their frequency] --> N2[Choose keys so each pattern<br/>hits one partition] --> N3[Denormalize and duplicate<br/>to serve each pattern]
-    end
-```
+Before choosing a store, write the access patterns down with their rates:
 
-The practical consequence: before choosing a NoSQL store, write down each read and write the application must serve, with expected rates and latency targets. The right model is the one that turns the most frequent patterns into single-partition operations. A store chosen before the access patterns are known usually ends up emulating joins in application code.
-
-| Model | Core abstraction | Sweet spot | Representative engines |
+| Access pattern | Peak rate | Latency target | Freshness |
 |---|---|---|---|
-| **Document** | Self-contained JSON-like documents | Aggregates read and written as a unit; varied attributes | MongoDB, Couchbase, Firestore, Amazon DocumentDB |
-| **Key-value** | Opaque or typed value behind a key | Caches, sessions, counters, leaderboards | Redis, Valkey, Memcached, DynamoDB, etcd |
-| **Wide-column** | Partitioned rows of sparse, sorted columns | Write-heavy, huge tables with known queries | Cassandra, ScyllaDB, HBase, Bigtable |
-| **Graph** | Nodes and typed relationships | Multi-hop traversal: social, fraud, recommendations | Neo4j, Amazon Neptune, Memgraph |
-| **Time-series** | Timestamped measurements with tags | Metrics, telemetry, IoT | InfluxDB, TimescaleDB, Prometheus, QuestDB |
-| **Vector** | High-dimensional embeddings + ANN index | Semantic search, retrieval for LLM applications | pgvector, Milvus, Qdrant, and vector features in most engines above |
+| Show one order | 2,000/s | 10 ms | Must see own changes |
+| Latest 20 orders of a customer | 800/s | 20 ms | Seconds stale is fine |
+| Orders over \$1,000 this week, by region | 1/hour | Minutes | Yesterday's data is fine |
+
+The first two suit a document, key-value or wide-column store. The third suits none of them, and belongs in a warehouse fed by change data capture. If most of your rows look like the third, stay relational.
+
+| Model | Cheap operation | Fits | Engines |
+|---|---|---|---|
+| **Document** | Read or replace one aggregate; filter on indexed fields | Catalogues, profiles, content | MongoDB, Couchbase, Firestore, Amazon DocumentDB |
+| **Key-value** | Get or update by exact key | Caches, sessions, counters | Valkey, Redis, Memcached, DynamoDB, etcd |
+| **Wide-column** | Scan a sorted slice of one partition | Feeds, messages, large write-heavy tables | Cassandra, ScyllaDB, HBase, Bigtable |
+| **Graph** | Follow relationships from a starting node | Fraud rings, permissions, recommendations | Neo4j, Neptune, Memgraph |
+| **Time-series** | Append; aggregate over a time range | Metrics, telemetry | Prometheus, InfluxDB, TimescaleDB, QuestDB |
+| **Vector** | Find the nearest embeddings | Semantic search, retrieval for language models | pgvector, Milvus, Qdrant, and most engines above |
 
 ## Document Stores
 
-A document store keeps each record as a self-contained, hierarchical document (JSON, or a binary encoding such as MongoDB's BSON). Related sub-objects and arrays live *inside* the document, so one read returns a whole **aggregate** — the unit the application loads, modifies, and saves together — and a write to one document is atomic.
+A document store keeps each record as a nested JSON-like document (BSON in MongoDB). The unit to design is the **aggregate**: the data the application loads, changes and saves together. A write to one document is atomic, so a well-chosen aggregate rarely needs a multi-document transaction.
 
 ```javascript
-// MongoDB: a product aggregate with category-specific attributes
+// MongoDB: attributes differ by category, yet nested fields can be indexed
 db.products.insertOne({
   sku: "LAP-15-G",
   name: "15-inch Gaming Laptop",
   price: NumberDecimal("1499.00"),
   category: "laptop",
-  specs: {
-    cpu: "8-core", ram_gb: 32, gpu_vram_gb: 8,
-    display: { size_in: 15.6, refresh_hz: 165 }
-  },
-  rating: { avg: 4.6, count: 212 },       // summary kept on the parent
-  created_at: new Date()
+  specs: { ram_gb: 32, gpu_vram_gb: 8, display: { size_in: 15.6, refresh_hz: 165 } },
+  rating: { sum: 975, count: 212 },        // summary kept on the parent
+  schema_version: 2
 });
 
-// Query and index nested fields with dot notation
 db.products.createIndex({ category: 1, "specs.ram_gb": 1 });
 db.products.find({ category: "laptop", "specs.ram_gb": { $gte: 32 } });
 ```
 
 ### Embed vs. reference
 
-The central decision is whether related data is **embedded** in the parent document or **referenced** by id and fetched separately (with a second query or a `$lookup` aggregation stage).
-
-```mermaid
-flowchart LR
-    subgraph Embed["Embed: one read, one atomic write"]
-        P1["order 1001<br/>customer snapshot<br/>line_items: [ ... ]<br/>shipping_address: { ... }"]
-    end
-    subgraph Reference["Reference: separate documents"]
-        B["book 7<br/>author_id: 99"] -.->|"author_id"| A["author 99"]
-        B2["book 8<br/>author_id: 99"] -.->|"author_id"| A
-    end
-```
-
-| Embed when | Reference when |
+| Embed the child when | Reference it by id when |
 |---|---|
-| The child is owned by the parent ("contains") | The child is shared by many parents |
-| Cardinality is one-to-few and bounded | Cardinality is large or unbounded |
-| Child and parent are read together | The child is often read on its own |
-| They change together and need atomic updates | The child changes independently and frequently |
+| It belongs to one parent (order lines) | Many parents share it (authors) |
+| There are few, with a known bound | The number can grow without limit |
+| It is read with the parent | It is often read alone |
+| Both must change atomically | It changes often and independently |
 
-Unbounded embedded arrays are the classic failure: documents have a hard size cap (16 MiB in MongoDB; 400 KB per item in DynamoDB), and large documents are rewritten and transferred in full on every change. Established patterns address the in-between cases:
+The classic failure is the unbounded embedded array. Documents have a hard limit (16 MiB in MongoDB, 400 KB per DynamoDB item), but the cost arrives long before it. Suppose a post embeds its comments at 300 bytes each. At 5,000 comments, every page view reads 1.5 MB to show the first ten, and every edit rewrites the document. Four patterns cover the middle ground:
 
-- **Subset** — embed the most recent or most relevant few children (the latest 10 reviews) and reference the rest in their own collection.
-- **Extended reference** — copy the handful of fields you always display (author name) alongside the reference, accepting that the copy must be updated when the source changes.
-- **Bucket** — for high-volume one-to-many data, store a bounded batch of children per document (one document per sensor per hour).
-- **Computed** — maintain summaries (`rating.avg`, `rating.count`) on write instead of aggregating on every read.
+- **Subset:** embed the ten newest comments and keep all of them in their own collection.
+- **Extended reference:** copy the two or three fields you always display next to the id. Decide who updates the copy, or decide that it is a snapshot.
+- **Bucket:** one document per sensor per hour instead of one per reading.
+- **Computed:** maintain `sum` and `count` on write. Storing those two, rather than the average, lets concurrent updates use an atomic `$inc`.
 
-Multi-document ACID transactions are available in MongoDB (since 4.0 for replica sets and 4.2 for sharded clusters), but they cost more than single-document writes. A model that needs them on its hot path has usually split an aggregate that should have been one document.
+MongoDB has multi-document ACID transactions (replica sets since 4.0, sharded clusters since 4.2). Needing them on the hot path usually means an aggregate was split in the wrong place.
 
 ### Schema flexibility is a contract
 
-"Schemaless" means the database does not require a schema, not that the data has none. Enforce the important parts with validation and version the shape so old and new documents can coexist during migrations:
+"Schemaless" means the database does not know the schema. The code reading the data still depends on one. Validate the parts that matter, and store a version so that old and new shapes can coexist during a [migration](schema-evolution-and-migrations.html):
 
 ```javascript
-db.createCollection("products", {
-  validator: {
-    $jsonSchema: {
-      bsonType: "object",
-      required: ["sku", "name", "price", "schema_version"],
-      properties: {
-        sku:            { bsonType: "string" },
-        price:          { bsonType: "decimal", minimum: 0 },
-        schema_version: { bsonType: "int" }
-      }
+db.runCommand({
+  collMod: "products",
+  validator: { $jsonSchema: {
+    bsonType: "object",
+    required: ["sku", "name", "price", "schema_version"],
+    properties: {
+      sku:            { bsonType: "string" },
+      price:          { bsonType: "decimal", minimum: 0 },
+      schema_version: { bsonType: "int" }
     }
-  },
-  validationAction: "error"
+  } },
+  validationLevel: "moderate"     // do not reject updates to old invalid documents
 });
 ```
 
 ## Key-Value Stores
 
-A key-value store is a distributed hash map: a key maps to a value, and access is by key. In the pure form (Memcached, etcd, RocksDB) the value is opaque bytes. Redis and its open-source fork **Valkey** (created under the Linux Foundation in 2024 after Redis left the BSD license; Redis 8 later added AGPLv3 as a licensing option) are *data-structure servers*: values are typed structures with server-side operations.
+A key-value store is a dictionary spread over machines. In Memcached, etcd and RocksDB the value is opaque bytes. Redis and **Valkey** are *data-structure servers* whose values are lists, hashes, sorted sets and streams with operations that run on the server. Valkey is the BSD-licensed fork created under the Linux Foundation in 2024, after Redis changed its licence. Redis 8 (2025) added AGPLv3 as an option.
 
 ```bash
-# Leaderboard: a sorted set, O(log n) updates and rank queries
-ZINCRBY game:leaderboard 100 "player:alice"
-ZREVRANGE game:leaderboard 0 9 WITHSCORES
+# Leaderboard: a sorted set, O(log n) per update
+ZINCRBY game:leaderboard 100 player:alice
+ZRANGE game:leaderboard 0 9 REV WITHSCORES
 
-# Cache with expiry
+# Cache entry that expires
 SET cache:product:42 '{"id":42,"name":"Laptop"}' EX 300
 
-# Session hash with field-level updates and a sliding TTL
-HSET session:abc123 user_id 1234 cart_items 3
+# Session: update one field, then slide the expiry
+HSET session:abc123 cart_items 3
 EXPIRE session:abc123 1800
 
-# Fixed-window rate limiter
-INCR ratelimit:user:1234:202609221405
-EXPIRE ratelimit:user:1234:202609221405 60
+# Fixed-window rate limit: create the counter with its TTL, then count.
+# INCR then EXPIRE is the common mistake: a client that dies in between
+# leaves a counter that never resets.
+SET rate:user:1234:202612221405 0 EX 60 NX
+INCR rate:user:1234:202612221405
 ```
 
 ### Keys are the schema
 
-Because retrieval is by key only, the **key namespace is the data model**. Every access pattern must map to a key you can compute:
+Data can be found only by a key you can construct, so the key names are the design:
 
 ```text
-user:1234:profile          hash         profile fields
-user:1234:sessions         set          ids of active sessions (a hand-built index)
-session:abc123             hash + TTL   expires on its own
-cart:1234                  hash         product_id -> quantity
-game:leaderboard           sorted set   member -> score
+user:1234:profile      hash         profile fields
+user:1234:sessions     set          ids of active sessions: an index you maintain
+session:abc123         hash + TTL   disappears by itself
+game:leaderboard       sorted set   member -> score
 ```
 
-- **Encode the access pattern in the key.** To answer "all sessions for a user" without scanning, maintain `user:{id}:sessions` on every write. Secondary indexes are keys you build yourself (Redis 8's integrated query engine and search modules are the exception, at additional memory cost).
-- **Pick the structure that fits the operation.** Sorted sets for rankings and time-ordered feeds, hashes for objects with field updates, streams for append-only logs with consumer groups, HyperLogLog for approximate distinct counts, and — in Redis 8 — JSON documents and vector sets.
-- **Expire ephemeral data.** Sessions, caches, and rate-limit counters should carry TTLs rather than depend on cleanup jobs.
-- **Avoid big and hot keys.** A multi-megabyte value or a key every request touches concentrates load on one shard. Split large aggregates and shard hot counters (`counter:{n}` for n in 0..15, summed on read).
+- **Every other lookup is another key.** To list a user's sessions, maintain `user:{id}:sessions` on each login and logout, and expect it to contain ids that have expired.
+- **Give ephemeral data a TTL**, and add jitter to it. If a million cache entries expire in the same second, the database behind the cache takes a million misses.
+- **Avoid big and hot keys.** A key lives on one shard. Deleting a set of ten million members can stall the server (`UNLINK` frees it in the background). Split a hot counter into `counter:0` to `counter:15` and sum them on read.
+- **Decide what a restart may lose.** Redis and Valkey are memory first. With append-only-file persistence at its usual `everysec` setting, a crash can lose about a second of writes, and asynchronous replication can lose more on failover.
 
 ### DynamoDB and single-table design
 
-Amazon DynamoDB is a managed key-value and document store whose primary key is a **partition key** plus an optional **sort key**. Items with the same partition key form an *item collection* stored together and sorted by the sort key, which allows range queries within one partition. **Global secondary indexes** (GSIs) re-key the same items under a different partition/sort key, asynchronously.
+DynamoDB adds an ordered second half to the key. The **partition key** chooses the partition and the optional **sort key** orders items within it, so one `Query` returns a contiguous run of items. **Global secondary indexes** (GSIs) keep an asynchronously updated copy of the items under other keys.
 
-**Single-table design** exploits this by storing several entity types in one table with generic key attributes, so that a one-to-many relationship becomes a single `Query` on one partition:
+**Single-table design** puts several entity types in one table so that related items share a partition key:
 
 | PK | SK | Other attributes |
 |---|---|---|
+| `CUSTOMER#1234` | `ORDER#2026-12-19#8812` | total, status |
+| `CUSTOMER#1234` | `ORDER#2026-12-21#8830` | total, status |
 | `CUSTOMER#1234` | `PROFILE` | name, email |
-| `CUSTOMER#1234` | `ORDER#2026-09-20#8812` | total, status |
-| `CUSTOMER#1234` | `ORDER#2026-09-21#8830` | total, status |
 | `ORDER#8830` | `ITEM#1` | sku, quantity |
 
-`Query PK = "CUSTOMER#1234" AND begins_with(SK, "ORDER#")` returns a customer's orders newest-first with `ScanIndexForward = false`. The cost is rigidity: new access patterns often require a new GSI or a backfill, and the table is opaque to ad-hoc analysis. Many teams use single-table design for a few hot, well-understood patterns and separate tables elsewhere.
+`PK = "CUSTOMER#1234" AND begins_with(SK, "ORDER#")` with `ScanIndexForward = false` returns the newest orders first. A query on `PK` alone returns the customer and all their orders in one request, which is the join a relational database would have done.
+
+The price is rigidity. A new access pattern usually means a new GSI and perhaps a backfill, and nobody can explore the table with ad-hoc queries. The habit of gluing attributes into strings (`REGION#EU#STATUS#OPEN`) is less necessary than it was. Since November 2025 a GSI key can be made of up to four attributes for its partition key and four for its sort key. Use one table where items really are fetched together, and separate tables elsewhere. [AWS Databases](../aws/databases.html) covers capacity, hot partitions and cost.
 
 ### When key-value is the wrong primary store
 
-Key-value stores are excellent caches, session stores, and coordination services, and poor systems of record for data that must be queried by attribute ("all orders over $100 this week"), since every such query needs a hand-maintained index or a full scan. Treat Redis/Valkey as an in-memory store: configure persistence (RDB snapshots and/or the append-only file) explicitly if losing its contents on restart is unacceptable.
+"All orders over \$100 this week" has no key. Each such question needs a hand-built index or a full scan, and hand-built indexes drift from the data when a client crashes between two writes. If questions like that are common, use a store that maintains indexes for you.
 
 ## Wide-Column Stores
 
-A wide-column (column-family) store looks tabular but works very differently from a relational table. The **partition key** is hashed to decide which nodes own the data; within a partition, rows are physically sorted by **clustering columns**. Rows can be sparse, writes go to an append-only log-structured merge tree (see [Storage Engines & Recovery](storage-internals.html)), and the engine is built for very high write throughput and queries that touch one partition.
+A wide-column store looks like a table and behaves like a large collection of sorted lists. The **partition key** is hashed to find the replicas. Inside the partition, rows are stored sorted by the **clustering columns**. Writes append to a [log-structured merge tree](storage-internals.html), which is why these systems absorb writes so well.
 
-```mermaid
-flowchart TB
-    Q["SELECT ... WHERE sensor_id = 42<br/>AND day = '2026-09-22'<br/>AND ts > '12:00'"] --> H["hash(sensor_id, day)<br/>selects the replicas"]
-    H --> Part
-    subgraph Part["Partition (42, 2026-09-22) — rows sorted by ts DESC"]
-        direction TB
-        r1["ts 12:05 | temp 22.9 | hum 44"]
-        r2["ts 12:04 | temp 22.8 | hum 44"]
-        r3["ts 12:03 | temp 22.8 | hum 45"]
-        r4["..."]
-    end
-```
+<figure class="fig">
+<svg viewBox="0 0 720 306" role="img" aria-label="A query for sensor 42 on 22 December after 12:00 hashes the partition key to one of four partitions. In that partition rows are sorted by time, newest first, and only the first three rows are read.">
+  <defs><marker id="wc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="hot" x="8" y="40" width="222" height="116" rx="6"/><text class="tm" x="20" y="64">WHERE sensor_id = 42</text><text class="tm" x="20" y="86">&#160;&#160;AND day = '2026-12-22'</text><text class="tm" x="20" y="124">&#160;&#160;AND ts > '12:02'</text>
+  <text class="t2" x="20" y="104">↑ which partition</text><text class="t2" x="20" y="144">↑ which slice of it</text>
+  <path class="edge" d="M230 78H292" marker-end="url(#wc-a)"/><text class="t2" x="260" y="68" text-anchor="middle">hash</text>
+  <rect class="box" x="300" y="8" width="408" height="26" rx="4"/><text class="tm t2" x="312" y="26">(17, 2026-12-22)&#160;&#160;&#160;on nodes 2, 5, 6</text>
+  <rect class="box" x="300" y="42" width="408" height="188" rx="4"/><text class="tm" x="312" y="62">(42, 2026-12-22)&#160;&#160;&#160;on nodes 1, 4, 5</text>
+  <rect class="w3" x="312" y="72" width="384" height="26"/><rect class="w3" x="312" y="98" width="384" height="26"/><rect class="w3" x="312" y="124" width="384" height="26"/><rect class="box" x="312" y="150" width="384" height="26"/><rect class="box" x="312" y="176" width="384" height="26"/>
+  <text class="tm" x="322" y="90">12:05&#160;&#160;&#160;22.9&#160;&#160;&#160;44</text><text class="tm" x="322" y="116">12:04&#160;&#160;&#160;22.8&#160;&#160;&#160;44</text><text class="tm" x="322" y="142">12:03&#160;&#160;&#160;22.8&#160;&#160;&#160;45</text><text class="tm" x="322" y="168">12:02&#160;&#160;&#160;22.7&#160;&#160;&#160;45</text><text class="tm" x="322" y="194">12:01&#160;&#160;&#160;22.7&#160;&#160;&#160;45</text>
+  <text class="t2" x="686" y="116" text-anchor="end">read these, then stop</text><text class="t2" x="322" y="220">… older rows, never touched</text>
+  <rect class="box" x="300" y="238" width="408" height="26" rx="4"/><text class="tm t2" x="312" y="256">(42, 2026-12-21)&#160;&#160;&#160;on nodes 2, 3, 6</text>
+  <rect class="box" x="300" y="272" width="408" height="26" rx="4"/><text class="tm t2" x="312" y="290">(99, 2026-12-22)&#160;&#160;&#160;on nodes 1, 3, 4</text>
+  <text x="8" y="196">Without sensor_id and day,</text><text x="8" y="216">there is nothing to hash, and</text><text x="8" y="236">every node must be asked.</text>
+</svg>
+<figcaption>One hash, one seek, one short sequential read. Yesterday's readings for the same sensor form another partition, usually on other nodes.</figcaption>
+</figure>
 
 ```sql
--- Cassandra CQL: one partition per sensor per day, newest first
+-- Cassandra CQL
 CREATE TABLE sensor_readings (
     sensor_id   bigint,
     day         date,
     ts          timestamp,
     temperature double,
     humidity    double,
-    PRIMARY KEY ((sensor_id, day), ts)
+    PRIMARY KEY ((sensor_id, day), ts)     -- (partition key), clustering column
 ) WITH CLUSTERING ORDER BY (ts DESC);
-
-SELECT ts, temperature
-FROM sensor_readings
-WHERE sensor_id = 42 AND day = '2026-09-22'
-  AND ts > '2026-09-22 12:00:00+0000';
 ```
 
 ### One table per query
 
-Cassandra-style modeling works backwards from each query:
+1. Put the columns that every query fixes with `=` in the partition key.
+2. Put the columns you sort or range over in the clustering key, in that order. A range is allowed only on the last clustering column you restrict.
+3. For a second access pattern, write a **second table** keyed the other way. A *logged batch* guarantees that both writes eventually happen. It gives no isolation, so a reader may see one before the other.
 
-1. The `WHERE` clause must specify the **full partition key** with equality, so the coordinator knows which replicas to ask.
-2. **Clustering columns** define the sort order and the only range predicates allowed, in declaration order.
-3. A second access pattern gets a **second table** holding the same data keyed differently, written alongside the first (in a logged batch if the copies must not diverge).
+So "messages in a channel" and "messages by an author" become `messages_by_channel` with key `((channel_id, bucket), message_id)` and `messages_by_author` with key `((author_id, bucket), message_id)`, both holding the full text.
 
-```sql
--- Query A: messages in a channel, newest first (bucketed by day)
-CREATE TABLE messages_by_channel (
-    channel_id bigint,
-    bucket     date,
-    message_id timeuuid,
-    author_id  bigint,
-    content    text,
-    PRIMARY KEY ((channel_id, bucket), message_id)
-) WITH CLUSTERING ORDER BY (message_id DESC);
+**Sizing the bucket.** The usual guidance for Cassandra is to keep partitions under about 100 MB and 100,000 rows. A sensor that reports every second writes 86,400 rows a day, so a daily bucket fits and a weekly one does not. At one reading per minute, a daily bucket holds only 1,440 rows, and a month-long query would touch 30 partitions. A monthly bucket (about 43,000 rows) is better.
 
--- Query B: everything a user wrote - same data, different key
-CREATE TABLE messages_by_author (
-    author_id  bigint,
-    bucket     date,
-    message_id timeuuid,
-    channel_id bigint,
-    content    text,
-    PRIMARY KEY ((author_id, bucket), message_id)
-) WITH CLUSTERING ORDER BY (message_id DESC);
-```
+Other rules that save trouble:
 
-Design rules:
-
-- **Duplication is the norm.** Storage is cheap relative to cross-partition reads.
-- **Bound partition size.** An unbounded partition (every message in a busy channel, forever) degrades reads, compaction, and repair. Add a time bucket or hashed sub-key so partitions stay well under the commonly cited limits of about 100 MB and 100,000 rows.
-- **Spread writes.** A monotonic partition key (today's date alone) sends all current writes to one replica set.
-- **Prefer immutable, append-style writes.** Frequent overwrites and deletes create tombstones that slow reads until compaction removes them; TTL-heavy tables need a compaction strategy chosen for it.
-- **Indexes are narrower than they look.** Cassandra 5.0's **Storage-Attached Indexes** (SAI) make secondary-index queries far more practical than the legacy indexes and add vector search, but a query that does not restrict the partition key still fans out to every node. `ALLOW FILTERING` is a full scan.
+- **Do not use the date alone as the partition key.** Every current write would go to one replica set.
+- **Deletes are writes.** A delete adds a *tombstone* that reads must skip until compaction removes it, ten days later by default. A table used as a queue becomes slower the more it is consumed.
+- **Indexes do not replace the partition key.** Cassandra 5.0's Storage-Attached Indexes are far better than the older ones, but a query that omits the partition key still visits many nodes. `ALLOW FILTERING` gives permission for a full scan.
 
 ### Wide-column is not columnar
 
-The names collide. Wide-column stores (Cassandra, ScyllaDB, HBase, Bigtable) are row-oriented, key-partitioned operational stores. **Columnar** analytical engines (ClickHouse, Apache Druid, DuckDB, and warehouses over Parquet) store each column separately so scans and aggregates over billions of rows are fast. Cassandra answers "this sensor's last hour"; ClickHouse answers "average temperature by region this year".
+The names are unrelated. **Wide-column** stores (Cassandra, Bigtable) keep each row's cells together and answer "this sensor's last hour" in milliseconds. **Columnar** engines (ClickHouse, DuckDB, warehouses over Parquet) keep each *column* together and answer "average temperature by region this year" by scanning billions of values. [Storage Engines & Recovery](storage-internals.html) compares the layouts.
 
 ## Graph Databases
 
-A graph database makes **relationships first-class**: data is stored as nodes (entities) and typed, directed relationships (edges), both of which can carry properties. Native graph engines store adjacency directly (*index-free adjacency*), so moving from a node to its neighbours costs time proportional to the neighbours visited rather than to the size of the whole dataset.
+A graph database stores **nodes** and typed, directed **relationships**, both with properties. Native engines keep each node's adjacency list with the node (*index-free adjacency*), so following an edge is a pointer lookup.
 
 ```mermaid
 flowchart LR
@@ -261,11 +250,10 @@ flowchart LR
     bob -- FRIENDS_WITH --> dave((Dave))
     carol -- FRIENDS_WITH --> dave
     carol -- FRIENDS_WITH --> erin((Erin))
-    alice -- "WORKS_AT {since: 2021}" --> acme[Acme]
 ```
 
 ```cypher
-// Friends-of-friends who are not already friends, ranked by mutual friends
+// People Alice may know, ranked by the number of mutual friends
 MATCH (me:Person {name: 'Alice'})-[:FRIENDS_WITH]-(friend)-[:FRIENDS_WITH]-(foaf:Person)
 WHERE foaf <> me
   AND NOT EXISTS { (me)-[:FRIENDS_WITH]-(foaf) }
@@ -274,57 +262,54 @@ ORDER BY mutual DESC
 LIMIT 10;
 ```
 
-On the graph above this suggests Dave (two mutual friends) and Erin (one).
+The answer is Dave with two mutual friends and Erin with one.
 
 ### Why graphs win at deep traversal
 
-In SQL the same question is a self-join of a `friendships` table per hop, or a recursive CTE. Each join probes an index whose size grows with the whole network, and intermediate results multiply with depth. A graph traversal touches only the local neighbourhood at each step, so a fixed-depth query costs about the same on a thousand-node graph as on a billion-node one, provided the start node is found through an index. The advantage grows with depth and with the irregularity of the paths; for one or two hops over well-indexed tables, a relational database is often just as fast.
+They do not escape the branching. If everyone has 50 friends, three hops reach up to $50^3 = 125{,}000$ paths in any database. What changes is the cost per step and the ease of asking. A relational plan performs an index lookup for each step, and its cost grows with the logarithm of the *whole* table. A native graph step depends only on the node's own edges. Variable-length patterns ("any chain of transfers up to six hops that returns to the start") take one line of Cypher and a delicate recursive CTE in SQL.
+
+For one or two hops over indexed tables, PostgreSQL is usually just as fast. Choose a graph store when paths are long, irregular, or themselves the answer.
 
 ### Modeling guidance
 
-- **Nouns become nodes, verbs become relationships.** Give each a label or type; direction and type are part of the model (`(:User)-[:FOLLOWS]->(:User)` is asymmetric).
-- **Put relationship attributes on the edge** — a `RATED` edge carries `stars` and `at`.
-- **Reify rich relationships into nodes.** An order with line items, status, and timestamps is an `Order` node connected to a `Customer` and many `Product` nodes, not a single edge.
-- **Index entry points.** Traversal is cheap once inside the graph; locating `Person {name: 'Alice'}` still needs an index or uniqueness constraint.
-- **Watch supernodes.** A node with millions of edges (a celebrity account, a "country" node) makes every traversal through it expensive. Split by relationship type or time, or avoid routing queries through it.
+- **Nouns become nodes, verbs become relationships.** Attributes of the relationship go on the edge: `(:User)-[:RATED {stars: 4}]->(:Film)`.
+- **A relationship that needs its own relationships becomes a node.** An order links a customer, products, a payment and a shipment, so it is a node.
+- **Index the entry points.** The traversal is cheap once started, but finding `name: 'Alice'` still needs an index.
+- **Watch supernodes.** A country node with ten million residents makes every path through it explode. Store the country as a property, or split its edges by type or period.
 
 ### Property graphs, RDF, and standards
 
-The **property graph** model (Neo4j, Memgraph, Amazon Neptune) is queried with Cypher, openCypher, or Gremlin. **RDF triple stores** (Neptune, GraphDB, Stardog) model everything as subject–predicate–object triples queried with SPARQL, and suit linked data and ontology-driven domains. Property-graph querying is now standardized: **GQL** (ISO/IEC 39075:2024) is a standalone graph query language closely based on Cypher, and **SQL/PGQ** (part 16 of SQL:2023) defines property-graph views and `GRAPH_TABLE` pattern matching over ordinary relational tables.
+**Property graphs** (Neo4j, Memgraph, Neptune) are queried with Cypher, openCypher or Gremlin. **RDF** stores (GraphDB, Stardog, Neptune) hold subject-predicate-object triples queried with SPARQL, and suit linked data and formal ontologies.
+
+There are now two ISO standards for property graphs. **GQL** (ISO/IEC 39075:2024) is a standalone language close to Cypher. **SQL/PGQ** (part 16 of SQL:2023) adds `GRAPH_TABLE` pattern matching over ordinary tables, and Oracle Database supports it. PostgreSQL 19 had SQL/PGQ in its betas but reverted it in September 2026 before release, so guides written during the beta describe a feature that did not ship.
 
 ## Time-Series Databases
 
-A time-series database (TSDB) is specialized for data that is **append-mostly and indexed primarily by time**: a stream of measurements, each with a timestamp, identifying **tags** (host, region, device), and numeric **fields**. Writes dominate, updates are rare, and reads are time-range scans and downsampled aggregations.
+A time-series database assumes that data is appended in roughly time order, almost never updated, read by time range, and worthless after a while. A **series** is one metric with one combination of **tags** (`host=web-01, region=eu`). The engine splits time into chunks, compresses old chunks by column, and expires data by deleting whole files.
 
-A TSDB adds time-aware machinery on top of generic storage: automatic partitioning into time chunks, columnar compression tuned for slowly changing series, continuous aggregates or downsampling, and **retention policies** that drop expired chunks wholesale instead of deleting rows.
+Compression is where most of the advantage comes from, because neighbouring points are nearly equal. Facebook's Gorilla paper (2015) introduced the scheme that most engines now use a version of:
 
-```mermaid
-flowchart LR
-    W[Writes] --> Hot["Hot chunk<br/>raw points, uncompressed"]
-    Hot -->|"age > 1 day"| Warm["Compressed chunks<br/>columnar, raw resolution"]
-    Warm -->|"continuous aggregate"| Roll["Hourly / daily rollups"]
-    Warm -->|"age > retention"| Drop["Dropped chunk<br/>(whole files, cheap)"]
-```
+<figure class="fig">
+<svg viewBox="0 0 720 236" role="img" aria-label="Five readings taken every 60 seconds. Timestamps become differences and then differences of differences, which are nearly all zero. Values are XORed with the previous value, giving zero when unchanged.">
+  <text class="th" x="10" y="38">timestamp</text><text class="th" x="10" y="80">difference</text><text class="th" x="10" y="122">diff. of diff.</text>
+  <text class="th" x="10" y="174">value</text><text class="th" x="10" y="216">XOR with last</text>
+  <rect class="w1" x="130" y="16" width="112" height="32"/><rect class="w1" x="246" y="16" width="112" height="32"/><rect class="w1" x="362" y="16" width="112" height="32"/><rect class="w1" x="478" y="16" width="112" height="32"/><rect class="w1" x="594" y="16" width="112" height="32"/>
+  <text class="tm" x="186" y="37" text-anchor="middle">1790000000</text><text class="tm" x="302" y="37" text-anchor="middle">1790000060</text><text class="tm" x="418" y="37" text-anchor="middle">1790000120</text><text class="tm" x="534" y="37" text-anchor="middle">1790000181</text><text class="tm" x="650" y="37" text-anchor="middle">1790000241</text>
+  <rect class="box" x="246" y="58" width="112" height="32"/><rect class="box" x="362" y="58" width="112" height="32"/><rect class="box" x="478" y="58" width="112" height="32"/><rect class="box" x="594" y="58" width="112" height="32"/>
+  <text class="tm" x="302" y="79" text-anchor="middle">60</text><text class="tm" x="418" y="79" text-anchor="middle">60</text><text class="tm" x="534" y="79" text-anchor="middle">61</text><text class="tm" x="650" y="79" text-anchor="middle">60</text>
+  <rect class="w3" x="362" y="100" width="112" height="32"/><rect class="w2" x="478" y="100" width="112" height="32"/><rect class="w2" x="594" y="100" width="112" height="32"/>
+  <text class="tm" x="418" y="121" text-anchor="middle">0&#160;&#160;(1 bit)</text><text class="tm" x="534" y="121" text-anchor="middle">+1&#160;&#160;(9 bits)</text><text class="tm" x="650" y="121" text-anchor="middle">-1&#160;&#160;(9 bits)</text>
+  <rect class="w1" x="130" y="152" width="112" height="32"/><rect class="w1" x="246" y="152" width="112" height="32"/><rect class="w1" x="362" y="152" width="112" height="32"/><rect class="w1" x="478" y="152" width="112" height="32"/><rect class="w1" x="594" y="152" width="112" height="32"/>
+  <text class="tm" x="186" y="173" text-anchor="middle">22.5</text><text class="tm" x="302" y="173" text-anchor="middle">22.5</text><text class="tm" x="418" y="173" text-anchor="middle">22.5</text><text class="tm" x="534" y="173" text-anchor="middle">23.0</text><text class="tm" x="650" y="173" text-anchor="middle">23.0</text>
+  <rect class="w3" x="246" y="194" width="112" height="32"/><rect class="w3" x="362" y="194" width="112" height="32"/><rect class="w2" x="478" y="194" width="112" height="32"/><rect class="w3" x="594" y="194" width="112" height="32"/>
+  <text class="tm" x="302" y="215" text-anchor="middle">0&#160;&#160;(1 bit)</text><text class="tm" x="418" y="215" text-anchor="middle">0&#160;&#160;(1 bit)</text><text class="tm" x="534" y="215" text-anchor="middle">few bits set</text><text class="tm" x="650" y="215" text-anchor="middle">0&#160;&#160;(1 bit)</text>
+</svg>
+<figcaption>A regular reading that repeats its value costs 2 bits instead of 16 bytes. Across Facebook's production metrics the average was 1.37 bytes per point. Jitter in the timestamps and noise in the last decimal places are what you pay for.</figcaption>
+</figure>
 
-**InfluxDB 3** (Core/Enterprise, generally available since 2025) stores data as Parquet files on local disk or object storage, is queried with SQL (via Apache DataFusion) or InfluxQL, and still ingests the line protocol:
+**What that does to a budget.** 10,000 devices reporting one value every 10 seconds produce 86.4 million points a day. At 16 bytes each that is 1.4 GB a day, and at 1.37 bytes it is 118 MB. An hourly rollup has 360 times fewer rows and can be kept for years.
 
-```text
-# line protocol: measurement,tags fields timestamp
-cpu,host=web-01,region=us-east usage_user=23.1,usage_system=8.4 1790000000000000000
-```
-
-```sql
--- InfluxDB 3 SQL: 5-minute averages per host over the last hour
-SELECT date_bin(INTERVAL '5 minutes', time) AS bucket,
-       host,
-       avg(usage_user) AS avg_user
-FROM cpu
-WHERE region = 'us-east' AND time > now() - INTERVAL '1 hour'
-GROUP BY bucket, host
-ORDER BY bucket;
-```
-
-**TimescaleDB** (developed by the company now called TigerData) is a PostgreSQL extension, so time-series tables sit beside relational data with full SQL. Current releases create hypertables directly from `CREATE TABLE`; the older `create_hypertable()` function still works:
+TimescaleDB, from the company now called TigerData, does this inside PostgreSQL:
 
 ```sql
 CREATE TABLE metrics (
@@ -333,94 +318,83 @@ CREATE TABLE metrics (
     temperature double precision
 ) WITH (
     tsdb.hypertable,
-    tsdb.segmentby = 'device_id',   -- compression groups rows per device
+    tsdb.partition_column = 'time',
+    tsdb.segmentby = 'device_id',        -- compress each device's points together
     tsdb.orderby   = 'time DESC'
 );
 
--- Continuously maintained hourly rollup
-CREATE MATERIALIZED VIEW metrics_hourly
+CREATE MATERIALIZED VIEW metrics_hourly   -- kept up to date incrementally
 WITH (timescaledb.continuous) AS
-SELECT time_bucket('1 hour', time) AS hour,
-       device_id,
-       avg(temperature) AS avg_temp
+SELECT time_bucket('1 hour', time) AS hour, device_id,
+       avg(temperature) AS avg_temp, max(temperature) AS max_temp
 FROM metrics
 GROUP BY hour, device_id;
 
 SELECT add_retention_policy('metrics', INTERVAL '30 days');
 ```
 
+InfluxDB 3 (generally available since 2025) stores Parquet files on local disk or object storage and is queried with SQL or InfluxQL. Prometheus is a monitoring system with a time-series store inside, and pulls metrics itself. Amazon Timestream for LiveAnalytics has been closed to new customers since June 2025; AWS points new projects to managed InfluxDB.
+
 ### Modeling guidance
 
-- **Keep tag cardinality bounded.** Every distinct combination of tag values is a separate series. Putting a request id, user id, or raw URL in a tag creates millions of series and exhausts memory (this matters most in Prometheus and older InfluxDB; columnar engines tolerate more, but queries still suffer). Put unbounded identifiers in fields or logs.
-- **Tier resolution with retention.** Raw data for days, hourly rollups for months, daily rollups for years — automated with continuous aggregates and retention policies.
-- **Write roughly in time order.** Out-of-order and late data is supported but costs more, especially when it lands in already-compressed chunks.
-- **Metrics are not events.** Pre-aggregated metrics (Prometheus counters and histograms) answer "how many / how fast" cheaply; per-event detail belongs in logs or traces, or in a columnar store such as ClickHouse.
+- **Keep tag cardinality bounded.** Each new combination of tag values is a new series with its own index entry. Take 50 hosts, 20 endpoints and 5 status classes: 5,000 series. Add a `user_id` tag with 100,000 users and the limit is 500 million. This is the most common way to bring down Prometheus. Put unbounded identifiers in logs or traces.
+- **Store what can be combined.** Hourly averages cannot be averaged into a correct daily value unless every hour has the same count, and percentiles cannot be combined at all. Keep sum and count, or a histogram.
+- **Send points roughly in time order.** Late data that lands in a compressed chunk is accepted but costs much more.
 
 ## Vector Search
 
-Machine-learning **embeddings** represent text, images, or users as vectors of hundreds to thousands of floats, and similarity search ("the 10 nearest vectors to this query vector") underpins semantic search and retrieval-augmented generation. Exact nearest-neighbour search is linear in the data size, so engines use **approximate nearest neighbour** (ANN) indexes such as HNSW graphs or IVF partitioning, trading a little recall for large speedups.
-
-Vector search is increasingly a *feature* rather than a separate database: PostgreSQL has `pgvector`, Cassandra 5.0 has a vector type with SAI indexes, Redis 8 has vector sets, and MongoDB, Elasticsearch/OpenSearch, and the major cloud databases offer vector indexes. Dedicated engines (Milvus, Qdrant, Weaviate, Pinecone) earn their place at very large scale or when filtering and index management need specialist tuning.
+An **embedding** model maps text or images to vectors so that similar meanings lie close together. Finding the nearest vectors exactly means comparing against all of them, so engines use **approximate nearest-neighbour** indexes, chiefly HNSW graphs and IVF clusters, which give up a little recall for a large speedup. [Retrieval](../../llm/retrieval.html) has a lab that walks through such a graph.
 
 ```sql
--- pgvector: nearest documents by cosine distance, filtered by tenant
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TABLE doc_chunks (
     id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     tenant_id bigint NOT NULL,
+    model     text   NOT NULL,             -- which embedding model produced the vector
     body      text   NOT NULL,
     embedding vector(1024) NOT NULL
 );
 CREATE INDEX ON doc_chunks USING hnsw (embedding vector_cosine_ops);
 
+-- pgvector 0.8+: keep searching if the filter discards hits
+SET hnsw.iterative_scan = strict_order;
 SELECT id, body
 FROM doc_chunks
 WHERE tenant_id = 7
-ORDER BY embedding <=> $1      -- $1: the query embedding
+ORDER BY embedding <=> $1                  -- $1: query embedding, <=> is cosine distance
 LIMIT 10;
 ```
 
-The modeling questions are ordinary ones: store the vector next to the data it describes (so filters and deletes stay consistent), record which embedding model and version produced it (vectors from different models are not comparable), and plan for re-embedding when the model changes.
+Three modelling points decide whether this works:
+
+- **Filters and approximate indexes interact badly.** The index returns its nearest 40 candidates (the default `hnsw.ef_search`) and *then* the filter runs. If tenant 7 owns 1% of the rows, on average 0.4 of the 40 survive. Iterative scans, partial indexes or partitioning by tenant fix it.
+- **Vectors from different models cannot be compared.** Record the model, and plan for re-embedding everything when you change it.
+- **Size it.** A 1,024-dimension single-precision vector takes 4 KB, so ten million of them take 41 GB before the index, and HNSW wants to be in memory. Half-precision or binary quantization cuts this by 2 or 32 times.
+
+Keeping vectors beside the rows they describe keeps deletes and permissions consistent, which is the argument for pgvector and its equivalents. Dedicated engines (Milvus, Qdrant, Weaviate, Pinecone) make sense at very large scale or under heavy filtered load.
 
 ## Choosing a Model
 
-There is no best NoSQL store, only the best fit for a set of access patterns. Start from the dominant queries.
+| Model | Query by | Joins | Choose it when | Avoid it when |
+|---|---|---|---|---|
+| **Document** | Any indexed field | `$lookup`, costly at scale | You load and save whole aggregates | Entities are queried from many directions |
+| **Key-value** | Exact key | None | You always know the key | You must search by attribute |
+| **Wide-column** | Partition key, then a clustering range | None | Writes are huge and queries are fixed | Queries are ad hoc, or rows are often deleted |
+| **Graph** | Patterns from a start node | Native | Path length varies or is unknown | You mostly aggregate over everything |
+| **Time-series** | Time range and tags | Limited | Data is appended and expires | Rows are updated |
+| **Vector** | Similarity, plus filters | Depends on the host engine | Meaning matters more than exact words | Exact matching is enough |
+| **Relational** | Anything | Native | The questions will change | One primary cannot take the writes |
 
-```mermaid
-flowchart TD
-    S{What dominates<br/>the workload?}
-    S -->|"Point lookups by key,<br/>sub-millisecond, ephemeral"| KV[Key-value<br/>Redis, Valkey, Memcached]
-    S -->|"Whole aggregates,<br/>varied attributes"| DOC[Document<br/>MongoDB, Firestore]
-    S -->|"Massive writes,<br/>known key-based queries"| WC[Wide-column<br/>Cassandra, ScyllaDB, Bigtable]
-    S -->|"Many-hop relationships"| G[Graph<br/>Neo4j, Neptune]
-    S -->|"Measurements over time"| TS[Time-series<br/>InfluxDB, TimescaleDB, Prometheus]
-    S -->|"Similarity over embeddings"| V[Vector<br/>pgvector, Qdrant, Milvus]
-    S -->|"Ad-hoc queries, joins,<br/>multi-row ACID"| REL[Stay relational<br/>PostgreSQL, MySQL]
-```
-
-| Model | Query by | Joins | Schema | Write profile | Classic use | Avoid when |
-|---|---|---|---|---|---|---|
-| **Document** | Any indexed field | `$lookup` only; expensive | Flexible, validated | Balanced | Catalogs, profiles, content | Data is highly relational and queried across aggregates |
-| **Key-value** | Key only | None | Opaque or typed value | Very fast point ops | Cache, sessions, rate limits | You must query by attribute |
-| **Wide-column** | Partition + clustering key | None | Declared, sparse | Extremely write-heavy | Feeds, messaging, IoT | Ad-hoc queries; frequent updates and deletes |
-| **Graph** | Pattern traversal | Native | Flexible | Moderate | Social graph, fraud rings | Data is tabular; bulk aggregation |
-| **Time-series** | Time range + tags | Limited | Tags + fields | Append firehose | Metrics, telemetry | Data is not time-ordered; many updates |
-| **Vector** | Similarity + filters | None | Vector + metadata | Moderate, batch-heavy | Semantic search, RAG | Exact-match or relational queries |
+[Distributed & NoSQL Databases](distributed-and-nosql.html#choosing-a-database) turns this into product choices.
 
 ### Polyglot persistence and multi-model convergence
 
-Real systems often combine stores: PostgreSQL as the system of record, Redis or Valkey for sessions and caching, OpenSearch for full-text search, a TSDB for metrics, and a graph or vector index for recommendations. This **polyglot persistence** lets each access pattern use the best tool, at the cost of running, securing, and keeping in sync several systems — usually via change data capture from the system of record.
+Large systems often combine stores, each with its best access pattern, and pay by keeping copies in step. Meanwhile the models are converging. PostgreSQL covers documents (`jsonb`), time series (TimescaleDB) and vectors (pgvector), and document and key-value stores have gained transactions and secondary indexes. One well-run PostgreSQL covers most applications. Add a specialised store when a measured access pattern has outgrown it.
 
-The counter-trend is **convergence**: relational engines have absorbed document (PostgreSQL `jsonb`), time-series (TimescaleDB), vector (`pgvector`), and graph (SQL/PGQ) capabilities, while document and key-value stores have added transactions, secondary indexes, and SQL-like query languages. For many applications a single well-run PostgreSQL covers most needs, and a specialized store is justified only when a specific access pattern outgrows it. Measure before adding a database.
+## See also
 
-> **Code:** [`distributed_systems.py`](../../../code-examples/technology/database-design/distributed_systems.py) contains working examples of several of these models.
-
-## See Also
-
-- [Distributed Databases & NoSQL](distributed-and-nosql.html) — CAP, consensus, NewSQL, and case studies
-- [Replication & Consensus](replication-and-consensus.html) — leaderless quorums, the replication model behind Dynamo-style and Cassandra-style stores
-- [Data Modeling & Normalization](modeling.html) — the relational counterpart, including JSONB vs. EAV
-- [Storage Engines & Recovery](storage-internals.html) — B+ trees vs. LSM trees underneath these stores
-- [Indexing & Query Execution](indexing-and-queries.html) — how relational indexes and planners work
-- [AWS](../aws/) — managed NoSQL services (DynamoDB, DocumentDB, Neptune, Timestream)
-- [Database Design hub](./)
+- [Distributed & NoSQL Databases](distributed-and-nosql.html): partitioning, CAP and choosing a product.
+- [Replication & Consensus](replication-and-consensus.html): the quorums behind Dynamo-style stores.
+- [Modeling & Normalization](modeling.html): the relational counterpart, including `jsonb`.
+- [Storage Engines & Recovery](storage-internals.html): B+ trees, LSM trees and columnar layout.
+- [AWS Databases](../aws/databases.html): DynamoDB and the managed services.

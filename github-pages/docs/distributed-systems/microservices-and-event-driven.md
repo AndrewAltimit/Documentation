@@ -1,16 +1,17 @@
 ---
 layout: docs
 title: "Distributed Systems: Microservices & Event-Driven Architecture"
+description: "Whether to split an application into services, where to draw the boundaries, and how the pieces communicate and stay consistent."
 permalink: /docs/distributed-systems/microservices-and-event-driven.html
 ---
 
-A **microservice architecture** splits an application into independently deployable services, each owning one business capability and its data. It buys independent deployment, independent scaling, and team autonomy. The price is that every in-process call becomes a network call, which can be slow, can fail, or can arrive twice or out of order. This page covers the system-level decisions: whether to split at all, where to draw boundaries, how services communicate (synchronously or through a broker), how traffic enters and moves between services, how multi-service business processes are coordinated, and how the outbox, event sourcing, and CQRS patterns keep data consistent without distributed transactions.
+A **microservice architecture** splits an application into independently deployable services, each owning one business capability and its data. It buys independent deployment, independent scaling, and team autonomy. The price is that every in-process call becomes a network call, which can be slow, can fail, or can arrive twice or out of order. This page covers the decisions that follow: whether to split at all, where to draw boundaries, which calls should be synchronous, and how to keep data consistent when no transaction spans the services.
 
 Broker internals and the event patterns in full detail are in the [Event-Driven Architecture](../event-driven/) section. Failure-handling mechanics (timeouts, retries, circuit breakers) are in [Resilience Patterns](resilience-patterns.html).
 
 ## Monolith, Modular Monolith, or Microservices
 
-Microservices are an organizational scaling tool first and a technical one second. They pay off when many teams need to ship independently. They do not pay off for a small team, where they add network failure modes, distributed data, and operational overhead with nothing to show for it.
+Microservices are an organizational scaling tool first and a technical one second. They pay off when many teams need to ship independently. For a small team they add network failures, distributed data, and operational overhead with nothing to show for it.
 
 | | Monolith | Modular monolith | Microservices |
 |---|---|---|---|
@@ -31,6 +32,9 @@ flowchart LR
     Router -->|"everything else"| Legacy["Legacy monolith"]
     New -. "sync data during migration" .- Legacy
 ```
+
+> **Test before you split.** If a module cannot be given a clean interface and its own tables inside the monolith, putting a network between it and the rest will not fix that. It will only make the coupling slower and harder to see.
+{: .key }
 
 ## Service Decomposition
 
@@ -56,7 +60,7 @@ flowchart TD
 
 ### Database per Service
 
-Each service is the only thing that reads or writes its database. Other services get that data **only through the owner's API or its published events**, never by querying its tables. Shared databases are the most common way a microservice architecture decays into a *distributed monolith*: a schema change in one service silently breaks three others, and the independent deployability that justified the split is gone.
+Each service is the only thing that reads or writes its database. Other services get that data **only through the owner's API or its published events**, never by querying its tables. A shared database turns the architecture into a *distributed monolith*: a schema change in one service silently breaks three others, and the independent deployability that justified the split is gone.
 
 The consequence is the loss of cross-service `JOIN`s and multi-table ACID transactions. Data that used to live in one row now spans two services. Keeping it consistent becomes a coordination problem, solved with events, sagas, and the outbox pattern rather than with a database transaction. Services that need another service's data for queries typically keep a local, read-only **replica** of just the fields they need, updated from that service's events.
 
@@ -112,7 +116,48 @@ The sender publishes a message to a broker and continues. Consumers process it l
 | The user is waiting and the call is fast | The work is slow or bursty |
 | There is exactly one callee | Several services care about the same change |
 
-Most systems mix both: synchronous reads and commands at the edge for a responsive user experience, with asynchronous events behind them so that side effects (inventory, analytics, notifications) neither slow the request nor share its availability.
+Most systems mix both. The useful question for each step is whether the user has to know its outcome before the page can answer. If not, it belongs behind an event.
+
+<figure class="fig">
+<svg viewBox="0 0 720 382" role="img" aria-label="Two timelines of the same checkout, one fully synchronous and one with shipping and email moved behind an event">
+<text class="th" x="120" y="20">Synchronous chain: the user waits 310 ms, and needs all four services up</text>
+<text class="th" x="110" y="48" text-anchor="end">order</text>
+<rect class="w1" x="120" y="32" width="496" height="24" rx="3"/>
+<text class="t2" x="368" y="48.5" text-anchor="middle">waits for every step</text>
+<text class="th" x="110" y="76" text-anchor="end">inventory</text>
+<rect class="w3" x="120" y="60" width="64" height="24" rx="3"/>
+<text class="t2" x="152" y="76.5" text-anchor="middle">40</text>
+<text class="th" x="110" y="104" text-anchor="end">payment</text>
+<rect class="w3" x="184" y="88" width="144" height="24" rx="3"/>
+<text class="t2" x="256" y="104.5" text-anchor="middle">90 ms</text>
+<text class="th" x="110" y="132" text-anchor="end">shipping</text>
+<rect class="w3" x="328" y="116" width="96" height="24" rx="3"/>
+<text class="t2" x="376" y="132.5" text-anchor="middle">60 ms</text>
+<text class="th" x="110" y="160" text-anchor="end">email</text>
+<rect class="w2" x="424" y="144" width="192" height="24" rx="3"/>
+<text class="t2" x="520" y="160.5" text-anchor="middle">120 ms</text>
+<text class="th" x="120" y="204">Only what the user must know is synchronous: 145 ms</text>
+<text class="th" x="110" y="232" text-anchor="end">order</text>
+<rect class="w1" x="120" y="216" width="232" height="24" rx="3"/>
+<text class="t2" x="236" y="232.5" text-anchor="middle">reserve, charge, commit</text>
+<text class="th" x="110" y="260" text-anchor="end">inventory</text>
+<rect class="w3" x="120" y="244" width="64" height="24" rx="3"/>
+<text class="t2" x="152" y="260.5" text-anchor="middle">40</text>
+<text class="th" x="110" y="288" text-anchor="end">payment</text>
+<rect class="w3" x="184" y="272" width="144" height="24" rx="3"/>
+<text class="t2" x="256" y="288.5" text-anchor="middle">90 ms</text>
+<text class="th" x="110" y="316" text-anchor="end">shipping</text>
+<rect class="w3" x="384" y="300" width="96" height="24" rx="3"/>
+<text class="t2" x="432" y="316.5" text-anchor="middle">60 ms</text>
+<text class="th" x="110" y="344" text-anchor="end">email</text>
+<rect class="w3" x="384" y="328" width="192" height="24" rx="3"/>
+<text class="t2" x="480" y="344.5" text-anchor="middle">120 ms</text>
+<path class="s2 dash" d="M616 26V174M352 210V358"/>
+<text class="t2" x="359" y="232">user sees the result</text>
+<text class="t2" x="384" y="372">from the event log, whenever the consumers are up</text>
+</svg>
+<figcaption>Illustrative numbers. The second version does the same work. Shipping and email read an event that was committed with the order (15 ms here for the order and outbox rows), so their latency and their outages no longer reach the user.</figcaption>
+</figure>
 
 ## Edge and Service-to-Service Traffic
 
@@ -129,7 +174,7 @@ An **API gateway** is the single entry point for external (north-south) traffic.
 
 A **Backend for Frontend (BFF)** is a gateway specialized for one client type (web, iOS, partner API), so that each client gets responses shaped for it without bloating the shared services. GraphQL federation plays a similar role; see [GraphQL](../api-design/graphql.html#schema-federation).
 
-On Kubernetes, the standard way to configure edge routing is now the **Gateway API** (`Gateway`, `HTTPRoute`, `GRPCRoute`), which replaced the older `Ingress` resource as the actively developed interface. The widely used community ingress-nginx controller was retired in March 2026 and no longer receives security fixes, so new clusters should use a Gateway API implementation (Envoy Gateway, Istio, Cilium, NGINX Gateway Fabric, cloud load-balancer controllers, and others).
+On Kubernetes, the standard way to configure edge routing is now the **Gateway API** (`Gateway`, `HTTPRoute`, `GRPCRoute`), which replaced the older `Ingress` resource as the actively developed interface. The community ingress-nginx controller was retired in March 2026 and no longer receives security fixes. Implementations of the Gateway API include Envoy Gateway, Istio, Cilium, NGINX Gateway Fabric, and the cloud load-balancer controllers.
 
 ### Service Mesh
 
@@ -155,43 +200,7 @@ flowchart LR
     GW --> PS
 ```
 
-### A Minimal Local Topology
-
-For local development, a Compose file makes the database-per-service rule concrete: each service gets its own datastore, and only the gateway is exposed. (The top-level `version:` key is obsolete in the current Compose Specification and is omitted.)
-
-```yaml
-# compose.yaml
-services:
-  gateway:
-    image: nginx:stable-alpine
-    ports: ["8080:80"]
-    volumes: ["./nginx.conf:/etc/nginx/nginx.conf:ro"]
-    depends_on: [user-service, order-service]
-
-  user-service:
-    build: ./user-service
-    environment:
-      DB_URL: postgres://user-db:5432/users
-    depends_on: [user-db]
-
-  order-service:
-    build: ./order-service
-    environment:
-      DB_URL: postgres://order-db:5432/orders
-      KAFKA_BOOTSTRAP: kafka:9092
-    depends_on: [order-db, kafka]
-
-  user-db:
-    image: postgres:17
-    environment: { POSTGRES_DB: users, POSTGRES_PASSWORD: dev }
-
-  order-db:
-    image: postgres:17
-    environment: { POSTGRES_DB: orders, POSTGRES_PASSWORD: dev }
-
-  kafka:
-    image: apache/kafka:latest   # single-node KRaft broker; no ZooKeeper
-```
+A mesh and an application library can both retry. Enable retries in one of them, or the attempts [multiply](resilience-patterns.html#retries-backoff-and-jitter).
 
 ## The Messaging Backbone
 
@@ -209,7 +218,7 @@ Asynchronous communication runs over a **broker**. The two broker families behav
 | Ordering | Per queue, weakened by redelivery and parallelism | Strict within a partition |
 | Best for | Work distribution, background jobs | Event streaming, event sourcing, change data capture, analytics |
 
-The line is blurring. Kafka 4.x adds **share groups** (KIP-932, "Queues for Kafka"): consumers in a share group cooperatively consume a topic with per-message acknowledgement and redelivery, and the number of consumers is no longer capped by the partition count. Share groups were a preview in Kafka 4.1 and are production-ready from Kafka 4.2.
+The line is blurring. Kafka adds **share groups** (KIP-932, "Queues for Kafka"): consumers in a share group cooperatively consume a topic with per-message acknowledgement and redelivery, and the number of consumers is no longer capped by the partition count. Share groups are production-ready since Kafka 4.2 (February 2026). The price is ordering: records of one partition may be processed out of order.
 
 ### Kafka's Model: Topics, Partitions, Offsets
 
@@ -218,28 +227,86 @@ The line is blurring. Kafka 4.x adds **share groups** (KIP-932, "Queues for Kafk
 - Each record has an **offset**, its position within the partition. Consumers commit offsets to record progress.
 - A **consumer group** is a set of cooperating consumers. Each partition is assigned to exactly one member of the group, so a group scales up to the partition count. Different groups each receive the full stream independently.
 
-```mermaid
-flowchart LR
-    P["Producer"] -->|"key = order-42<br/>hash(key) mod 3"| Topic
-    subgraph Topic["Topic: order-events"]
-      Pa0["Partition 0<br/>offsets 0, 1, 2, 3..."]
-      Pa1["Partition 1<br/>offsets 0, 1, 2..."]
-      Pa2["Partition 2<br/>offsets 0, 1, 2, 3, 4..."]
-    end
-    subgraph GX["Consumer group: order-processor"]
-      C0["Consumer A"]
-      C1["Consumer B"]
-    end
-    subgraph GY["Consumer group: analytics"]
-      D0["Consumer C"]
-    end
-    Pa0 --> C0
-    Pa1 --> C1
-    Pa2 --> C1
-    Pa0 --> D0
-    Pa1 --> D0
-    Pa2 --> D0
-```
+<figure class="fig">
+<svg viewBox="0 0 720 300" role="img" aria-label="Three partitions of a Kafka topic with keyed records, offsets, and the committed positions of two consumer groups">
+<text class="th" x="20" y="78">partition 0</text>
+<rect class="w1" x="116" y="56" width="56" height="34" rx="4"/>
+<text x="144" y="78" text-anchor="middle">#42</text>
+<text class="t2" x="144" y="51" text-anchor="middle">0</text>
+<rect class="w1" x="178" y="56" width="56" height="34" rx="4"/>
+<text x="206" y="78" text-anchor="middle">#42</text>
+<text class="t2" x="206" y="51" text-anchor="middle">1</text>
+<rect class="w3" x="240" y="56" width="56" height="34" rx="4"/>
+<text x="268" y="78" text-anchor="middle">#8</text>
+<text class="t2" x="268" y="51" text-anchor="middle">2</text>
+<rect class="w1" x="302" y="56" width="56" height="34" rx="4"/>
+<text x="330" y="78" text-anchor="middle">#42</text>
+<text class="t2" x="330" y="51" text-anchor="middle">3</text>
+<rect class="w3" x="364" y="56" width="56" height="34" rx="4"/>
+<text x="392" y="78" text-anchor="middle">#8</text>
+<text class="t2" x="392" y="51" text-anchor="middle">4</text>
+<rect class="w1" x="426" y="56" width="56" height="34" rx="4"/>
+<text x="454" y="78" text-anchor="middle">#42</text>
+<text class="t2" x="454" y="51" text-anchor="middle">5</text>
+<rect class="box dash" x="488" y="56" width="56" height="34" rx="4"/>
+<text class="t2" x="516" y="78" text-anchor="middle">next</text>
+<path class="axis" d="M361 54L361 98"/>
+<text class="t2" x="361" y="111" text-anchor="middle">orders</text>
+<path class="axis dash" d="M175 54V98"/>
+<text class="t2" x="175" y="111" text-anchor="middle">analytics</text>
+<text class="th" x="20" y="164">partition 1</text>
+<rect class="w2" x="116" y="142" width="56" height="34" rx="4"/>
+<text x="144" y="164" text-anchor="middle">#17</text>
+<text class="t2" x="144" y="137" text-anchor="middle">0</text>
+<rect class="w2" x="178" y="142" width="56" height="34" rx="4"/>
+<text x="206" y="164" text-anchor="middle">#17</text>
+<text class="t2" x="206" y="137" text-anchor="middle">1</text>
+<rect class="w2" x="240" y="142" width="56" height="34" rx="4"/>
+<text x="268" y="164" text-anchor="middle">#17</text>
+<text class="t2" x="268" y="137" text-anchor="middle">2</text>
+<rect class="w2" x="302" y="142" width="56" height="34" rx="4"/>
+<text x="330" y="164" text-anchor="middle">#17</text>
+<text class="t2" x="330" y="137" text-anchor="middle">3</text>
+<rect class="box dash" x="364" y="142" width="56" height="34" rx="4"/>
+<text class="t2" x="392" y="164" text-anchor="middle">next</text>
+<path class="axis" d="M299 140L299 184"/>
+<text class="t2" x="299" y="197" text-anchor="middle">orders</text>
+<path class="axis dash" d="M175 140V184"/>
+<text class="t2" x="175" y="197" text-anchor="middle">analytics</text>
+<text class="th" x="20" y="250">partition 2</text>
+<rect class="w4" x="116" y="228" width="56" height="34" rx="4"/>
+<text x="144" y="250" text-anchor="middle">#23</text>
+<text class="t2" x="144" y="223" text-anchor="middle">0</text>
+<rect class="w4" x="178" y="228" width="56" height="34" rx="4"/>
+<text x="206" y="250" text-anchor="middle">#23</text>
+<text class="t2" x="206" y="223" text-anchor="middle">1</text>
+<rect class="w4" x="240" y="228" width="56" height="34" rx="4"/>
+<text x="268" y="250" text-anchor="middle">#23</text>
+<text class="t2" x="268" y="223" text-anchor="middle">2</text>
+<rect class="w4" x="302" y="228" width="56" height="34" rx="4"/>
+<text x="330" y="250" text-anchor="middle">#23</text>
+<text class="t2" x="330" y="223" text-anchor="middle">3</text>
+<rect class="w4" x="364" y="228" width="56" height="34" rx="4"/>
+<text x="392" y="250" text-anchor="middle">#23</text>
+<text class="t2" x="392" y="223" text-anchor="middle">4</text>
+<rect class="box dash" x="426" y="228" width="56" height="34" rx="4"/>
+<text class="t2" x="454" y="250" text-anchor="middle">next</text>
+<path class="axis" d="M237 226L237 270"/>
+<text class="t2" x="237" y="283" text-anchor="middle">orders</text>
+<path class="axis dash" d="M175 226V270"/>
+<text class="t2" x="175" y="283" text-anchor="middle">analytics</text>
+<text class="t2" x="116" y="22">offset</text>
+<text class="th" x="572" y="74">orders group:</text>
+<text class="t2" x="572" y="92">consumer A reads 0</text>
+<text class="t2" x="572" y="109">consumer B reads 1 and 2</text>
+<text class="th" x="572" y="150">analytics group:</text>
+<text class="t2" x="572" y="168">consumer C reads all</text>
+<text class="t2" x="572" y="185">three, further behind</text>
+<text class="t2" x="572" y="226">lag = head - committed</text>
+<text class="t2" x="572" y="244">orders lag: 2 + 1 + 3 = 6</text>
+</svg>
+<figcaption>One topic, three partitions. The key picks the partition, so every event for order #42 is in partition 0 and in order; nothing orders #42 against #17. Reading removes nothing: each group only moves its own committed offset, so analytics can lag, stop or rewind without affecting orders.</figcaption>
+</figure>
 
 Kafka 4.0 (March 2025) removed ZooKeeper entirely; clusters run in **KRaft** mode, with metadata managed by a Raft quorum of controller nodes. The same release made the **next-generation consumer rebalance protocol** (KIP-848) generally available: the broker-side group coordinator assigns partitions incrementally, so a consumer joining or leaving no longer pauses the whole group. Consumers opt in with `group.protocol=consumer`.
 
@@ -250,7 +317,7 @@ Kafka 4.0 (March 2025) removed ZooKeeper entirely; clusters run in **KRaft** mod
 - **Exactly-once inside Kafka.** Idempotent producers (the default since Kafka 3.0) remove duplicates caused by producer retries. Transactions make a read-process-write pipeline atomic when both input and output are Kafka topics. As soon as a side effect leaves Kafka (a database write, an email, an HTTP call), you are back to at-least-once plus idempotency.
 - **Poison messages go to a dead-letter queue.** A message that fails repeatedly is moved to a separate DLQ topic after N attempts, with the error attached, so it cannot block the partition. DLQs need an owner and a replay tool, or they become a silent data-loss bin.
 
-The client below uses `aiokafka`. The producer is long-lived (creating one per message is a common and expensive mistake), keys records for per-order ordering, and requires acknowledgement from all in-sync replicas. The consumer disables auto-commit and commits only after the handler succeeds, which gives at-least-once processing:
+The client below uses `aiokafka`. The producer is long-lived (creating one per message is a common and expensive mistake). The consumer commits only after the handler succeeds, which gives at-least-once processing. Committing after every record keeps the example short; a busy consumer commits every few hundred records and accepts a longer replay after a crash.
 
 ```python
 import json
@@ -332,12 +399,12 @@ sequenceDiagram
     participant P as Payment
     participant I as Inventory
     participant S as Shipping
-    O->>P: OrderPlaced
-    P->>I: PaymentCaptured
-    I->>S: StockReserved
-    Note over I: If stock is unavailable:
-    I-->>P: StockReservationFailed
-    P-->>O: PaymentRefunded
+    O->>I: OrderPlaced
+    I->>P: StockReserved
+    P->>S: PaymentCaptured
+    Note over P: If the card is declined:
+    P-->>I: PaymentFailed
+    I-->>O: StockReleased
     Note over O: Order marked CANCELLED
 ```
 
@@ -346,15 +413,15 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant W as Order workflow
-    participant P as Payment
     participant I as Inventory
+    participant P as Payment
     participant S as Shipping
-    W->>P: charge
-    P-->>W: ok
     W->>I: reserve
-    I-->>W: out of stock
-    W->>P: refund (compensation)
-    P-->>W: ok
+    I-->>W: ok
+    W->>P: charge
+    P-->>W: card declined
+    W->>I: release (compensation)
+    I-->>W: ok
     Note over W: State persisted after every step,<br/>so a crash resumes here
 ```
 
@@ -388,27 +455,67 @@ class PlaceOrder:
     async def run(self, order: dict) -> str:
         compensations = []
         try:
-            await workflow.execute_activity(charge_card, order, **STEP)
-            compensations.append(refund_card)
-
-            await workflow.execute_activity(reserve_stock, order, **STEP)
+            # Register each undo before the step: a timed-out step may have run.
             compensations.append(release_stock)
+            await workflow.execute_activity(reserve_stock, order, **STEP)
 
-            await workflow.execute_activity(create_shipment, order, **STEP)
-            return "COMPLETED"
+            compensations.append(refund_card)
+            await workflow.execute_activity(charge_card, order, **STEP)
         except Exception:
-            # Undo completed steps in reverse order. Activities are retried
-            # by the engine, so compensations must be idempotent.
+            # Undo in reverse order. Compensations must be idempotent and must
+            # do nothing if there is nothing to undo.
             for undo in reversed(compensations):
                 await workflow.execute_activity(undo, order, **STEP)
             raise
+        # Past the point of no return: the engine retries this until it succeeds.
+        await workflow.execute_activity(create_shipment, order, **STEP)
+        return "COMPLETED"
 ```
 
-Workflow code must be deterministic (no direct I/O, clocks, or random numbers; those go in activities), because it is replayed after a crash. Activities perform the side effects and must be idempotent, since the engine retries them.
+By default Temporal retries a failing activity without limit, so `charge_card` should raise a non-retryable error when the card is declined; only that kind of failure should trigger compensation. Workflow code must be deterministic (no direct I/O, clocks, or random numbers; those go in activities), because it is replayed after a crash. Activities perform the side effects and must be idempotent, since the engine retries them.
 
 ## The Dual-Write Problem and the Outbox Pattern
 
 A handler that must both **update its database** and **publish an event** is performing a *dual write* to two systems with no shared transaction. If it commits the row and crashes before publishing, the event is lost. If it publishes and then the commit fails, the event describes something that never happened. Either way, the database and the event stream diverge silently.
+
+<figure class="fig">
+<svg viewBox="0 0 720 296" role="img" aria-label="Three orderings of a database commit and an event publication with a crash between the steps">
+<text class="th" x="20" y="20">Commit first</text>
+<path class="axis" d="M20 62L440 62"/>
+<rect class="w1" x="28" y="46" width="124" height="32" rx="5"/>
+<text x="90" y="67" text-anchor="middle">commit row</text>
+<path class="s2" d="M222 54l16 16m0-16l-16 16"/>
+<text class="t2" x="230" y="90" text-anchor="middle">crash</text>
+<rect class="box dash" x="298" y="46" width="124" height="32" rx="5"/>
+<text x="360" y="67" text-anchor="middle">publish event</text>
+<rect class="w2" x="470" y="34" width="230" height="56" rx="6"/>
+<text class="th" x="484" y="57">Event lost</text>
+<text class="t2" x="484" y="75">order exists, nobody hears</text>
+<text class="th" x="20" y="116">Publish first</text>
+<path class="axis" d="M20 158L440 158"/>
+<rect class="w1" x="28" y="142" width="124" height="32" rx="5"/>
+<text x="90" y="163" text-anchor="middle">publish event</text>
+<path class="s2" d="M222 150l16 16m0-16l-16 16"/>
+<text class="t2" x="230" y="186" text-anchor="middle">crash</text>
+<rect class="box dash" x="298" y="142" width="124" height="32" rx="5"/>
+<text x="360" y="163" text-anchor="middle">commit row</text>
+<rect class="w2" x="470" y="130" width="230" height="56" rx="6"/>
+<text class="th" x="484" y="153">Phantom event</text>
+<text class="t2" x="484" y="171">shipping an order that is not there</text>
+<text class="th" x="20" y="212">Outbox</text>
+<path class="axis" d="M20 254L440 254"/>
+<rect class="w1" x="28" y="238" width="124" height="32" rx="5"/>
+<text x="90" y="259" text-anchor="middle">commit both</text>
+<path class="s2" d="M222 246l16 16m0-16l-16 16"/>
+<text class="t2" x="230" y="282" text-anchor="middle">crash</text>
+<rect class="w1" x="298" y="238" width="124" height="32" rx="5"/>
+<text x="360" y="259" text-anchor="middle">relay publishes</text>
+<rect class="w3" x="470" y="226" width="230" height="56" rx="6"/>
+<text class="th" x="484" y="249">Consistent</text>
+<text class="t2" x="484" y="267">relay retries, maybe twice</text>
+</svg>
+<figcaption>Reordering two writes only changes which inconsistency a crash produces. The outbox makes the first step a single commit that contains both facts, and turns the second into something that can safely be repeated.</figcaption>
+</figure>
 
 The **transactional outbox** fixes this. In the *same* local transaction that changes business state, the service inserts the event into an `outbox` table. A separate relay reads the outbox and publishes to the broker. Because the business write and the outbox insert commit atomically, an event is published if and only if the state change happened.
 
@@ -428,7 +535,7 @@ sequenceDiagram
     participant R as Relay (poller or CDC)
     participant K as Kafka
     participant C as Consumer
-    S->>DB: BEGIN; update order; insert outbox row; COMMIT
+    S->>DB: one transaction: update order, insert outbox row
     R->>DB: read new outbox rows (or tail the WAL)
     R->>K: publish OrderPlaced (key = order id)
     R->>DB: mark rows sent / advance position
@@ -445,7 +552,7 @@ The relay can crash between publishing and recording progress, so it delivers **
 
 ## Event Sourcing and CQRS
 
-These two patterns treat events as the primary record of state rather than a side effect of it. Both are powerful and both are frequently over-applied. Full treatments are in [Event-Driven Patterns](../event-driven/patterns.html#event-sourcing).
+These two patterns treat events as the primary record of state rather than a side effect of it. Both are useful in a few places and expensive everywhere else. Full treatments are in [Event-Driven Patterns](../event-driven/patterns.html#event-sourcing).
 
 ### Event Sourcing
 
@@ -521,15 +628,13 @@ flowchart TD
     GW -->|"queries (sync)"| Proj
 ```
 
-Synchronous calls at the edge keep the user experience responsive. The outbox connects state changes to the event log without dual-write bugs. A partitioned, replayable log carries facts to every interested service. A saga, ideally on a durable execution engine, coordinates multi-service business transactions with compensations. CQRS read models projected from the same events serve queries at scale. Each pattern addresses a specific failure of naive microservices, so adopt each one when its problem actually appears.
+Each arrow in this picture answers a specific failure described above, and each has an operating cost. Add them one at a time, when the problem actually appears. A modular monolith with one database needs none of them.
 
-## See Also
+## See also
 
-- [Distributed Systems Hub](./): CAP, PACELC, consistency models, and the section overview
 - [Resilience Patterns](resilience-patterns.html): timeouts, retries, circuit breakers, bulkheads, sagas, idempotency
 - [Service Discovery & Configuration](service-discovery.html): how services find each other
 - [Observability](observability.html): tracing requests across synchronous and asynchronous hops
 - [Event-Driven Architecture](../event-driven/): brokers and event patterns in depth
-- [API Design](../api-design/): REST, gRPC, GraphQL, and async APIs
-- [Database Design: Distributed Transactions](../technology/database-design/distributed-transactions.html): 2PC, sagas, and the outbox at the data layer
-- [Kubernetes](../technology/kubernetes/): deploying and operating the services described here
+- [Distributed Transactions](../technology/database-design/distributed-transactions.html): 2PC, sagas, and the outbox at the data layer
+- [API Design](../api-design/): REST, gRPC, GraphQL, and async contracts

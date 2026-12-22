@@ -1,11 +1,11 @@
 ---
 layout: docs
 title: "API Design: gRPC & Protocol Buffers"
-description: "Protocol Buffers schemas, editions, wire format and evolution rules; gRPC over HTTP/2, the four call types, deadlines, interceptors, errors, load balancing, gRPC-Web and Connect."
+description: "Protocol Buffers schemas, wire format and evolution rules, and gRPC over HTTP/2: streaming, deadlines, errors and load balancing."
 permalink: /docs/api-design/grpc-and-protobuf.html
 ---
 
-**gRPC** is an open-source RPC framework, originally from Google and now a CNCF project. It pairs **Protocol Buffers** (protobuf), a compact serialization format defined by a schema, with **HTTP/2** as the transport. You describe messages and services once in a `.proto` file. A code generator produces typed clients and servers in more than a dozen languages, and the runtime handles framing, multiplexing, flow control, streaming, deadlines and cancellation. The benefits are low latency, strong typing across service boundaries, native streaming, and schemas that can evolve without breaking old clients. The costs are binary payloads that humans cannot read, and browsers that need a translation layer. This page starts from the wire format and works up: the protobuf schema language and editions, the encoding and the evolution rules that follow from it, how gRPC maps calls onto HTTP/2, and what you need before shipping (deadlines, interceptors, errors, load balancing, browser access).
+**[gRPC](https://grpc.io/docs/)** is an open-source RPC framework, originally from Google and now a CNCF project. It pairs **[Protocol Buffers](https://protobuf.dev/)** (protobuf), a compact serialization format defined by a schema, with **HTTP/2** as the transport. You describe messages and services once in a `.proto` file. A code generator produces typed clients and servers in more than a dozen languages, and the runtime handles framing, multiplexing, flow control, streaming, deadlines and cancellation. The benefits are low latency, strong typing across service boundaries, native streaming, and schemas that can evolve without breaking old clients. The costs are binary payloads that humans cannot read, and browsers that need a translation layer. If you learn one part properly, make it the [wire format](#the-wire-format): the evolution rules, the size savings and the type choices all follow from it.
 
 ## Architecture at a Glance
 
@@ -68,7 +68,7 @@ Several details in that snippet are load-bearing:
 
 | Element | Meaning |
 |---------|---------|
-| `syntax = "proto3"` | Selects the proto3 dialect. New files may use `edition = "2023"` or `"2024"` instead (see [Editions](#editions)). |
+| `syntax = "proto3"` | Selects the proto3 dialect. New files may use an edition such as `edition = "2024"` instead (see [Editions](#editions)). |
 | `package shop.v1` | Namespace for generated symbols. Put the major version in it so a breaking redesign ships as `shop.v2` next to `v1`. |
 | `= 1`, `= 2`, ... | **Field numbers** identify fields on the wire. Names are for humans and code generators only. Valid numbers run from 1 to $2^{29}-1$; 19000–19999 are reserved for the implementation. |
 | `repeated` | A list. Scalar numeric lists are **packed** (one length-delimited blob) by default in proto3. |
@@ -121,7 +121,7 @@ message Profile {
 
 ### Editions
 
-**Protobuf Editions** replace the `proto2`/`proto3` split with named editions and individually configurable **features**. Instead of choosing a dialect, a file declares `edition = "2023";` and gets a documented set of feature defaults. Any of them can be overridden per file, message or field. Edition 2023 became available with protoc 27, and **edition 2024** with protoc 32 (2025).
+**Protobuf Editions** replace the `proto2`/`proto3` split with named editions and individually configurable **features**. Instead of choosing a dialect, a file declares `edition = "2023";` and gets a documented set of feature defaults. Any of them can be overridden per file, message or field. Edition 2023 needs protoc 27 or later, edition 2024 needs protoc 32 (May 2025), and **edition 2026** needs protoc 36 (August 2026).
 
 ```protobuf
 edition = "2023";
@@ -134,12 +134,14 @@ message Order {
 }
 ```
 
-| Feature | proto2 behavior | proto3 behavior | Edition 2023 default |
+| Feature | proto2 behavior | proto3 behavior | Default in editions 2023, 2024 and 2026 |
 |---------|-----------------|-----------------|----------------------|
 | `field_presence` | explicit | implicit | **explicit** |
 | `enum_type` | closed | open | open |
 | `repeated_field_encoding` | expanded | packed | packed |
 | `utf8_validation` | none | verify | verify |
+
+Edition 2026 leaves these four alone and tightens defaults elsewhere, such as naming style, symbol visibility and schema size limits.
 
 Editions change only the *language*. The wire format is unchanged, so edition, proto2 and proto3 files interoperate. `protoc` and Buf can migrate existing files automatically. For a new API, proto3 with `optional` is still a reasonable choice. Editions matter most for large codebases that mix proto2 and proto3 files.
 
@@ -175,7 +177,9 @@ $$
 \underbrace{\texttt{0x02}}_{\text{value}}
 $$
 
-That is seven bytes in total. `order_id` is empty, which is the default, so it is not written at all. The equivalent JSON, `{"customer":"ann","status":"STATUS_SHIPPED"}`, takes 44 bytes.
+That is seven bytes in total. `order_id` is empty, which is the default, so it is not written at all. The equivalent JSON, `{"customer":"ann","status":"STATUS_SHIPPED"}`, takes 44 bytes. The saving comes from leaving out names and quotes, so it is large for small structured messages and negligible for a message that is mostly one long string.
+
+{% include lab.html id="protobuf-wire" title="One field on the wire" caption="Change the type and value and read the actual bytes. Set the value to -1 and compare int32 (ten bytes) with sint32 (one). Move the field number from 15 to 16 and the tag grows to a second byte. For large numbers, fixed32 beats a varint once the value passes 268 million." %}
 
 ### ZigZag for signed integers
 
@@ -257,6 +261,71 @@ gRPC turns each `rpc` in a service definition into a network call. Three design 
 ### Anatomy of a call
 
 A call is an HTTP/2 `POST` to `/{package}.{Service}/{Method}`. Each message is sent with a **5-byte prefix**: a compressed flag byte followed by a 4-byte big-endian length. The status travels in the **trailers**.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 184" role="img" aria-label="The 18 bytes of an HTTP/2 DATA frame carrying one gRPC message">
+  <rect class="w1" x="6" y="48" width="36" height="36" rx="3"/>
+  <text x="24" y="71" class="tm" text-anchor="middle">00</text>
+  <rect class="w1" x="43.5" y="48" width="36" height="36" rx="3"/>
+  <text x="61.5" y="71" class="tm" text-anchor="middle">00</text>
+  <rect class="w1" x="81" y="48" width="36" height="36" rx="3"/>
+  <text x="99" y="71" class="tm" text-anchor="middle">09</text>
+  <rect class="w1" x="118.5" y="48" width="36" height="36" rx="3"/>
+  <text x="136.5" y="71" class="tm" text-anchor="middle">00</text>
+  <rect class="w1" x="156" y="48" width="36" height="36" rx="3"/>
+  <text x="174" y="71" class="tm" text-anchor="middle">01</text>
+  <rect class="w1" x="193.5" y="48" width="36" height="36" rx="3"/>
+  <text x="211.5" y="71" class="tm" text-anchor="middle">00</text>
+  <rect class="w1" x="231" y="48" width="36" height="36" rx="3"/>
+  <text x="249" y="71" class="tm" text-anchor="middle">00</text>
+  <rect class="w1" x="268.5" y="48" width="36" height="36" rx="3"/>
+  <text x="286.5" y="71" class="tm" text-anchor="middle">00</text>
+  <rect class="w1" x="306" y="48" width="36" height="36" rx="3"/>
+  <text x="324" y="71" class="tm" text-anchor="middle">01</text>
+  <rect class="w4" x="355.5" y="48" width="36" height="36" rx="3"/>
+  <text x="373.5" y="71" class="tm" text-anchor="middle">00</text>
+  <rect class="w4" x="393" y="48" width="36" height="36" rx="3"/>
+  <text x="411" y="71" class="tm" text-anchor="middle">00</text>
+  <rect class="w4" x="430.5" y="48" width="36" height="36" rx="3"/>
+  <text x="448.5" y="71" class="tm" text-anchor="middle">00</text>
+  <rect class="w4" x="468" y="48" width="36" height="36" rx="3"/>
+  <text x="486" y="71" class="tm" text-anchor="middle">00</text>
+  <rect class="w4" x="505.5" y="48" width="36" height="36" rx="3"/>
+  <text x="523.5" y="71" class="tm" text-anchor="middle">04</text>
+  <rect class="w3" x="555" y="48" width="36" height="36" rx="3"/>
+  <text x="573" y="71" class="tm" text-anchor="middle">0a</text>
+  <rect class="w3" x="592.5" y="48" width="36" height="36" rx="3"/>
+  <text x="610.5" y="71" class="tm" text-anchor="middle">02</text>
+  <rect class="w3" x="630" y="48" width="36" height="36" rx="3"/>
+  <text x="648" y="71" class="tm" text-anchor="middle">34</text>
+  <rect class="w3" x="667.5" y="48" width="36" height="36" rx="3"/>
+  <text x="685.5" y="71" class="tm" text-anchor="middle">32</text>
+  <text x="174" y="26" class="th" text-anchor="middle">HTTP/2 frame header, 9 bytes</text>
+  <text x="448.5" y="26" class="th" text-anchor="middle">gRPC prefix, 5 bytes</text>
+  <text x="629.25" y="26" class="th" text-anchor="middle">protobuf, 4 bytes</text>
+  <path class="edge" d="M9 90v6H114v-6"/>
+  <text x="61.5" y="116" class="t2" text-anchor="middle">length = 9</text>
+  <path class="edge" d="M121.5 90v6H151.5v-6"/>
+  <text x="136.5" y="116" class="t2" text-anchor="middle">type</text>
+  <path class="edge" d="M159 90v6H189v-6"/>
+  <text x="174" y="116" class="t2" text-anchor="middle">flags</text>
+  <path class="edge" d="M196.5 90v6H339v-6"/>
+  <text x="267.75" y="116" class="t2" text-anchor="middle">stream 1</text>
+  <path class="edge" d="M358.5 90v6H388.5v-6"/>
+  <text x="373.5" y="116" class="t2" text-anchor="middle">raw</text>
+  <path class="edge" d="M396 90v6H538.5v-6"/>
+  <text x="467.25" y="116" class="t2" text-anchor="middle">length = 4</text>
+  <path class="edge" d="M558 90v6H588v-6"/>
+  <text x="573" y="116" class="t2" text-anchor="middle">tag</text>
+  <path class="edge" d="M595.5 90v6H625.5v-6"/>
+  <text x="610.5" y="116" class="t2" text-anchor="middle">len</text>
+  <path class="edge" d="M633 90v6H700.5v-6"/>
+  <text x="666.75" y="116" class="t2" text-anchor="middle">"42"</text>
+  <text x="6" y="156" class="t2">Headers travel in separate HEADERS frames, compressed by HPACK. The 4-byte message costs 14 bytes of framing;</text>
+  <text x="6" y="176" class="t2">a 4 KB message costs the same 14.</text>
+</svg>
+<figcaption>The complete DATA frame for <code>GetOrder</code> with <code>order_id = "42"</code>, all 18 bytes. HTTP/2 supplies the frame (length 9, type DATA, flag END_STREAM, stream 1); gRPC adds five bytes per message; protobuf contributes four. A long message spans several frames, and several short ones can share a frame, which is why gRPC needs its own length prefix.</figcaption>
+</figure>
 
 ```mermaid
 sequenceDiagram
@@ -392,25 +461,53 @@ In a chain of synchronous calls, one stalled dependency can hold resources in ev
 
 A client sets an **absolute deadline**. On the wire it is sent as the time remaining (`grpc-timeout: 1800m`, meaning 1800 ms). A server that makes downstream calls passes on its own remaining budget, so the deadline shrinks as it moves down the call tree. When it expires, every call still in flight is cancelled and returns `DEADLINE_EXCEEDED`.
 
-```mermaid
-sequenceDiagram
-    participant U as Edge (budget 2 s)
-    participant A as Service A
-    participant B as Service B
-    participant C as Service C
-    U->>A: GetPage  grpc-timeout 2000m
-    Note over A: 150 ms of work
-    A->>B: GetOrder  grpc-timeout 1850m
-    Note over B: 300 ms of work
-    B->>C: GetInventory  grpc-timeout 1550m
-    Note over C: stalls
-    Note over U,C: t = 2 s: deadline expires everywhere
-    C--xB: CANCELLED
-    B--xA: DEADLINE_EXCEEDED
-    A--xU: DEADLINE_EXCEEDED
-```
+<figure class="fig">
+<svg viewBox="0 0 720 336" role="img" aria-label="Work done after the caller has left, with per-hop timeouts and with a propagated deadline">
+  <path class="grid" d="M120 24V296"/>
+  <text x="120" y="312" class="t2" text-anchor="middle">0</text>
+  <path class="grid" d="M202.857 24V296"/>
+  <text x="202.857" y="312" class="t2" text-anchor="middle">1</text>
+  <path class="grid" d="M285.714 24V296"/>
+  <text x="285.714" y="312" class="t2" text-anchor="middle">2</text>
+  <path class="grid" d="M368.571 24V296"/>
+  <text x="368.571" y="312" class="t2" text-anchor="middle">3</text>
+  <path class="grid" d="M451.429 24V296"/>
+  <text x="451.429" y="312" class="t2" text-anchor="middle">4</text>
+  <path class="grid" d="M534.286 24V296"/>
+  <text x="534.286" y="312" class="t2" text-anchor="middle">5</text>
+  <path class="grid" d="M617.143 24V296"/>
+  <text x="617.143" y="312" class="t2" text-anchor="middle">6</text>
+  <path class="grid" d="M700 24V296"/>
+  <text x="700" y="312" class="t2" text-anchor="middle">7</text>
+  <text x="410" y="328" class="t2" text-anchor="middle">seconds</text>
+  <text x="0" y="20" class="th">2 s timeout at every hop</text>
+  <text x="0" y="49">User to A</text>
+  <rect class="w1" x="120" y="34" width="165.714" height="20" rx="2"/>
+  <text x="0" y="77">A to B</text>
+  <rect class="w1" x="132.429" y="62" width="165.714" height="20" rx="2"/>
+  <text x="0" y="105">B to C</text>
+  <rect class="w1" x="157.286" y="90" width="165.714" height="20" rx="2"/>
+  <text x="163.286" y="105" class="t2">attempt 1</text>
+  <rect class="w2" x="323" y="90" width="165.714" height="20" rx="2"/>
+  <text x="329" y="105" class="t2">attempt 2</text>
+  <rect class="w2" x="488.714" y="90" width="165.714" height="20" rx="2"/>
+  <text x="494.714" y="105" class="t2">attempt 3</text>
+  <text x="0" y="170" class="th">Deadline propagated</text>
+  <text x="0" y="199">User to A</text>
+  <rect class="w1" x="120" y="184" width="165.714" height="20" rx="2"/>
+  <text x="0" y="227">A to B</text>
+  <rect class="w1" x="132.429" y="212" width="153.286" height="20" rx="2"/>
+  <text x="0" y="255">B to C</text>
+  <rect class="w1" x="157.286" y="240" width="128.429" height="20" rx="2"/>
+  <text x="163.286" y="255" class="t2">1.55 s left</text>
+  <path class="s2 dash" d="M285.714 24V290"/>
+  <text x="293.714" y="48">user has given up</text>
+  <text x="293.714" y="254" class="t2">nothing runs past the deadline</text>
+</svg>
+<figcaption>The user waits 2 s, service C has stalled, and B tries it up to three times. With an independent 2 s timeout at each hop, B is still retrying 4.45 s after the user has gone. With a propagated deadline every hop stops at 2 s, and the last attempt gets only what is left of the budget.</figcaption>
+</figure>
 
-A fixed *timeout per hop* restarts at every hop, so a deep chain can run far longer than the user will wait. A propagated deadline cannot. In **Go** (`context.Context`) and **Java** (`io.grpc.Context`), passing the incoming context to outgoing calls propagates the deadline automatically. In **Python** you pass it yourself:
+A fixed *timeout per hop* restarts at every hop and every retry, so a deep chain can keep working long after the user has left, often while already overloaded. A propagated deadline cannot. In **Go** (`context.Context`) and **Java** (`io.grpc.Context`), passing the incoming context to outgoing calls propagates the deadline automatically. In **Python** you pass it yourself:
 
 ```python
 def GetOrder(self, request, context):
@@ -441,6 +538,7 @@ flowchart LR
 ```
 
 ```python
+from concurrent import futures
 import grpc
 
 class AuthInterceptor(grpc.ServerInterceptor):
@@ -598,49 +696,22 @@ service OrderService {
 
 A common arrangement is **Connect or REST at the browser and public edge, native gRPC between services**, with everything generated from one set of `.proto` files.
 
-## gRPC vs REST vs GraphQL
+## Before you ship
 
-| Dimension | gRPC | REST / JSON | GraphQL |
-|-----------|------|-------------|---------|
-| Contract | Schema first (`.proto`), generated stubs | Often written after the code (OpenAPI) | Schema first (SDL) |
-| Payload | Binary protobuf: compact, fast to parse | JSON text: verbose, human-readable | JSON |
-| Transport | HTTP/2 required | HTTP/1.1, /2, /3 | Usually HTTP |
-| Streaming | Native, four shapes | SSE, WebSockets, chunked responses | Subscriptions, `@defer` / `@stream` |
-| Browser | Needs gRPC-Web or Connect | Native | Native |
-| Debugging | `grpcurl`, reflection, Postman | `curl`, browser | GraphiQL |
-| Caching | Application-level | HTTP caching (ETags, `Cache-Control`) | Client caches, persisted queries |
-| Best fit | Internal service-to-service calls, many languages, low latency, streaming | Public APIs, third-party integrators, cacheable resources | Many varied clients aggregating graph-shaped data |
+Three defaults cause most production surprises:
 
-**Choose gRPC** for internal service-to-service traffic, polyglot codebases that want one generated contract, latency- or bandwidth-sensitive paths (mobile, IoT, high-QPS backends), and real streaming. **Choose REST** when the client is a browser or a third party you cannot regenerate code for, when HTTP caching matters, or when people need to debug the API with ordinary tools. Large systems usually use both, often generating the REST or Connect edge from the same protos.
+- **No deadline.** Most clients wait forever unless told otherwise. Set one on every call.
+- **4 MiB receive limit.** Most implementations reject larger messages with `RESOURCE_EXHAUSTED`. Stream large payloads in chunks rather than raising the limit.
+- **Connection-level balancing.** Behind an L4 load balancer or a plain Kubernetes Service, all of a client's calls go to one backend. Use one of the two fixes above.
 
-## Production Checklist
+Beyond those: TLS on every connection, one shared channel per backend, `buf breaking` in CI, health checks wired to the orchestrator, and reflection on internal endpoints only.
 
-- **TLS** on every connection (`add_secure_port`, or mTLS from a service mesh). Plaintext only in local development.
-- **A deadline on every call**, derived from the user-facing budget and propagated downstream.
-- **Retries in the service config**, limited to retryable codes, with backoff, jitter and throttling. Hedging only for idempotent methods.
-- **Per-call load balancing**: an L7 proxy or mesh, or client-side `round_robin` with headless DNS or xDS, plus `MAX_CONNECTION_AGE`.
-- **Interceptors** for authentication, structured logs with request IDs, and OpenTelemetry traces and metrics (rate, errors by status code, latency histograms).
-- **`grpc.health.v1`** health checks wired into orchestrator probes, and **reflection** on internal endpoints only.
-- **Schema CI** with `buf lint` and `buf breaking`, versioned packages (`v1`, `v2`), `reserved` for deleted fields, and protovalidate for input constraints.
-- **Message size limits** set on purpose (the default receive limit is 4 MiB in most implementations). Stream large payloads in chunks instead of raising the limit.
-- **Keepalive and flow control** tuned for long-lived streams, and one shared channel per backend.
+**When to choose it.** gRPC fits internal traffic between services in several languages, latency- or bandwidth-sensitive paths, and real streaming. Prefer [REST](rest.html) when clients are browsers or third parties whose code you cannot regenerate, when HTTP caching matters, or when people need to debug with ordinary tools. Large systems often use both and generate the REST or Connect edge from the same protos. The [overview](./) compares all four styles.
 
-## See Also
+## See also
 
-- **[API Design Hub](./)** — section overview and the other API styles
-- **[REST](rest.html)** — the resource-oriented alternative at the public edge
-- **[GraphQL](graphql.html)** — client-shaped queries, often layered over gRPC backends
-- **[Async & Event-Driven APIs](async-and-events.html)** — WebSockets, SSE, and brokers versus gRPC streaming
-- **[Microservices & Event-Driven Architecture](../distributed-systems/microservices-and-event-driven.html)** — where gRPC fits as the synchronous transport between services
-- **[Resilience Patterns](../distributed-systems/resilience-patterns.html)** — retries, backoff, circuit breakers, and bulkheads around RPCs
-- **[Service Discovery](../distributed-systems/service-discovery.html)** — the name resolution that gRPC channels and xDS rely on
-- **[Transport & Protocols](../technology/networking/transport-and-protocols.html)** — TCP, TLS, and the HTTP/2 layer gRPC runs on
-- **[Kubernetes](../technology/kubernetes/)** — deploying, probing, and load-balancing gRPC backends
-
-### Further Reading
-
-- [Protocol Buffers documentation](https://protobuf.dev/) — language guide, encoding, editions, and well-known types
-- [gRPC documentation](https://grpc.io/docs/) — core concepts, language guides, and the [HTTP/2 protocol spec](https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md)
-- [Google API Improvement Proposals (AIPs)](https://google.aip.dev/) — resource-oriented design guidance for protobuf APIs
-- [Buf documentation](https://buf.build/docs/) — linting, breaking-change detection, code generation, and protovalidate
-- [ConnectRPC](https://connectrpc.com/) — browser- and curl-friendly RPC compatible with gRPC
+- [API Design overview](./): gRPC beside REST, GraphQL and events.
+- [Resilience Patterns](../distributed-systems/resilience-patterns.html): retries, backoff, circuit breakers and bulkheads around RPCs.
+- [Service Discovery](../distributed-systems/service-discovery.html): the name resolution that channels and xDS rely on.
+- [Transport and Protocols](../technology/networking/transport-and-protocols.html): TCP, TLS and the HTTP/2 layer gRPC runs on.
+- [Kubernetes Networking](../technology/kubernetes/fundamentals-networking.html): Services, headless Services and why the default one pins connections.

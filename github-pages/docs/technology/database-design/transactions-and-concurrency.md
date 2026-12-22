@@ -1,26 +1,22 @@
 ---
 layout: docs
 title: "Database Design: Transactions & Concurrency"
-description: "How databases keep concurrent transactions correct: anomalies, two-phase locking, MVCC, serializability, isolation levels as actually implemented by PostgreSQL, MySQL, SQL Server and others, and practical locking patterns."
+description: "What goes wrong when transactions overlap, what each isolation level really prevents, and the locking patterns that keep code correct."
 permalink: /docs/technology/database-design/transactions-and-concurrency.html
 ---
 
-<p><a href="./">&larr; Database Design</a></p>
-
-# Transactions & Concurrency
-
-A **transaction** groups reads and writes into a unit that either takes effect completely or not at all, and that behaves as if it ran without interference from other transactions. This page covers the second half of that promise — *isolation* — which is where nearly all the subtlety lives: the anomalies that concurrent execution can produce, the two families of mechanisms that prevent them (locking and multi-version concurrency control), the formal target of serializability, the isolation levels real databases actually ship, and the application-side patterns that make concurrent code correct. Atomicity and durability are provided by the write-ahead log, covered in [Storage Engines & Recovery](storage-internals.html).
+A **transaction** groups reads and writes into a unit that either takes effect completely or not at all, and that behaves as if nothing else were running. This page is about the second promise, *isolation*, because databases do not keep it by default. You will see which bugs concurrent execution can produce, how locks and row versions prevent them, what PostgreSQL, MySQL and others actually deliver at each isolation level, and how to write code that stays correct. Atomicity and durability come from the write-ahead log, covered in [Storage Engines & Recovery](storage-internals.html).
 
 ## The Concurrency Problem
 
 Two customers try to buy the last unit of a product at the same moment. Each request runs the same check-then-act logic:
 
 ```python
-# Runs concurrently in two request handlers
-stock = db.query_one("SELECT stock FROM products WHERE id = 123")   # both read 1
+# Runs concurrently in two request handlers (psycopg)
+stock = conn.execute("SELECT stock FROM products WHERE id = 123").fetchone()[0]  # both read 1
 if stock > 0:
-    db.execute("UPDATE products SET stock = ? WHERE id = 123", stock - 1)
-    db.execute("INSERT INTO orders (product_id, customer_id) VALUES (123, ?)", customer)
+    conn.execute("UPDATE products SET stock = %s WHERE id = 123", (stock - 1,))
+    conn.execute("INSERT INTO orders (product_id, customer_id) VALUES (123, %s)", (customer,))
 ```
 
 ```mermaid
@@ -35,7 +31,7 @@ sequenceDiagram
     Note over DB: Two orders, one unit sold.<br/>B's write silently overwrote A's.
 ```
 
-Neither statement is wrong in isolation; the bug is the *interleaving*. Every concurrency-control mechanism exists to rule out interleavings like this one without giving up the throughput that running transactions in parallel provides.
+Each request is correct on its own; the bug is the *interleaving*. Wrapping the code in `BEGIN ... COMMIT` does not help at the default isolation level of PostgreSQL or MySQL. Concurrency control exists to rule out interleavings like this one without giving up the throughput of running transactions in parallel.
 
 ## Anomalies
 
@@ -51,7 +47,13 @@ Isolation levels are defined by which anomalies they permit. The first three com
 | **Read skew** | T1 sees parts of the database at different points in time, observing a state that never existed | Reading account A before a transfer and account B after it, so money appears to vanish |
 | **Write skew** | T1 and T2 read an overlapping set, each updates a *different* row based on what it read, and together they violate an invariant neither broke alone | Two on-call doctors each see "another doctor is on call" and both go off call |
 
-Write skew is the anomaly that most often surprises people, because it survives snapshot isolation — the level many databases use by default for "repeatable read".
+Write skew surprises people most, because it survives snapshot isolation, which is what PostgreSQL calls Repeatable Read and Oracle calls Serializable.
+
+### Try every interleaving
+
+{% include lab.html id="isolation-levels" title="Two transactions, six isolation levels" caption="Pick a scenario and a level, then step T1 and T2 in any order, or let the lab find the worst case. The table counts, over every possible interleaving, how many end in the anomaly. Compare the lost-update row under the two engines' Repeatable Read, and the write-skew row under Snapshot and SSI." %}
+
+The lab's rules were checked by replaying all 436 of its interleavings against PostgreSQL 19.0 and MySQL 9.7: every read, wait, abort and final value agreed. The counts are not probabilities. In production most transactions never overlap, which is why these bugs pass tests and appear under load.
 
 ## Concurrency Control Mechanisms
 
@@ -67,9 +69,39 @@ Under 2PL a transaction acquires locks as it goes (the *growing* phase) and rele
 | **Exclusive (X)** | Writers | Nothing |
 | **Intention (IS / IX)** | Transactions that will lock rows inside a table or page | Lets the engine check table-level conflicts without scanning every row lock |
 
-Row locks alone cannot stop phantoms, because a phantom is a row that does not exist yet. Serializable 2PL therefore also locks *predicates* or, in practice, **index ranges**: InnoDB's next-key locks lock an index record plus the gap before it, so an insert into a range another transaction has scanned must wait.
+Row locks alone cannot stop phantoms, because a phantom is a row that does not exist yet. Serializable 2PL therefore also locks *predicates* or, in practice, **index ranges**. InnoDB's next-key locks cover an index record plus the gap before it, so an insert into a range another transaction has scanned must wait:
 
-2PL is simple and correct, but readers and writers block each other, and long transactions hold locks for their whole duration. It also introduces deadlocks.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 206" role="img" aria-label="An index range with next-key locks covering records and the gaps before them">
+<defs><marker id="nk" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="head" d="M0 0L8 4L0 8z"/></marker></defs>
+<text x="0" y="20" class="th">InnoDB index on price, scanned by  WHERE price BETWEEN 15 AND 30 FOR UPDATE</text>
+<path class="axis" d="M20 90H700"/>
+<rect class="w2" x="120" y="62" width="300" height="56"/>
+<rect class="w2" x="420" y="62" width="150" height="56"/>
+<circle class="head" cx="120" cy="90" r="8"/>
+<text x="120" y="140" class="th" text-anchor="middle">10</text>
+<circle class="f2" cx="270" cy="90" r="8"/>
+<text x="270" y="140" class="th" text-anchor="middle">20</text>
+<circle class="f2" cx="420" cy="90" r="8"/>
+<text x="420" y="140" class="th" text-anchor="middle">30</text>
+<circle class="f2" cx="570" cy="90" r="8"/>
+<text x="570" y="140" class="th" text-anchor="middle">40</text>
+<text x="195" y="52" class="t2" text-anchor="middle">gap (10, 20)</text>
+<text x="345" y="52" class="t2" text-anchor="middle">gap (20, 30)</text>
+<text x="495" y="52" class="t2" text-anchor="middle">gap (30, 40)</text>
+<path class="edge" d="M225 178V126" marker-end="url(#nk)"/>
+<text x="225" y="194" text-anchor="middle">INSERT 17: waits</text>
+<path class="edge" d="M465 178V126" marker-end="url(#nk)"/>
+<text x="465" y="194" text-anchor="middle">INSERT 33: waits too</text>
+<path class="edge" d="M640 178V100" marker-end="url(#nk)"/>
+<text x="640" y="194" text-anchor="middle">INSERT 45: runs</text>
+<path class="edge" d="M70 178V100" marker-end="url(#nk)"/>
+<text x="70" y="194" text-anchor="middle">INSERT 5: runs</text>
+</svg>
+<figcaption>Observed on MySQL 9.7 at Repeatable Read. The scan locks each record it reads plus the gap before it, and it must read 40 to learn that the range has ended, so even an insert of 33, outside the predicate, waits. PostgreSQL has no gap locks; its Serializable level records predicate reads without blocking anyone.</figcaption>
+</figure>
+
+2PL is correct, but readers and writers block each other, and long transactions hold locks for their whole duration. It also introduces deadlocks.
 
 ### Deadlocks
 
@@ -81,8 +113,8 @@ flowchart LR
 
 A deadlock is a cycle in the **waits-for graph**. Databases handle them in one of two ways:
 
-- **Detection** — periodically, or after a waiting transaction has been blocked for a while (PostgreSQL's `deadlock_timeout`, default 1 s), search the graph for cycles and abort one member (the *victim*). PostgreSQL reports SQLSTATE `40P01`; MySQL reports error 1213. InnoDB detects deadlocks immediately on each lock wait unless `innodb_deadlock_detect` is turned off.
-- **Prevention / timeout** — abort any transaction that waits longer than a limit (`lock_timeout`, `innodb_lock_wait_timeout`), or order transactions by timestamp (wait-die, wound-wait), common in distributed systems where a global waits-for graph is expensive (see [Distributed Transactions](distributed-transactions.html#distributed-deadlocks)).
+- **Detection:** periodically, or after a waiting transaction has been blocked for a while (PostgreSQL's `deadlock_timeout`, default 1 s), search the graph for cycles and abort one member (the *victim*). PostgreSQL reports SQLSTATE `40P01`; MySQL reports error 1213. InnoDB detects deadlocks immediately on each lock wait unless `innodb_deadlock_detect` is turned off.
+- **Prevention or timeout:** abort any transaction that waits longer than a limit (`lock_timeout`, `innodb_lock_wait_timeout`), or order transactions by timestamp (wait-die, wound-wait), common in distributed systems where a global waits-for graph is expensive (see [Distributed Transactions](distributed-transactions.html#distributed-deadlocks)).
 
 The application-side cure is to **acquire locks in a consistent order** (for example, always lock the lower account ID first in a transfer) and to keep transactions short. A deadlock victim should simply retry. The PostgreSQL table-level lock-mode compatibility matrix is in [Indexing & Query Execution](indexing-and-queries.html#locks-taken-by-index-operations).
 
@@ -90,20 +122,45 @@ The application-side cure is to **acquire locks in a consistent order** (for exa
 
 MVCC keeps several versions of each row. A write creates a new version instead of overwriting the old one, and each transaction reads from a **snapshot**: the set of versions committed as of some instant. Because readers look at old versions, **readers never block writers and writers never block readers**. Writers still conflict with other writers on the same row.
 
-```mermaid
-sequenceDiagram
-    participant T1 as T1 (snapshot at t=100)
-    participant DB as Row id=1
-    participant T2 as T2
-    Note over DB: v1: balance=1000 (committed t=50)
-    T1->>DB: SELECT balance
-    DB-->>T1: 1000 (v1)
-    T2->>DB: UPDATE balance = 900
-    Note over DB: v2: balance=900 (created by T2)
-    T2->>DB: COMMIT (t=101)
-    T1->>DB: SELECT balance
-    DB-->>T1: 1000 (v1 still visible to T1's snapshot)
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 740 220" role="img" aria-label="Three versions of one row over time, with an old snapshot still reading the first version">
+<defs><marker id="mv" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="head" d="M0 0L8 4L0 8z"/></marker></defs>
+<text x="0" y="20" class="th">accounts, id = 1</text>
+<path class="grid" d="M162 34V196"/>
+<text x="162" y="212" class="t2" text-anchor="middle">50</text>
+<path class="grid" d="M234 34V196"/>
+<text x="234" y="212" class="t2" text-anchor="middle">60</text>
+<path class="grid" d="M306 34V196"/>
+<text x="306" y="212" class="t2" text-anchor="middle">70</text>
+<path class="grid" d="M378 34V196"/>
+<text x="378" y="212" class="t2" text-anchor="middle">80</text>
+<path class="grid" d="M450 34V196"/>
+<text x="450" y="212" class="t2" text-anchor="middle">90</text>
+<path class="grid" d="M522 34V196"/>
+<text x="522" y="212" class="t2" text-anchor="middle">100</text>
+<path class="grid" d="M594 34V196"/>
+<text x="594" y="212" class="t2" text-anchor="middle">110</text>
+<path class="grid" d="M666 34V196"/>
+<text x="666" y="212" class="t2" text-anchor="middle">120</text>
+<text x="702" y="212" class="t2" text-anchor="middle">time</text>
+<rect class="w1" x="162" y="44" width="367.2" height="32"/>
+<text x="170" y="65">v1: 1000   xmin 12, xmax 31</text>
+<rect class="w2" x="529.2" y="84" width="122.4" height="32"/>
+<text x="537.2" y="105">v2: 900</text>
+<rect class="w3" x="651.6" y="124" width="79.2" height="32"/>
+<text x="659.6" y="145">v3: 750</text>
+<path class="edge dash" d="M529.2 60H622.8"/>
+<text x="630" y="65" class="t2">kept for T1</text>
+<text x="0" y="105">T1 (began 95)</text>
+<path class="sa" d="M486 36V196"/>
+<text x="480" y="132" class="t2" text-anchor="end">snapshot at 95 sees v1,</text>
+<text x="480" y="149" class="t2" text-anchor="end">even when read at 120</text>
+<text x="0" y="184">new reader at 110</text>
+<path class="sa dash" d="M594 80V196"/>
+<text x="600" y="184" class="t2">sees v2</text>
+</svg>
+<figcaption>An update adds a version and closes the previous one. Which version a reader gets depends on its snapshot, not on the clock when it reads. VACUUM cannot remove v1 until T1 ends, which is how one forgotten transaction bloats a whole table.</figcaption>
+</figure>
 
 A version is visible to a snapshot if the transaction that created it committed before the snapshot was taken, and the transaction that deleted or superseded it (if any) had not. Engines differ mainly in *where* old versions live:
 
@@ -114,43 +171,26 @@ A version is visible to a snapshot if the transaction that created it committed 
 | **Oracle** | Undo segments | Automatic undo retention (`ORA-01555 snapshot too old` if exceeded) |
 | **SQL Server** | Row versions in a **version store** (tempdb, or in-database with Accelerated Database Recovery) | Background cleanup |
 
-The operational cost of MVCC is garbage: a long-running transaction pins its snapshot, preventing cleanup of every version created since it started. In PostgreSQL this shows up as table bloat and, in extreme cases, transaction-ID wraparound pressure; in InnoDB as an ever-growing history list length. Keep transactions short and monitor the oldest open transaction.
+The operational cost of MVCC is garbage: a long-running transaction pins its snapshot, preventing cleanup of every version superseded since it started. In PostgreSQL this shows up as table bloat and, in extreme cases, transaction-ID wraparound pressure; in InnoDB as a growing history list length.
 
-A simplified model of snapshot visibility:
+The visibility rule fits in a few lines. This is PostgreSQL's logic with the bookkeeping removed (it stores a compact snapshot of in-progress transaction IDs rather than a set of committed ones):
 
 ```python
-class MVCCStore:
-    """Toy MVCC: each key maps to a list of versions (value, created_by, deleted_by)."""
-
-    def __init__(self):
-        self.versions = {}          # key -> list[Version]
-        self.committed = set()      # ids of committed transactions
-        self.next_txid = 1
-
-    def begin(self):
-        txid = self.next_txid
-        self.next_txid += 1
-        # Snapshot = which transactions were committed when we started
-        return Txn(txid, snapshot=frozenset(self.committed))
-
-    def visible(self, v, txn):
-        created_ok = v.created_by == txn.id or v.created_by in txn.snapshot
-        deleted = v.deleted_by is not None and (
-            v.deleted_by == txn.id or v.deleted_by in txn.snapshot)
-        return created_ok and not deleted
-
-    def read(self, txn, key):
-        for v in reversed(self.versions.get(key, [])):
-            if self.visible(v, txn):
-                return v.value
-        return None
+def visible(version, txn):
+    """version.created_by / deleted_by are transaction ids; txn.snapshot is the set
+    of ids that had committed when txn took its snapshot."""
+    def seen(txid):
+        return txid == txn.id or txid in txn.snapshot
+    created = seen(version.created_by)
+    deleted = version.deleted_by is not None and seen(version.deleted_by)
+    return created and not deleted
 ```
 
-Real engines also record which transactions were *in progress* at snapshot time (PostgreSQL's `xmin`/`xmax`/`xip` snapshot fields), because transaction IDs are assigned at start but commits happen in a different order.
+*When* the snapshot is taken is the whole difference between two isolation levels. Read Committed takes a new one for every statement; Repeatable Read takes one at the first statement and keeps it. A fuller toy implementation, with 2PL and deadlock detection, is in [`concurrency_control.py`](../../../code-examples/technology/database-design/concurrency_control.py).
 
 ## Serializability
 
-The gold standard is **serializability**: the outcome of running transactions concurrently must equal the outcome of *some* serial order of the same transactions. It is the only level at which every invariant that holds for each transaction run alone also holds under concurrency — the application does not need to reason about interleavings at all.
+The gold standard is **serializability**: the outcome of running transactions concurrently must equal the outcome of *some* serial order of the same transactions. If every transaction preserves your invariants when run alone, they then hold under concurrency too, and the application never has to reason about interleavings.
 
 The standard test is **conflict serializability**. Two operations conflict if they belong to different transactions, touch the same item, and at least one is a write. Draw an edge Ti → Tj whenever an operation of Ti precedes a conflicting operation of Tj; the schedule is conflict-serializable exactly when this **precedence graph** is acyclic.
 
@@ -166,7 +206,7 @@ T1 must precede T2 because it read A before T2 overwrote it, and T2 must precede
 
 ### Serializable Snapshot Isolation (SSI)
 
-Plain snapshot isolation prevents most anomalies but allows write skew, which appears in the precedence graph as a cycle of two *read-write anti-dependencies* (each transaction read something the other later wrote). **SSI** (Cahill, Röhm and Fekete, 2008) tracks these rw-antidependencies at runtime and aborts a transaction when it detects the "dangerous structure" of two consecutive ones — a pattern present in every non-serializable SI execution. PostgreSQL has implemented SSI as its `SERIALIZABLE` level since 9.1; CockroachDB and several other distributed SQL systems use related techniques.
+Plain snapshot isolation prevents most anomalies but allows write skew, which appears in the precedence graph as a cycle of two *read-write anti-dependencies* (each transaction read something the other later wrote). **SSI** (Cahill, Röhm and Fekete, 2008) tracks these rw-antidependencies at runtime and aborts a transaction when it detects the "dangerous structure" of two consecutive ones, a pattern present in every non-serializable SI execution. PostgreSQL has used SSI for its `SERIALIZABLE` level since 9.1.
 
 SSI keeps MVCC's non-blocking reads and adds only bookkeeping, so it usually costs far less than serializable 2PL. The price is occasional **false-positive aborts**: the application must be ready to retry.
 
@@ -190,17 +230,17 @@ The standard defines each level only by the three anomalies it must prevent, so 
 |---|---|---|---|---|---|
 | **Read Uncommitted** (standard) | possible | possible | possible | possible | possible |
 | **Read Committed** (standard) | prevented | possible | possible | possible | possible |
-| **Repeatable Read** (standard) | prevented | prevented | possible | varies by engine | varies by engine |
+| **Repeatable Read** (standard) | prevented | prevented | possible | engine-dependent | engine-dependent |
 | **Snapshot Isolation** (not in the standard) | prevented | prevented | prevented | prevented | **possible** |
 | **Serializable** (standard) | prevented | prevented | prevented | prevented | prevented |
 
 | Database | Default | What "Repeatable Read" means | What "Serializable" means |
 |---|---|---|---|
-| **PostgreSQL** | Read Committed | Snapshot isolation; a concurrent update to a row you then write aborts you with SQLSTATE `40001` (so lost updates are prevented) | SSI — true serializability |
-| **MySQL / InnoDB** | Repeatable Read | Consistent snapshot for plain `SELECT`s, but `UPDATE` and locking reads see the latest committed data — lost updates and write skew are possible | Strict 2PL: plain `SELECT` becomes `SELECT ... FOR SHARE` (when autocommit is off) |
+| **PostgreSQL** | Read Committed | Snapshot isolation; a concurrent update to a row you then write aborts you with SQLSTATE `40001` (so lost updates are prevented) | SSI, true serializability |
+| **MySQL / InnoDB** | Repeatable Read | Consistent snapshot for plain `SELECT`s, but `UPDATE` and locking reads see the latest committed data, so lost updates and write skew are possible. (MariaDB differs: `innodb_snapshot_isolation`, on by default in 11.8, aborts the second writer.) | Strict 2PL: plain `SELECT` becomes `SELECT ... FOR SHARE` (when autocommit is off) |
 | **SQL Server** | Read Committed (locking); RCSI is the default in Azure SQL Database | Locking RR (phantoms possible); `SNAPSHOT` level gives SI | Range-locking 2PL |
-| **Oracle** | Read Committed | Not offered | Actually snapshot isolation — write skew is possible |
-| **CockroachDB** | Serializable | — | Serializable (Read Committed is also available since v23.2) |
+| **Oracle** | Read Committed | Not offered | Actually snapshot isolation, so write skew is possible |
+| **CockroachDB** | Serializable | Snapshot isolation, where enabled | Serializable |
 
 Practical guidance:
 
@@ -253,8 +293,6 @@ The two transactions update *different* rows, so there is no write-write conflic
 2. **Materialize the conflict**: lock the rows the decision depends on, e.g. `SELECT ... FROM doctors WHERE shift_id = 1 FOR UPDATE`, so the second transaction waits and then sees the first one's result.
 3. Encode the invariant as a constraint the database enforces (possible for some invariants, such as uniqueness or exclusion constraints, but not for "at least one").
 
-> **Code Reference:** Toy implementations of 2PL, MVCC visibility, and deadlock detection are in [`concurrency_control.py`](../../../code-examples/technology/database-design/concurrency_control.py).
-
 ## Practical Locking Patterns
 
 ### Atomic Updates
@@ -285,7 +323,7 @@ Variants: `FOR SHARE` (block writers, allow other readers), `FOR NO KEY UPDATE` 
 
 ### Optimistic Locking with a Version Column
 
-For long user-facing edits — a form open for minutes — holding a database lock is not an option. Instead, store a version number and make the write conditional on it:
+For long user-facing edits, such as a form open for minutes, holding a database lock is not an option. Instead, store a version number and make the write conditional on it:
 
 ```sql
 -- Load
@@ -320,11 +358,11 @@ UPDATE job_queue j
 RETURNING j.*;
 ```
 
-This pattern is the basis of several Postgres-backed job queues. It works well up to moderate throughput; very high-volume queues are usually better served by a dedicated broker.
+Several Postgres-backed job queues are built on this pattern. If a worker crashes *after* committing `running`, the row stays claimed, so also requeue jobs whose `started_at` is too old. Very high-volume queues are usually better served by a [dedicated broker](../../event-driven/message-brokers.html).
 
 ### Advisory Locks
 
-When the thing to protect is not a row — "only one instance may run the nightly billing job" — PostgreSQL's advisory locks provide an application-defined mutex keyed by an integer:
+When the thing to protect is not a row ("only one instance may run the nightly billing job"), PostgreSQL's advisory locks provide an application-defined mutex keyed by an integer:
 
 ```sql
 SELECT pg_try_advisory_lock(hashtext('nightly-billing'));   -- true if acquired
@@ -351,14 +389,11 @@ Session-level advisory locks survive commits and are released when the session e
 - **Set timeouts.** `statement_timeout`, `lock_timeout`, and (PostgreSQL) `idle_in_transaction_session_timeout` turn a stuck transaction into an error instead of an outage.
 - **Retry the right errors.** Serialization failures and deadlocks are retryable; constraint violations are not.
 - **Watch for idle-in-transaction sessions** in `pg_stat_activity` (see [Operations & Monitoring](operations-and-monitoring.html)); they are usually an application bug such as a missing commit.
-- **Transactions do not span services.** Once work crosses a database boundary you need a different toolkit — two-phase commit, sagas, and the outbox pattern, covered in [Distributed Transactions](distributed-transactions.html).
+- **Transactions do not span services.** Once work crosses a database boundary you need two-phase commit, sagas or the outbox pattern, covered in [Distributed Transactions](distributed-transactions.html).
 
-## See Also
+## See also
 
-- [Data Modeling & Normalization](modeling.html#where-acid-fits) — the ACID properties this page's isolation guarantees belong to.
-- [Indexing & Query Execution](indexing-and-queries.html#locks-taken-by-index-operations) — PostgreSQL table-level lock modes and the DDL lock queue.
-- [Storage Engines & Recovery](storage-internals.html) — how the write-ahead log provides atomicity and durability.
-- [Replication & Consensus](replication-and-consensus.html) — what happens to these guarantees when data is copied across machines.
-- [Distributed Transactions](distributed-transactions.html) — atomicity across databases and services.
-- [Application Security](../cybersecurity/application-and-cloud-security.html#sql-injection) — SQL injection and parameterized queries (formerly covered here).
-- **Previous:** [Indexing & Query Execution](indexing-and-queries.html) · **Next:** [Storage Engines & Recovery](storage-internals.html) · **Up:** [Database Design hub](./)
+- [Storage Engines & Recovery](storage-internals.html): how the write-ahead log provides atomicity and durability.
+- [ORMs & Data Access](orm-patterns.html#transactions-and-concurrency): the same patterns from application code.
+- [Distributed Transactions](distributed-transactions.html): atomicity across databases and services.
+- [Hermitage](https://github.com/ept/hermitage): isolation anomalies tested on many more engines.
