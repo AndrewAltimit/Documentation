@@ -1,13 +1,13 @@
 ---
 layout: docs
 title: "Relativity: Tensor Formalism & the Field Equations"
-description: "The differential geometry of general relativity: manifolds, tensors, the metric, the Levi-Civita connection, geodesics, curvature, Killing vectors, and two derivations of the Einstein field equations, with a worked 2-sphere example and SymPy code."
+description: "The geometry behind general relativity: tensors, the metric, parallel transport, geodesics and curvature, worked through on a sphere, and two derivations of the field equations."
 permalink: /docs/physics/relativity/tensor-formalism.html
 ---
 
-## Tensor Formalism & the Field Equations
+Curvature can be measured from the inside. An ant on a sphere, with no view of the third dimension, can discover that its world is curved by walking around a triangle and adding the angles, or by carrying a stick around a loop without turning it and finding that it comes back pointing elsewhere. General relativity applies the same idea to four-dimensional spacetime, and tensors are the bookkeeping that keeps the answer independent of how the ant labels its map.
 
-This page is a reference for the differential geometry used in general relativity. It defines tensors on a manifold, the metric, the Levi-Civita connection and covariant derivative, geodesics, the Riemann, Ricci, Weyl and Einstein tensors, and Killing symmetries, and it derives the **Einstein field equations** twice: from Einstein's consistency requirements and from the Einstein–Hilbert action. A single example, the 2-sphere, is carried through every step. It assumes [Special Relativity](special-relativity.html) (four-vectors and the Minkowski metric) and complements [General Relativity](general-relativity.html), which covers the physical ideas.
+This page develops that machinery and uses it to derive the **Einstein field equations** twice. One example, the ordinary sphere, runs through every step, so each abstract object can be checked by hand. It assumes [Special Relativity](special-relativity.html); [General Relativity](general-relativity.html) covers the physical ideas.
 
 **Conventions.** Signature **(−,+,+,+)**, with $c = 1$ and $G$ kept explicit in the field equations. Greek indices $\mu, \nu, \ldots$ run over $0,1,2,3$; Latin indices $i, j, \ldots$ over spatial components. Repeated indices, one up and one down, are summed. Symmetrization and antisymmetrization carry a factor of $1/n!$: $A_{(\mu\nu)} = \tfrac{1}{2}(A_{\mu\nu} + A_{\nu\mu})$, $A_{[\mu\nu]} = \tfrac{1}{2}(A_{\mu\nu} - A_{\nu\mu})$. Curvature sign conventions follow Misner–Thorne–Wheeler and Carroll ("+ + +" in MTW's classification), so a sphere has positive Ricci scalar.
 
@@ -15,23 +15,62 @@ This page is a reference for the differential geometry used in general relativit
 
 The laws of physics cannot depend on the coordinates used to write them. On a curved spacetime there is no preferred global inertial frame and no privileged coordinate system, so a physical law must be an equation whose validity survives every smooth change of coordinates. Tensors are defined by how their components transform, in such a way that an equation $A^\mu{}_\nu = B^\mu{}_\nu$ between tensors of the same type, true in one coordinate system, is true in all. This is **general covariance**, and the formalism below exists to make it manifest.
 
-The logical dependencies are:
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 280" role="img" aria-label="The same arrow V drawn over a square coordinate grid and a sheared one: its components change from 3.5 and 3.2 to 1.5 and 4.0.">
+  <text class="th" x="170.0" y="20.0" text-anchor="middle">Coordinates x, y</text>
+  <path class="grid" d="M60.0 245.0L60.0 77.0"/>
+  <path class="grid" d="M60.0 245.0L270.0 245.0"/>
+  <path class="grid" d="M102.0 245.0L102.0 77.0"/>
+  <path class="grid" d="M60.0 203.0L270.0 203.0"/>
+  <path class="grid" d="M144.0 245.0L144.0 77.0"/>
+  <path class="grid" d="M60.0 161.0L270.0 161.0"/>
+  <path class="grid" d="M186.0 245.0L186.0 77.0"/>
+  <path class="grid" d="M60.0 119.0L270.0 119.0"/>
+  <path class="grid" d="M228.0 245.0L228.0 77.0"/>
+  <path class="grid" d="M60.0 77.0L270.0 77.0"/>
+  <path class="grid" d="M270.0 245.0L270.0 77.0"/>
+  <path class="edge dash" d="M207.0 245.0L207.0 110.6"/>
+  <path class="edge dash" d="M60.0 110.6L207.0 110.6"/>
+  <path class="s2" d="M60.0 245.0L101.2 245.0"/><path class="f2" d="M102.0 245.0L91.0 240.0L91.0 250.0Z"/>
+  <path class="s3" d="M60.0 245.0L60.0 203.8"/><path class="f3" d="M60.0 203.0L55.0 214.0L65.0 214.0Z"/>
+  <path class="s1" d="M60.0 245.0L204.1 113.3"/><path class="f1" d="M207.0 110.6L195.5 114.3L202.3 121.7Z"/>
+  <text x="207.0" y="265.0" text-anchor="middle">3.5</text>
+  <text x="51.0" y="114.6" text-anchor="end">3.2</text>
+  <text class="ti" x="215.0" y="106.6">V</text>
+  <text class="th" x="530.0" y="20.0" text-anchor="middle">Coordinates x′, y′</text>
+  <path class="grid" d="M420.0 245.0L516.6 90.4"/>
+  <path class="grid" d="M420.0 245.0L630.0 245.0"/>
+  <path class="grid" d="M462.0 245.0L558.6 90.4"/>
+  <path class="grid" d="M441.0 211.4L651.0 211.4"/>
+  <path class="grid" d="M504.0 245.0L600.6 90.4"/>
+  <path class="grid" d="M462.0 177.8L672.0 177.8"/>
+  <path class="grid" d="M546.0 245.0L642.6 90.4"/>
+  <path class="grid" d="M483.0 144.2L693.0 144.2"/>
+  <path class="grid" d="M588.0 245.0L684.6 90.4"/>
+  <path class="grid" d="M504.0 110.6L714.0 110.6"/>
+  <path class="grid" d="M630.0 245.0L726.6 90.4"/>
+  <path class="edge dash" d="M483.0 245.0L567.0 110.6"/>
+  <path class="edge dash" d="M504.0 110.6L567.0 110.6"/>
+  <path class="s2" d="M420.0 245.0L461.2 245.0"/><path class="f2" d="M462.0 245.0L451.0 240.0L451.0 250.0Z"/>
+  <path class="s3" d="M420.0 245.0L440.6 212.1"/><path class="f3" d="M441.0 211.4L430.9 218.1L439.4 223.4Z"/>
+  <path class="s1" d="M420.0 245.0L564.1 113.3"/><path class="f1" d="M567.0 110.6L555.5 114.3L562.3 121.7Z"/>
+  <text x="483.0" y="265.0" text-anchor="middle">1.5</text>
+  <text x="495.0" y="114.6" text-anchor="end">4.0</text>
+  <text class="ti" x="575.0" y="106.6">V</text>
+</svg>
+<figcaption>One vector, two coordinate systems. The arrow $V$ is the same object; its components, counted along the grid lines, are $(3.5,\,3.2)$ on the left and $(1.5,\,4.0)$ on the right. The basis vectors (orange, green) change one way, the components change the opposite way, and $V=V^\mu\partial_\mu$ does not change.</figcaption>
+</figure>
+
+The rest of the page builds one object from another in this order:
 
 ```mermaid
-graph TD
-    MAN["Smooth manifold"] --> TEN["Tensors: vectors, covectors, (k,l) tensors"]
-    TEN --> MET["Metric g: lengths, angles, causal structure"]
-    MET --> CHR["Levi-Civita connection<br/>(Christoffel symbols)"]
-    CHR --> COV["Covariant derivative"]
-    COV --> GEO["Geodesic equation:<br/>how free particles move"]
-    COV --> RIE["Riemann tensor:<br/>commutator of covariant derivatives"]
-    RIE --> RIC["Ricci tensor and scalar"]
-    RIE --> WEY["Weyl tensor"]
-    RIE --> BIA["Bianchi identities"]
-    RIC --> EIN["Einstein tensor"]
-    BIA --> EIN
-    EIN --> EFE["Einstein field equations<br/>G = 8 pi G T"]
-    RIE --> DEV["Geodesic deviation:<br/>tidal forces"]
+graph LR
+    MET["Metric<br/>distances"] --> CHR["Connection<br/>comparing directions"]
+    CHR --> GEO["Geodesics<br/>free fall"]
+    CHR --> RIE["Riemann tensor<br/>curvature, tides"]
+    RIE --> RIC["Ricci and<br/>Einstein tensors"]
+    RIC --> EFE["Field equations"]
+    MAT["Stress-energy<br/>of matter"] --> EFE
 ```
 
 ## Manifolds and Tangent Spaces
@@ -95,7 +134,7 @@ At any point one can choose coordinates (Riemann normal coordinates, or a local 
 
 $$g_{\mu\nu}(p) = \eta_{\mu\nu}, \qquad \partial_\lambda g_{\mu\nu}(p) = 0$$
 
-The second derivatives cannot all be removed; the 20 combinations that survive are the components of the Riemann tensor. This is the mathematical content of the equivalence principle: spacetime is locally Minkowskian, and gravity shows up only in second derivatives of the metric as tidal effects.
+The second derivatives cannot all be removed. There are $10\times10 = 100$ of them, and the third-order terms of a coordinate change offer only $4\times20 = 80$ free numbers to cancel them with. The 20 combinations that survive are the components of the Riemann tensor. This is the mathematical content of the equivalence principle: spacetime is locally Minkowskian, and gravity shows up only in second derivatives of the metric as tidal effects.
 
 ### Raising and lowering indices
 
@@ -154,42 +193,11 @@ A vector $V^\mu$ is **parallel transported** along a curve $x^\mu(\lambda)$ with
 
 $$\frac{DV^\mu}{d\lambda} \equiv u^\nu \nabla_\nu V^\mu = \frac{dV^\mu}{d\lambda} + \Gamma^\mu_{\nu\lambda}\, u^\nu V^\lambda = 0$$
 
-On a curved space the result of transporting a vector between two points depends on the path. Around a closed loop the vector returns rotated, an effect called **holonomy**. For a small loop the rotation is proportional to the enclosed area times the curvature; on a 2-surface the total rotation equals the integral of the Gaussian curvature over the enclosed region.
+In words: at each small step, move the vector without turning it relative to the surface. On a curved space the result of carrying a vector between two points depends on the path, and around a closed loop the vector returns rotated. This is **holonomy**. For a small loop the rotation is proportional to the enclosed area times the curvature; on any 2-surface the total rotation equals the integral of the Gaussian curvature over the enclosed region.
 
-<figure style="margin: 1.5em auto; max-width: 420px;">
-<svg viewBox="0 0 400 330" role="img" aria-label="Parallel transport of a vector around a triangle on a sphere with three right angles; the vector returns rotated by ninety degrees" style="width: 100%; height: auto; font-family: inherit;">
-  <defs>
-    <marker id="tf-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
-      <path d="M0,0 L8,4 L0,8 z" fill="#1c7ed6"/>
-    </marker>
-    <marker id="tf-arrow-o" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
-      <path d="M0,0 L8,4 L0,8 z" fill="#e8590c"/>
-    </marker>
-  </defs>
-  <circle cx="200" cy="200" r="150" fill="none" stroke="currentColor" stroke-width="1.5"/>
-  <ellipse cx="200" cy="200" rx="150" ry="40" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4,4" opacity="0.6"/>
-  <path d="M200,50 L200,240 A150,40 0 0,0 350,200 A150,150 0 0,0 200,50 Z" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="2.2"/>
-  <!-- transported vector along the loop (all pointing "south" along the path) -->
-  <line x1="200" y1="50" x2="200" y2="95" stroke="#1c7ed6" stroke-width="2.5" marker-end="url(#tf-arrow)"/>
-  <line x1="200" y1="140" x2="200" y2="180" stroke="#1c7ed6" stroke-width="2.5" marker-end="url(#tf-arrow)"/>
-  <line x1="200" y1="240" x2="200" y2="280" stroke="#1c7ed6" stroke-width="2.5" marker-end="url(#tf-arrow)"/>
-  <line x1="297" y1="230" x2="297" y2="270" stroke="#1c7ed6" stroke-width="2.5" marker-end="url(#tf-arrow)"/>
-  <line x1="350" y1="200" x2="350" y2="240" stroke="#1c7ed6" stroke-width="2.5" marker-end="url(#tf-arrow)"/>
-  <line x1="306" y1="94" x2="334" y2="122" stroke="#1c7ed6" stroke-width="2.5" marker-end="url(#tf-arrow)"/>
-  <!-- returned vector at the pole -->
-  <line x1="200" y1="50" x2="248" y2="50" stroke="#e8590c" stroke-width="2.5" marker-end="url(#tf-arrow-o)"/>
-  <path d="M200,72 A22,22 0 0,0 222,50" fill="none" stroke="#e8590c" stroke-width="1.5"/>
-  <circle cx="200" cy="50" r="3.5" fill="currentColor"/>
-  <circle cx="200" cy="240" r="3.5" fill="currentColor"/>
-  <circle cx="350" cy="200" r="3.5" fill="currentColor"/>
-  <text x="190" y="42" font-size="14" fill="currentColor" text-anchor="end">N</text>
-  <text x="190" y="256" font-size="14" fill="currentColor" text-anchor="end">A</text>
-  <text x="362" y="196" font-size="14" fill="currentColor">B</text>
-  <text x="256" y="40" font-size="13" fill="#e8590c">returns rotated 90°</text>
-  <text x="200" y="320" font-size="12" fill="currentColor" text-anchor="middle">Path N to A to B to N; the loop encloses 1/8 of the sphere</text>
-</svg>
-<figcaption style="font-size: 0.9em; text-align: center;">Parallel transport around a geodesic triangle with three right angles. The vector (blue) is kept parallel along each great-circle arc and returns to the north pole rotated by $\pi/2$ (orange), equal to the enclosed area $\pi a^2/2$ times the Gaussian curvature $1/a^2$.</figcaption>
-</figure>
+{% include lab.html id="curvature" title="Parallel transport on a sphere" caption="Press Play. The blue arrow is carried around the loop and never turned relative to the surface, yet it comes back pointing in a new direction (orange). Drag P, Q and R to reshape the triangle, drag elsewhere to turn the sphere. Every loop you try lands on the same straight line, whose slope is the curvature: rotation = area × 1/a². Make the loop small and both go to zero, which is why a small enough patch looks flat. On a circle of latitude, try 90°, a great circle: it is a geodesic, and the arrow keeps a constant angle to the path." %}
+
+A clean case to remember is the triangle from the north pole to the equator, a quarter of the way around, and back. It has three right angles, encloses one eighth of the sphere, $\pi a^2/2$, and rotates the vector by exactly $90°$.
 
 ### Lie derivative and Killing vectors
 
@@ -233,11 +241,48 @@ Comparison with the geodesic equation gives $\Gamma^\theta_{\phi\phi} = -\sin\th
 
 ### Geodesic deviation
 
+Initially parallel lines stay parallel only in flat space. How they converge or spread is the second way to measure curvature from inside.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 310" role="img" aria-label="Separation of two geodesics leaving a point at a small angle, on surfaces of positive, zero and negative curvature">
+  <path class="grid" d="M60.0 18V264"/>
+  <text class="t2" x="60" y="282" text-anchor="middle">0</text>
+  <path class="grid" d="M221.0 18V264"/>
+  <text class="t2" x="221" y="282" text-anchor="middle">π/4</text>
+  <path class="grid" d="M382.0 18V264"/>
+  <text class="t2" x="382" y="282" text-anchor="middle">π/2</text>
+  <path class="grid" d="M543.0 18V264"/>
+  <text class="t2" x="543" y="282" text-anchor="middle">3π/4</text>
+  <path class="grid" d="M704.0 18V264"/>
+  <text class="t2" x="704" y="282" text-anchor="middle">π</text>
+  <path class="grid" d="M60 264.0H704"/>
+  <text class="t2" x="52" y="268" text-anchor="end">0</text>
+  <path class="grid" d="M60 202.5H704"/>
+  <text class="t2" x="52" y="206" text-anchor="end">1</text>
+  <path class="grid" d="M60 141.0H704"/>
+  <text class="t2" x="52" y="145" text-anchor="end">2</text>
+  <path class="grid" d="M60 79.5H704"/>
+  <text class="t2" x="52" y="84" text-anchor="end">3</text>
+  <path class="grid" d="M60 18.0H704"/>
+  <text class="t2" x="52" y="22" text-anchor="end">4</text>
+  <path class="axis" d="M60 18V264H704"/>
+  <text x="382" y="302" text-anchor="middle">distance travelled s / a</text>
+  <text transform="translate(16 141) rotate(-90)" text-anchor="middle">separation (units of a δ)</text>
+  <path class="s1" d="M60.0 264.0L67.2 261.8L74.5 259.7L81.7 257.5L88.9 255.3L96.2 253.2L103.4 251.1L110.7 249.0L117.9 246.9L125.1 244.8L132.4 242.7L139.6 240.7L146.8 238.7L154.1 236.8L161.3 234.8L168.5 232.9L175.8 231.1L183.0 229.3L190.2 227.5L197.5 225.8L204.7 224.1L212.0 222.5L219.2 220.9L226.4 219.4L233.7 217.9L240.9 216.5L248.1 215.2L255.4 213.9L262.6 212.6L269.8 211.5L277.1 210.4L284.3 209.4L291.6 208.4L298.8 207.5L306.0 206.7L313.3 205.9L320.5 205.2L327.7 204.6L335.0 204.1L342.2 203.7L349.4 203.3L356.7 203.0L363.9 202.7L371.1 202.6L378.4 202.5L385.6 202.5L392.9 202.6L400.1 202.7L407.3 203.0L414.6 203.3L421.8 203.7L429.0 204.1L436.3 204.6L443.5 205.2L450.7 205.9L458.0 206.7L465.2 207.5L472.4 208.4L479.7 209.4L486.9 210.4L494.2 211.5L501.4 212.6L508.6 213.9L515.9 215.2L523.1 216.5L530.3 217.9L537.6 219.4L544.8 220.9L552.0 222.5L559.3 224.1L566.5 225.8L573.8 227.5L581.0 229.3L588.2 231.1L595.5 232.9L602.7 234.8L609.9 236.8L617.2 238.7L624.4 240.7L631.6 242.7L638.9 244.8L646.1 246.9L653.3 249.0L660.6 251.1L667.8 253.2L675.1 255.3L682.3 257.5L689.5 259.7L696.8 261.8L704.0 264.0"/>
+  <path class="s3" d="M60.0 264.0L67.2 261.8L74.5 259.7L81.7 257.5L88.9 255.3L96.2 253.1L103.4 251.0L110.7 248.8L117.9 246.6L125.1 244.5L132.4 242.3L139.6 240.1L146.8 237.9L154.1 235.8L161.3 233.6L168.5 231.4L175.8 229.3L183.0 227.1L190.2 224.9L197.5 222.8L204.7 220.6L212.0 218.4L219.2 216.2L226.4 214.1L233.7 211.9L240.9 209.7L248.1 207.6L255.4 205.4L262.6 203.2L269.8 201.0L277.1 198.9L284.3 196.7L291.6 194.5L298.8 192.4L306.0 190.2L313.3 188.0L320.5 185.8L327.7 183.7L335.0 181.5L342.2 179.3L349.4 177.2L356.7 175.0L363.9 172.8L371.1 170.7L378.4 168.5L385.6 166.3L392.9 164.1L400.1 162.0L407.3 159.8L414.6 157.6L421.8 155.5L429.0 153.3L436.3 151.1L443.5 148.9L450.7 146.8L458.0 144.6L465.2 142.4L472.4 140.3L479.7 138.1L486.9 135.9L494.2 133.7L501.4 131.6L508.6 129.4L515.9 127.2L523.1 125.1L530.3 122.9L537.6 120.7L544.8 118.6L552.0 116.4L559.3 114.2L566.5 112.0L573.8 109.9L581.0 107.7L588.2 105.5L595.5 103.4L602.7 101.2L609.9 99.0L617.2 96.8L624.4 94.7L631.6 92.5L638.9 90.3L646.1 88.2L653.3 86.0L660.6 83.8L667.8 81.6L675.1 79.5L682.3 77.3L689.5 75.1L696.8 73.0L704.0 70.8"/>
+  <path class="s2" d="M60.0 264.0L67.2 261.8L74.5 259.7L81.7 257.5L88.9 255.3L96.2 253.1L103.4 250.9L110.7 248.6L117.9 246.4L125.1 244.1L132.4 241.8L139.6 239.5L146.8 237.2L154.1 234.8L161.3 232.4L168.5 229.9L175.8 227.4L183.0 224.8L190.2 222.2L197.5 219.6L204.7 216.9L212.0 214.1L219.2 211.3L226.4 208.4L233.7 205.4L240.9 202.4L248.1 199.3L255.4 196.1L262.6 192.8L269.8 189.5L277.1 186.0L284.3 182.4L291.6 178.8L298.8 175.0L306.0 171.2L313.3 167.2L320.5 163.0L327.7 158.8L335.0 154.4L342.2 149.9L349.4 145.3L356.7 140.5L363.9 135.6L371.1 130.4L378.4 125.2L385.6 119.7L392.9 114.1L400.1 108.3L407.3 102.3L414.6 96.1L421.8 89.6L429.0 83.0L436.3 76.1L443.5 69.1L450.7 61.7L458.0 54.1L465.2 46.3L472.4 38.1L479.7 29.7L486.9 21.0"/>
+  <text x="554" y="217">sphere, K = 1/a²: sin s</text>
+  <text x="574" y="123">flat, K = 0: s</text>
+  <text x="413" y="92" text-anchor="end">saddle, K = −1/a²: sinh s</text>
+</svg>
+<figcaption>Two geodesics leave a point with a small angle $\delta$ between them. Their separation $\xi$ obeys $\ddot\xi=-K\xi$, the two-dimensional form of the equation below. On a sphere they re-converge at the antipode, as meridians do at the pole. Measuring $\xi(s)$ measures the curvature without leaving the surface.</figcaption>
+</figure>
+
 Let $S^\mu$ be the separation vector between two neighbouring geodesics with tangent $u^\mu$. Its second covariant derivative along the curves is
 
 $$\frac{D^2 S^\mu}{d\tau^2} = R^\mu{}_{\nu\rho\sigma}\, u^\nu u^\rho S^\sigma$$
 
-In flat spacetime nearby free-fallers keep a constant relative velocity. In a gravitational field they accelerate relative to each other: this is **tidal gravity**, and the Riemann tensor is its complete description. Gravitational-wave detectors measure precisely this quantity.
+In flat spacetime nearby free-fallers keep a constant relative velocity. In a gravitational field they accelerate relative to each other: this is **tidal gravity**, and the Riemann tensor is its complete description. The [falling dust ball](general-relativity.html#curvature-tidal-forces) shows it in three dimensions, and gravitational-wave detectors measure exactly this quantity.
 
 ## Curvature
 
@@ -294,7 +339,7 @@ This is the one independent component in two dimensions. Contracting gives $R_{\
 
 $$R = g^{\theta\theta} R_{\theta\theta} + g^{\phi\phi} R_{\phi\phi} = \frac{1}{a^2} + \frac{1}{a^2} = \frac{2}{a^2}$$
 
-In two dimensions $R = 2K$, where $K = 1/a^2$ is the Gaussian curvature, consistent with the holonomy figure above.
+In two dimensions $R = 2K$, where $K = 1/a^2$ is the Gaussian curvature, consistent with the slope of the line in the lab above.
 
 ### The Einstein tensor
 
@@ -329,7 +374,7 @@ In vacuum with $\Lambda = 0$ this reduces to $R_{\mu\nu} = 0$: the Ricci tensor 
 
 ### Counting equations and degrees of freedom
 
-The field equations are ten coupled, non-linear, second-order PDEs for the ten components of $g_{\mu\nu}$. They are not independent: the contracted Bianchi identity imposes four differential relations. Four more components are coordinate (gauge) freedom from diffeomorphism invariance. Of the remaining equations, four are **constraints** on initial data (the Hamiltonian and momentum constraints of the 3+1 split) rather than evolution equations. The result is **two** physical degrees of freedom per point, the two polarizations of gravitational waves (see [Counting the Polarizations](gravitational-waves.html#two-polarizations)).
+The field equations are ten coupled, non-linear, second-order PDEs for the ten components of $g_{\mu\nu}$. They are not independent: the contracted Bianchi identity imposes four differential relations. Correspondingly, four of the ten metric components are coordinate (gauge) freedom. Four of the ten equations contain no second time derivatives and are **constraints** on initial data (the Hamiltonian and momentum constraints of the 3+1 split). Each set removes four, so $10 - 4 - 4$ leaves **two** physical degrees of freedom per point, the two polarizations of gravitational waves (see [Counting the Polarizations](gravitational-waves.html#two-polarizations)).
 
 ### The Newtonian Limit
 
@@ -426,21 +471,10 @@ print(R)                               # 2/a**2
 
 SymPy may print trigonometric results in equivalent forms (for example $-\sin 2\theta/2$ for $-\sin\theta\cos\theta$). For four-dimensional metrics the nested-list approach is still practical, but dedicated packages exploit the Riemann symmetries and are much faster. Numerical relativity codes (such as the Einstein Toolkit) solve the field equations in 3+1 form rather than working with the covariant tensors directly; see [Computational Physics](../computational-physics/).
 
-## See Also
+## See also
 
-Within relativity:
-
-- [General Relativity](general-relativity.html) — the equivalence principle and the physical content of the field equations.
-- [Special Relativity](special-relativity.html) — Minkowski spacetime and four-vectors, the flat-space limit of this formalism.
-- [Black Holes](black-holes.html) — Schwarzschild, Reissner–Nordström and Kerr solutions and their causal structure.
-- [Gravitational Waves](gravitational-waves.html) — linearized field equations and the Weyl curvature of radiation.
-- [Toward Quantum Gravity](quantum-gravity.html) — what happens when the Einstein–Hilbert action is quantized.
-- [Graduate Formalism & Frontiers](advanced.html) and [Relativity Hub](./) — overview and navigation.
-
-Elsewhere in physics:
-
-- [Lagrangian and Hamiltonian Mechanics](../classical-mechanics/lagrangian-hamiltonian.html) — variational principles and Noether's theorem in classical mechanics.
-- [Quantum Field Theory](../quantum-field-theory.html) — action principles and the stress–energy tensor in relativistic field theory.
-- [String Theory](../string-theory/) — a candidate quantum theory of the geometry described here.
-- [Computational Physics](../computational-physics/) — numerical solution of the field equations.
-- [Physics Hub](../) — all physics topics.
+- [General Relativity](general-relativity.html): the equivalence principle and the physical content of the field equations.
+- [Black Holes](black-holes.html): the exact solutions this machinery is most used for.
+- [Gravitational Waves](gravitational-waves.html): the field equations linearized.
+- [Toward Quantum Gravity](quantum-gravity.html): what happens when the Einstein–Hilbert action is quantized.
+- [Lagrangian and Hamiltonian Mechanics](../classical-mechanics/lagrangian-hamiltonian.html): variational principles in a simpler setting.

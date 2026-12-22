@@ -1,14 +1,13 @@
 ---
 layout: docs
 title: "String Theory: Graduate Formalism"
-description: "Graduate-level reference for the machinery of string theory: worldsheet CFT, BRST quantization, RNS and Green-Schwarz superstrings, D-brane actions, Calabi-Yau and flux compactification, the duality web, AdS/CFT, black-hole microstates, topological strings, amplitudes, and the swampland."
+description: "Graduate reference for the machinery of string theory: worldsheet conformal field theory, BRST, the superstring, D-brane actions, compactification, holography, microstate counting and topological strings."
 permalink: /docs/physics/string-theory/string-theory-formalism.html
 ---
 
-<!-- Custom styles for string theory visualizations -->
-<link rel="stylesheet" href="{{ '/assets/css/physics-string-theory.css' | relative_url }}">
+This page collects the formal machinery of string theory with conventions fixed and results stated precisely. It assumes quantum field theory, Lie groups and basic differential geometry. Conventions follow Polchinski: mostly-plus metric, $\alpha' = \ell_s^2$, closed-string oscillators $\alpha_n, \tilde\alpha_n$. For the physical picture read the [overview](./) and [D-Branes, Dualities & M-Theory](dualities-and-branes.html) first; this page does not repeat it.
 
-This page is a compact, graduate-level reference for the formal machinery of string theory. It assumes quantum field theory, Lie groups, and basic differential geometry. It covers the **worldsheet conformal field theory** and its quantization (covariant, light-cone, and BRST), the **RNS** and **Green-Schwarz** superstrings, **D-branes** and their effective actions, **Calabi-Yau** and **flux compactification**, the **duality web** and **M-theory**, the **AdS/CFT** dictionary, **black-hole microstate counting**, **topological strings**, **modern amplitude methods**, holographic entanglement, and the **swampland** program. Conventions follow Polchinski: mostly-plus metric, $\alpha' = \ell_s^2$, and closed-string oscillators $\alpha_n, \tilde\alpha_n$. The narrative treatment of the same material lives on the sibling pages linked at the foot.
+One idea organizes everything: **a consistent string background is a two-dimensional conformal field theory**, and every spacetime statement (dimension, field equations, supersymmetry, duality) is a statement about that theory.
 
 The logical dependencies of the sections below:
 
@@ -101,7 +100,7 @@ where $R^{(2)}$ is the worldsheet Ricci scalar and $c_{\text{tot}} = c_{\text{ma
 
 $$c_{\text{matter}} = 26 \quad\Longrightarrow\quad D = 26 \quad(\text{bosonic string}).$$
 
-**Light-cone gauge** gives the same answer another way. Only the $D-2$ transverse oscillators remain, and the normal-ordering constant is a zeta-regularized zero-point energy:
+**Light-cone gauge** gives the same answer another way ([worked through on the overview page](./#the-critical-dimension)). Only the $D-2$ transverse oscillators remain, and the normal-ordering constant is a zeta-regularized zero-point energy:
 
 $$a = -\frac{D-2}{2}\sum_{n=1}^{\infty} n = -\frac{D-2}{2}\,\zeta(-1) = \frac{D-2}{24}.$$
 
@@ -139,18 +138,82 @@ $$A_n \sim g_s^{n-2}\int \prod_{i=4}^{n} d^2z_i \, \big\langle\, c\tilde c V_1(z
 
 Because the Euler characteristic of a genus-$g$ surface is $\chi = 2-2g$, the full perturbative S-matrix is a sum over topologies weighted by $g_s^{-\chi}$:
 
-```mermaid
-flowchart LR
-    S["Sphere, g = 0<br/>weight g_s^(n-2)<br/>tree level"] --> T["Torus, g = 1<br/>weight g_s^n<br/>one loop"]
-    T --> G2["Genus 2<br/>weight g_s^(n+2)<br/>two loops"]
-    G2 --> Gh["Genus g<br/>weight g_s^(2g-2+n)<br/>integrate over moduli space M_g,n"]
-```
+<figure class="fig">
+<svg viewBox="0 0 720 236" role="img" aria-label="A sphere, a torus and a genus-two surface, each with four marked points for the external strings, weighted by increasing powers of the string coupling.">
+  <ellipse class="w1" cx="110" cy="95" rx="62" ry="58"/>
+  <path class="s1 dash" d="M48 95A62 16 0 0 0 172 95"/>
+  <ellipse class="w1" cx="335" cy="95" rx="92" ry="58"/>
+  <path class="s1" d="M297 90Q335 118 373 90M306 95Q335 76 364 95"/>
+  <path class="w1" d="M480 95C480 28 560 32 590 52C620 32 700 28 700 95C700 162 620 158 590 138C560 158 480 162 480 95Z"/>
+  <path class="s1" d="M510 90Q538 114 566 90M517 95Q538 78 559 95M614 90Q642 114 670 90M621 95Q642 78 663 95"/>
+  <circle class="f2" cx="75" cy="65" r="4"/>
+  <circle class="f2" cx="145" cy="65" r="4"/>
+  <circle class="f2" cx="75" cy="128" r="4"/>
+  <circle class="f2" cx="145" cy="128" r="4"/>
+  <circle class="f2" cx="262" cy="75" r="4"/>
+  <circle class="f2" cx="408" cy="75" r="4"/>
+  <circle class="f2" cx="262" cy="118" r="4"/>
+  <circle class="f2" cx="408" cy="118" r="4"/>
+  <circle class="f2" cx="500" cy="65" r="4"/>
+  <circle class="f2" cx="680" cy="65" r="4"/>
+  <circle class="f2" cx="500" cy="128" r="4"/>
+  <circle class="f2" cx="680" cy="128" r="4"/>
+  <text x="215" y="100" class="th" text-anchor="middle">+</text>
+  <text x="453" y="100" class="th" text-anchor="middle">+</text>
+  <text x="110" y="182" class="th" text-anchor="middle">sphere, χ = 2</text>
+  <text x="110" y="204" text-anchor="middle">gₛⁿ⁻²</text>
+  <text x="110" y="224" class="t2" text-anchor="middle">tree level</text>
+  <text x="335" y="182" class="th" text-anchor="middle">torus, χ = 0</text>
+  <text x="335" y="204" text-anchor="middle">gₛⁿ</text>
+  <text x="335" y="224" class="t2" text-anchor="middle">one loop</text>
+  <text x="590" y="182" class="th" text-anchor="middle">genus 2, χ = −2</text>
+  <text x="590" y="204" text-anchor="middle">gₛⁿ⁺²</text>
+  <text x="590" y="224" class="t2" text-anchor="middle">two loops</text>
+</svg>
+<figcaption>The whole perturbation series for four external strings (orange dots, inserted as vertex operators), one closed oriented surface per loop order. Field theory needs a growing list of diagrams at each order; the integral over the shapes of a single surface contains all of them.</figcaption>
+</figure>
 
 Each topology contributes exactly one term, with no separate diagrams to sum. The ultraviolet region of field-theory loop integrals is excluded by **modular invariance**. On the torus, the modular parameter $\tau$ is integrated over the fundamental domain $\mathcal{F}$ of $SL(2,\mathbb{Z})$ instead of the full upper half-plane:
 
 $$Z_{T^2} \propto V_{26}\int_{\mathcal{F}} \frac{d^2\tau}{\tau_2^{2}}\;\tau_2^{-12}\,\big|\eta(\tau)\big|^{-48},$$
 
-where $\eta$ is the Dedekind eta function. For the bosonic string this integral diverges because of the tachyon. For the type-II superstring it vanishes identically, as described in [Spectrum and Spacetime Supersymmetry](#spectrum-and-spacetime-supersymmetry).
+where $\eta$ is the Dedekind eta function. 
+
+<figure class="fig">
+<svg viewBox="0 0 720 318" role="img" aria-label="The fundamental domain of the modular group in the upper half-plane, a vertical strip of width one above the unit circle, which excludes the region near the real axis.">
+<defs><marker id="st-f1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <path class="w1" d="M255 20L255 160.1L258.5 158.1L262.1 156.3L265.7 154.5L269.4 152.8L273.1 151.2L276.8 149.7L280.6 148.4L284.4 147.1L288.3 145.9L292.2 144.9L296.1 143.9L300 143L304 142.3L307.9 141.6L311.9 141.1L315.9 140.7L319.9 140.3L324 140.1L328 140L332 140L336 140.1L340.1 140.3L344.1 140.7L348.1 141.1L352.1 141.6L356 142.3L360 143L363.9 143.9L367.8 144.9L371.7 145.9L375.6 147.1L379.4 148.4L383.2 149.7L386.9 151.2L390.6 152.8L394.3 154.5L397.9 156.3L401.5 158.1L405 160.1L405 20Z"/>
+  <path class="axis" d="M60 290L610 290"/>
+  <path class="edge dash" d="M330 290L329.9 284L329.5 278.1L328.9 272.1L328.1 266.2L327 260.4L325.8 254.5L324.2 248.8L322.5 243.1L320.5 237.5L318.3 231.9L315.9 226.5L313.2 221.1L310.4 215.9L307.3 210.7L304.1 205.7L300.6 200.9L297 196.1L293.2 191.6L289.2 187.1L285 182.9L280.7 178.8L276.2 174.9L271.5 171.1L266.7 167.6L261.8 164.3L256.7 161.1L251.5 158.2L246.2 155.4L240.8 152.9L235.3 150.6L229.7 148.5L224.1 146.6L218.3 145L212.5 143.6L206.7 142.4L200.8 141.5L194.9 140.7L188.9 140.3L183 140L177 140L171.1 140.3L165.1 140.7L159.2 141.5L153.3 142.4L147.5 143.6L141.7 145L135.9 146.6L130.3 148.5L124.7 150.6L119.2 152.9L113.8 155.4L108.5 158.2L103.3 161.1L98.2 164.3L93.3 167.6L88.5 171.1L83.8 174.9L79.3 178.8L75 182.9L70.8 187.1L66.8 191.6L63 196.1"/>
+  <path class="edge dash" d="M480 290L479.9 284L479.5 278.1L478.9 272.1L478.1 266.2L477 260.4L475.8 254.5L474.2 248.8L472.5 243.1L470.5 237.5L468.3 231.9L465.9 226.5L463.2 221.1L460.4 215.9L457.3 210.7L454.1 205.7L450.6 200.9L447 196.1L443.2 191.6L439.2 187.1L435 182.9L430.7 178.8L426.2 174.9L421.5 171.1L416.7 167.6L411.8 164.3L406.7 161.1L401.5 158.2L396.2 155.4L390.8 152.9L385.3 150.6L379.7 148.5L374.1 146.6L368.3 145L362.5 143.6L356.7 142.4L350.8 141.5L344.9 140.7L338.9 140.3L333 140L327 140L321.1 140.3L315.1 140.7L309.2 141.5L303.3 142.4L297.5 143.6L291.7 145L285.9 146.6L280.3 148.5L274.7 150.6L269.2 152.9L263.8 155.4L258.5 158.2L253.3 161.1L248.2 164.3L243.3 167.6L238.5 171.1L233.8 174.9L229.3 178.8L225 182.9L220.8 187.1L216.8 191.6L213 196.1L209.4 200.9L205.9 205.7L202.7 210.7L199.6 215.9L196.8 221.1L194.1 226.5L191.7 231.9L189.5 237.5L187.5 243.1L185.8 248.8L184.2 254.5L183 260.4L181.9 266.2L181.1 272.1L180.5 278.1L180.1 284L180 290"/>
+  <path class="edge dash" d="M607.3 210.7L604.1 205.7L600.6 200.9L597 196.1L593.2 191.6L589.2 187.1L585 182.9L580.7 178.8L576.2 174.9L571.5 171.1L566.7 167.6L561.8 164.3L556.7 161.1L551.5 158.2L546.2 155.4L540.8 152.9L535.3 150.6L529.7 148.5L524.1 146.6L518.3 145L512.5 143.6L506.7 142.4L500.8 141.5L494.9 140.7L488.9 140.3L483 140L477 140L471.1 140.3L465.1 140.7L459.2 141.5L453.3 142.4L447.5 143.6L441.7 145L435.9 146.6L430.3 148.5L424.7 150.6L419.2 152.9L413.8 155.4L408.5 158.2L403.3 161.1L398.2 164.3L393.3 167.6L388.5 171.1L383.8 174.9L379.3 178.8L375 182.9L370.8 187.1L366.8 191.6L363 196.1L359.4 200.9L355.9 205.7L352.7 210.7L349.6 215.9L346.8 221.1L344.1 226.5L341.7 231.9L339.5 237.5L337.5 243.1L335.8 248.8L334.2 254.5L333 260.4L331.9 266.2L331.1 272.1L330.5 278.1L330.1 284L330 290"/>
+  <path class="edge dash" d="M255 20L255 290"/>
+  <path class="edge dash" d="M405 20L405 290"/>
+  <path class="s1" d="M255 160.1L258.5 158.1L262.1 156.3L265.7 154.5L269.4 152.8L273.1 151.2L276.8 149.7L280.6 148.4L284.4 147.1L288.3 145.9L292.2 144.9L296.1 143.9L300 143L304 142.3L307.9 141.6L311.9 141.1L315.9 140.7L319.9 140.3L324 140.1L328 140L332 140L336 140.1L340.1 140.3L344.1 140.7L348.1 141.1L352.1 141.6L356 142.3L360 143L363.9 143.9L367.8 144.9L371.7 145.9L375.6 147.1L379.4 148.4L383.2 149.7L386.9 151.2L390.6 152.8L394.3 154.5L397.9 156.3L401.5 158.1L405 160.1"/>
+  <path class="s1" d="M255 20L255 160.1"/>
+  <path class="s1" d="M405 20L405 160.1"/>
+  <circle class="f2" cx="330" cy="140" r="4"/>
+  <text x="330" y="160" class="ti" text-anchor="middle">τ = i</text>
+  <circle class="f2" cx="405" cy="160.1" r="4"/>
+  <circle class="f2" cx="255" cy="160.1" r="4"/>
+  <text x="330" y="72.5" class="th" text-anchor="middle">fundamental domain</text>
+  <text x="330" y="90.5" class="t2" text-anchor="middle">integrate here once</text>
+  <rect class="box" x="225" y="226" width="210" height="46" rx="5"/>
+  <text x="330" y="245" text-anchor="middle">τ₂ → 0: the ultraviolet region</text>
+  <text x="330" y="263" class="t2" text-anchor="middle">only copies of the strip above</text>
+  <path class="edge" marker-end="url(#st-f1)" d="M423 60V25"/>
+  <text x="432" y="44" class="t2">τ₂ → ∞: long thin tube, infrared</text>
+  <text x="180" y="308" class="t2" text-anchor="middle">−1</text>
+  <text x="255" y="308" class="t2" text-anchor="middle">−½</text>
+  <text x="330" y="308" class="t2" text-anchor="middle">0</text>
+  <text x="405" y="308" class="t2" text-anchor="middle">½</text>
+  <text x="480" y="308" class="t2" text-anchor="middle">1</text>
+  <text x="596" y="308" class="ti" text-anchor="end">Re τ</text>
+</svg>
+<figcaption>Every torus shape appears once in the shaded region. A particle loop would integrate the strip |Re τ| ≤ ½ all the way down to τ₂ = 0, where its ultraviolet divergence lives. For the string that region is a repeat of shapes already counted, so it is left out.</figcaption>
+</figure>
+
+For the bosonic string this integral still diverges, but in the *infrared* region $\tau_2 \to \infty$, because of the tachyon: $|\eta|^{-48} \sim e^{4\pi\tau_2}$. For the type-II superstring it vanishes identically, as described in [Spectrum and Spacetime Supersymmetry](#spectrum-and-spacetime-supersymmetry).
 
 ### BRST Quantization
 
@@ -237,15 +300,7 @@ which makes the one-loop vacuum amplitude and cosmological constant of the type-
 
 ### The Five Superstring Theories
 
-The five consistent ten-dimensional theories with spacetime supersymmetry:
-
-| Theory | Supersymmetry | Chiral? | Gauge group | Open strings? | Construction |
-|---|---|---|---|---|---|
-| Type IIA | $\mathcal{N}=(1,1)$, 32 supercharges | No | None perturbatively ($U(1)$ from $C_1$) | Only on D-branes | Opposite-chirality GSO |
-| Type IIB | $\mathcal{N}=(2,0)$, 32 supercharges | Yes | None perturbatively | Only on D-branes | Same-chirality GSO |
-| Type I | $\mathcal{N}=1$, 16 supercharges | Yes | $SO(32)$ | Yes (unoriented) | Orientifold of IIB with 32 D9-branes (tadpole cancellation) |
-| Heterotic $SO(32)$ | $\mathcal{N}=1$, 16 supercharges | Yes | $Spin(32)/\mathbb{Z}_2$ | No | Left: 26D bosonic; right: 10D superstring |
-| Heterotic $E_8\times E_8$ | $\mathcal{N}=1$, 16 supercharges | Yes | $E_8\times E_8$ | No | As above, different 16D even self-dual lattice |
+Type IIA and IIB are the two GSO choices above. Type I is the orientifold of IIB with 32 D9-branes, required by tadpole cancellation. The two heterotic strings complete the list; the [overview page](./#the-five-superstring-theories) tabulates all five.
 
 The heterotic strings are not projections of type II. They glue a left-moving bosonic string, with its extra 16 dimensions compactified on an even self-dual lattice, to a right-moving superstring. The two allowed lattices, $\Gamma_{16}$ and $\Gamma_8\oplus\Gamma_8$, give the two gauge groups. Green and Schwarz (1984) showed that the gravitational and gauge anomalies of the chiral $\mathcal{N}=1$ theories cancel only for $SO(32)$ or $E_8\times E_8$.
 
@@ -263,7 +318,7 @@ Berkovits's **pure-spinor formalism** (2000) addresses this. It replaces kappa s
 
 $$Q = \oint \lambda^{\alpha} d_{\alpha}, \qquad \lambda\,\Gamma^{\mu}\lambda = 0,$$
 
-where $\lambda^\alpha$ is a bosonic ghost constrained to be a pure spinor. The formalism keeps both super-Poincaré covariance and a free-field worldsheet, and it has produced multi-loop amplitudes, such as low-energy two- and three-loop terms, that are much harder to obtain in RNS.
+where $\lambda^\alpha$ is a bosonic ghost constrained to be a pure spinor. The formalism keeps both super-Poincaré covariance and a free-field worldsheet, and it has produced multi-loop amplitudes, including low-energy terms at three loops, that are much harder to obtain in RNS.
 
 ## D-Brane Physics
 
@@ -275,7 +330,7 @@ Open-string endpoints obey **Neumann** conditions along the brane and **Dirichle
 
 $$\text{Neumann:}\quad \partial_n X^{\mu}\big|_{\partial\Sigma} = 0 \ \ (\mu \parallel \text{brane}), \qquad \text{Dirichlet:}\quad \partial_t X^{\mu}\big|_{\partial\Sigma} = 0 \ \ (\mu \perp \text{brane}).$$
 
-**T-duality** on a circle acts as $X = X_L + X_R \to X' = X_L - X_R$, which swaps Neumann and Dirichlet conditions. T-dualizing along a direction the brane wraps turns a Dp-brane into a D$(p-1)$-brane, and T-dualizing along a transverse direction turns it into a D$(p+1)$-brane. D-branes are therefore unavoidable once T-duality is taken seriously. Since type IIA has stable D-branes with even $p$ and type IIB has them with odd $p$, T-duality maps the two theories into each other.
+**T-duality** on a circle acts as $X = X_L + X_R \to X' = X_L - X_R$, which swaps Neumann and Dirichlet conditions. T-dualizing along a direction the brane wraps turns a Dp-brane into a $\mathrm{D}(p-1)$-brane, and T-dualizing along a transverse direction turns it into a $\mathrm{D}(p+1)$-brane. D-branes are therefore unavoidable once T-duality is taken seriously. Since type IIA has stable D-branes with even $p$ and type IIB has them with odd $p$, T-duality maps the two theories into each other.
 
 ### Effective Actions
 
@@ -334,24 +389,7 @@ Each consistent choice of flux gives a vacuum, and the number of choices is enor
 
 ## M-Theory and the Duality Web
 
-The five ten-dimensional superstring theories are different limits of a single underlying theory. Dualities connect them, and eleven-dimensional **M-theory** unifies them.
-
-```mermaid
-flowchart TD
-    M["M-theory (11D)<br/>low energy: 11D supergravity"]
-    IIA["Type IIA"]
-    IIB["Type IIB<br/>(S-self-dual)"]
-    HE["Heterotic E8 x E8"]
-    HO["Heterotic SO(32)"]
-    I["Type I"]
-    M -->|"on S^1, radius g_s l_s"| IIA
-    M -->|"on S^1/Z_2 (Horava-Witten)"| HE
-    M -.->|"on T^2, area to 0"| IIB
-    IIA <-->|T-duality| IIB
-    HE <-->|T-duality| HO
-    HO <-->|S-duality| I
-    IIB -->|orientifold| I
-```
+The five ten-dimensional superstring theories are different limits of a single underlying theory. Dualities connect them, and eleven-dimensional **M-theory** unifies them; the [duality web](dualities-and-branes.html#the-duality-web) is drawn on the previous page.
 
 ### M-Theory and 11D Supergravity
 
@@ -359,16 +397,7 @@ As the type IIA coupling grows, an **eleventh dimension** opens up with radius $
 
 $$S_{11} = \frac{1}{2\kappa_{11}^2}\int d^{11}x\,\sqrt{-g}\left(R - \frac{1}{2}|F_4|^2\right) - \frac{1}{12\kappa_{11}^2}\int C_3\wedge F_4\wedge F_4, \qquad F_4 = dC_3.$$
 
-The charged objects are the **M2-brane**, an electric source for $C_3$, and the **M5-brane**, a magnetic source whose worldvolume carries a self-dual three-form. Reducing on the M-theory circle gives the IIA spectrum:
-
-| M-theory object | Wrapped on $S^1$? | Type IIA object |
-|---|---|---|
-| Momentum mode (KK) | along the circle | D0-brane |
-| M2-brane | yes | Fundamental string F1 |
-| M2-brane | no | D2-brane |
-| M5-brane | yes | D4-brane |
-| M5-brane | no | NS5-brane |
-| KK monopole | circle is the Taub-NUT fiber | D6-brane |
+The charged objects are the **M2-brane**, an electric source for $C_3$, and the **M5-brane**, a magnetic source whose worldvolume carries a self-dual three-form. Reducing on the M-theory circle gives every brane of type IIA ([table](dualities-and-branes.html#m-branes-and-the-iia-dictionary)). The two scales are related by $2\kappa_{11}^2 = (2\pi)^8 \ell_{11}^9$ and $2\kappa_{10}^2 = 2\kappa_{11}^2/(2\pi R_{11}) = (2\pi)^7 g_s^2 \ell_s^8$.
 
 ### S-, T-, and U-Duality
 
@@ -421,7 +450,7 @@ Planar $\mathcal{N}=4$ SYM is **integrable**. Anomalous dimensions at any $\lamb
 - **$AdS_4/CFT_3$:** M-theory on $AdS_4\times S^7/\mathbb{Z}_k$ is dual to the $\mathcal{N}=6$ $U(N)_k\times U(N)_{-k}$ Chern-Simons-matter theory **ABJM**. Its free energy scales as $N^{3/2}$, matching the M2-brane count.
 - **$AdS_3/CFT_2$:** Type IIB on $AdS_3\times S^3\times M_4$ with $M_4 = T^4$ or $K3$ is dual to the D1-D5 CFT. The Brown-Henneaux central charge $c = 3L/(2G_3)$ and the Cardy formula reproduce black-hole entropy.
 - **$AdS_2/CFT_1$:** Describes the near-horizon throats of extremal black holes. It connects to the **SYK** model and **JT gravity**, where the Schwarzian mode governs the low-temperature dynamics.
-- **Non-conformal and applied holography:** Dp-branes with $p\neq3$, confining backgrounds (Klebanov-Strassler, Witten's thermal $AdS_5$), and holographic models of the quark-gluon plasma (for example the bound $\eta/s = 1/4\pi$), superconductors, and strange metals.
+- **Non-conformal and applied holography:** Dp-branes with $p\neq3$, confining backgrounds (Klebanov-Strassler, Witten's thermal $AdS_5$), and holographic models of the quark-gluon plasma (for example $\eta/s = 1/4\pi$, universal for two-derivative gravity duals but not a lower bound in general), superconductors, and strange metals.
 - **Flat-space and de Sitter holography:** Celestial and Carrollian holography for asymptotically flat spacetimes, and dS/CFT proposals, are active areas without an established top-down example.
 
 ## Black Holes and Microstate Counting
@@ -440,12 +469,39 @@ $$S_{\text{BH}} = \frac{A}{4G_5} = 2\pi\sqrt{Q_1 Q_5 n}.$$
 
 The two agree exactly, including the factor of $1/4$. The count is valid at weak coupling and the geometry at strong coupling, and supersymmetric protection of the BPS index justifies comparing them. For 4D $\mathcal{N}=4$ and $\mathcal{N}=8$ black holes, exact degeneracy formulas built from Siegel modular forms also reproduce the subleading corrections, including the Wald-entropy corrections and the logarithmic terms computed by Sen.
 
-```mermaid
-flowchart LR
-    Weak["Weak coupling g_s N << 1<br/>D1-D5-P bound state<br/>2D CFT, c = 6 Q1 Q5"] -->|"count BPS states (Cardy formula)"| SM["S_micro = 2 pi sqrt(Q1 Q5 n)"]
-    Strong["Strong coupling g_s N >> 1<br/>extremal 5D black hole"] -->|"horizon area A / 4G_5"| SBH["S_BH = 2 pi sqrt(Q1 Q5 n)"]
-    Weak -.-|"BPS index protected as g_s varies"| Strong
-```
+The comparison can be made sharper than Cardy's asymptotic formula. For $T^4$, the momentum is carried by a single effective string wound $Q_1Q_5$ times, with 4 bosonic and 4 fermionic oscillators, so for coprime charges the leading degeneracy is generated by
+
+$$\sum_{n\ge0} d(n)\,q^n \propto \prod_{m=1}^{\infty}\left(\frac{1+q^m}{1-q^m}\right)^4 = 1 + 8q + 40q^2 + 160q^3 + \cdots, \qquad n = Q_1Q_5N,$$
+
+where $N$ is the momentum. This is an exact integer count that can be set against a horizon area.
+
+<figure class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-label="Logarithm of the exact number of D1-D5 microstates compared with the horizon-area formula. The two curves approach each other in relative terms as the charge grows.">
+  <path class="axis" d="M80 275L660 275"/>
+  <text x="72" y="279" class="t2" text-anchor="end">0</text>
+  <path class="grid" d="M80 216L660 216"/>
+  <text x="72" y="220" class="t2" text-anchor="end">50</text>
+  <path class="grid" d="M80 157L660 157"/>
+  <text x="72" y="161" class="t2" text-anchor="end">100</text>
+  <path class="grid" d="M80 98L660 98"/>
+  <text x="72" y="102" class="t2" text-anchor="end">150</text>
+  <path class="grid" d="M80 39L660 39"/>
+  <text x="72" y="43" class="t2" text-anchor="end">200</text>
+  <text x="80" y="295" class="t2" text-anchor="middle">0</text>
+  <text x="196" y="295" class="t2" text-anchor="middle">200</text>
+  <text x="312" y="295" class="t2" text-anchor="middle">400</text>
+  <text x="428" y="295" class="t2" text-anchor="middle">600</text>
+  <text x="544" y="295" class="t2" text-anchor="middle">800</text>
+  <text x="660" y="295" class="t2" text-anchor="middle">1000</text>
+  <path class="s1" d="M80 275L80.6 267.6L81.2 264.5L81.7 262.2L82.3 260.2L82.9 258.4L83.5 256.8L84.1 255.4L84.6 254L85.2 252.8L85.8 251.6L86.4 250.4L87 249.3L87.5 248.3L88.1 247.3L88.7 246.3L89.3 245.3L89.9 244.4L90.4 243.5L91 242.7L91.6 241.8L103.2 228.1L114.8 217.6L126.4 208.7L138 200.9L149.6 193.8L161.2 187.3L172.8 181.2L184.4 175.5L196 170.1L207.6 165L219.2 160.1L230.8 155.5L242.4 150.9L254 146.6L265.6 142.4L277.2 138.3L288.8 134.3L300.4 130.5L312 126.7L323.6 123.1L335.2 119.5L346.8 116L358.4 112.6L370 109.2L381.6 105.9L393.2 102.7L404.8 99.5L416.4 96.4L428 93.4L439.6 90.4L451.2 87.4L462.8 84.5L474.4 81.7L486 78.8L497.6 76.1L509.2 73.3L520.8 70.6L532.4 67.9L544 65.3L555.6 62.7L567.2 60.1L578.8 57.6L590.4 55.1L602 52.6L613.6 50.1L625.2 47.7L636.8 45.3L648.4 42.9L660 40.5"/>
+  <path class="s2" d="M80 275L80.6 272.5L81.2 270.6L81.7 269L82.3 267.6L82.9 266.2L83.5 265L84.1 263.8L84.6 262.7L85.2 261.7L85.8 260.7L86.4 259.7L87 258.8L87.5 257.9L88.1 257L88.7 256.2L89.3 255.4L89.9 254.6L90.4 253.8L91 253L91.6 252.3L103.2 239.9L114.8 230.2L126.4 221.9L138 214.5L149.6 207.8L161.2 201.6L172.8 195.9L184.4 190.4L196 185.2L207.6 180.3L219.2 175.6L230.8 171.1L242.4 166.7L254 162.5L265.6 158.4L277.2 154.5L288.8 150.6L300.4 146.9L312 143.2L323.6 139.7L335.2 136.2L346.8 132.8L358.4 129.4L370 126.2L381.6 123L393.2 119.8L404.8 116.7L416.4 113.7L428 110.7L439.6 107.8L451.2 104.9L462.8 102.1L474.4 99.3L486 96.5L497.6 93.8L509.2 91.1L520.8 88.4L532.4 85.8L544 83.2L555.6 80.7L567.2 78.1L578.8 75.6L590.4 73.2L602 70.7L613.6 68.3L625.2 65.9L636.8 63.6L648.4 61.2L660 58.9"/>
+  <text x="404.8" y="72" text-anchor="end">horizon area: 2π√n</text>
+  <text x="428" y="145.2">microstates: ln d(n)</text>
+  <text x="370" y="318" text-anchor="middle">charge product n = Q₁Q₅N</text>
+  <text x="80" y="18" class="t2">entropy S</text>
+</svg>
+<figcaption>Exact degeneracies of the D1–D5 effective string, from the generating function in the text, against the leading area law. The ratio is 0.61 at n = 10, 0.82 at 100 and 0.92 at 1000. The gap is a logarithm, −(7/4) ln n plus a constant.</figcaption>
+</figure>
 
 ### Attractor Mechanism
 
@@ -472,7 +528,7 @@ The A-model free energy generates **Gromov-Witten invariants** $N_{g,\beta}$, wh
 
 $$F_A(t) = \sum_{g\ge0}\sum_{\beta} N_{g,\beta}\,g_s^{2g-2}\,e^{-\beta\cdot t}.$$
 
-**Mirror symmetry** equates the A-model on $X$ with the B-model on its mirror $Y$, $F_A(X) = F_B(Y)$. Hard curve counts on $X$ become period integrals on $Y$; this is how Candelas, de la Ossa, Green, and Parkes predicted the number of rational curves on the quintic threefold in 1991. Higher-genus free energies obey the **BCOV holomorphic anomaly equation**:
+**Mirror symmetry** equates the A-model on $X$ with the B-model on its mirror $Y$, $F_A(X) = F_B(Y)$. Hard curve counts on $X$ become period integrals on $Y$; this is how Candelas, de la Ossa, Green, and Parkes predicted the number of rational curves on the quintic threefold in 1991 (computed [below](#computational-tools)). Higher-genus free energies obey the **BCOV holomorphic anomaly equation**:
 
 $$\bar\partial_{\bar i} F^{(g)} = \frac{1}{2}\,\bar{C}_{\bar i}^{\,jk}\left(D_j D_k F^{(g-1)} + \sum_{h=1}^{g-1} D_j F^{(h)}\,D_k F^{(g-h)}\right), \qquad g\ge2.$$
 
@@ -508,11 +564,11 @@ The CHY formulas come from an actual worldsheet model, the **ambitwistor string*
 
 $$S = \frac{1}{2\pi}\int_{\Sigma} \left(P_{\mu}\,\bar\partial X^{\mu} - \frac{e}{2}P^2\right).$$
 
-This is a chiral theory, effectively at infinite tension, and its path integral localizes exactly on the scattering equations. Like ordinary strings it has anomalies. The type-II ambitwistor string is critical in $D=10$ and the bosonic one in $D=26$, even though the tree-level CHY formulas it produces hold in any dimension. Its loop extensions produce field-theory loop integrands supported on nodal Riemann spheres. Related constructions include Witten's **twistor string** for $\mathcal{N}=4$ SYM and **positive geometries**: the **amplituhedron** of Arkani-Hamed and Trnka, whose canonical form gives planar $\mathcal{N}=4$ SYM integrands, and the **associahedron** for bi-adjoint scalars. The 2023-2025 "surfaceology" program extends the positive-geometry approach to non-supersymmetric theories through curve integrals on surfaces.
+This is a chiral theory, effectively at infinite tension, and its path integral localizes exactly on the scattering equations. Like ordinary strings it has anomalies. The type-II ambitwistor string is critical in $D=10$ and the bosonic one in $D=26$, even though the tree-level CHY formulas it produces hold in any dimension. Its loop extensions produce field-theory loop integrands supported on nodal Riemann spheres. Related constructions include Witten's **twistor string** for $\mathcal{N}=4$ SYM. The field-theory side, including positive geometry and the loop-level double copy, is on [QFT Frontiers](../qft-frontiers.html#the-modern-amplitudes-program).
 
 ## Holographic Entanglement and Complexity
 
-AdS/CFT maps quantum-information quantities of the boundary theory to geometric quantities in the bulk. This set of ideas is at the center of current quantum-gravity research.
+Entropies and volumes in the bulk compute quantum-information quantities of the boundary state. [QFT Frontiers](../qft-frontiers.html#entanglement-black-holes-and-islands) develops the entropy side, with a worked $AdS_3$ example and the Page curve; the precise statements are collected here.
 
 ### Ryu-Takayanagi and Quantum Extremal Surfaces
 
@@ -520,7 +576,7 @@ The entanglement entropy of a boundary region $A$ equals the area of the minimal
 
 $$S_A = \min\,\underset{\gamma_A}{\text{ext}}\left[\frac{\text{Area}(\gamma_A)}{4 G_N} + S_{\text{bulk}}(\Sigma_A)\right],$$
 
-where $\gamma_A$ is the **quantum extremal surface** and $\Sigma_A$ the bulk region between it and $A$. This ties the emergence of the bulk to the **entanglement structure** of the boundary state, and underlies entanglement-wedge reconstruction and the interpretation of holography as a quantum error-correcting code. Applied to an evaporating black hole coupled to a bath (2019), the same formula produces **islands**: after the Page time the entanglement wedge of the radiation includes part of the interior. The resulting entropy follows the unitary **Page curve**, and replica-wormhole saddles explain the result from the gravitational path integral.
+where $\gamma_A$ is the **quantum extremal surface** and $\Sigma_A$ the bulk region between it and $A$. The homology condition matters: for a thermal state, $S_A \ne S_{A^c}$, because the surface for the larger region must also include the horizon. Operators inside $\Sigma_A$'s domain of dependence, the **entanglement wedge**, can be reconstructed from $A$ alone.
 
 ### Holographic Complexity
 
@@ -532,42 +588,67 @@ Here $\Sigma_{\max}$ is a maximal-volume bulk slice, $\ell$ a length scale (typi
 
 ## The Swampland Program
 
-The **swampland** is the set of low-energy effective field theories that look consistent but cannot be completed in quantum gravity. The program collects conjectured criteria that separate these from the landscape of genuine string vacua. The conjectures have very different levels of support:
+The **swampland** is the set of effective field theories that look consistent at low energy but cannot be completed in quantum gravity. The conjectures, their support and their contact with cosmological data are on [Criticisms & Research Frontiers](frontiers-and-formalism.html#the-swampland-program). The quantity that enters most formal work is the **species scale**. With $N_{\text{sp}}$ light species, gravity becomes strongly coupled not at $M_P$ but at
 
-| Conjecture | Statement (schematic, Planck units) | Status |
-|---|---|---|
-| No global symmetries | Exact global symmetries are forbidden | Proven in AdS/CFT (Harlow-Ooguri) |
-| Completeness | Every gauge charge allowed by Dirac quantization is realized by some state | Strong evidence |
-| Weak gravity (WGC) | Some state has $q/m \ge$ the extremal black-hole value, so extremal black holes can decay | Strong evidence; tower and sublattice versions |
-| Distance | At infinite distance $d$ in moduli space a tower becomes light, $m \sim e^{-\alpha d}$ | Strong evidence; refined by the **emergent string conjecture** |
-| Species scale | Gravity becomes strong at $\Lambda_{\text{sp}} \sim M_P/\sqrt{N_{\text{sp}}}$ when $N_{\text{sp}}$ light species exist | Widely used bound on EFT cutoffs |
-| de Sitter | $\lvert\nabla V\rvert \ge c\,V$, or the refined $\min\nabla^2 V \le -c'\,V$ | Contested; conflicts with KKLT-type constructions |
-| AdS distance | $m_{\text{tower}} \sim \lvert\Lambda\rvert^{\alpha}$ as $\Lambda\to0$ | Conjectural |
+$$\Lambda_{\text{sp}} \sim \frac{M_P}{N_{\text{sp}}^{1/(d-2)}}.$$
 
-The de Sitter conjectures would rule out a true cosmological constant in favor of slowly rolling **quintessence**. That gives the program an observational target. In 2025 the DESI collaboration's second data release, combined with CMB and supernova data, showed a 2.8 to 4.2 sigma preference, depending on the supernova sample, for dark energy that evolves in time. This has renewed interest in string-motivated quintessence models, although the evidence is not yet decisive.
+For a tower of Kaluza–Klein modes on a large circle this reproduces the higher-dimensional Planck scale, and for the tower of a weakly coupled string it gives the string scale up to logarithms, which is the pattern the emergent string conjecture generalizes. In type II on a Calabi–Yau threefold a moduli-dependent species scale can be read off from the genus-one topological free energy $F^{(1)}$.
 
 ## Computational Tools
 
-Most of the formalism above reduces to concrete computations: Kähler metrics from potentials, identities among modular forms, periods and Gromov-Witten invariants, and bulk equations of motion for holographic correlators. The snippet below checks two statements from this page symbolically and numerically.
+The most famous computation in the subject fits on a page. The number of degree-$d$ rational curves on the quintic threefold is a hard question in enumerative geometry. Mirror symmetry converts it into power series: the periods of the mirror are hypergeometric, the ratio of two of them gives the mirror map $q(z)$, and re-expanding the B-model Yukawa coupling in $q$ gives
+
+$$K(q) = 5 + \sum_{d\ge1} n_d\,\frac{d^3 q^d}{1-q^d}.$$
+
+The script needs only exact rational arithmetic from the standard library.
 
 ```python
-import sympy as sp
-import mpmath as mp
+from fractions import Fraction as F
+from math import factorial
 
-# 1. Kahler metric g_{z zbar} = d_z d_zbar K from a Kahler potential.
-#    For K = log(1 + |z|^2) this is the Fubini-Study metric on CP^1.
-z, zb = sp.symbols("z zbar")
-K = sp.log(1 + z * zb)
-g = sp.simplify(sp.diff(K, z, zb))
-print(g)  # 1/(z*zbar + 1)**2
+N = 5                                   # work modulo z**(N+1)
+def mul(a, b):
+    return [sum(a[i] * b[n - i] for i in range(n + 1)) for n in range(N + 1)]
+def inv(a):
+    out = [1 / F(a[0])]
+    for n in range(1, N + 1):
+        out.append(-sum(a[i] * out[n - i] for i in range(1, n + 1)) / a[0])
+    return out
+def exp(a):                             # requires a[0] == 0
+    out = [F(1)]
+    for n in range(1, N + 1):
+        out.append(sum(i * a[i] * out[n - i] for i in range(1, n + 1)) / n)
+    return out
 
-# 2. Jacobi's abstruse identity: theta3^4 - theta4^4 - theta2^4 = 0,
-#    the statement that the GSO-projected type-II one-loop amplitude vanishes.
-mp.mp.dps = 30
-q = mp.mpf("0.3")  # nome q = exp(i pi tau), |q| < 1
-lhs = mp.jtheta(3, 0, q)**4 - mp.jtheta(4, 0, q)**4 - mp.jtheta(2, 0, q)**4
-print(mp.nstr(lhs, 5))  # ~1e-30 (zero to working precision)
+H = lambda n: sum(F(1, k) for k in range(1, n + 1))
+c = [F(factorial(5 * n), factorial(n) ** 5) for n in range(N + 1)]
+
+# Periods of the mirror quintic: w0, and w1 = w0 log z + s. Mirror map: q = z exp(s / w0).
+s = [5 * c[n] * (H(5 * n) - H(n)) for n in range(N + 1)]
+g = mul(s, inv(c))
+u = exp(g)                              # q = z u(z)
+theta = [F(n == 0) + n * g[n] for n in range(N + 1)]      # dlog q / dlog z
+
+# B-model Yukawa coupling, divided by (dlog q / dlog z)^3.
+conifold = [F(5) ** (5 * n) for n in range(N + 1)]        # 1 / (1 - 5^5 z)
+K = [5 * x for x in mul(conifold, inv(mul(mul(c, c), mul(theta, mul(theta, theta)))))]
+
+# Re-expand in q, then read off K = 5 + sum_d n_d d^3 q^d / (1 - q^d).
+Kq, rest, power = [], K[:], [F(1)] + [F(0)] * N            # power = u^d
+for d in range(N + 1):
+    Kq.append(rest[d] / power[0])
+    shifted = [F(0)] * d + power[: N + 1 - d]              # (z u)^d
+    rest = [r - Kq[d] * x for r, x in zip(rest, shifted)]
+    power = mul(power, u)
+curves = {}
+for d in range(1, N + 1):
+    lower = sum(curves[k] * k**3 for k in curves if d % k == 0)
+    curves[d] = (Kq[d] - lower) / d**3
+print([int(curves[d]) for d in curves])
+# [2875, 609250, 317206375, 242467530000, 229305888887625]
 ```
+
+The first two numbers, 2875 lines and 609,250 conics, were known to geometers. The third settled a disagreement: a contemporary computer calculation gave a different value for twisted cubics, and the error turned out to be in the program, not in the physics.
 
 Research-grade tools include **CYTools**, which triangulates Kreuzer-Skarke polytopes and computes Calabi-Yau topology and intersection numbers and was used in the explicit flux-vacuum constructions above. Numerical Ricci-flat CY metrics are computed with Donaldson's balanced-metric algorithm or with neural-network approaches such as the **cymetric** package. Symbolic computation of periods and mirror maps uses Picard-Fuchs equations and GKZ systems. For more on the numerical side, see [Computational Physics](../computational-physics/).
 
@@ -596,16 +677,9 @@ Research-grade tools include **CYTools**, which triangulates Kreuzer-Skarke poly
 6. **Mizera**: *Aspects of scattering amplitudes and moduli space localization* (2019), on CHY and intersection theory.
 7. **Berkovits**: *ICTP lectures on covariant quantization of the superstring* (2002), on the pure-spinor formalism.
 
----
+## See also
 
-**Previous:** [Criticisms & Research Frontiers](frontiers-and-formalism.html): open problems, current research, and the debate over the theory's scientific status. **Up:** [String Theory (Overview)](./): strings, quantization, and the five superstring theories.
-
-## See Also
-
-- [String Theory (Overview)](./): strings, quantization, and the five superstring theories.
-- [D-Branes, Dualities &amp; M-Theory](dualities-and-branes.html): the narrative treatment of branes, dualities, and holography.
-- [Criticisms &amp; Research Frontiers](frontiers-and-formalism.html): open problems, current research, and experimental prospects.
-- [Quantum Field Theory](../quantum-field-theory.html): BRST quantization and the field-theory side of AdS/CFT.
-- [Toward Quantum Gravity](../relativity/quantum-gravity.html): other approaches to quantum gravity for comparison.
-- [Black Holes](../relativity/black-holes.html): the classical geometry whose entropy string theory reproduces.
-- [Computational Physics](../computational-physics/): numerical and symbolic methods.
+- [D-Branes, Dualities & M-Theory](dualities-and-branes.html): the physical arguments behind the results here.
+- [Criticisms & Research Frontiers](frontiers-and-formalism.html): the Swampland, experimental prospects and open problems.
+- [QFT Frontiers](../qft-frontiers.html): amplitudes, holography and entanglement from the field-theory side.
+- [Path Integrals & Methods](../qft-methods.html): gauge fixing, ghosts and BRST in four-dimensional gauge theory.

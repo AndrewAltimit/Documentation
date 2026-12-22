@@ -1,52 +1,53 @@
 ---
 layout: docs
 title: String Theory
-description: "Foundations of string theory: why strings, the classical and quantum relativistic string, the critical dimension, the superstring, and the five ten-dimensional superstring theories."
+description: "Why replacing particles with vibrating strings leads to gravity, extra dimensions and exactly five supersymmetric theories in ten dimensions."
 permalink: /docs/physics/string-theory/
 ---
 
-**String theory** is a framework in which the point-like particles of quantum field theory are replaced by one-dimensional extended objects, **strings**, whose different vibrational states appear as different particles. Its defining feature is that a massless spin-2 state — the **graviton** — appears automatically in the spectrum of the closed string, so the theory is a candidate for a consistent quantum theory of gravity unified with gauge forces and matter. Quantum consistency fixes the spacetime dimension (26 for the bosonic string, 10 for the superstring) and, at weak coupling, allows exactly five supersymmetric theories, now understood as limits of a single framework often called **M-theory**. No experiment has yet tested a prediction specific to string theory; its established impact so far is on mathematics, black-hole physics, and quantum field theory (notably through holography).
+**String theory** replaces the point particles of quantum field theory with one-dimensional objects, **strings**. There is one kind of string; its different vibrations look, from far away, like different particles. One vibration of a closed loop is always a massless spin-2 particle, and a massless spin-2 particle is a **graviton**, so a quantum theory of strings is automatically a quantum theory of gravity. Quantum consistency then fixes the number of spacetime dimensions (26 for the bosonic string, 10 for the superstring) and leaves five supersymmetric theories in ten dimensions, now understood as limits of a single framework called **M-theory**.
 
-This hub covers the foundations: the motivation, the classical and quantum theory of a single string, the superstring, and the five theories. Three companion pages continue:
+No experiment has tested a prediction specific to string theory. Its established impact so far is on mathematics, black-hole physics and, through holography, quantum field theory.
+
+This page takes you from the classical string to the five theories. Try the string first: everything below is about what happens when these motions are quantized.
+
+{% include lab.html id="string-modes" title="A vibrating relativistic string" caption="Exact motions of a free string in its rest frame, drawn with colour for speed. Pick a closed string with modes 1 and 1: opposite senses give a circle that collapses and re-expands with no spin, the same sense gives a spinning folded rod with the largest spin its mass allows. Unequal modes make cusps, points that reach the speed of light. The right panel places the same motion in the quantum spectrum; the lightest non-tachyonic closed state, with spin 2 and zero mass, is the graviton. (A massless state has no rest frame, so for level 1 the picture shows the mode shape only.)" %}
+
+## Reading Order
 
 | Page | Covers |
 |---|---|
-| [D-Branes, Dualities & M-Theory](dualities-and-branes.html) | D-branes, T- and S-duality, M-theory and F-theory, Calabi–Yau and flux compactification, AdS/CFT, black-hole microstates |
-| [Criticisms & Research Frontiers](frontiers-and-formalism.html) | The landscape and the Swampland, holography and quantum information, amplitudes, experimental status and phenomenology, the scientific-status debate |
-| [Graduate Formalism](string-theory-formalism.html) | Worldsheet CFT, BRST quantization, RNS and Green–Schwarz superstrings, D-brane actions, the AdS/CFT dictionary, topological strings |
+| This page | One string, classical then quantum; the superstring; the five theories |
+| [D-Branes, Dualities & M-Theory](dualities-and-branes.html) | D-branes, T- and S-duality, M-theory, compactification, AdS/CFT, black-hole entropy |
+| [Graduate Formalism](string-theory-formalism.html) | Worldsheet conformal field theory, BRST, the RNS and Green–Schwarz strings, topological strings |
+| [Criticisms & Research Frontiers](frontiers-and-formalism.html) | Landscape and Swampland, experimental status, the debate over scientific status |
 
 ## Motivation
 
 General relativity and quantum field theory are each extremely well tested, but they do not combine naively. Quantizing the metric as a field around flat space gives a theory whose coupling, Newton's constant $G$, has mass dimension $-2$ in four dimensions; each additional loop brings more powers of energy, and the divergences cannot be absorbed into finitely many parameters. Perturbative quantum gravity is therefore **non-renormalizable**: it works as an effective field theory below the Planck scale $M_{\text{Pl}} \approx 1.2 \times 10^{19}$ GeV but says nothing about what happens above it.
 
-String theory addresses this by changing the objects that interact. A point particle traces a **worldline**; a string traces a two-dimensional **worldsheet**. In a Feynman diagram, particles meet at a vertex — a sharp point where the short-distance divergences originate. A string interaction is a smooth surface (the "pair of pants" below) with no distinguished point at which the interaction happens, and the ultraviolet behaviour of string amplitudes is soft: in perturbation theory, string amplitudes are free of the ultraviolet divergences of point-particle gravity.
+String theory addresses this by changing the objects that interact. A point particle traces a **worldline**; a string traces a two-dimensional **worldsheet**. In a Feynman diagram, particles meet at a vertex, a sharp point where the short-distance divergences originate. A string interaction is a smooth surface (the "pair of pants" below) with no such point. High-energy string scattering is correspondingly soft: fixed-angle amplitudes fall off exponentially with energy squared, and the ultraviolet divergences of point-particle gravity are absent from the perturbation series.
 
-<figure>
-<svg viewBox="0 0 600 230" role="img" aria-label="Left: a Feynman vertex where three particle worldlines meet at a point. Right: the corresponding closed-string diagram, a smooth pair-of-pants surface where two tubes merge into one." style="max-width: 600px; width: 100%; height: auto;" fill="none" stroke="currentColor" font-family="inherit">
-  <!-- Feynman vertex -->
-  <g stroke-width="2.5">
-    <line x1="70" y1="190" x2="150" y2="110"/>
-    <line x1="230" y1="190" x2="150" y2="110"/>
-    <line x1="150" y1="110" x2="150" y2="30"/>
-  </g>
-  <circle cx="150" cy="110" r="6" fill="currentColor" stroke="none"/>
-  <text x="162" y="114" fill="currentColor" stroke="none" font-size="13">vertex: a single point</text>
-  <text x="150" y="222" text-anchor="middle" fill="currentColor" stroke="none" font-size="14" font-weight="bold">Particles: worldlines meet at a point</text>
-  <!-- Pair of pants -->
-  <g stroke-width="2">
-    <ellipse cx="400" cy="30" rx="32" ry="8"/>
-    <ellipse cx="345" cy="190" rx="32" ry="8"/>
-    <ellipse cx="505" cy="190" rx="32" ry="8"/>
-    <path d="M 313 190 C 313 120, 368 100, 368 30"/>
-    <path d="M 537 190 C 537 120, 432 100, 432 30"/>
-    <path d="M 377 190 C 377 130, 473 130, 473 190"/>
-  </g>
-  <path d="M 313 190 C 313 120, 368 100, 368 30 L 432 30 C 432 100, 537 120, 537 190 L 473 190 C 473 130, 377 130, 377 190 Z" fill="currentColor" fill-opacity="0.08" stroke="none"/>
-  <text x="425" y="222" text-anchor="middle" fill="currentColor" stroke="none" font-size="14" font-weight="bold">Strings: a smooth worldsheet, no vertex</text>
-  <text x="20" y="20" fill="currentColor" stroke="none" font-size="12" font-style="italic">time</text>
-  <line x1="30" y1="200" x2="30" y2="30" stroke-width="1.2" stroke-dasharray="3,3"/>
+<figure class="fig">
+<svg viewBox="0 0 720 255" role="img" aria-label="Left: three particle worldlines meeting at one vertex. Right: two closed-string tubes merging smoothly into one, with two different time slices drawn across the junction.">
+<defs><marker id="st-t1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <path class="edge" marker-end="url(#st-t1)" d="M60 205L60 50"/>
+  <text x="60" y="40" class="t2" text-anchor="middle">time</text>
+  <path class="s1" d="M110 205L190 125M270 205L190 125M190 125V40"/>
+  <circle class="f2" cx="190" cy="125" r="6"/>
+  <text x="206" y="129" class="t2">interaction point</text>
+  <text x="190" y="240" class="th" text-anchor="middle">Particles: worldlines meet at a point</text>
+  <path class="w1" d="M420 205C420 130 478 110 478 45L548 45C548 110 640 130 640 205L572 205C572 140 488 140 488 205Z"/>
+  <ellipse class="w1" cx="513" cy="45" rx="35" ry="8"/>
+  <ellipse class="w1" cx="454" cy="205" rx="34" ry="8"/>
+  <ellipse class="w1" cx="606" cy="205" rx="34" ry="8"/>
+  <path class="s2 dash" d="M450 157Q530 172 610 157"/>
+  <path class="s3 dash" d="M442 180Q530 130 625 143"/>
+  <text x="655" y="160" class="t2">slice A</text>
+  <text x="655" y="138" class="t2">slice B</text>
+  <text x="530" y="240" class="th" text-anchor="middle">Strings: one smooth surface</text>
 </svg>
-<figcaption>Two strings joining into one. Slicing the pants at different times gives different "moments of interaction" depending on the observer's time coordinate, so there is no invariant interaction point — the origin of the soft short-distance behaviour.</figcaption>
+<figcaption>Two objects joining into one. For particles every observer agrees on the interaction event. For strings, observers in relative motion slice the surface differently (A and B) and disagree about where and when the strings joined, so there is no special point where a coupling could sit and diverge.</figcaption>
 </figure>
 
 The second reason string theory is taken seriously is that gravity is not put in by hand. The closed string always contains a massless symmetric spin-2 state, and consistency of the string propagating in a curved background requires, at leading order in $\alpha'$, that the background obey Einstein's equations. Gauge fields, chiral fermions, and supersymmetry arise from the same structure.
@@ -57,7 +58,7 @@ The second reason string theory is taken seriously is that gravity is not put in
 |---|---|
 | 1968 | Veneziano writes a scattering amplitude with the Regge behaviour seen in hadron physics |
 | 1970 | Nambu, Nielsen, and Susskind interpret it as the scattering of relativistic strings |
-| 1971 | Ramond, Neveu, and Schwarz add worldsheet fermions — the precursor of the superstring |
+| 1971 | Ramond, Neveu, and Schwarz add worldsheet fermions, the precursor of the superstring |
 | 1974 | Scherk–Schwarz and Yoneya identify the massless spin-2 state as the graviton; strings are recast as a theory of gravity. QCD displaces string models of hadrons |
 | 1984 | Green and Schwarz show anomaly cancellation for gauge group $SO(32)$ ("first superstring revolution") |
 | 1985 | Heterotic string (Gross, Harvey, Martinec, Rohm); Calabi–Yau compactification (Candelas, Horowitz, Strominger, Witten) |
@@ -89,14 +90,14 @@ The string scale is often quoted as "about the Planck length, $10^{-35}$ m", but
 
 $$M_{\text{Pl}}^2 \sim \frac{M_s^8 \, V_6}{g_s^2}.$$
 
-With $g_s \lesssim 1$ and $V_6 \sim \ell_s^6$ this gives $M_s$ within one or two orders of magnitude of $M_{\text{Pl}}$ — the conventional expectation. Large volumes, strongly warped geometries, or very small $g_s$ can lower $M_s$ substantially, in principle as far as the TeV scale; collider and gravity experiments constrain those scenarios (see [experimental signatures](frontiers-and-formalism.html#experimental-signatures-and-phenomenology)).
+With $g_s \lesssim 1$ and $V_6 \sim \ell_s^6$ this gives $M_s$ within one or two orders of magnitude of $M_{\text{Pl}}$, the conventional expectation. Large volumes, strongly warped geometries, or very small $g_s$ can lower $M_s$ substantially, in principle as far as the TeV scale; collider and gravity experiments constrain those scenarios (see [experimental signatures](frontiers-and-formalism.html#experimental-signatures-and-phenomenology)).
 
 | Scale | Length | Energy |
 |---|---|---|
 | Planck length $\ell_P = \sqrt{\hbar G / c^3}$ | $1.6 \times 10^{-35}$ m | $1.2 \times 10^{19}$ GeV |
 | String length $\ell_s$ (conventional) | $\sim 10^{-34}$ – $10^{-32}$ m | $\sim 10^{16}$ – $10^{18}$ GeV |
 | LHC resolution | $\sim 10^{-20}$ m | $\sim 10^{4}$ GeV |
-| Proton radius | $0.84 \times 10^{-15}$ m | — |
+| Proton radius | $0.84 \times 10^{-15}$ m | $\sim 0.2$ GeV |
 
 ## Classical String Theory
 
@@ -104,44 +105,32 @@ With $g_s \lesssim 1$ and $V_6 \sim \ell_s^6$ this gives $M_s$ within one or two
 
 As it moves, a string sweeps out a worldsheet parametrized by a time-like coordinate $\tau$ and a space-like coordinate $\sigma$. The embedding functions $X^\mu(\tau, \sigma)$ describe where each point of the string sits in $D$-dimensional spacetime.
 
-<figure>
-<svg viewBox="0 0 600 250" role="img" aria-label="Three spacetime diagrams: a point particle traces a curved worldline; an open string traces a strip bounded by the paths of its two endpoints; a closed string traces a tube." style="max-width: 600px; width: 100%; height: auto;" fill="none" stroke="currentColor" font-family="inherit">
-  <!-- time axis -->
-  <line x1="18" y1="205" x2="18" y2="30" stroke-width="1.2"/>
-  <path d="M 13 38 L 18 28 L 23 38" stroke-width="1.2"/>
-  <text x="10" y="20" fill="currentColor" stroke="none" font-size="12" font-style="italic">t</text>
-  <!-- Worldline -->
-  <path d="M 100 200 C 80 160, 125 110, 100 70 S 110 40, 105 35" stroke-width="2.5"/>
-  <circle cx="100" cy="200" r="4" fill="currentColor" stroke="none"/>
-  <text x="100" y="228" text-anchor="middle" fill="currentColor" stroke="none" font-size="13" font-weight="bold">Point particle</text>
-  <text x="100" y="244" text-anchor="middle" fill="currentColor" stroke="none" font-size="12">worldline (1D)</text>
-  <!-- Open string strip -->
-  <path d="M 230 200 C 215 150, 250 100, 240 40 L 340 40 C 355 100, 320 150, 350 200 Z" fill="currentColor" fill-opacity="0.08" stroke="none"/>
-  <path d="M 230 200 C 215 150, 250 100, 240 40" stroke-width="2.5"/>
-  <path d="M 350 200 C 320 150, 355 100, 340 40" stroke-width="2.5"/>
-  <path d="M 230 200 Q 290 180, 350 200" stroke-width="2"/>
-  <path d="M 234 140 Q 290 118, 334 140" stroke-width="1" stroke-dasharray="4,3"/>
-  <path d="M 243 90 Q 290 70, 340 90" stroke-width="1" stroke-dasharray="4,3"/>
-  <circle cx="230" cy="200" r="4" fill="currentColor" stroke="none"/>
-  <circle cx="350" cy="200" r="4" fill="currentColor" stroke="none"/>
-  <text x="290" y="228" text-anchor="middle" fill="currentColor" stroke="none" font-size="13" font-weight="bold">Open string</text>
-  <text x="290" y="244" text-anchor="middle" fill="currentColor" stroke="none" font-size="12">strip with two boundaries</text>
-  <!-- Closed string tube -->
-  <path d="M 440 195 C 430 150, 470 100, 460 45 L 530 45 C 540 100, 560 150, 540 195 Z" fill="currentColor" fill-opacity="0.08" stroke="none"/>
-  <ellipse cx="490" cy="195" rx="50" ry="10" stroke-width="2.5"/>
-  <ellipse cx="495" cy="45" rx="35" ry="7" stroke-width="2"/>
-  <path d="M 440 195 C 430 150, 470 100, 460 45" stroke-width="2"/>
-  <path d="M 540 195 C 560 150, 540 100, 530 45" stroke-width="2"/>
-  <ellipse cx="490" cy="120" rx="45" ry="8" stroke-width="1" stroke-dasharray="4,3"/>
-  <text x="490" y="228" text-anchor="middle" fill="currentColor" stroke="none" font-size="13" font-weight="bold">Closed string</text>
-  <text x="490" y="244" text-anchor="middle" fill="currentColor" stroke="none" font-size="12">tube (cylinder)</text>
+<figure class="fig">
+<svg viewBox="0 0 720 262" role="img" aria-label="A point particle traces a worldline, an open string traces a strip, a closed string traces a tube.">
+<defs><marker id="st-t2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <path class="edge" marker-end="url(#st-t2)" d="M40 200L40 45"/>
+  <text x="40" y="35" class="t2" text-anchor="middle">time</text>
+  <path class="s1" d="M130 205C108 160 156 115 130 75S142 48 136 40"/>
+  <circle class="f1" cx="130" cy="205" r="4"/>
+  <path class="w1" d="M285 205C268 150 308 100 296 40L410 40C427 100 387 150 422 205Q354 185 285 205Z"/>
+  <path class="s2 dash" d="M289 145Q350 124 399 145M300 92Q360 72 415 92"/>
+  <path class="s1" d="M285 205C268 150 308 100 296 40M422 205C387 150 427 100 410 40"/>
+  <path class="w1" d="M536 200C524 150 572 100 560 45L642 45C654 100 676 150 652 200A58 11 0 0 1 536 200Z"/>
+  <ellipse class="w1" cx="601" cy="45" rx="41" ry="8"/>
+  <ellipse class="s2 dash" cx="605" cy="122" rx="55" ry="10"/>
+  <text x="130" y="232" class="th" text-anchor="middle">Point particle</text>
+  <text x="130" y="250" class="t2" text-anchor="middle">worldline</text>
+  <text x="354" y="232" class="th" text-anchor="middle">Open string</text>
+  <text x="354" y="250" class="t2" text-anchor="middle">strip; edges are the endpoints</text>
+  <text x="596" y="232" class="th" text-anchor="middle">Closed string</text>
+  <text x="596" y="250" class="t2" text-anchor="middle">tube</text>
 </svg>
-<figcaption>Dashed curves are constant-$\tau$ slices: the string at one instant. The boundaries of the open-string strip are the histories of its endpoints.</figcaption>
+<figcaption>The history of an object with one more dimension than a point. Dashed curves are slices of constant τ: the string at one instant.</figcaption>
 </figure>
 
 ### Nambu–Goto and Polyakov actions
 
-The natural action for a relativistic string is proportional to the area of its worldsheet — the direct analogue of a point particle's action being proportional to proper time. This is the **Nambu–Goto action**:
+The natural action for a relativistic string is proportional to the area of its worldsheet, the direct analogue of a point particle's action being proportional to proper time. This is the **Nambu–Goto action**:
 
 $$S_{\text{NG}} = -T \int d\tau \, d\sigma \, \sqrt{-\det h_{ab}}, \qquad h_{ab} = \partial_a X^\mu \, \partial_b X^\nu \, \eta_{\mu\nu},$$
 
@@ -173,7 +162,7 @@ The general solution splits into left- and right-moving waves, $X^\mu = X_L^\mu(
 | Open, Neumann | $\partial_\sigma X^\mu = 0$ at the ends | No momentum flows off the end; endpoints move freely at the speed of light |
 | Open, Dirichlet | $X^\mu = \text{const}$ at the ends | Endpoint fixed in direction $\mu$; momentum is absorbed by a **D-brane** |
 
-A string with Neumann conditions in $p+1$ directions (including time) and Dirichlet conditions in the rest ends on a **D$p$-brane**. For many years Dirichlet conditions were treated as a curiosity because they break translation invariance; in 1995 Polchinski showed that D-branes are dynamical objects of the theory itself (see [D-branes](dualities-and-branes.html#d-branes)).
+A string with Neumann conditions in $p+1$ directions (including time) and Dirichlet conditions in the rest ends on a **$\mathrm{D}p$-brane**. For many years Dirichlet conditions were treated as a curiosity because they break translation invariance; in 1995 Polchinski showed that D-branes are dynamical objects of the theory itself (see [D-branes](dualities-and-branes.html#d-branes)).
 
 ### Mode expansion
 
@@ -203,7 +192,14 @@ The number of spacetime dimensions is an *output* of the quantum theory. In the 
 
 $$c_{\text{total}} = D - 26 = 0 \quad \Longrightarrow \quad D = 26.$$
 
-In light-cone gauge the same result appears differently: only the $D-2$ transverse oscillators are physical, the normal-ordering constant is $a = (D-2)/24$ (from the regularized sum $\sum n = -1/12$), and Lorentz invariance of the quantum theory requires $a = 1$, hence $D = 26$. If $D \neq 26$ the theory either loses Lorentz symmetry or contains negative-norm states. For the superstring, worldsheet fermions add $c = D/2$ and superconformal ghosts contribute $+11$ (for a total ghost contribution of $-15$), giving $\tfrac{3}{2}D = 15$, i.e. **$D = 10$**.
+In light-cone gauge the same number has a more physical derivation, and it takes four lines:
+
+1. Only the $D-2$ directions transverse to the string's motion carry independent vibrations. Each vibration of frequency $n$ has zero-point energy $\tfrac{1}{2}n$, so the vacuum contributes $-a = \tfrac{D-2}{2}\sum_{n\ge1} n$ to the level.
+2. The sum needs a cutoff: $\sum n\,e^{-\epsilon n} = \epsilon^{-2} - \tfrac{1}{12} + O(\epsilon^2)$. The divergent piece is a constant energy per unit length, cancelled by a local counterterm; the finite piece is a genuine Casimir energy. So $a = (D-2)/24$.
+3. The first excited open-string states $\alpha^i_{-1}\lvert 0\rangle$ have $\alpha' M^2 = 1 - a$. There are $D-2$ of them.
+4. A massive vector in $D$ dimensions has $D-1$ polarizations; only a *massless* one has $D-2$. So Lorentz invariance demands $1 - a = 0$, which gives $D = 26$.
+
+In other dimensions the quantized string in flat space loses either Lorentz symmetry or the decoupling of negative-norm states. For the superstring, worldsheet fermions add $c = D/2$ and superconformal ghosts contribute $+11$ (for a total ghost contribution of $-15$), giving $\tfrac{3}{2}D = 15$, i.e. **$D = 10$**.
 
 The mismatch with four observed dimensions is the origin of **compactification**: the extra dimensions must be small, curved, or otherwise hidden, and their geometry determines the four-dimensional physics (see [Compactification](dualities-and-branes.html#compactification)).
 
@@ -218,10 +214,73 @@ The closed-string condition $N = \tilde{N}$ is **level matching**.
 | Level | Open string | Closed string |
 |---|---|---|
 | $N = 0$ | Tachyon, $\alpha' M^2 = -1$ | Tachyon, $\alpha' M^2 = -4$ |
-| $N = 1$ | Massless vector $\alpha_{-1}^i \lvert 0 \rangle$ — a gauge boson | Massless $\alpha_{-1}^i \tilde{\alpha}_{-1}^j \lvert 0 \rangle$: graviton $G_{\mu\nu}$, antisymmetric tensor $B_{\mu\nu}$, dilaton $\phi$ |
+| $N = 1$ | Massless vector $\alpha_{-1}^i \lvert 0 \rangle$: a gauge boson | Massless $\alpha_{-1}^i \tilde{\alpha}_{-1}^j \lvert 0 \rangle$: graviton $G_{\mu\nu}$, antisymmetric tensor $B_{\mu\nu}$, dilaton $\phi$ |
 | $N \geq 2$ | Massive tower, $M^2 \propto N/\alpha'$, increasing maximum spin | Massive tower |
 
-The massive states lie on linear **Regge trajectories**, $J_{\max} = \alpha' M^2 + 1$ for the open string — the feature that originally connected strings to hadron physics. The tachyon signals that the bosonic string's flat vacuum is unstable, and the theory has no fermions; it is a laboratory, not a candidate description of nature.
+<figure class="fig">
+<svg viewBox="0 0 720 325" role="img" aria-label="Spin against mass squared for the open bosonic string. Allowed states fill the region on and under a straight line; the number of states per level grows from 1 to 176,256.">
+  <path class="axis" d="M70 265L570 265"/>
+  <path class="axis" d="M178 278L178 30"/>
+  <path class="grid" d="M70 223L560 223"/>
+  <path class="grid" d="M70 181L560 181"/>
+  <path class="grid" d="M70 139L560 139"/>
+  <path class="grid" d="M70 97L560 97"/>
+  <path class="grid" d="M70 55L560 55"/>
+  <path class="s1" d="M90 265L530 55"/>
+  <text x="90" y="290" class="t2" text-anchor="middle">−1</text>
+  <circle class="f1" cx="90" cy="265" r="7"/>
+  <text x="178" y="290" class="t2" text-anchor="middle">0</text>
+  <circle class="f3" cx="178" cy="265" r="5"/>
+  <circle class="f1" cx="178" cy="223" r="7"/>
+  <text x="266" y="290" class="t2" text-anchor="middle">1</text>
+  <circle class="f3" cx="266" cy="265" r="5"/>
+  <circle class="f3" cx="266" cy="223" r="5"/>
+  <circle class="f1" cx="266" cy="181" r="7"/>
+  <text x="354" y="290" class="t2" text-anchor="middle">2</text>
+  <circle class="f3" cx="354" cy="265" r="5"/>
+  <circle class="f3" cx="354" cy="223" r="5"/>
+  <circle class="f3" cx="354" cy="181" r="5"/>
+  <circle class="f1" cx="354" cy="139" r="7"/>
+  <text x="442" y="290" class="t2" text-anchor="middle">3</text>
+  <circle class="f3" cx="442" cy="265" r="5"/>
+  <circle class="f3" cx="442" cy="223" r="5"/>
+  <circle class="f3" cx="442" cy="181" r="5"/>
+  <circle class="f3" cx="442" cy="139" r="5"/>
+  <circle class="f1" cx="442" cy="97" r="7"/>
+  <text x="530" y="290" class="t2" text-anchor="middle">4</text>
+  <circle class="f3" cx="530" cy="265" r="5"/>
+  <circle class="f3" cx="530" cy="223" r="5"/>
+  <circle class="f3" cx="530" cy="181" r="5"/>
+  <circle class="f3" cx="530" cy="139" r="5"/>
+  <circle class="f3" cx="530" cy="97" r="5"/>
+  <circle class="f1" cx="530" cy="55" r="7"/>
+  <text x="62" y="227" class="t2" text-anchor="end">1</text>
+  <text x="62" y="185" class="t2" text-anchor="end">2</text>
+  <text x="62" y="143" class="t2" text-anchor="end">3</text>
+  <text x="62" y="101" class="t2" text-anchor="end">4</text>
+  <text x="62" y="59" class="t2" text-anchor="end">5</text>
+  <text x="62" y="269" class="t2" text-anchor="end">0</text>
+  <text x="320" y="312" class="ti" text-anchor="middle">α′M²</text>
+  <text x="28" y="150" class="t2" text-anchor="middle">spin</text>
+  <text x="28" y="166" class="ti" text-anchor="middle">J</text>
+  <text x="92" y="251" class="t2" text-anchor="middle">tachyon</text>
+  <text x="188" y="213" class="t2" text-anchor="middle"></text>
+  <text x="412" y="83" class="ti" text-anchor="end">J = α′M² + 1</text>
+  <text x="168" y="211" class="t2" text-anchor="end">massless photon</text>
+  <text x="645" y="28" class="th" text-anchor="middle">states per level</text>
+  <text x="645" y="269" class="tm" text-anchor="middle">N = 0:  1</text>
+  <text x="645" y="227" class="tm" text-anchor="middle">N = 1:  24</text>
+  <text x="645" y="185" class="tm" text-anchor="middle">N = 2:  324</text>
+  <text x="645" y="143" class="tm" text-anchor="middle">N = 3:  3,200</text>
+  <text x="645" y="101" class="tm" text-anchor="middle">N = 4:  25,650</text>
+  <text x="645" y="59" class="tm" text-anchor="middle">N = 5:  176,256</text>
+</svg>
+<figcaption>The open bosonic string: the largest spin at each level lies on a straight line, the leading Regge trajectory. Dots mark the allowed values of one spin component. On the right, the number of physical states per level, read off from ∏(1 − qⁿ)⁻²⁴; it grows exponentially in √N, which is what lets strings carry black-hole-sized entropies.</figcaption>
+</figure>
+
+The massive states lie on linear **Regge trajectories**, $J_{\max} = \alpha' M^2 + 1$ for the open string. The slope is easy to see classically. A rod of tension $T$ and length $2R$ whose ends move at the speed of light has energy $E = \pi T R$ and angular momentum $J = \tfrac{1}{2}\pi T R^2$, so $J = E^2/(2\pi T) = \alpha' E^2$; quantum mechanics adds only the intercept 1. Hadrons really do line up this way, with $\alpha' \approx 0.9\ \text{GeV}^{-2}$, because a quark and an antiquark are joined by a tube of colour flux. That is how strings entered physics.
+
+ The tachyon signals that the bosonic string's flat vacuum is unstable, and the theory has no fermions; it is a laboratory, not a candidate description of nature.
 
 ### The superstring
 
@@ -232,11 +291,11 @@ Adding worldsheet fermions $\psi^\mu$, superpartners of $X^\mu$ under two-dimens
 | Neveu–Schwarz (NS) | Antiperiodic | Tachyon (removed by GSO) | Bosons |
 | Ramond (R) | Periodic | Massless spinor | Fermions |
 
-The **GSO projection** keeps states of definite worldsheet fermion parity. It removes the tachyon, makes the numbers of bosonic and fermionic states match at every level, and yields **spacetime supersymmetry**. The open superstring's lightest states are a massless vector and a massless Majorana–Weyl spinor — the ten-dimensional super-Yang–Mills multiplet — followed by a massive tower with $\alpha' M^2 = N$ for positive integer $N$. The alternative **Green–Schwarz formalism** makes spacetime supersymmetry manifest instead. Details of both are on the [Graduate Formalism](string-theory-formalism.html) page.
+The **GSO projection** keeps states of definite worldsheet fermion parity. It removes the tachyon, makes the numbers of bosonic and fermionic states match at every level, and yields **spacetime supersymmetry**. The open superstring's lightest states are a massless vector and a massless Majorana–Weyl spinor (the ten-dimensional super-Yang–Mills multiplet), followed by a massive tower with $\alpha' M^2 = N$ for positive integer $N$. The alternative **Green–Schwarz formalism** makes spacetime supersymmetry manifest instead. Details of both are on the [Graduate Formalism](string-theory-formalism.html) page.
 
 ## The Five Superstring Theories
 
-Quantum consistency — cancellation of gravitational and gauge anomalies, modular invariance, and tadpole cancellation — leaves exactly five supersymmetric string theories in ten flat dimensions:
+Three requirements (cancellation of gravitational and gauge anomalies, modular invariance, and tadpole cancellation) leave exactly five string theories with spacetime supersymmetry in ten flat dimensions. Non-supersymmetric ones also exist, such as the tachyon-free heterotic $SO(16)\times SO(16)$ string, but their vacua are not stable as they stand.
 
 | Theory | Strings | 10D supersymmetry (supercharges) | Chiral? | Gauge group (perturbative) | BPS D-branes |
 |---|---|---|---|---|---|
@@ -252,7 +311,7 @@ A few structural points explain the table:
 - **Type I** is obtained from IIB by gauging worldsheet orientation reversal (an orientifold). Consistency then requires 32 D9-branes, which supply the $SO(32)$ gauge group; Green and Schwarz's 1984 anomaly-cancellation argument singled out exactly this group.
 - **Heterotic** strings combine a ten-dimensional superstring in one chiral sector with a 26-dimensional bosonic string in the other. The 16 surplus bosonic dimensions are compactified on an even self-dual lattice; the only two such lattices in 16 dimensions give $\mathrm{Spin}(32)/\mathbb{Z}_2$ and $E_8 \times E_8$.
 
-The low-energy limit of each theory is the corresponding ten-dimensional supergravity. Their perturbative spectra differ — but in the mid-1990s it became clear that all five, together with eleven-dimensional supergravity, are **limits of one theory**, connected by dualities:
+The low-energy limit of each theory is the corresponding ten-dimensional supergravity. Their perturbative spectra differ, but in the mid-1990s it became clear that all five, together with eleven-dimensional supergravity, are **limits of one theory**, connected by dualities:
 
 ```mermaid
 flowchart TB
@@ -267,24 +326,23 @@ flowchart TB
     IIA <-->|"T-duality"| IIB
     HO <-->|"T-duality"| HE
     I <-->|"S-duality"| HO
-    IIB -->|"S-duality: self-dual"| IIB
     IIB -->|"orientifold"| I
 ```
 
-**T-duality** relates a theory on a circle of radius $R$ to another on radius $\alpha'/R$; **S-duality** relates strong coupling $g_s$ to weak coupling $1/g_s$; and the strong-coupling limits of Type IIA and heterotic $E_8 \times E_8$ each grow an eleventh dimension. These dualities, the D-branes that make them possible, and the compactifications and holographic dualities built on them are developed in [D-Branes, Dualities & M-Theory](dualities-and-branes.html).
+**T-duality** relates a theory on a circle of radius $R$ to another on radius $\alpha'/R$; **S-duality** relates coupling $g_s$ to coupling $1/g_s$, and maps Type IIB to itself; and the strong-coupling limits of Type IIA and heterotic $E_8 \times E_8$ each grow an eleventh dimension. These dualities, the D-branes that make them possible, and the compactifications and holographic dualities built on them are developed in [D-Branes, Dualities & M-Theory](dualities-and-branes.html).
 
 ## Current Status
 
-As of 2026, string theory is best described as a mathematically consistent framework for perturbative quantum gravity with a rich but incompletely understood non-perturbative structure. Its main established results are internal and theoretical: finite perturbative graviton scattering, the microscopic counting of entropy for supersymmetric black holes, and the AdS/CFT correspondence, which is now a standard tool in quantum field theory and quantum-information approaches to gravity. Its main open problems are the absence of a complete non-perturbative definition, the enormous number of candidate vacua and the question of whether any describe our accelerating universe, and the lack of experimental signatures at accessible energies. These are discussed in [Criticisms & Research Frontiers](frontiers-and-formalism.html).
+As of December 2026, string theory is a mathematically consistent framework for perturbative quantum gravity with a rich but incompletely understood non-perturbative structure.
 
-## See Also
+- **Established, on paper:** finite graviton scattering order by order in the coupling, a microscopic count of the entropy of supersymmetric black holes, and the AdS/CFT correspondence, now a standard tool in quantum field theory.
+- **Open:** a complete non-perturbative definition, whether any of the enormous number of candidate vacua describes our accelerating universe, and any experimental signature at accessible energies.
 
-- [D-Branes, Dualities & M-Theory](dualities-and-branes.html) — the non-perturbative structure connecting the five theories.
-- [Criticisms & Research Frontiers](frontiers-and-formalism.html) — the landscape, the Swampland, holography, and experimental prospects.
-- [Graduate Formalism](string-theory-formalism.html) — worldsheet CFT, BRST quantization, and the full mathematical treatment.
-- [Quantum Field Theory](../quantum-field-theory.html) — the point-particle framework that string theory extends.
-- [Gauge Theory and the Standard Model](../gauge-and-standard-model.html) — the low-energy physics string compactifications must reproduce.
-- [Quantum Gravity](../relativity/quantum-gravity.html) — string theory in the context of other approaches.
-- [Black Holes](../relativity/black-holes.html) — the geometry whose entropy string theory accounts for microscopically.
-- [Statistical Mechanics](../statistical-mechanics/) — the entropy counting behind black-hole thermodynamics.
-- [Physics Hub](../) — all physics topics.
+[Criticisms & Research Frontiers](frontiers-and-formalism.html) discusses both.
+
+## See also
+
+- [D-Branes, Dualities & M-Theory](dualities-and-branes.html): the non-perturbative structure connecting the five theories.
+- [Graduate Formalism](string-theory-formalism.html): worldsheet conformal field theory and the full mathematical treatment.
+- [Quantum Field Theory](../quantum-field-theory.html): the point-particle framework that string theory extends.
+- [Toward Quantum Gravity](../relativity/quantum-gravity.html): string theory beside the other approaches.

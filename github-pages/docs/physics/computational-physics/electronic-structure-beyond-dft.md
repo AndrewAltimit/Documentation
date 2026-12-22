@@ -1,20 +1,19 @@
 ---
 layout: docs
 title: "Computational Physics: Electronic Structure Beyond DFT"
-description: "The ab initio wavefunction hierarchy (Hartree-Fock, MP2, CI, coupled cluster), multireference methods, excited states, and current developments in GPU and machine-learned electronic structure."
+description: "Wavefunction methods that converge on the exact answer: Hartree-Fock, perturbation theory, coupled cluster, multireference methods and excited states, with their costs and failures."
 permalink: /docs/physics/computational-physics/electronic-structure-beyond-dft.html
 ---
 
+**Wavefunction (*ab initio*) methods** approximate the many-electron Schrödinger equation directly instead of through an approximate density functional. They form a **systematically improvable hierarchy** (Hartree-Fock, perturbation theory, configuration interaction, coupled cluster) in which more computation buys a controlled approach to the exact answer. After this page you should be able to pick a method for a given molecule, say what it will cost, and recognize when its answer cannot be trusted.
 
-**Wavefunction (*ab initio*) methods** approximate the many-electron Schrödinger equation directly instead of through an approximate density functional. They form a **systematically improvable hierarchy** — Hartree-Fock, perturbation theory, configuration interaction, coupled cluster — in which more computation buys a controlled approach to the exact answer. This page covers that hierarchy, the multireference methods needed when a single determinant is a poor starting point, excited-state methods (TD-DFT, EOM-CC, GW/BSE), practical concerns such as basis sets and local correlation, and the GPU and machine-learning developments that are reshaping the field.
-
-Density functional theory itself, and the Kohn-Sham self-consistent field, are covered in [Quantum Computational Methods](quantum-methods.html#density-functional-theory-dft); the two approaches are complementary and are routinely used to check one another.
+Density functional theory and the self-consistent field loop are covered in [Quantum Computational Methods](quantum-methods.html#density-functional-theory-dft).
 
 ## Why go beyond DFT?
 
 Kohn-Sham DFT is the default for molecules and materials because it gives useful accuracy at roughly $O(N^3)$–$O(N^4)$ cost. Its weakness is structural: the exact exchange-correlation functional is unknown, and every practical functional (LDA, PBE, B3LYP, $\omega$B97M-V, …) has errors that cannot be reduced by spending more compute. There is no convergent path from a given functional to the exact answer.
 
-Wavefunction methods take the opposite approach. They start from a well-defined mean-field reference and add electron correlation in a controlled way, so that — within a fixed one-electron basis — each step up the hierarchy approaches the exact (full CI) solution. The cost is steep scaling, from $O(N^5)$ to $O(N^7)$ and beyond, which restricts canonical implementations to small and medium molecules. They are used for:
+Wavefunction methods take the opposite approach. They start from a well-defined mean-field reference and add electron correlation in a controlled way, so that within a fixed one-electron basis each step up the hierarchy approaches the exact (full CI) solution. The cost is steep scaling, from $O(N^5)$ to $O(N^7)$ and beyond, which restricts canonical implementations to small and medium molecules. They are used for:
 
 - **Benchmarks** that calibrate DFT functionals and train machine-learned models.
 - **Cases where DFT is known to fail**: dispersion-bound complexes, reaction barriers, conformer energies within a few kJ/mol, stretched bonds and biradicals, charge-transfer and doubly excited states.
@@ -100,8 +99,12 @@ $$
 
 It is negative and typically about 1% of the total energy, but bond energies, reaction barriers, and intermolecular interactions are of the same size, so recovering it accurately is the purpose of every post-HF method. Correlation is often split into **dynamic** correlation (short-range avoidance of electrons, captured well by perturbation theory and coupled cluster) and **static** or **nondynamic** correlation (near-degeneracy of several determinants, which needs a multireference treatment).
 
+Helium shows what is missing. Its Hartree-Fock energy is −2.8617 Eh and its exact non-relativistic energy −2.9037 Eh, a correlation energy of −42 mEh (26 kcal/mol). The lab below optimizes a trial function by hand. With independent electrons, $\psi = e^{-\zeta(r_1 + r_2)}$, the energy is $\zeta^2 - \tfrac{27}{8}\zeta$, lowest at $\zeta = 27/16$: each electron sees a nuclear charge of about 1.69 because the other screens it. Multiplying by $\exp\!\left[\tfrac{r_{12}}{2(1 + b\,r_{12})}\right]$, a **Jastrow factor**, lets the electrons avoid each other.
+
+{% include lab.html id="variational" title="Helium by variational Monte Carlo" caption="Move ζ: no setting of independent electrons gets below −2.8477, and even the best possible orbitals stop at the Hartree–Fock line. Now let the electrons avoid each other. The curve drops through that line, the histogram tilts (each electron prefers the side opposite the other), and the local energy becomes far less scattered. Best is ζ = 1.84 with 1/b near 2.8 bohr, at −2.8903: two parameters recover two thirds of the correlation energy, and no choice crosses the exact value." %}
+
 ```python
-# Hartree-Fock with PySCF (tested with PySCF 2.14)
+# Hartree-Fock with PySCF (checked with PySCF 2.15)
 from pyscf import gto, scf
 
 mol = gto.M(
@@ -133,7 +136,7 @@ $$
 
 The sum runs over pairs of occupied spin-orbitals $i, j$ promoted to pairs of virtual orbitals $a, b$; $\langle ij \Vert ab \rangle$ is the antisymmetrized two-electron integral and the denominator is the orbital-energy gap of the double excitation (always negative for a well-behaved reference, so $E^{(2)} < 0$).
 
-MP2 scales as $O(N^5)$ — the integral transformation from the atomic to the molecular basis dominates — and with density fitting (RI-MP2) it is routine for molecules with hundreds of atoms. It typically recovers 80–95% of the correlation energy of closed-shell molecules near equilibrium. Its weaknesses:
+MP2 scales as $O(N^5)$, dominated by the integral transformation from the atomic to the molecular basis. With density fitting (RI-MP2) it is routine for molecules with hundreds of atoms. It typically recovers 80–95% of the correlation energy of closed-shell molecules near equilibrium. Its weaknesses:
 
 - It **overbinds dispersion** in extended $\pi$-stacked systems; spin-component-scaled variants (SCS-MP2) partly correct this.
 - It **diverges** when the HOMO-LUMO gap closes, because the denominator approaches zero; metals and stretched bonds are out of reach.
@@ -159,7 +162,7 @@ $$
 The coefficients are found by diagonalizing $\hat{H}$ in the space of determinants, so CI energies are variational upper bounds.
 
 - **CISD** truncates at single and double excitations and scales as $O(N^6)$. It is **not size-consistent**: for $M$ non-interacting molecules the fraction of correlation energy it recovers falls towards zero as $M$ grows, because the product of two fragments' double excitations is a quadruple excitation that CISD omits. Coupled cluster fixes this and has replaced CISD in practice.
-- **Full CI (FCI)** includes every excitation and is exact within the basis. The number of determinants grows combinatorially — for $n$ spatial orbitals with $N_\alpha$ and $N_\beta$ electrons it is $\binom{n}{N_\alpha}\binom{n}{N_\beta}$ — so water in cc-pVDZ (24 orbitals, 5 + 5 electrons) already needs about $1.8 \times 10^9$ determinants. FCI is used to benchmark other methods on very small systems.
+- **Full CI (FCI)** includes every excitation and is exact within the basis. The number of determinants grows combinatorially: for $n$ spatial orbitals with $N_\alpha$ and $N_\beta$ electrons it is $\binom{n}{N_\alpha}\binom{n}{N_\beta}$. Water in cc-pVDZ (24 orbitals, 5 + 5 electrons) already needs about $1.8 \times 10^9$ determinants. FCI is used to benchmark other methods on very small systems.
 
 **Selected CI** methods (CIPSI, heat-bath CI, adaptive sampling CI) iteratively add only determinants with large estimated contributions and then correct perturbatively, reaching near-FCI accuracy for active spaces far beyond conventional FCI. **FCI quantum Monte Carlo** (FCIQMC) samples the CI vector stochastically for the same purpose.
 
@@ -182,7 +185,7 @@ $$
 \hat{T} = \hat{T}_1 + \hat{T}_2 + \hat{T}_3 + \cdots
 $$
 
-where $\hat{T}_n$ generates all $n$-fold excitations weighted by unknown **amplitudes**. Expanding the exponential produces products such as $\tfrac{1}{2}\hat{T}_2^2$ — simultaneous, independent pair excitations on different parts of the system — even when $\hat{T}$ is truncated. These terms make truncated CC **size-consistent and size-extensive**, which is exactly what CISD lacks.
+where $\hat{T}_n$ generates all $n$-fold excitations weighted by unknown **amplitudes**. Expanding the exponential produces products such as $\tfrac{1}{2}\hat{T}_2^2$ (simultaneous, independent pair excitations on different parts of the system) even when $\hat{T}$ is truncated. These terms make truncated CC **size-consistent and size-extensive**, which is exactly what CISD lacks.
 
 Truncating at doubles gives **CCSD**, which scales as $O(N^6)$. The amplitudes are found by projecting the similarity-transformed Schrödinger equation onto excited determinants, giving coupled nonlinear equations solved iteratively:
 
@@ -193,9 +196,59 @@ $$
 
 with an analogous condition for single excitations. Because $e^{-\hat{T}}\hat{H}e^{\hat{T}}$ is not Hermitian, the CC energy is not variational.
 
-**CCSD(T)** adds a non-iterative, perturbative estimate of connected triple excitations at $O(N^7)$ cost. For single-reference molecules near equilibrium it is called the **"gold standard"** of quantum chemistry: at the complete-basis-set limit it typically reaches **chemical accuracy**, errors below 1 kcal/mol ($\approx 4.2$ kJ/mol $\approx 1.6$ mEh), for reaction energies and barrier heights. Higher levels — CCSDT, CCSDT(Q), CCSDTQ — are used in high-accuracy composite schemes (HEAT, W4) that target sub-kJ/mol accuracy for small molecules.
+**CCSD(T)** adds a non-iterative, perturbative estimate of connected triple excitations at $O(N^7)$ cost. For single-reference molecules near equilibrium it is called the **"gold standard"** of quantum chemistry: at the complete-basis-set limit it typically reaches **chemical accuracy**, errors below 1 kcal/mol ($\approx 4.2$ kJ/mol $\approx 1.6$ mEh), for reaction energies and barrier heights. Higher levels (CCSDT, CCSDT(Q), CCSDTQ) are used in high-accuracy composite schemes (HEAT, W4) that target sub-kJ/mol accuracy for small molecules.
 
-CCSD(T) fails when the reference is poor. For stretched bonds, biradicals, and many transition-metal compounds several determinants carry large weights; the perturbative triples then overshoot, and potential-energy curves can turn over unphysically. Two quick diagnostics from a CCSD calculation are the $T_1$ diagnostic, $T_1 = \lVert \mathbf{t}_1 \rVert / \sqrt{N_{\mathrm{el}}}$ (values above about 0.02 for closed-shell organic molecules warn of multireference character), and unusually large $\hat{T}_2$ amplitudes.
+CCSD(T) fails when the reference is poor. For stretched bonds, biradicals, and many transition-metal compounds several determinants carry large weights, and the perturbative triples then overshoot. Pulling a nitrogen molecule apart shows how badly:
+
+<figure class="fig">
+<svg viewBox="0 0 720 412" role="img" aria-label="Energy of the nitrogen molecule against bond length for four methods">
+  <path class="grid" d="M60 354.0H700"/><text class="t2" x="52" y="358.0" text-anchor="end">−10</text>
+  <path class="grid" d="M60 287.3H700"/><text class="t2" x="52" y="291.3" text-anchor="end">−5</text>
+  <path class="grid" d="M60 220.7H700"/><text class="t2" x="52" y="224.7" text-anchor="end">0</text>
+  <path class="grid" d="M60 154.0H700"/><text class="t2" x="52" y="158.0" text-anchor="end">5</text>
+  <path class="grid" d="M60 87.3H700"/><text class="t2" x="52" y="91.3" text-anchor="end">10</text>
+  <path class="grid" d="M118.2 34V354"/><text class="t2" x="118.2" y="372" text-anchor="middle">1</text>
+  <path class="grid" d="M263.6 34V354"/><text class="t2" x="263.6" y="372" text-anchor="middle">1.5</text>
+  <path class="grid" d="M409.1 34V354"/><text class="t2" x="409.1" y="372" text-anchor="middle">2</text>
+  <path class="grid" d="M554.5 34V354"/><text class="t2" x="554.5" y="372" text-anchor="middle">2.5</text>
+  <path class="grid" d="M700.0 34V354"/><text class="t2" x="700.0" y="372" text-anchor="middle">3</text>
+  <path class="axis" d="M60 34V354H700"/>
+  <text class="t2" x="380" y="392" text-anchor="middle">N–N distance (ångström)</text>
+  <text class="t2" x="20" y="20">energy relative to two N atoms (eV)</text>
+  <path class="axis" d="M60.0 84.6L74.5 171.8L89.1 231.7L103.6 271.4L118.2 296.4L132.7 310.5L147.3 316.9L161.8 317.9L176.4 315.0L205.5 303.0L234.5 287.4L263.6 272.1L292.7 258.5L321.8 247.4L350.9 238.8L380.0 232.7L409.1 228.5L467.3 224.1L525.5 222.4L583.6 221.6L641.8 221.2L700.0 221.0"/>
+  <path class="s2" d="M74.5 107.1L89.1 163.1L103.6 198.9L118.2 219.7L132.7 229.5L147.3 231.4L161.8 227.6L176.4 219.9L205.5 197.3L234.5 170.5L263.6 143.1L292.7 116.7L321.8 92.1L350.9 69.3L380.0 48.3"/>
+  <path class="s3" d="M60.0 78.0L74.5 165.1L89.1 225.0L103.6 264.6L118.2 289.4L132.7 303.5L147.3 309.8L161.8 310.7L176.4 307.7L205.5 295.5L234.5 279.9L263.6 264.4L292.7 250.8L321.8 239.7L350.9 231.1L380.0 225.0L409.1 221.0L467.3 216.9L525.5 215.4L583.6 214.8L641.8 214.5L700.0 214.4"/>
+  <path class="s1" d="M60.0 84.3L74.5 171.5L89.1 231.3L103.6 271.0L118.2 295.9L132.7 310.0L147.3 316.3L161.8 317.1L176.4 314.1L205.5 301.7L234.5 285.8L263.6 270.2L292.7 256.8L321.8 247.4L350.9 244.0L380.0 250.3L409.1 268.7L467.3 317.7L525.5 353.8"/>
+  <circle class="head" cx="60.0" cy="84.6" r="3.2"/>
+  <circle class="head" cx="74.5" cy="171.8" r="3.2"/>
+  <circle class="head" cx="89.1" cy="231.7" r="3.2"/>
+  <circle class="head" cx="103.6" cy="271.4" r="3.2"/>
+  <circle class="head" cx="118.2" cy="296.4" r="3.2"/>
+  <circle class="head" cx="132.7" cy="310.5" r="3.2"/>
+  <circle class="head" cx="147.3" cy="316.9" r="3.2"/>
+  <circle class="head" cx="161.8" cy="317.9" r="3.2"/>
+  <circle class="head" cx="176.4" cy="315.0" r="3.2"/>
+  <circle class="head" cx="205.5" cy="303.0" r="3.2"/>
+  <circle class="head" cx="234.5" cy="287.4" r="3.2"/>
+  <circle class="head" cx="263.6" cy="272.1" r="3.2"/>
+  <circle class="head" cx="292.7" cy="258.5" r="3.2"/>
+  <circle class="head" cx="321.8" cy="247.4" r="3.2"/>
+  <circle class="head" cx="350.9" cy="238.8" r="3.2"/>
+  <circle class="head" cx="380.0" cy="232.7" r="3.2"/>
+  <circle class="head" cx="409.1" cy="228.5" r="3.2"/>
+  <circle class="head" cx="467.3" cy="224.1" r="3.2"/>
+  <circle class="head" cx="525.5" cy="222.4" r="3.2"/>
+  <circle class="head" cx="583.6" cy="221.6" r="3.2"/>
+  <circle class="head" cx="641.8" cy="221.2" r="3.2"/>
+  <circle class="head" cx="700.0" cy="221.0" r="3.2"/>
+  <text class="th" x="310.5" y="112.0" text-anchor="start">Hartree–Fock</text>
+  <text class="th" x="477.3" y="322.0" text-anchor="start">CCSD(T)</text>
+  <text class="th" x="554.5" y="242.7" text-anchor="middle">full CI (exact in this basis)</text>
+  <text class="th" x="380.0" y="208.7" text-anchor="end">CASSCF(6,6) + NEVPT2</text>
+</svg>
+<figcaption>Breaking the triple bond of N₂ in the 6-31G basis (1s electrons frozen), computed with PySCF against full CI (black). At equilibrium, 1.1 Å, CCSD(T) is within 0.05 eV of exact and restricted Hartree–Fock already misses 6 eV. Past 1.7 Å the single determinant is the wrong starting point: Hartree–Fock dissociates 23 eV too high, and the perturbative triples send CCSD(T) far below the exact energy. NEVPT2 on a six-electron, six-orbital active space stays 0.5 to 0.6 eV above full CI at every distance, so the shape of its curve is right.</figcaption>
+</figure>
+ The program reports a normal, converged result all the way down that false slope, so check for the problem yourself. Two quick diagnostics from a CCSD calculation are the $T_1$ diagnostic, $T_1 = \lVert \mathbf{t}_1 \rVert / \sqrt{N_{\mathrm{el}}}$ (values above about 0.02 for closed-shell organic molecules warn of multireference character), and unusually large $\hat{T}_2$ amplitudes.
 
 ```python
 import numpy as np
@@ -214,20 +267,20 @@ For water near equilibrium the ladder behaves as expected. In the 6-31G basis, w
 
 | Method (water) | $E_{\mathrm{corr}}$, cc-pVDZ (Eh) | $E_{\mathrm{corr}}$, 6-31G (Eh) |
 |---|---|---|
-| MP2 | −0.2040 | — |
-| CCSD | −0.2133 | — |
+| MP2 | −0.2040 | −0.1289 |
+| CCSD | −0.2133 | −0.1354 |
 | CCSD(T) | −0.2164 | −0.1364 |
-| Full CI | not feasible (~$10^9$ determinants) | −0.1369 |
+| Full CI | not feasible ($1.8 \times 10^9$ determinants) | −0.1369 |
 
 The larger magnitude in cc-pVDZ is a basis-set effect: correlation energy grows as polarization functions are added, and even cc-pVDZ is far from the basis-set limit.
 
 ## Multireference methods
 
-When static correlation matters, the reference itself must contain several determinants. The standard approach is the **complete active space self-consistent field (CASSCF)** method: choose an active space of $n$ electrons in $m$ orbitals — written CAS($n$e, $m$o) — perform FCI within it, and simultaneously optimize the orbitals. CASSCF captures static correlation but little dynamic correlation, so it is followed by a perturbative correction:
+When static correlation matters, the reference itself must contain several determinants. The standard approach is the **complete active space self-consistent field (CASSCF)** method: choose an active space of $n$ electrons in $m$ orbitals, written CAS($n$e, $m$o), perform FCI within it, and simultaneously optimize the orbitals. CASSCF captures static correlation but little dynamic correlation, so it is followed by a perturbative correction:
 
-- **CASPT2** — second-order perturbation theory on the CASSCF reference; widely used for photochemistry. Intruder-state problems are handled with level shifts.
-- **NEVPT2** — uses a partially bielectronic zeroth-order Hamiltonian that avoids intruder states and is strictly size-consistent.
-- **MRCI+Q** — multireference CI with a Davidson correction; very accurate but expensive.
+- **CASPT2**: second-order perturbation theory on the CASSCF reference; widely used for photochemistry. Intruder-state problems are handled with level shifts.
+- **NEVPT2** uses a partially bielectronic zeroth-order Hamiltonian that avoids intruder states and is strictly size-consistent.
+- **MRCI+Q**: multireference CI with a Davidson correction; very accurate but expensive.
 
 The main limitation is the exponential cost of the active space: conventional CASSCF tops out around 18 electrons in 18 orbitals. The **density matrix renormalization group (DMRG)**, which represents the active-space wavefunction as a matrix product state, and **selected CI** extend this to active spaces of 50–100 orbitals, enough for multinuclear transition-metal clusters such as those in nitrogenase and photosystem II. Choosing the active space remains a matter of chemical judgment, although automated schemes based on orbital entanglement or natural-orbital occupations (AVAS, autoCAS) now assist.
 
@@ -326,7 +379,51 @@ $$
 E_{\mathrm{corr}}^{\mathrm{CBS}} \approx \frac{X^3 E_{\mathrm{corr}}^{(X)} - (X-1)^3 E_{\mathrm{corr}}^{(X-1)}}{X^3 - (X-1)^3}
 $$
 
-usually from triple- and quadruple-zeta results. The HF energy converges much faster and is extrapolated separately or taken from the largest basis. **Explicitly correlated F12 methods** add terms depending directly on $r_{12}$ to the wavefunction; CCSD(T)-F12 in a triple-zeta basis typically matches conventional CCSD(T) in a basis two cardinal numbers larger. Anions, Rydberg states, and weak interactions need **diffuse (augmented) functions**, and core-correlation effects need core-valence sets (cc-pCV$X$Z).
+usually from triple- and quadruple-zeta results.
+
+<figure class="fig">
+<svg viewBox="0 0 720 376" role="img" aria-label="Correlation energy of water against inverse cube of the basis cardinal number for MP2, CCSD and CCSD(T)">
+  <path class="grid" d="M60 324.0H540"/><text class="t2" x="52" y="328.0" text-anchor="end">−320</text>
+  <path class="grid" d="M60 234.8H540"/><text class="t2" x="52" y="238.8" text-anchor="end">−280</text>
+  <path class="grid" d="M60 145.5H540"/><text class="t2" x="52" y="149.5" text-anchor="end">−240</text>
+  <path class="grid" d="M60 56.3H540"/><text class="t2" x="52" y="60.3" text-anchor="end">−200</text>
+  <path class="grid" d="M60.0 34V324"/><text class="t2" x="60.0" y="342" text-anchor="middle">0</text>
+  <path class="grid" d="M89.5 34V324"/><text class="t2" x="89.5" y="342" text-anchor="middle">5</text>
+  <path class="grid" d="M117.7 34V324"/><text class="t2" x="117.7" y="342" text-anchor="middle">Q</text>
+  <path class="grid" d="M196.8 34V324"/><text class="t2" x="196.8" y="342" text-anchor="middle">T</text>
+  <path class="grid" d="M521.5 34V324"/><text class="t2" x="521.5" y="342" text-anchor="middle">D</text>
+  <path class="axis" d="M60 34V324H540"/>
+  <text class="t2" x="300" y="362" text-anchor="middle">basis cc-pVXZ (X = D, T, Q, 5), placed at 1 / X³</text>
+  <text class="t2" x="20" y="20">correlation energy (millihartree)</text>
+  <path class="s1" d="M521.5 60.0L196.8 193.5L117.7 241.1L89.5 260.5"/>
+  <path class="s1 dash" d="M89.5 260.5L60.0 280.9"/>
+  <circle class="f1" cx="521.5" cy="60.0" r="4"/>
+  <circle class="f1" cx="196.8" cy="193.5" r="4"/>
+  <circle class="f1" cx="117.7" cy="241.1" r="4"/>
+  <circle class="f1" cx="89.5" cy="260.5" r="4"/>
+  <rect class="f1" x="56.0" y="276.9" width="8" height="8"/>
+  <text class="th" x="531.5" y="58.0" text-anchor="start">MP2</text>
+  <path class="s2" d="M521.5 81.4L196.8 206.7L117.7 248.2L89.5 262.6"/>
+  <path class="s2 dash" d="M89.5 262.6L60.0 277.7"/>
+  <circle class="f2" cx="521.5" cy="81.4" r="4"/>
+  <circle class="f2" cx="196.8" cy="206.7" r="4"/>
+  <circle class="f2" cx="117.7" cy="248.2" r="4"/>
+  <circle class="f2" cx="89.5" cy="262.6" r="4"/>
+  <rect class="f2" x="56.0" y="273.7" width="8" height="8"/>
+  <text class="th" x="531.5" y="83.4" text-anchor="start">CCSD</text>
+  <path class="s3" d="M521.5 88.1L196.8 223.8L117.7 268.2L89.5 283.8"/>
+  <path class="s3 dash" d="M89.5 283.8L60.0 300.2"/>
+  <circle class="f3" cx="521.5" cy="88.1" r="4"/>
+  <circle class="f3" cx="196.8" cy="223.8" r="4"/>
+  <circle class="f3" cx="117.7" cy="268.2" r="4"/>
+  <circle class="f3" cx="89.5" cy="283.8" r="4"/>
+  <rect class="f3" x="56.0" y="296.2" width="8" height="8"/>
+  <text class="th" x="531.5" y="100.1" text-anchor="start">CCSD(T)</text>
+</svg>
+<figcaption>Valence correlation energy of water (1s frozen), computed with PySCF. Plotted against 1/X³ the points fall on nearly straight lines from the triple-zeta basis on, and the intercepts (squares, from the Q and 5 points) are the basis-set limits. Read it both ways: double zeta recovers 69% of the CCSD(T) limit, while the choice between CCSD and CCSD(T) moves the answer by only 3%. A better method in a small basis is wasted.</figcaption>
+</figure>
+
+ The HF energy converges much faster and is extrapolated separately or taken from the largest basis. **Explicitly correlated F12 methods** add terms depending directly on $r_{12}$ to the wavefunction; CCSD(T)-F12 in a triple-zeta basis typically matches conventional CCSD(T) in a basis two cardinal numbers larger. Anions, Rydberg states, and weak interactions need **diffuse (augmented) functions**, and core-correlation effects need core-valence sets (cc-pCV$X$Z).
 
 ### Local correlation
 
@@ -334,10 +431,10 @@ Dynamic correlation is short-ranged: two electrons in localized orbitals far apa
 
 ## Recent developments
 
-Several trends have changed practice in the last few years:
+As of December 2026:
 
-- **GPU acceleration.** Density fitting and integral screening map well onto GPUs. [GPU4PySCF](https://github.com/pyscf/gpu4pyscf) runs HF, DFT (including analytic gradients, Hessians, and TD-DFT) on NVIDIA GPUs, with MP2 and CCSD at an experimental stage; an existing PySCF object is moved to the GPU with `.to_gpu()`. GPU-native codes such as TeraChem and QUICK, and GPU ports of coupled cluster in several packages, bring hybrid DFT on thousand-atom systems into the range of minutes to hours.
-- **Machine-learned density functionals.** Functionals trained on large sets of high-level reference energies are beginning to close the gap to wavefunction accuracy. Microsoft Research's **Skala** functional (announced June 2025), trained on about 150,000 coupled-cluster-quality reaction energies, reaches near-chemical accuracy on the W4-17 atomization-energy benchmark at a cost comparable to meta-GGA functionals for large systems.
+- **GPU acceleration.** Density fitting and integral screening map well onto GPUs. [GPU4PySCF](https://github.com/pyscf/gpu4pyscf) runs molecular and periodic HF and DFT, their analytic derivatives, and excited states on NVIDIA GPUs, and can be built from source for AMD and Intel GPUs. MP2 and CCSD are marked experimental. An existing PySCF object moves to the GPU with `.to_gpu()`. GPU-native codes such as TeraChem and QUICK, and GPU ports of coupled cluster in several packages, bring hybrid DFT on thousand-atom systems into the range of minutes to hours.
+- **Machine-learned density functionals.** Functionals trained on large sets of high-level reference energies are beginning to close the gap to wavefunction accuracy. Microsoft Research's **Skala** functional (announced June 2025), trained on about 150,000 coupled-cluster-quality reaction energies, reached near-chemical accuracy on the W4-17 atomization-energy benchmark at about the cost of a meta-GGA. Skala 1.1 (2026) is trained on 2.5 times more data and reports a weighted mean error of 2.8 kcal/mol over the 55 benchmark sets of GMTKN55. It runs in PySCF and CP2K.
 - **Neural-network wavefunctions.** Variational Monte Carlo with neural-network ansätze (FermiNet, PauliNet, Psiformer) achieves accuracy competitive with CCSD(T) for small molecules and handles bond breaking without an active space, at high GPU cost.
 - **Large reference datasets.** High-level and large-scale DFT datasets, such as Meta's OMol25 (over 100 million DFT calculations at the $\omega$B97M-V/def2-TZVPD level), are used to train machine-learned interatomic potentials that reproduce DFT accuracy at a small fraction of the cost; see [Machine Learning for Physics](ml-for-physics.html#neural-network-interatomic-potentials).
 - **Quantum computing.** Quantum phase estimation and variational eigensolvers target strongly correlated active spaces, but resource estimates for chemically relevant problems (such as the FeMo cofactor) still call for fault-tolerant hardware. Current demonstrations run on small active spaces that classical methods solve exactly; see [Quantum Algorithms Research](../../advanced/quantum-algorithms-research/).
@@ -361,9 +458,9 @@ Molecular codes use **Gaussian-type orbitals (GTOs)**, which make integrals anal
 
 ## See also
 
-- [Quantum Computational Methods](quantum-methods.html) — DFT, the Kohn-Sham SCF, and real-time wavefunction propagation.
-- [Monte Carlo &amp; Molecular Dynamics](monte-carlo-and-md.html) — variational and diffusion quantum Monte Carlo, an independent route to correlation energies.
-- [Parallel &amp; High-Performance Computing](hpc-and-ml.html) — the parallel linear algebra and GPU techniques behind large electronic-structure calculations.
-- [Machine Learning for Physics](ml-for-physics.html) — neural-network potentials trained on electronic-structure data.
-- [Quantum Mechanics](../quantum-mechanics/) — the variational principle, perturbation theory, and the many-body Schrödinger equation.
-- [Condensed Matter Physics](../condensed-matter/) — electronic structure and correlation in periodic solids.
+- [Quantum Computational Methods](quantum-methods.html): DFT, the Kohn-Sham SCF, and real-time wavefunction propagation.
+- [Monte Carlo &amp; Molecular Dynamics](monte-carlo-and-md.html): variational and diffusion quantum Monte Carlo, an independent route to correlation energies.
+- [Parallel &amp; High-Performance Computing](hpc-and-ml.html): the parallel linear algebra and GPU techniques behind large electronic-structure calculations.
+- [Machine Learning for Physics](ml-for-physics.html): neural-network potentials trained on electronic-structure data.
+- [Quantum Mechanics](../quantum-mechanics/): the variational principle, perturbation theory, and the many-body Schrödinger equation.
+- [Condensed Matter Physics](../condensed-matter/): electronic structure and correlation in periodic solids.

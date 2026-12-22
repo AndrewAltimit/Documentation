@@ -1,18 +1,15 @@
 ---
 layout: docs
 title: "Classical Mechanics: Newtonian Mechanics & Conservation Laws"
-description: "Newton's laws, inertial and non-inertial frames, kinematics, work and energy, momentum and collisions, angular momentum, fixed-axis rotation, gravitation, and the Kepler problem."
+description: "Forces, energy, momentum and angular momentum, and how together they solve projectiles, collisions, rockets and orbits."
 permalink: /docs/physics/classical-mechanics/newtonian.html
 ---
 
-**Newtonian mechanics** describes motion in terms of forces acting on bodies in three-dimensional space with an absolute time. It covers everyday speeds and scales, from projectiles to planetary orbits, and is the starting point for the analytical formulations of [Lagrange and Hamilton](lagrangian-hamiltonian.html). This page covers Newton's laws and reference frames, kinematics, work and energy, the three conservation laws, fixed-axis rotation, and universal gravitation with the Kepler problem. Oscillations are introduced briefly and developed in [Oscillations &amp; Waves](waves.html); three-dimensional rotation is in [Rigid Body Dynamics](rigid-body-dynamics.html).
-
-<p class="referenceBoxes type3"><img src="https://andrewaltimit.github.io/Documentation/images/file-pdf-fill.svg" class="icon"><a href="https://www.gutenberg.org/files/33229/33229-pdf.pdf"> Paper: <b><i>Philosophiæ Naturalis Principia Mathematica</i></b> - Isaac Newton</a></p>
-<p class="referenceBoxes type3"><img src="https://andrewaltimit.github.io/Documentation/images/file-text-fill.svg" class="icon"><a href="https://en.wikipedia.org/wiki/Newton%27s_laws_of_motion"> Article: <b><i>Newton's Laws of Motion - Wikipedia</i></b></a></p>
+**Newtonian mechanics** says that forces change momentum, and that everything else follows by integration. In practice the integration is often avoidable. Energy, momentum and angular momentum stay fixed in well-defined circumstances, and knowing which one is fixed usually answers the question. This page sets out the laws, then the conservation laws, and ends with the problem that needs all of them: the orbit of two bodies under gravity.
 
 ## Newton's Laws of Motion
 
-Newton published the three laws in the *Principia* (1687). In modern notation, with $\vec{p} = m\vec{v}$ the linear momentum:
+Newton published the three laws in the [*Principia*](https://www.gutenberg.org/ebooks/28233) (1687). In modern notation, with $\vec{p} = m\vec{v}$ the linear momentum:
 
 | Law | Statement | Equation |
 |-----|-----------|----------|
@@ -41,7 +38,43 @@ $$
 | $-m\,\vec{\omega}\times(\vec{\omega}\times\vec{r})$ | Centrifugal force | Earth's equatorial bulge; apparent gravity is smaller at the equator |
 | $-m\,\dot{\vec{\omega}}\times\vec{r}$ | Euler force | Felt on a merry-go-round that is speeding up |
 
-These are not interactions; they are consequences of describing motion in an accelerating frame. On Earth the Coriolis term is small for everyday motion but controls large-scale weather. A Foucault pendulum's plane of swing rotates at $\Omega\sin\lambda$, where $\Omega$ is Earth's rotation rate and $\lambda$ the latitude: once per sidereal day at the poles, not at all at the equator.
+These are not interactions. They have no source and no reaction partner, and they vanish when the same motion is described from an inertial frame.
+
+<figure class="fig">
+<svg viewBox="0 0 720 310" role="img" aria-label="A puck crossing a rotating disc moves in a straight line seen from the ground and along a curve seen from the disc">
+  <circle class="box" cx="180" cy="170" r="120"/>
+  <text x="180" y="28" class="th" text-anchor="middle">Seen from the ground</text>
+  <path class="s1" d="M60 170L300 170"/>
+  <circle class="f1" cx="60" cy="170" r="5"/>
+  <circle class="f1" cx="120" cy="170" r="5"/>
+  <circle class="f1" cx="180" cy="170" r="5"/>
+  <circle class="f1" cx="240" cy="170" r="5"/>
+  <circle class="f1" cx="300" cy="170" r="5"/>
+  <circle class="head" cx="180" cy="170" r="2.5"/>
+  <path class="edge" d="M305.9 215.9L308.5 208.1L310.6 200L312.2 191.9L313.3 183.6L313.9 175.3L314 167L313.8 162.8L313.1 154.6L311.9 146.3L311.1 142.2L309.1 134.2L306.6 126.2L305.2 122.3L302 114.6L298.4 107.2L294.2 100"/>
+  <path class="head" d="M288.2 92L301.2 103L289.2 104Z"/>
+  <text x="322" y="174" class="ti">Ω</text>
+  <text x="128" y="158" class="t2" text-anchor="middle">straight, no force</text>
+  <circle class="box" cx="540" cy="170" r="120"/>
+  <text x="540" y="28" class="th" text-anchor="middle">Seen by someone riding the disc</text>
+  <path class="s1" d="M420 170L427.4 163.2L435.2 157.4L443.2 152.4L451.4 148.3L459.8 145.2L468.1 142.9L476.4 141.6L484.7 141.2L492.7 141.6L500.4 142.9L507.8 145L512.5 146.8L517 149L523.3 152.8L529 157.3L534.2 162.4L537.2 166.1L540 170L542.4 174.1L544.5 178.5L547 185.3L548.7 192.4L549.5 199.7L549.6 204.7L549.3 209.7L548.2 217.3L546.1 224.9L543.2 232.3L539.4 239.6L534.7 246.6L529.2 253.3L522.8 259.6L515.7 265.4L507.9 270.6L499.3 275.2L490.1 279.1"/>
+  <circle class="f1" cx="420" cy="170" r="5"/>
+  <circle class="f1" cx="487.3" cy="141.2" r="5"/>
+  <circle class="f1" cx="540" cy="170" r="5"/>
+  <circle class="f1" cx="544.2" cy="229.8" r="5"/>
+  <circle class="f1" cx="490.1" cy="279.1" r="5"/>
+  <circle class="head" cx="540" cy="170" r="2.5"/>
+  <path class="edge" d="M544.2 229.8L528.9 266.8"/>
+  <path class="head" d="M525.9 274.2L533 267.2L525.8 264.2Z"/>
+  <path class="s2" d="M544.2 229.8L509.1 215.3"/>
+  <path class="f2" d="M501.7 212.2L508.8 219.4L511.7 212.2Z"/>
+  <text x="495.7" y="215.2" class="t2" text-anchor="end">Coriolis</text>
+  <text x="517.9" y="276.2" class="ti" text-anchor="end">v</text>
+</svg>
+<figcaption>A frictionless puck crosses a disc that turns one radian while the puck covers one radius. Dots mark equal times. Nothing pushes the puck. To explain the curve, the rider must add two fictitious forces: the centrifugal force outward and the Coriolis force at right angles to the measured velocity.</figcaption>
+</figure>
+
+**How big is it on Earth?** With $\Omega = 7.29\times10^{-5}\ \text{rad/s}$, a train at $50\ \text{m/s}$ at latitude $45^\circ$ feels a sideways acceleration of $2\Omega v\sin\lambda \approx 5\times10^{-3}\ \text{m/s}^2$, about $g/1900$. That is negligible for the train. Air moving for days instead of minutes has time to respond, so the same term steers cyclones. A Foucault pendulum accumulates the effect: its plane of swing turns at $\Omega\sin\lambda$, once per sidereal day at the poles, once in about 32 hours in Paris, and not at all at the equator.
 
 ## Kinematics
 
@@ -63,8 +96,6 @@ Integrating $\vec{a} = \text{const}$ gives the standard results (written here in
 | $x = x_0 + \tfrac{1}{2}(v_0 + v)\,t$ | $a$ |
 
 ### Projectile Motion
-
-<p class="referenceBoxes type3"><img src="https://andrewaltimit.github.io/Documentation/images/file-text-fill.svg" class="icon"><a href="https://phet.colorado.edu/en/simulations/projectile-motion"> Interactive: <b><i>Projectile Motion Simulator</i></b> - PhET</a></p>
 
 Without air resistance, a projectile launched at speed $v_0$ and angle $\theta$ above the horizontal moves uniformly in $x$ and with constant acceleration $-g$ in $y$:
 
@@ -89,7 +120,45 @@ Real projectiles experience drag opposing their velocity. Two limiting forms app
 | Linear (Stokes), $Re \lesssim 1$ | $\vec{F} = -b\vec{v}$, with $b = 6\pi\eta R$ for a sphere | $v_t = mg/b$ | Dust, droplets, microorganisms |
 | Quadratic, $10^3 \lesssim Re \lesssim 10^5$ | $\vec{F} = -\tfrac{1}{2}\rho C_d A\,v\,\vec{v}$ | $v_t = \sqrt{2mg/(\rho C_d A)}$ | Balls, skydivers, vehicles |
 
-Linear drag gives exponential approach to terminal velocity and an analytic trajectory. Quadratic drag couples the $x$ and $y$ motion and generally requires numerical integration. With drag, the optimal launch angle is below $45^\circ$. See [Fluid Mechanics](../fluid-mechanics.html) for the origin of drag.
+Linear drag gives an exponential approach to terminal velocity and an analytic trajectory. Quadratic drag couples the $x$ and $y$ motion and generally requires numerical integration. [Fluid Mechanics](../fluid-mechanics.html) explains where drag comes from.
+
+<figure class="fig">
+<svg viewBox="0 0 720 360" role="img" aria-label="Computed trajectories of a baseball at 45 metres per second with quadratic drag at three launch angles, compared with the vacuum parabola">
+  <path class="grid" d="M52 34L52 308"/>
+  <text x="52" y="326" class="t2" text-anchor="middle">0</text>
+  <path class="grid" d="M200.8 34L200.8 308"/>
+  <text x="200.8" y="326" class="t2" text-anchor="middle">50</text>
+  <path class="grid" d="M349.7 34L349.7 308"/>
+  <text x="349.7" y="326" class="t2" text-anchor="middle">100</text>
+  <path class="grid" d="M498.5 34L498.5 308"/>
+  <text x="498.5" y="326" class="t2" text-anchor="middle">150</text>
+  <path class="grid" d="M647.3 34L647.3 308"/>
+  <text x="647.3" y="326" class="t2" text-anchor="middle">200</text>
+  <path class="grid" d="M52 308L692 308"/>
+  <text x="45" y="312" class="t2" text-anchor="end">0</text>
+  <path class="grid" d="M52 248.4L692 248.4"/>
+  <text x="45" y="252.4" class="t2" text-anchor="end">20</text>
+  <path class="grid" d="M52 188.9L692 188.9"/>
+  <text x="45" y="192.9" class="t2" text-anchor="end">40</text>
+  <path class="grid" d="M52 129.3L692 129.3"/>
+  <text x="45" y="133.3" class="t2" text-anchor="end">60</text>
+  <path class="grid" d="M52 69.7L692 69.7"/>
+  <text x="45" y="73.7" class="t2" text-anchor="end">80</text>
+  <path class="axis" d="M52 308L692 308"/>
+  <path class="axis" d="M52 34L52 308"/>
+  <text x="372" y="345" class="t2" text-anchor="middle">distance (m)</text>
+  <text x="48" y="25" class="t2">height (m)</text>
+  <path class="edge dash" d="M52 308L70.6 289.9L89.2 273L107.9 257.2L126.5 242.5L145.1 229L163.7 216.5L182.3 205.3L201 195.1L219.6 186.1L238.2 178.2L256.8 171.4L269.2 167.5L275.4 165.7L287.9 162.6L294.1 161.2L306.5 158.8L312.7 157.8L325.1 156.2L331.3 155.6L343.7 154.7L356.1 154.3L368.5 154.4L374.7 154.7L381 155.1L393.4 156.2L399.6 157L412 158.8L424.4 161.2L430.6 162.6L443 165.7L449.2 167.5L467.9 173.5L486.5 180.7L498.9 186.1L511.3 192L529.9 201.7L548.5 212.7L567.2 224.7L585.8 237.9L604.4 252.2L623 267.6L641.6 284.2L654.1 295.8L666.5 308"/>
+  <text x="498.5" y="165">45°, vacuum</text>
+  <path class="s2" d="M52 308L62.6 290L72.7 273.5L82.5 258.4L93.8 242L102.8 229.6L113.4 216.2L123.5 204.3L133.4 193.9L142.9 184.9L152.3 177.1L161.4 170.7L170.3 165.5L174.6 163.3L179 161.4L183.3 159.9L187.5 158.6L191.7 157.6L195.9 156.8L200.1 156.4L204.2 156.2L208.2 156.4L212.3 156.7L216.3 157.4L221.6 158.7L225.5 160L229.4 161.5L233.3 163.3L238.3 166.1L245.9 171.1L249.6 174L254.5 178.3L261.7 185.4L269.9 195L276.7 204.1L284.5 215.9L292.1 228.7L299.4 242.7L306.5 257.6L313.4 273.6L320 290.4L326.3 308"/>
+  <text x="204.2" y="148.2" text-anchor="middle">60° with drag</text>
+  <path class="s1" d="M52 308L64.4 297.8L78.9 286.5L90.5 277.9L104 268.5L114.9 261.4L127.6 253.6L139.9 246.8L151.9 240.7L163.6 235.5L175 231L186 227.3L196.9 224.2L207.5 221.9L217.8 220.3L227.9 219.3L237.9 219L247.6 219.3L257.1 220.3L266.5 221.9L277.1 224.5L286.1 227.3L296.3 231.4L304.9 235.5L314.7 241L322.9 246.3L332.3 253.1L341.5 260.6L350.4 268.9L359.1 277.7L367.6 287.2L375.8 297.3L383.9 308"/>
+  <text x="237.9" y="211" text-anchor="middle">40°</text>
+  <path class="s3" d="M52 308L71 301.4L90.9 295.3L108.4 290.7L126.8 286.5L144.4 283.4L161.5 281.2L178 279.8L186 279.5L195.2 279.3L210.5 279.8L218.1 280.3L226.7 281.1L242.2 283.4L257.3 286.5L272 290.6L286.1 295.4L299.9 301L307.1 304.4L314.2 308"/>
+  <text x="195.2" y="271.3" text-anchor="middle">20°</text>
+</svg>
+<figcaption>A baseball launched at 45 m/s. Quadratic drag (<i>C<sub>d</sub></i> = 0.35, terminal speed 40 m/s) cuts the range from 206 m to about 111 m, moves the best angle down to about 40°, and makes the descent steeper than the climb.</figcaption>
+</figure>
 
 ## Work and Energy
 
@@ -126,12 +195,9 @@ A force is **conservative** if the work it does between two points is independen
 
 Friction and drag are non-conservative: the work they do depends on the path and is converted into heat.
 
-For one-dimensional motion in a potential $U(x)$, energy conservation alone determines where motion is possible. The particle moves only where $U(x) \le E$; points where $U(x) = E$ are **turning points**. Minima of $U$ are stable equilibria and maxima are unstable. This energy-diagram method is used for the Kepler problem [below](#the-effective-potential).
+For one-dimensional motion in a potential $U(x)$, energy conservation alone determines where motion is possible. The particle moves only where $U(x) \le E$; points where $U(x) = E$ are **turning points**. Minima of $U$ are stable equilibria and maxima are unstable. This energy diagram turns a differential equation into a picture, and it returns for the Kepler problem [below](#the-effective-potential).
 
 ## Conservation Laws
-
-<p class="referenceBoxes type3"><img src="https://andrewaltimit.github.io/Documentation/images/file-text-fill.svg" class="icon"><a href="https://www.feynmanlectures.caltech.edu/I_04.html"> Lecture: <b><i>Conservation of Energy - Feynman Lectures</i></b></a></p>
-<p class="referenceBoxes type3"><img src="https://andrewaltimit.github.io/Documentation/images/play-btn-fill.svg" class="icon"><a href="https://phet.colorado.edu/en/simulation/energy-skate-park"> Interactive: <b><i>Energy Skate Park Simulation</i></b> - PhET</a></p>
 
 Conservation laws give quantities that stay fixed throughout the motion, so they answer many questions without solving the equations of motion. Each corresponds to a symmetry of the laws of physics, a correspondence made precise by [Noether's theorem](lagrangian-hamiltonian.html#noethers-theorem).
 
@@ -161,8 +227,6 @@ $$
 
 The center of mass moves as if all the mass were concentrated there and all external forces acted on it. With no external force, $\vec{P}$ is conserved.
 
-<p class="referenceBoxes type3"><img src="https://andrewaltimit.github.io/Documentation/images/file-text-fill.svg" class="icon"><a href="https://www.physicsclassroom.com/class/momentum/Lesson-2/Momentum-Conservation-Principle"> Tutorial: <b><i>Momentum Conservation in Collisions</i></b></a></p>
-
 ### Collisions
 
 Momentum is conserved in every collision between isolated bodies; kinetic energy may or may not be. The **coefficient of restitution** $e = -(v_2' - v_1')/(v_2 - v_1)$ measures the ratio of separation to approach speed.
@@ -179,7 +243,9 @@ $$
 v_1' = \frac{(m_1 - m_2)\,v_1 + 2m_2 v_2}{m_1 + m_2}, \qquad v_2' = \frac{(m_2 - m_1)\,v_2 + 2m_1 v_1}{m_1 + m_2}.
 $$
 
-Equal masses exchange velocities. A light body bouncing off a heavy stationary one reverses its velocity. In the center-of-mass frame, an elastic collision only rotates the velocities, which is why collision analysis in particle physics is done in that frame.
+Equal masses exchange velocities. A light body bouncing off a heavy stationary one reverses its velocity. In the center-of-mass frame, an elastic collision only rotates the velocities, which is why particle physicists analyze collisions in that frame.
+
+**Example: what a moderator does.** A neutron ($m_1 = 1$) hits a nucleus of mass $A$ at rest, head on and elastically. The formula gives it a fraction $\left(\frac{A-1}{A+1}\right)^2$ of its original kinetic energy. For hydrogen ($A = 1$) that is zero, for carbon ($A = 12$) it is 72%, and for uranium ($A = 238$) it is 98%. Reactors therefore slow neutrons with light nuclei such as water or graphite. Heavy nuclei barely slow them at all.
 
 ### Rocket Propulsion
 
@@ -189,7 +255,12 @@ $$
 \Delta v = v_e \ln\frac{m_0}{m_f},
 $$
 
-where $m_0$ and $m_f$ are the initial and final masses. The logarithm is why reaching orbit (about $9.4\ \text{km/s}$ of $\Delta v$ including gravity and drag losses) with chemical exhaust speeds of $3$ to $4.5\ \text{km/s}$ requires most of the launch mass to be propellant, and why rockets are built in stages.
+where $m_0$ and $m_f$ are the initial and final masses. The logarithm is unforgiving.
+
+**Example: why rockets have stages.** Reaching low orbit takes about $9.4\ \text{km/s}$ of $\Delta v$, including losses to gravity and drag. Take $v_e = 3.5\ \text{km/s}$ and suppose tanks and engines make up 8% of each stage.
+
+- *One stage.* The mass ratio is $e^{9.4/3.5} = 14.7$, so propellant is 93.2% of the launch mass. The structure to hold it is $0.932\times\frac{0.08}{0.92} = 8.1\%$. The total is 101.3%, so it cannot be built.
+- *Two stages, $4.7\ \text{km/s}$ each.* The ratio per stage is 3.83: 73.9% propellant, 6.4% structure, and 19.7% left over. The second stage is what the first carries, so the payload is $0.197^2 = 3.9\%$ of launch mass.
 
 ### Angular Momentum
 
@@ -201,7 +272,7 @@ $$
 
 For a system of particles whose internal forces obey the strong third law, internal torques cancel and $d\vec{L}_{\text{total}}/dt = \vec{\tau}_{\text{ext}}$. A **central force**, directed along $\vec{r}$, exerts no torque about the force center, so $\vec{L}$ is conserved. The motion is therefore confined to a plane, and the radius vector sweeps equal areas in equal times (Kepler's second law), since $dA/dt = L/2m$.
 
-A figure skater pulling in her arms is the standard illustration: with no external torque about the spin axis, $L = I\omega$ is constant, so decreasing the moment of inertia $I$ increases the spin rate $\omega$. Her kinetic energy $L^2/2I$ increases; the extra energy comes from the work her muscles do pulling her arms inward.
+A figure skater pulling in her arms feels almost no external torque about the spin axis, so $L = I\omega$ is constant and decreasing $I$ raises $\omega$. Her kinetic energy $L^2/2I$ rises too. The extra energy comes from the work her muscles do pulling her arms inward.
 
 ## Rotation About a Fixed Axis
 
@@ -218,8 +289,6 @@ Rotation about a fixed axis follows the same mathematical pattern as one-dimensi
 | Momentum $p = mv$ | Angular momentum $L = I\omega$ | |
 | Kinetic energy $\tfrac{1}{2}mv^2$ | Rotational kinetic energy $\tfrac{1}{2}I\omega^2$ | |
 | Power $Fv$ | Power $\tau\omega$ | |
-
-<p class="referenceBoxes type3"><img src="https://andrewaltimit.github.io/Documentation/images/file-text-fill.svg" class="icon"><a href="https://hyperphysics.phy-astr.gsu.edu/hbase/mi.html"> Reference: <b><i>Moment of Inertia Tables</i></b> - HyperPhysics</a></p>
 
 Moments of inertia of common uniform bodies of mass $M$, about an axis through the center of mass:
 
@@ -239,15 +308,13 @@ The scalar relation $L = I\omega$ holds only for rotation about a fixed axis, or
 
 ### Universal Gravitation
 
-<p class="referenceBoxes type3"><img src="https://andrewaltimit.github.io/Documentation/images/file-pdf-fill.svg" class="icon"><a href="https://www.wilbourhall.org/pdfs/NewtonPrincipia.pdf"> Paper: <b><i>Principia - Book III: The System of the World</i></b></a></p>
-
 Newton's law of universal gravitation states that every pair of point masses attracts along the line joining them with a force
 
 $$
 \vec{F}_{12} = -\frac{Gm_1m_2}{r^2}\,\hat{r}_{12},
 $$
 
-where $\hat{r}_{12}$ points from body 2 to body 1. The CODATA 2022 recommended value of the gravitational constant is $G = 6.674\,30(15)\times10^{-11}\ \text{m}^3\,\text{kg}^{-1}\,\text{s}^{-2}$, a relative uncertainty of $2.2\times10^{-5}$. $G$ is the least precisely known of the fundamental constants, because gravity is extremely weak between laboratory masses and published measurements disagree by more than their stated uncertainties. In practice, orbital mechanics uses products such as Earth's $GM$, which are known far more precisely from spacecraft tracking.
+where $\hat{r}_{12}$ points from body 2 to body 1. The CODATA 2022 recommended value of the gravitational constant is $G = 6.674\,30(15)\times10^{-11}\ \text{m}^3\,\text{kg}^{-1}\,\text{s}^{-2}$, a relative uncertainty of $2.2\times10^{-5}$. $G$ is among the least precisely known fundamental constants. Gravity between laboratory masses is extremely weak, and careful measurements disagree by more than their stated uncertainties. In 2026 NIST published a [ten-year repeat](https://www.nist.gov/publications/redetermination-gravitational-constant-bipm-torsion-balance-nist) of an earlier BIPM experiment with the same torsion balance; the result came out about 0.03% lower than the original, and the discrepancy is unexplained. Orbital mechanics avoids the problem by using products such as Earth's $GM$, which spacecraft tracking gives to about two parts in $10^9$.
 
 **Shell theorem.** A spherically symmetric body attracts external masses as if all its mass were at its center, and a spherical shell exerts no net force on a mass inside it. This justifies treating planets and stars as point masses.
 
@@ -271,29 +338,39 @@ $$
 
 The second term is the **centrifugal barrier**. It dominates at small $r$ and prevents a body with nonzero angular momentum from reaching the center.
 
-<figure style="text-align:center;margin:1.5em 0">
-<svg viewBox="0 0 640 340" role="img" aria-label="Effective potential for the Kepler problem with energy levels for circular, elliptical, parabolic and hyperbolic orbits" style="max-width:640px;width:100%;height:auto" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13">
-<defs><marker id="arr-veff" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="currentColor"/></marker></defs>
-<line x1="60" y1="159.1" x2="610" y2="159.1" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr-veff)"/>
-<line x1="60" y1="300" x2="60" y2="20" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr-veff)"/>
-<text x="605" y="177.1" text-anchor="end" fill="currentColor">r</text>
-<text x="68" y="30" fill="currentColor">V_eff(r)</text>
-<path d="M127.5,37.5 L133.8,57.2 L140.1,72.6 L146.3,84.7 L152.6,94.4 L158.9,102.4 L165.1,108.9 L171.4,114.4 L177.7,119.0 L183.9,123.0 L190.2,126.4 L196.5,129.3 L202.7,131.9 L209.0,134.1 L215.3,136.1 L221.5,137.9 L227.8,139.4 L234.1,140.8 L240.3,142.1 L246.6,143.2 L252.8,144.2 L259.1,145.1 L265.4,146.0 L271.6,146.7 L277.9,147.4 L284.2,148.1 L290.4,148.7 L296.7,149.2 L303.0,149.7 L309.2,150.2 L315.5,150.6 L321.8,151.0 L328.0,151.4 L334.3,151.8 L340.6,152.1 L346.8,152.4 L353.1,152.7 L359.4,152.9 L365.6,153.2 L371.9,153.4 L378.2,153.6 L384.4,153.9 L390.7,154.1 L397.0,154.2 L403.2,154.4 L409.5,154.6 L415.8,154.7 L422.0,154.9 L428.3,155.0 L434.6,155.2 L440.8,155.3 L447.1,155.4 L453.4,155.5 L459.6,155.7 L465.9,155.8 L472.2,155.9 L478.4,156.0 L484.7,156.1 L490.9,156.1 L497.2,156.2 L503.5,156.3 L509.7,156.4 L516.0,156.5 L522.3,156.5 L528.5,156.6 L534.8,156.7 L541.1,156.7 L547.3,156.8 L553.6,156.9 L559.9,156.9 L566.1,157.0 L572.4,157.0 L578.7,157.1 L584.9,157.1 L591.2,157.2 L597.5,157.2 L603.7,157.3 L610.0,157.3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.6"/>
-<path d="M176.9,297.2 L184.2,289.1 L191.6,281.8 L198.9,275.3 L206.2,269.5 L213.6,264.2 L220.9,259.4 L228.3,255.1 L235.6,251.0 L242.9,247.4 L250.3,244.0 L257.6,240.8 L265.0,237.9 L272.3,235.2 L279.7,232.6 L287.0,230.2 L294.3,228.0 L301.7,225.9 L309.0,224.0 L316.4,222.1 L323.7,220.3 L331.0,218.7 L338.4,217.1 L345.7,215.6 L353.1,214.2 L360.4,212.9 L367.7,211.6 L375.1,210.4 L382.4,209.2 L389.8,208.1 L397.1,207.0 L404.4,206.0 L411.8,205.0 L419.1,204.1 L426.5,203.2 L433.8,202.3 L441.2,201.5 L448.5,200.7 L455.8,199.9 L463.2,199.2 L470.5,198.4 L477.9,197.8 L485.2,197.1 L492.5,196.4 L499.9,195.8 L507.2,195.2 L514.6,194.6 L521.9,194.1 L529.2,193.5 L536.6,193.0 L543.9,192.5 L551.3,192.0 L558.6,191.5 L566.0,191.0 L573.3,190.6 L580.6,190.1 L588.0,189.7 L595.3,189.3 L602.7,188.9 L610.0,188.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.6"/>
-<text x="163.1" y="88.7" fill="currentColor" opacity="0.8">centrifugal L²/2μr²</text>
-<text x="348.8" y="229.6" fill="currentColor" opacity="0.8">gravity −k/r</text>
-<path d="M88.9,52.7 L92.2,124.4 L95.4,172.7 L98.7,205.8 L102.0,228.8 L105.3,244.9 L108.5,256.2 L111.8,264.0 L115.1,269.3 L118.4,272.8 L121.7,275.0 L124.9,276.1 L128.2,276.5 L131.5,276.4 L134.8,275.8 L138.0,274.9 L141.3,273.7 L144.6,272.4 L147.9,271.0 L151.1,269.4 L154.4,267.8 L157.7,266.2 L161.0,264.6 L164.3,262.9 L167.5,261.3 L170.8,259.6 L174.1,258.0 L177.4,256.4 L180.6,254.8 L183.9,253.3 L187.2,251.7 L190.5,250.2 L193.8,248.8 L197.0,247.4 L200.3,246.0 L203.6,244.6 L206.9,243.3 L210.1,242.0 L213.4,240.8 L216.7,239.5 L220.0,238.3 L223.3,237.2 L226.5,236.0 L229.8,234.9 L233.1,233.9 L236.4,232.8 L239.6,231.8 L242.9,230.8 L246.2,229.8 L249.5,228.9 L252.8,227.9 L256.0,227.0 L259.3,226.1 L262.6,225.3 L265.9,224.4 L269.1,223.6 L272.4,222.8 L275.7,222.0 L279.0,221.3 L282.2,220.5 L285.5,219.8 L288.8,219.1 L292.1,218.4 L295.4,217.7 L298.6,217.0 L301.9,216.4 L305.2,215.7 L308.5,215.1 L311.7,214.5 L315.0,213.9 L318.3,213.3 L321.6,212.7 L324.9,212.2 L328.1,211.6 L331.4,211.1 L334.7,210.5 L338.0,210.0 L341.2,209.5 L344.5,209.0 L347.8,208.5 L351.1,208.0 L354.4,207.6 L357.6,207.1 L360.9,206.6 L364.2,206.2 L367.5,205.8 L370.7,205.3 L374.0,204.9 L377.3,204.5 L380.6,204.1 L383.9,203.7 L387.1,203.3 L390.4,202.9 L393.7,202.5 L397.0,202.1 L400.2,201.8 L403.5,201.4 L406.8,201.1 L410.1,200.7 L413.3,200.4 L416.6,200.0 L419.9,199.7 L423.2,199.4 L426.5,199.0 L429.7,198.7 L433.0,198.4 L436.3,198.1 L439.6,197.8 L442.8,197.5 L446.1,197.2 L449.4,196.9 L452.7,196.6 L456.0,196.4 L459.2,196.1 L462.5,195.8 L465.8,195.5 L469.1,195.3 L472.3,195.0 L475.6,194.8 L478.9,194.5 L482.2,194.3 L485.5,194.0 L488.7,193.8 L492.0,193.5 L495.3,193.3 L498.6,193.1 L501.8,192.8 L505.1,192.6 L508.4,192.4 L511.7,192.1 L515.0,191.9 L518.2,191.7 L521.5,191.5 L524.8,191.3 L528.1,191.1 L531.3,190.9 L534.6,190.7 L537.9,190.5 L541.2,190.3 L544.4,190.1 L547.7,189.9 L551.0,189.7 L554.3,189.5 L557.6,189.3 L560.8,189.1 L564.1,189.0 L567.4,188.8 L570.7,188.6 L573.9,188.4 L577.2,188.3 L580.5,188.1 L583.8,187.9 L587.1,187.8 L590.3,187.6 L593.6,187.4 L596.9,187.3 L600.2,187.1 L603.4,187.0 L606.7,186.8 L610.0,186.6" fill="none" stroke="#2f7fd8" stroke-width="3"/>
-<circle cx="128.8" cy="276.5" r="5" fill="#d9534f"/>
-<text x="138.8" y="294.5" fill="currentColor">circular (E = V_min)</text>
-<line x1="102.1" y1="229.6" x2="247.1" y2="229.6" stroke="#d9534f" stroke-width="2"/>
-<text x="253.1" y="233.6" fill="currentColor">ellipse (E &lt; 0): r bounces between turning points</text>
-<text x="98.1" y="245.6" text-anchor="end" fill="currentColor" font-size="11">r_min</text>
-<text x="247.1" y="245.6" text-anchor="middle" fill="currentColor" font-size="11">r_max</text>
-<line x1="90.9" y1="100.4" x2="596.2" y2="100.4" stroke="#d9534f" stroke-width="2" stroke-dasharray="8 3"/>
-<text x="300.6" y="93.4" fill="currentColor">hyperbola (E &gt; 0): one turning point, escapes</text>
-<text x="458.8" y="152.1" fill="currentColor">E = 0: parabola</text>
+<figure class="fig">
+<svg viewBox="0 0 720 390" role="img" aria-label="Effective potential for the Kepler problem with energy levels for circular, elliptical, parabolic and hyperbolic orbits">
+  <text x="56" y="352" class="t2" text-anchor="middle">0</text>
+  <text x="136" y="352" class="t2" text-anchor="middle">1</text>
+  <text x="216" y="352" class="t2" text-anchor="middle">2</text>
+  <text x="376" y="352" class="t2" text-anchor="middle">4</text>
+  <text x="536" y="352" class="t2" text-anchor="middle">6</text>
+  <text x="696" y="352" class="t2" text-anchor="middle">8</text>
+  <text x="49" y="305.9" class="t2" text-anchor="end">−0.5</text>
+  <text x="49" y="171.9" class="t2" text-anchor="end">0</text>
+  <text x="49" y="38" class="t2" text-anchor="end">0.5</text>
+  <path class="axis" d="M56 334L696 334"/>
+  <path class="axis" d="M56 34L56 334"/>
+  <text x="376" y="371" class="t2" text-anchor="middle">separation r  (units of L²/μk)</text>
+  <text x="52" y="25" class="t2">energy  (units of μk²/L²)</text>
+  <path class="grid" d="M56 167.9L696 167.9"/>
+  <path class="edge dash" d="M136.8 36.6L139.6 45.3L142.4 53.2L145.2 60.3L148 66.7L153.7 78.1L159.3 87.6L164.9 95.7L170.5 102.6L173.3 105.7L179 111.2L184.6 116.1L193 122.3L201.4 127.4L209.9 131.7L218.3 135.4L229.5 139.5L240.8 142.8L252 145.6L266.1 148.5L280.1 150.9L294.2 152.8L311 154.7L327.9 156.3L347.6 157.8L370 159.2L392.5 160.4L445.9 162.3L513.3 163.8L594.8 165L696 165.8"/>
+  <path class="edge dash" d="M185.6 333.3L190.7 327L198.4 318.4L206.1 310.7L213.8 303.7L221.5 297.4L231.8 289.8L239.5 284.7L249.7 278.5L260 273L270.2 268L280.5 263.4L293.3 258.2L306.1 253.6L319 249.4L331.8 245.6L344.6 242.2L360 238.4L375.4 235L390.8 231.9L408.7 228.7L426.7 225.7L444.6 223.1L465.2 220.3L485.7 217.8L508.8 215.3L531.9 213L580.6 208.8L634.4 205L696 201.4"/>
+  <path class="s1" d="M89.9 54.2L93 120.3L96 168.3L98.1 192.9L100.1 213.2L102.1 229.8L104.2 243.5L106.2 254.8L109.3 268.2L112.3 278.3L115.4 285.8L118.5 291.3L120.5 294.1L122.6 296.4L124.6 298.2L126.6 299.5L128.7 300.5L131.7 301.4L135.8 301.9L140.9 301.4L146 300.2L152.1 298.1L162.3 293.6L193 278.7L212.3 269.9L222.5 265.7L233.8 261.3L244 257.7L255.2 253.9L276.6 247.4L299.1 241.6L323.6 236L349.1 231.1L380.7 225.8L415.4 220.9L452.1 216.6L492.9 212.5L537.8 208.7L585.8 205.3L638.9 202.2L696 199.3"/>
+  <text x="168" y="66.1" class="t2">centrifugal barrier  L²/2μr²</text>
+  <text x="216" y="313.9" class="t2">gravity  −k/r</text>
+  <circle class="f2" cx="136" cy="301.9" r="5"/>
+  <text x="136" y="319.9" text-anchor="middle">circle</text>
+  <path class="s2" d="M102.9 234.9L329.1 234.9"/>
+  <circle class="f2" cx="102.9" cy="234.9" r="4"/>
+  <circle class="f2" cx="329.1" cy="234.9" r="4"/>
+  <text x="336" y="268.4">ellipse: bounces between perihelion and aphelion</text>
+  <path class="s2" d="M92.6 114.4L696 114.4"/>
+  <circle class="f2" cx="92.6" cy="114.4" r="4"/>
+  <text x="328" y="105.4">hyperbola: one turning point, then escape</text>
+  <text x="692" y="160.9" class="t2" text-anchor="end">E = 0: parabola</text>
 </svg>
-<figcaption>The effective potential (solid) is the sum of the gravitational attraction and the centrifugal barrier (dashed). The total energy <i>E</i> fixes the type of orbit: horizontal lines mark the radial range the body can reach.</figcaption>
+<figcaption>The effective potential (solid) is gravity plus the centrifugal barrier (dashed). A horizontal line at the total energy shows the range of separations the bodies can reach, and so the kind of orbit.</figcaption>
 </figure>
 
 | Energy | Radial motion | Orbit | Eccentricity |
@@ -302,6 +379,8 @@ The second term is the **centrifugal barrier**. It dominates at small $r$ and pr
 | $V_{\text{eff,min}} < E < 0$ | Between two turning points | Ellipse | $0 < e < 1$ |
 | $E = 0$ | One turning point; reaches infinity with zero speed | Parabola | $e = 1$ |
 | $E > 0$ | One turning point; escapes | Hyperbola | $e > 1$ |
+
+{% include lab.html id="orbits" title="Two-body orbits" caption="Drag the arrow to change the launch velocity. The plot on the right shows the same motion as a ball sliding along the effective potential at fixed energy. Launch at 1.41 times the circular speed and the orbit no longer closes. Launch radially and the barrier disappears. Then add a small inverse-cube force: energy and angular momentum are still conserved, but the ellipse precesses." %}
 
 ### Orbit Equation and Kepler's Laws
 
@@ -317,45 +396,54 @@ This reproduces all three of Kepler's empirical laws:
 2. The line from the Sun to a planet sweeps equal areas in equal times (angular momentum conservation).
 3. The square of the period is proportional to the cube of the semi-major axis $a$: $T^2 = 4\pi^2 a^3 / [G(m_1 + m_2)]$.
 
-For a small body orbiting a large mass $M$, the speed at any point on the orbit follows from the **vis-viva equation**, $v^2 = GM\left(2/r - 1/a\right)$, which is the basis of transfer-orbit calculations.
-
-Bound Kepler orbits close on themselves because the inverse-square force has an extra conserved quantity, the **Laplace-Runge-Lenz vector** $\vec{A} = \vec{p}\times\vec{L} - \mu k\,\hat{r}$, which points to the perihelion and fixes its direction. By **Bertrand's theorem**, the inverse-square force and the linear (harmonic) force are the only central forces for which every bound orbit is closed. Any perturbation, whether from other planets, a non-spherical Sun, or general relativity, makes the perihelion precess. The unexplained $43$ arcseconds per century in Mercury's perihelion precession was the first success of [general relativity](../relativity/).
-
-## Oscillations: A First Look
-
-Near any stable equilibrium the potential is approximately quadratic, so small displacements produce a linear restoring force $F = -kx$ (Hooke's law). The result is **simple harmonic motion**:
+For a small body orbiting a large mass $M$, energy conservation gives the speed at any point on the orbit, the **vis-viva equation**:
 
 $$
-x(t) = A\cos(\omega t + \varphi), \qquad \omega = \sqrt{\frac{k}{m}}, \qquad T = \frac{2\pi}{\omega}.
+v^2 = GM\left(\frac{2}{r} - \frac{1}{a}\right).
 $$
 
-The amplitude $A$ and phase $\varphi$ are set by initial conditions; the frequency is set by the system alone. Damping, driving and resonance, coupled oscillators, and the wave equation are developed in [Oscillations &amp; Waves](waves.html).
+### Worked Example: Transfer to Geostationary Orbit
 
-## Domain of Validity
+The cheapest two-burn route between two well-separated circular orbits is usually the **Hohmann transfer**: half an ellipse that touches both. Take a low orbit at $r_1 = 6778\ \text{km}$ and a geostationary one at $r_2 = 42\,164\ \text{km}$, with Earth's $GM = 398\,600\ \text{km}^3/\text{s}^2$. The transfer ellipse has $a = (r_1 + r_2)/2 = 24\,471\ \text{km}$, and vis-viva supplies every speed in the figure.
 
-Newtonian mechanics is an approximation, accurate when all of the following hold:
+<figure class="fig">
+<svg viewBox="0 0 720 410" role="img" aria-label="Hohmann transfer from a 400 kilometre orbit to geostationary orbit drawn to scale with the two burns">
+  <circle class="axis" cx="330" cy="205" r="175"/>
+  <circle class="axis" cx="330" cy="205" r="28.1"/>
+  <circle class="w1" cx="330" cy="205" r="26.4"/>
+  <path class="s2" d="M358.1 205L358 201.4L357.6 197.9L356.2 191.2L354.9 187.5L353.7 184.4L350.3 177.9L346.1 171.9L343.3 168.4L340.6 165.6L335.2 160.6L328.4 155.4L321.4 151L312.9 146.6L304.6 143.2L294.9 140L286 137.9L276.1 136.1L265.1 135.1L256 134.8L246.4 135.2L236.2 136.3L225.6 138.2L218.3 140L207.3 143.6L200 146.7L192.9 150.3L186 154.5L179.6 159.3L173.6 164.6L168.2 170.4L163.6 176.7L161.7 180L159.9 183.4L158.5 186.8L157.2 190.4L156.3 194L155.6 197.6L155.1 201.3L155 205"/>
+  <path class="s1" d="M358.1 205L358.1 161"/>
+  <path class="f1" d="M358.1 153L354.2 162.2L362 162.2Z"/>
+  <path class="s1" d="M155 205L155 239"/>
+  <path class="f1" d="M155 247L158.9 237.8L151.1 237.8Z"/>
+  <circle class="f2" cx="358.1" cy="205" r="4"/>
+  <circle class="f2" cx="155" cy="205" r="4"/>
+  <text x="368.1" y="164">burn 1:</text>
+  <text x="368.1" y="182">7.67 → 10.07 km/s</text>
+  <text x="368.1" y="199" class="t2">Δv = 2.40 km/s</text>
+  <text x="145" y="223" text-anchor="end">burn 2:</text>
+  <text x="145" y="241" text-anchor="end">1.62 → 3.07 km/s</text>
+  <text x="145" y="258" class="t2" text-anchor="end">Δv = 1.46 km/s</text>
+  <text x="460" y="347">geostationary orbit</text>
+  <text x="460" y="363" class="t2">radius 42 164 km</text>
+  <text x="348" y="255" class="t2">low orbit, 400 km up</text>
+  <text x="284" y="105" text-anchor="middle">transfer ellipse</text>
+</svg>
+<figcaption>A Hohmann transfer to geostationary orbit, to scale. Both burns speed the craft up, yet it ends slower than it began: it has traded kinetic energy for height. The coast takes 5.3 hours.</figcaption>
+</figure>
 
-| Condition | When it fails | Replacement theory |
-|-----------|---------------|--------------------|
-| Speeds much less than light, $v \ll c$ | Particle accelerators, GPS clock corrections | [Special relativity](../relativity/) |
-| Weak gravity, $GM/(rc^2) \ll 1$ | Neutron stars, black holes, precision orbits | [General relativity](../relativity/) |
-| Action much greater than $\hbar$ | Atoms, molecules, low-temperature solids | [Quantum mechanics](../quantum-mechanics/) |
-| Few enough bodies to track individually | Gases and fluids | [Statistical mechanics](../statistical-mechanics/) (built on Newtonian dynamics) |
+The total is $3.85\ \text{km/s}$ when the two orbits share a plane. A launch from Cape Canaveral must also remove $28.5^\circ$ of inclination. Doing that during the second burn, where the craft is slowest, raises that burn from $1.46$ to $1.82\ \text{km/s}$.
 
-Even inside its domain, deterministic Newtonian dynamics can be unpredictable in practice: nonlinear systems with three or more degrees of freedom are often [chaotic](chaos-and-computational.html).
+### Why the Ellipse Closes
 
----
+Nothing in energy or angular momentum conservation requires a bound orbit to return to where it started. In general it does not: the radial and angular motions have different periods. Kepler orbits close because the inverse-square force has an extra conserved quantity, the **Laplace-Runge-Lenz vector** $\vec{A} = \vec{p}\times\vec{L} - \mu k\,\hat{r}$, which points to the perihelion and fixes its direction. By **Bertrand's theorem**, the inverse-square force and the linear (harmonic) force are the only central forces for which every bound orbit is closed. Perturbations from other planets, a non-spherical Sun, or general relativity generally make the perihelion precess.
 
-## Continue
+An inverse-cube addition to the force shows this exactly. It changes only the coefficient of the $1/r^2$ term in $V_{\text{eff}}$, so the orbit is still a conic in the stretched angle $\kappa\phi$ and its axis turns by $2\pi(1/\kappa - 1)$ per revolution. The lab above includes this force. Newton worked out the result in the *Principia*. General relativity's leading correction is an inverse-fourth-power force, and it accounts for the 43 arcseconds per century of Mercury's precession that other planets could not explain. This was the first success of [general relativity](../relativity/general-relativity.html).
 
-| Previous | Next |
-|----------|------|
-| [&larr; Classical Mechanics Hub](./) | [Oscillations &amp; Waves &rarr;](waves.html) |
+## See also
 
-## See Also
-
-- [Oscillations &amp; Waves](waves.html): harmonic motion, resonance, normal modes, and the wave equation.
-- [Lagrangian &amp; Hamiltonian Mechanics](lagrangian-hamiltonian.html): the energy-based reformulation, constraints, and Noether's theorem.
+- [Oscillations & Waves](waves.html): harmonic motion, resonance, normal modes, and the wave equation.
+- [Lagrangian & Hamiltonian Mechanics](lagrangian-hamiltonian.html): the energy-based reformulation, constraints, and Noether's theorem.
 - [Rigid Body Dynamics](rigid-body-dynamics.html): the inertia tensor, Euler's equations, and gyroscopic motion.
-- [Chaos &amp; Nonlinear Dynamics](chaos-and-computational.html): where deterministic Newtonian systems become unpredictable.
+- [Chaos & Nonlinear Dynamics](chaos-and-computational.html): where deterministic Newtonian systems become unpredictable.
 - [Computational Methods](computational-classical-mechanics.html): numerical integration of Newton's equations, including N-body simulation.

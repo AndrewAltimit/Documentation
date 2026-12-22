@@ -1,26 +1,21 @@
 ---
 layout: docs
-title: Quantum Computing
+title: "Quantum Computing: Qubits to Hardware"
+description: "Qubits, gates and circuits, the algorithms and their real speedups, error correction, the machines that exist in December 2026, and how to program them."
 permalink: /docs/technology/quantumcomputing.html
 ---
 
-Quantum computing processes information with qubits, whose states are vectors in a complex vector space rather than fixed 0/1 values. By preparing superpositions, entangling qubits, and arranging for amplitudes to interfere, a quantum algorithm can solve some problems (factoring, simulating quantum systems, certain searches) with far fewer operations than any known classical method. It gives no general speedup for most workloads. This page covers the qubit model, gates and circuits, the main algorithms and their real speedups, error correction, the hardware platforms, and how to program today's machines. The status is current as of late 2026.
-
-For the underlying physics, see [Quantum Mechanics](../physics/quantum-mechanics/). For proofs, complexity theory, and research-level algorithms, see [Quantum Algorithms Research](../advanced/quantum-algorithms-research/).
+After this page you should be able to follow a quantum circuit amplitude by amplitude, say which problems get a real speedup and why, and judge a hardware announcement. It moves from one qubit to algorithms, then to error correction and the machines. How qubits are built and controlled is on [The Physics of Qubits](../physics/quantum-mechanics/qm-computing.html); proofs are on [Quantum Algorithms Research](../advanced/quantum-algorithms-research/).
 
 ## Overview
 
-A classical computer with $n$ bits is in one of $2^n$ configurations at a time. An $n$-qubit register is described by $2^n$ complex **amplitudes**, one per configuration, and every gate updates all of them at once. The common summary "a quantum computer tries every answer in parallel" is misleading, though. Measuring the register returns only $n$ classical bits, sampled with probabilities set by the amplitudes. A useful quantum algorithm has to make the amplitudes of wrong answers cancel and those of right answers add up before it measures. That is only possible for problems with exploitable structure.
-
-Three ideas carry the whole field:
+A classical computer with $n$ bits is in one of $2^n$ configurations. An $n$-qubit register is described by $2^n$ complex **amplitudes**, one per configuration, and a gate can change all of them at once. The popular summary, "it tries every answer in parallel", leaves out the catch: measuring the register returns only $n$ bits, sampled with probabilities set by the amplitudes. A useful algorithm has to make the amplitudes of wrong answers cancel and those of right answers add up *before* the measurement.
 
 | Concept | What it means | Role in algorithms |
 |---------|---------------|--------------------|
 | **Superposition** | A state is a weighted combination of basis states, with complex weights | Lets one circuit act on exponentially many basis states |
-| **Entanglement** | A multi-qubit state that cannot be written as a product of single-qubit states | Produces correlations that no classical probability distribution over separate bits reproduces; needed for exponential speedups |
+| **Entanglement** | A multi-qubit state that is not a product of single-qubit states | Without a lot of it, a classical computer can simulate the circuit |
 | **Interference** | Amplitudes add like waves and can cancel | Concentrates probability on the answer before measurement |
-
-**Status in 2026.** Hardware has reached roughly 100 to 1,000+ physical qubits, depending on the platform. The best two-qubit gate fidelities are about 99.9%. Several groups have shown quantum error correction that gets *better* as the code grows, which is the property a scalable machine needs. No machine yet runs the long, error-corrected computations that Shor's algorithm or industrial chemistry would need. Most roadmaps place the first fault-tolerant systems with around 100 logical qubits near the end of the decade.
 
 ## Qubits {#building-blocks-from-bits-to-qubits}
 
@@ -38,36 +33,11 @@ A global phase has no observable effect, so any pure single-qubit state can be w
 
 $$|\psi\rangle = \cos\frac{\theta}{2}\,|0\rangle + e^{i\varphi}\sin\frac{\theta}{2}\,|1\rangle, \qquad 0 \le \theta \le \pi, \quad 0 \le \varphi < 2\pi$$
 
-This maps every pure state to a point on the unit sphere. $|0\rangle$ is at the north pole and $|1\rangle$ at the south pole. The equal superpositions $|\pm\rangle = (|0\rangle \pm |1\rangle)/\sqrt{2}$ sit on the equator. Single-qubit gates are rotations of the sphere. Noise pulls the state vector inward, toward the center, which is the maximally mixed state.
+This maps every pure state to a point on the unit sphere, with $|0\rangle$ at the north pole and $|1\rangle$ at the south. The polar angle sets the measurement probabilities, $\cos^2(\theta/2)$ and $\sin^2(\theta/2)$. The azimuth $\varphi$ is a relative phase: a computational-basis measurement cannot see it, but the next gate can. Single-qubit gates are rotations of the sphere.
 
-<figure class="diagram">
-<svg viewBox="0 0 360 330" role="img" aria-label="Bloch sphere with |0> at the north pole, |1> at the south pole, and a state vector at polar angle theta and azimuth phi" style="max-width: 360px; width: 100%;">
-  <g fill="none" stroke="currentColor">
-    <circle cx="180" cy="165" r="120" stroke-width="1.5"/>
-    <ellipse cx="180" cy="165" rx="120" ry="34" stroke-opacity="0.45" stroke-dasharray="4,4"/>
-    <path d="M180,45 L180,285" stroke-opacity="0.5"/>
-    <path d="M180,165 L95,215" stroke-opacity="0.5"/>
-    <path d="M180,165 L300,165" stroke-opacity="0.5"/>
-    <path d="M180,165 L258,88" stroke-width="2.2"/>
-    <path d="M258,88 L258,190" stroke-opacity="0.45" stroke-dasharray="3,3"/>
-    <path d="M180,165 L258,190" stroke-opacity="0.45" stroke-dasharray="3,3"/>
-    <path d="M180,125 A40,40 0 0 1 208,137" stroke-width="1.2"/>
-    <path d="M150,183 A45,18 0 0 0 214,176" stroke-width="1.2"/>
-  </g>
-  <circle cx="258" cy="88" r="4" fill="currentColor"/>
-  <g fill="currentColor" font-size="14" text-anchor="middle">
-    <text x="180" y="36">|0⟩</text>
-    <text x="180" y="306">|1⟩</text>
-    <text x="84" y="230">x</text>
-    <text x="314" y="169">y</text>
-    <text x="276" y="80">|ψ⟩</text>
-    <text x="202" y="120">θ</text>
-    <text x="186" y="200">φ</text>
-    <text x="320" y="240" font-size="12">|+⟩ on +x axis</text>
-  </g>
-</svg>
-<figcaption>The Bloch sphere. The polar angle $\theta$ sets the measurement probabilities $\cos^2(\theta/2)$ and $\sin^2(\theta/2)$. The azimuth $\varphi$ is a relative phase: invisible to a computational-basis measurement, but decisive for interference.</figcaption>
-</figure>
+{% include lab.html id="qubit" title="One qubit" caption="Each button applies a gate; the dashed line is its rotation axis. Drag the sphere to turn it. Start from |0⟩ and compare H, H with H, Z, H: the Z in the middle changes no probability when it acts, yet it flips the final answer with certainty. Then try H, T, H, where a smaller phase gives an 85/15 split. X on |+⟩ does nothing at all, because |+⟩ lies on the axis." %}
+
+The sequence H, Z, H is the smallest quantum algorithm. The first $H$ spreads the amplitude over two branches, $Z$ flips the sign of one, and the second $H$ makes the branches interfere, turning a phase nobody could observe into an outcome of 1 every time. Every algorithm on this page is an elaboration of that pattern.
 
 ### Multiple qubits and entanglement {#from-one-qubit-to-many-the-magic-of-entanglement}
 
@@ -81,7 +51,7 @@ A state is **entangled** if it cannot be factored as $|a\rangle \otimes |b\rangl
 
 $$|\Phi^{\pm}\rangle = \frac{|00\rangle \pm |11\rangle}{\sqrt{2}}, \qquad |\Psi^{\pm}\rangle = \frac{|01\rangle \pm |10\rangle}{\sqrt{2}}$$
 
-Measuring either qubit of $|\Phi^+\rangle$ gives a uniformly random bit, and the other qubit then always matches it. The correlations persist in every measurement basis. That is what violates Bell inequalities and sets entanglement apart from classical shared randomness. Entanglement cannot transmit information faster than light, because each party's local outcomes are uniformly random.
+Measuring either qubit of $|\Phi^+\rangle$ gives a uniformly random bit, and the other qubit then always matches it. Two shared classical coins can do that much. The difference is that the correlation is also perfect in the $X$ basis (equal) and the $Y$ basis (opposite), and at angles in between it is stronger than any shared classical data allows, which is what [Bell tests](../physics/quantum-mechanics/bell-inequalities-and-tests.html) measure. Entanglement cannot transmit information faster than light, because each party's local outcomes are uniformly random.
 
 Two limits keep the exponential state space in perspective:
 
@@ -90,34 +60,11 @@ Two limits keep the exponential state space in perspective:
 
 ### Mixed states and noise {#the-mathematical-foundations-why-it-all-works}
 
-Real qubits are coupled to their environment, so their state is described by a **density matrix**:
-
-$$\rho = \sum_i p_i\,|\psi_i\rangle\langle\psi_i|, \qquad \rho = \rho^\dagger, \qquad \rho \succeq 0, \qquad \operatorname{Tr}\rho = 1$$
-
-A pure state has $\operatorname{Tr}\rho^2 = 1$. Decoherence drives $\operatorname{Tr}\rho^2$ below 1. Two timescales characterize a physical qubit:
-
-| Parameter | Meaning | Effect on the Bloch vector |
-|-----------|---------|----------------------------|
-| $T_1$ (relaxation) | Energy decay from $\lvert 1\rangle$ to $\lvert 0\rangle$ | Pulls the vector toward the north pole |
-| $T_2$ (dephasing) | Loss of the relative phase between $\lvert 0\rangle$ and $\lvert 1\rangle$ | Shrinks the component in the $x$–$y$ plane; always $T_2 \le 2T_1$ |
-
-The formal rules of the model can be summarized as five postulates:
-
-| Postulate | Statement |
-|-----------|-----------|
-| States | A closed system is a unit vector in a Hilbert space (or a density matrix, for an open system) |
-| Evolution | Closed-system evolution is unitary: $\lvert\psi(t)\rangle = U(t)\lvert\psi(0)\rangle$, with $U^\dagger U = I$ |
-| Measurement | Outcome $m$ occurs with probability $\langle\psi\rvert M_m^\dagger M_m\lvert\psi\rangle$, after which the state updates |
-| Composition | A composite system's space is the tensor product of its parts' spaces |
-| Observables | Measurable quantities are Hermitian operators; their eigenvalues are the possible outcomes |
-
-<div class="code-reference">
-<i class="fas fa-code"></i> Implementations: <a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/quantum_state.py">quantum_state.py</a>, <a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/quantum_postulates.py">quantum_postulates.py</a>
-</div>
+A real qubit leaks information into its surroundings, and its state is then a **density matrix** $\rho$ rather than a vector. On the Bloch sphere, noise pulls the arrow inside the ball. Two time constants summarize it: relaxation ($T_1$) drags the arrow toward $|0\rangle$, and dephasing shrinks its equatorial part, with coherence time $T_2 \le 2T_1$. Where these come from and how they are measured is covered on [The Physics of Qubits](../physics/quantum-mechanics/qm-computing.html#decoherence-why-quantum-computers-are-hard).
 
 ## Gates and Circuits {#quantum-gates-programming-the-quantum-world}
 
-Quantum gates are unitary matrices, so every gate is reversible. Measurement is the only irreversible step in the model. A circuit is drawn as one horizontal wire per qubit, with time running left to right.
+Quantum gates are unitary matrices, so every gate is reversible, and a gate is fixed by what it does to the basis states. Measurement is the only irreversible step in the model. A circuit is drawn as one horizontal wire per qubit, with time running left to right.
 
 ### Common gates
 
@@ -147,49 +94,48 @@ Clifford gates alone are not universal and can be simulated classically. The $T$
 
 ### A first circuit: the Bell pair
 
-<figure class="diagram">
-<svg viewBox="0 0 520 150" role="img" aria-label="Circuit: qubit 0 passes through a Hadamard gate, then acts as control of a CNOT targeting qubit 1; both qubits are then measured" style="max-width: 520px; width: 100%;">
-  <g fill="none" stroke="currentColor" stroke-width="1.5">
-    <path d="M70,45 L420,45"/>
-    <path d="M70,110 L420,110"/>
-    <rect x="130" y="25" width="40" height="40" fill="none"/>
-    <path d="M260,45 L260,124"/>
-    <circle cx="260" cy="110" r="14"/>
-    <rect x="400" y="27" width="46" height="36"/>
-    <rect x="400" y="92" width="46" height="36"/>
-    <path d="M408,55 A15,15 0 0 1 438,55"/>
-    <path d="M423,56 L436,36"/>
-    <path d="M408,120 A15,15 0 0 1 438,120"/>
-    <path d="M423,121 L436,101"/>
-    <path d="M446,43 L500,43 M446,47 L500,47" stroke-width="1"/>
-    <path d="M446,108 L500,108 M446,112 L500,112" stroke-width="1"/>
-  </g>
-  <circle cx="260" cy="45" r="6" fill="currentColor"/>
-  <g fill="currentColor" font-size="15" text-anchor="middle">
-    <text x="36" y="50">q0: |0⟩</text>
-    <text x="36" y="115">q1: |0⟩</text>
-    <text x="150" y="51">H</text>
-    <text x="195" y="145" font-size="12">1</text>
-    <text x="330" y="145" font-size="12">2</text>
-  </g>
-  <g fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-dasharray="3,3">
-    <path d="M195,15 L195,132"/>
-    <path d="M330,15 L330,132"/>
-  </g>
+<figure class="fig">
+<svg viewBox="0 0 720 190" role="img" aria-label="Bell circuit: Hadamard then CNOT then measurement of both qubits">
+  <path class="edge" d="M90 55L570 55"/>
+  <text class="t2" x="80" y="60" text-anchor="end">q0: |0⟩</text>
+  <path class="edge" d="M90 125L570 125"/>
+  <text class="t2" x="80" y="130" text-anchor="end">q1: |0⟩</text>
+  <rect class="box" x="171.0" y="36" width="38" height="38" rx="4"/>
+  <text class="th" x="190" y="60" text-anchor="middle">H</text>
+  <path class="edge" d="M350 55L350 136"/>
+  <circle class="head" cx="350" cy="55" r="5"/>
+  <circle class="edge" cx="350" cy="125" r="11"/>
+  <path class="edge" d="M339 125L361 125"/>
+  <rect class="box" x="551.0" y="36" width="38" height="38" rx="4"/>
+  <text class="th" x="570" y="60" text-anchor="middle">M</text>
+  <rect class="box" x="551.0" y="106" width="38" height="38" rx="4"/>
+  <text class="th" x="570" y="130" text-anchor="middle">M</text>
+  <path class="edge" d="M589 53L650 53"/>
+  <path class="edge" d="M589 57L650 57"/>
+  <path class="edge" d="M589 123L650 123"/>
+  <path class="edge" d="M589 127L650 127"/>
+  <path class="edge dash" d="M270 30L270 145"/>
+  <text class="t2" x="270" y="168" text-anchor="middle">(|00⟩ + |10⟩)/√2</text>
+  <path class="edge dash" d="M460 30L460 145"/>
+  <text class="t2" x="460" y="168" text-anchor="middle">(|00⟩ + |11⟩)/√2</text>
 </svg>
-<figcaption>Hadamard, then CNOT, prepares $|\Phi^+\rangle$. At slice 1 the state is $\tfrac{1}{\sqrt 2}(|00\rangle + |10\rangle)$ (writing $q_0$ first). The CNOT maps $|10\rangle \to |11\rangle$, so at slice 2 it is $\tfrac{1}{\sqrt 2}(|00\rangle + |11\rangle)$. Measurement gives <code>00</code> or <code>11</code>, each half the time, and never <code>01</code> or <code>10</code>.</figcaption>
+<figcaption>Preparing $\lvert\Phi^+\rangle$, with the state written underneath at each stage ($q_0$ first). Measurement gives 00 or 11, each half the time, and never 01 or 10.</figcaption>
 </figure>
 
-<div class="code-reference">
-<i class="fas fa-code"></i> Implementation: <a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/quantum_gates.py">quantum_gates.py</a>
-</div>
+### Build your own
+
+The simulator below holds all eight amplitudes of three qubits and applies each column exactly. A column with a control dot acts only on the branches where that qubit is 1, so a dot above an X is a CNOT.
+
+{% include lab.html id="quantum-circuit" title="Three-qubit circuit" caption="Choose a gate, then tap a cell to place it; tap again to remove it. Step moves the point at which the state is shown. In the Bell pair and GHZ circuits, watch the entanglement readouts jump to 1 bit when the CNOT acts. In Bernstein–Vazirani, a hidden string (10) written into phases by one oracle call is read out with certainty." %}
+
+The Bernstein–Vazirani preset is worth stepping through. The bottom qubit is prepared in $|-\rangle$, an eigenstate of X with eigenvalue $-1$. A CNOT onto it therefore leaves it alone and multiplies the *control's* $|1\rangle$ branch by $-1$ instead. This is **phase kickback**, the mechanism by which oracles write their answers into phases.
 
 ## Foundational Algorithms {#classical-quantum-algorithms-the-foundations}
 
 Most quantum algorithms follow the same template:
 
 1. **Prepare** a uniform superposition with Hadamards.
-2. **Query** a function in superposition through an **oracle** $U_f$. Written as a phase oracle, $|x\rangle \mapsto (-1)^{f(x)}|x\rangle$, it encodes $f$ into relative phases. This is **phase kickback**.
+2. **Query** a function in superposition through an **oracle** $U_f$. Written as a phase oracle, $|x\rangle \mapsto (-1)^{f(x)}|x\rangle$, it encodes $f$ into relative phases. This is [phase kickback](#build-your-own).
 3. **Interfere** the branches with a transform (Hadamard layer, quantum Fourier transform, or reflection) so that a global property of $f$ shows up as a basis state.
 4. **Measure**, and post-process classically if needed.
 
@@ -203,14 +149,62 @@ That amplitude has magnitude 1 if $f$ is constant and 0 if $f$ is balanced. The 
 
 ### Grover's algorithm {#grovers-algorithm-searching-the-unsearchable}
 
-Given an oracle that marks $M$ of $N$ items, Grover's algorithm finds a marked item with
+Given an oracle that recognizes $M$ marked items among $N$, a classical search needs about $N/M$ calls. Grover's algorithm needs
 
 $$k \approx \frac{\pi}{4}\sqrt{\frac{N}{M}}$$
 
-queries, where a classical search needs $\Theta(N/M)$. Each iteration applies the oracle (a reflection about the unmarked subspace), then the **diffusion operator** $2|s\rangle\langle s| - I$ (a reflection about the uniform superposition $|s\rangle$). Two reflections compose to a rotation by $2\theta$, where $\sin\theta = \sqrt{M/N}$, so the state rotates steadily toward the marked subspace. Too many iterations rotate it past the target, so $k$ has to be chosen with care. When $M$ is unknown, **quantum counting** (below) or exponentially growing guesses handle it.
+Each iteration has two steps. The **oracle** flips the sign of the marked amplitudes, which changes no probability. The **diffusion** step $2|s\rangle\langle s| - I$, with $|s\rangle$ the uniform superposition, reflects every amplitude about the average. The marked amplitude is now far below the average, so the reflection throws it far above.
 
-- **Optimality.** The Bennett–Bernstein–Brassard–Vazirani lower bound shows no quantum algorithm beats $\Omega(\sqrt{N})$ queries for unstructured search. Quantum computers therefore do not solve NP-complete problems by brute force in polynomial time.
-- **Practical caveat.** The speedup is quadratic and counts oracle calls. On error-corrected hardware each oracle call is a deep circuit running orders of magnitude slower than a classical instruction. Resource estimates suggest that fault-tolerant overheads cancel out a quadratic speedup for all but very long computations.
+{% include lab.html id="grover" title="Grover's algorithm, one step at a time" caption="Keep pressing Next. The oracle turns the marked bar over; diffusion reflects every bar about the dashed mean. The success probability climbs to nearly 1 and then falls again if you continue: the algorithm overshoots. Raise M and the peak comes sooner." %}
+
+**Why it overshoots.** Two reflections make a rotation. In the plane spanned by the marked and unmarked superpositions, each iteration turns the state by $2\theta$ with $\sin\theta = \sqrt{M/N}$, so after $k$ iterations the success probability is $\sin^2\big((2k+1)\theta\big)$. For $N = 1024$ and $M = 1$, 25 iterations give 0.9995. When $M$ is unknown, use quantum counting (below) or a sequence of growing guesses.
+
+**It cannot be improved.** The Bennett–Bernstein–Brassard–Vazirani bound shows that any quantum algorithm needs $\Omega(\sqrt N)$ calls for unstructured search. Brute force therefore does not put NP-complete problems within reach.
+
+**In practice the gain is hard to collect.** A quadratic speedup counts oracle calls, but an error-corrected oracle call is slow. Suppose the oracle takes 10,000 sequential Toffoli gates at 10 μs each:
+
+<figure class="fig">
+<svg viewBox="0 0 720 370" role="img" aria-label="Log-log plot of time against search space size for one classical core, a million classical cores and Grover search with a 0.1 second oracle; the quantum line crosses the single core at two times ten to the sixteen items after 143 days">
+  <path class="grid" d="M64 314L664 314"/>
+  <text class="t2" x="57" y="318" text-anchor="end">10⁰</text>
+  <path class="grid" d="M64 244L664 244"/>
+  <text class="t2" x="57" y="248" text-anchor="end">10⁴</text>
+  <path class="grid" d="M64 174L664 174"/>
+  <text class="t2" x="57" y="178" text-anchor="end">10⁸</text>
+  <path class="grid" d="M64 104L664 104"/>
+  <text class="t2" x="57" y="108" text-anchor="end">10¹²</text>
+  <path class="grid" d="M64 34L664 34"/>
+  <text class="t2" x="57" y="38" text-anchor="end">10¹⁶</text>
+  <path class="axis" d="M64 314L64 318"/>
+  <text class="t2" x="64" y="332" text-anchor="middle">10¹⁰</text>
+  <path class="axis" d="M173.1 314L173.1 318"/>
+  <text class="t2" x="173.1" y="332" text-anchor="middle">10¹⁴</text>
+  <path class="axis" d="M282.2 314L282.2 318"/>
+  <text class="t2" x="282.2" y="332" text-anchor="middle">10¹⁸</text>
+  <path class="axis" d="M391.3 314L391.3 318"/>
+  <text class="t2" x="391.3" y="332" text-anchor="middle">10²²</text>
+  <path class="axis" d="M500.4 314L500.4 318"/>
+  <text class="t2" x="500.4" y="332" text-anchor="middle">10²⁶</text>
+  <path class="axis" d="M609.5 314L609.5 318"/>
+  <text class="t2" x="609.5" y="332" text-anchor="middle">10³⁰</text>
+  <path class="axis" d="M64 34V314H664"/>
+  <text class="t2" x="364" y="351" text-anchor="middle">items searched, N</text>
+  <text class="t2" x="30" y="22">expected time (s)</text>
+  <path class="s1" d="M64 301.8L480.5 34.5"/>
+  <path class="s3" d="M209.9 313.2L644.5 34.3"/>
+  <path class="s2" d="M64 245.8L664 53.3"/>
+  <path class="edge dash" d="M64 182.8L664 182.8"/>
+  <text class="t2" x="70" y="176.8">1 year</text>
+  <circle class="f2" cx="238.3" cy="189.9" r="5"/>
+  <circle class="f2" cx="565.6" cy="84.9" r="5"/>
+  <text x="431.6" y="53.2" text-anchor="end">1 core</text>
+  <text x="438.8" y="204">10⁶ cores</text>
+  <text x="361.4" y="128.2" text-anchor="start" transform="rotate(-19 361.4 128.2)">Grover, 0.1 s per oracle call</text>
+  <text class="t2" x="248.6" y="210.1">143 days</text>
+  <text class="t2" x="555.8" y="105.1">390,000 years</text>
+</svg>
+<figcaption>A quadratic speedup against real clock speeds. Classical: 10⁹ checks per second per core. Quantum: one fault-tolerant oracle call of 10,000 sequential Toffoli gates at 10 μs each, or 0.1 s. Grover overtakes one core only after 143 days of computing, and overtakes a million cores only after 390,000 years.</figcaption>
+</figure>
 
 ### Shor's algorithm {#shors-algorithm-the-killer-app}
 
@@ -218,18 +212,65 @@ Shor's algorithm (1994) factors an $n$-bit integer $N$ in polynomial time: $O(n^
 
 ```mermaid
 flowchart LR
-    A["Pick random a < N<br/>(classical)"] --> B{"gcd(a, N) > 1?"}
-    B -- yes --> F["Found a factor"]
-    B -- no --> C["Quantum order finding:<br/>modular exponentiation in superposition,<br/>then inverse QFT"]
-    C --> D["Continued fractions:<br/>recover order r of a mod N<br/>(classical)"]
-    D --> E{"r even and<br/>a^(r/2) != -1 mod N?"}
-    E -- yes --> G["gcd(a^(r/2) +/- 1, N)<br/>gives a factor"]
+    A["Pick a < N with<br/>gcd(a, N) = 1"] --> C["Quantum:<br/>find order r<br/>of a mod N"]
+    C --> E{"r even, and<br/>a^(r/2) not -1<br/>mod N?"}
+    E -- yes --> G["gcd(a^(r/2) ± 1, N)<br/>gives factors"]
     E -- no --> A
 ```
 
-The quantum part estimates the eigenphases $s/r$ of the modular-multiplication unitary $U_a|y\rangle = |ay \bmod N\rangle$ using [phase estimation](#quantum-phase-estimation). The same approach solves discrete logarithms, including over elliptic curves. Shor's algorithm therefore breaks RSA, Diffie–Hellman, and elliptic-curve cryptography alike. It is an instance of the **hidden subgroup problem** over abelian groups. No efficient algorithm is known for the non-abelian cases that would cover graph isomorphism or lattice problems.
+Shor's insight is that a period is a global property, and interference is good at those. Prepare a superposition of all exponents $x$, compute $a^x \bmod N$ into a second register, and the first register is left in an even comb of values spaced by the unknown order $r$, with an unknown offset. The Fourier transform discards the offset and turns the spacing $r$ into a spacing $2^n/r$ that a measurement can read.
 
-In 2019, Gidney and Ekerå estimated that factoring RSA-2048 needs about 20 million noisy physical qubits for 8 hours. A 2025 estimate by Gidney brought this below **one million physical qubits for under a week**. It assumes 0.1% gate error, a 1 µs surface-code cycle, and newer techniques such as yoked surface codes and magic-state cultivation. See [Cryptography](#cryptography) for what this means for deployed systems.
+<figure class="fig">
+<svg viewBox="0 0 720 300" role="img" aria-label="Probability of each measured value from 0 to 511 in Shor order finding for a equals 2, N equals 21: six sharp peaks at multiples of 512 over 6">
+  <path class="grid" d="M52 239L692 239"/>
+  <text class="t2" x="45" y="243" text-anchor="end">0</text>
+  <path class="grid" d="M52 187.8L692 187.8"/>
+  <text class="t2" x="45" y="191.8" text-anchor="end">0.05</text>
+  <path class="grid" d="M52 136.5L692 136.5"/>
+  <text class="t2" x="45" y="140.5" text-anchor="end">0.1</text>
+  <path class="grid" d="M52 85.2L692 85.2"/>
+  <text class="t2" x="45" y="89.2" text-anchor="end">0.15</text>
+  <path class="axis" d="M59.4 239L59.4 243"/>
+  <text class="t2" x="59.4" y="257" text-anchor="middle">0</text>
+  <path class="axis" d="M163.6 239L163.6 243"/>
+  <text class="t2" x="163.6" y="257" text-anchor="middle">85</text>
+  <path class="axis" d="M269 239L269 243"/>
+  <text class="t2" x="269" y="257" text-anchor="middle">171</text>
+  <path class="axis" d="M373.2 239L373.2 243"/>
+  <text class="t2" x="373.2" y="257" text-anchor="middle">256</text>
+  <path class="axis" d="M477.4 239L477.4 243"/>
+  <text class="t2" x="477.4" y="257" text-anchor="middle">341</text>
+  <path class="axis" d="M582.9 239L582.9 243"/>
+  <text class="t2" x="582.9" y="257" text-anchor="middle">427</text>
+  <path class="axis" d="M687.1 239L687.1 243"/>
+  <text class="t2" x="687.1" y="257" text-anchor="middle">512</text>
+  <path class="axis" d="M52 34V239H692"/>
+  <text class="t2" x="372" y="276" text-anchor="middle">measured value k of the 9-qubit counting register</text>
+  <text class="t2" x="18" y="22">probability</text>
+  <path class="s1" d="M59.4 239V68.2M158.7 239V238.3M159.9 239V237.8M161.1 239V236.6M162.3 239V231.7M163.6 239V122.2M164.8 239V209.8M166 239V234.3M167.2 239V237.2M168.5 239V238M264.1 239V238M265.3 239V237.2M266.6 239V234.3M267.8 239V209.8M269 239V122.2M270.2 239V231.7M271.5 239V236.6M272.7 239V237.8M273.9 239V238.3M373.2 239V68.2M472.5 239V238.3M473.8 239V237.8M475 239V236.6M476.2 239V231.7M477.4 239V122.2M478.7 239V209.8M479.9 239V234.3M481.1 239V237.2M482.3 239V238M578 239V238M579.2 239V237.2M580.4 239V234.3M581.7 239V209.8M582.9 239V122.2M584.1 239V231.7M585.3 239V236.6M586.6 239V237.8M587.8 239V238.3"/>
+  <text class="t2" x="59.4" y="60.2" text-anchor="middle">0</text>
+  <text class="t2" x="163.6" y="114.2" text-anchor="middle">1/6</text>
+  <text class="t2" x="269" y="114.2" text-anchor="middle">2/6</text>
+  <text class="t2" x="373.2" y="60.2" text-anchor="middle">3/6</text>
+  <text class="t2" x="477.4" y="114.2" text-anchor="middle">4/6</text>
+  <text class="t2" x="582.9" y="114.2" text-anchor="middle">5/6</text>
+</svg>
+<figcaption>Order finding for <em>a</em> = 2, <em>N</em> = 21, computed exactly. The powers of 2 modulo 21 repeat with period <em>r</em> = 6, so the Fourier transform piles the probability onto multiples of 512/6 ≈ 85.3. A measured 427 gives 427/512 ≈ 0.834, whose best fraction with denominator below 21 is 5/6: the period is 6, and gcd(2³ − 1, 21) = 7 is a factor.</figcaption>
+</figure>
+
+In the language of the next section, the quantum part estimates the eigenphases $s/r$ of the modular-multiplication unitary $U_a|y\rangle = |ay \bmod N\rangle$ using [phase estimation](#quantum-phase-estimation). The same approach solves discrete logarithms, including over elliptic curves. Shor's algorithm therefore breaks RSA, Diffie–Hellman, and elliptic-curve cryptography alike. It is an instance of the **hidden subgroup problem** over abelian groups. No efficient algorithm is known for the non-abelian cases that would cover graph isomorphism or lattice problems.
+
+**What it would take.** All of these assume a 0.1% gate error rate:
+
+| Estimate | Target | Physical qubits | Time | Key assumption |
+|---|---|---|---|---|
+| Gidney and Ekerå, 2019 | RSA-2048 | 20 million | 8 hours | Surface code, nearest-neighbor grid, 1 μs cycle |
+| Gidney, May 2025 | RSA-2048 | Under 1 million | Under a week | Same hardware; better arithmetic, denser storage, magic-state cultivation |
+| Pinnacle architecture, February 2026 | RSA-2048 | Under 100,000 | About a month | qLDPC codes, which need long-range connections |
+| Google Quantum AI and collaborators, March 2026 | 256-bit elliptic curve | Under 500,000 | Minutes | Surface code, planar grid; circuit details withheld |
+| Cain et al., March 2026 | 256-bit elliptic curve | 10,000–26,000 | Days at the upper end | Movable neutral atoms, high-rate codes |
+
+The 2026 entries are preprints. Elliptic-curve keys fall first because they are shorter. See [Cryptography](#cryptography) for what this means for deployed systems.
 
 ### Speedup summary
 
@@ -254,10 +295,6 @@ The QFT maps $|x\rangle \mapsto \frac{1}{\sqrt{2^n}}\sum_{y} e^{2\pi i xy/2^n}|y
 
 Given a unitary $U$ and an eigenstate $|u\rangle$ with $U|u\rangle = e^{2\pi i\phi}|u\rangle$, **quantum phase estimation (QPE)** writes $\phi$ to $t$ bits of precision into an ancilla register. It does this with controlled-$U^{2^j}$ operations followed by an inverse QFT. QPE underlies Shor's algorithm (eigenphases of modular multiplication) and quantum chemistry (energies as eigenphases of $e^{-iHt}$). Precision $\epsilon$ costs $O(1/\epsilon)$ applications of $U$, the **Heisenberg limit**. Sampling a classical estimator would need $O(1/\epsilon^2)$. Modern variants use a single ancilla with classical post-processing (iterative, Bayesian, or robust phase estimation), which suits early fault-tolerant hardware.
 
-<div class="code-reference">
-<i class="fas fa-code"></i> Implementation: <a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/quantum_algorithms.py#L14">quantum_algorithms.py#QuantumPhaseEstimation</a>
-</div>
-
 ### Amplitude amplification and estimation
 
 **Amplitude amplification** generalizes Grover's algorithm. If an algorithm $A$ succeeds with probability $p$, then about $\frac{\pi}{4\sqrt{p}}$ rounds of $Q = -A S_0 A^{-1} S_f$ raise the success probability close to 1. $S_f$ flips the phase of good states and $S_0$ flips the phase of $|0\rangle$. A classical approach that simply repeats $A$ needs about $1/p$ runs.
@@ -280,7 +317,7 @@ Simulating $e^{-iHt}$ for a local or sparse Hamiltonian $H$ was Feynman's origin
 
 The Harrow–Hassidim–Lloyd algorithm (2009) prepares a state proportional to $A^{-1}|b\rangle$ in time polylogarithmic in the dimension $N$, for a sparse, well-conditioned $A$. The exponential speedup comes with conditions:
 
-- The input $|b\rangle$ has to be loaded efficiently. That generally requires QRAM, which does not exist at scale.
+- The input $|b\rangle$ has to be loaded efficiently. For arbitrary data that requires quantum random-access memory, which does not exist at scale.
 - The output is a quantum state, not a vector. Reading all $N$ entries would cancel the speedup, so HHL is useful only when a few summary quantities such as $\langle x|M|x\rangle$ are needed.
 - The cost grows with the condition number $\kappa$ (polynomially, and linearly in optimal variants).
 
@@ -288,11 +325,7 @@ Starting with Ewin Tang's 2018 recommendation-systems result, **dequantization**
 
 ### Quantum walks
 
-Quantum walks are the quantum analog of random walks. On a line, a quantum walk spreads a distance proportional to $t$ (ballistically), whereas a classical random walk spreads as $\sqrt{t}$. Walk-based algorithms give Grover-type quadratic speedups for spatial search and element distinctness. On specially constructed graphs, such as glued trees, they give exponential speedups.
-
-<div class="code-reference">
-<i class="fas fa-code"></i> Implementations: <a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/quantum_algorithms.py#L56">HHL</a>, <a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/quantum_algorithms.py#L152">QuantumWalk</a>
-</div>
+Quantum walks are the quantum analog of random walks. On a line, a quantum walk spreads a distance proportional to $t$ (ballistically), whereas a classical random walk spreads as $\sqrt{t}$. Walk-based algorithms give a quadratic speedup for spatial search on suitable graphs and solve element distinctness in $O(N^{2/3})$ queries, which is optimal. On specially constructed graphs, such as glued trees, they give exponential speedups.
 
 ## Near-Term Algorithms {#algorithms-for-todays-quantum-computers}
 
@@ -300,11 +333,10 @@ Without error correction, useful circuits have to stay shallow. **Variational qu
 
 ```mermaid
 flowchart LR
-    P["Parameters theta"] --> Q["QPU: run ansatz U(theta),<br/>measure observables"]
-    Q --> E["Estimate cost<br/>C(theta) = expectation of H"]
-    E --> O["Classical optimizer<br/>(SPSA, COBYLA, Adam...)"]
-    O -->|"update theta"| P
-    O -->|"converged"| R["Result: energy or bitstring"]
+    P["Parameters θ"] --> Q["Quantum: run circuit<br/>U(θ), measure"]
+    Q --> E["Average shots<br/>to get cost C(θ)"]
+    E --> O["Classical:<br/>propose new θ"]
+    O --> P
 ```
 
 | Algorithm | Goal | Cost function | Main obstacles |
@@ -329,10 +361,6 @@ Error *mitigation* reduces the bias in measured expectation values without the q
 
 A related approach is **sample-based quantum diagonalization** (SQD). The quantum computer only proposes important electronic configurations, and a classical supercomputer diagonalizes the Hamiltonian in the subspace they span. This avoids VQE's measurement bottleneck and has been run with 50 to 100+ qubits in IBM–RIKEN "quantum-centric supercomputing" work, though so far without any accuracy advantage over the best classical methods.
 
-<div class="code-reference">
-<i class="fas fa-code"></i> Implementations: <a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/nisq_algorithms.py">nisq_algorithms.py</a>
-</div>
-
 ## Complexity and Limits {#the-deeper-theory-quantum-complexity-and-fundamental-limits}
 
 **BQP** (bounded-error quantum polynomial time) is the class of decision problems a quantum computer solves in polynomial time with error probability at most 1/3. Its known relationships to classical classes:
@@ -354,11 +382,7 @@ flowchart BT
 - $\text{BPP} \subseteq \text{BQP} \subseteq \text{PP} \subseteq \text{PSPACE}$. None of these inclusions has been proven strict, since that would settle open questions about classical complexity too.
 - Factoring is in BQP and is not known to be in BPP. It is also not believed to be NP-complete. Quantum computers are therefore not expected to solve NP-complete problems efficiently, and Grover's bound rules out a brute-force route.
 - **QMA** is the quantum analog of NP: a quantum proof that a quantum verifier checks. Its canonical complete problem, estimating the ground-state energy of a local Hamiltonian, is QMA-complete. Even quantum computers therefore cannot find ground states efficiently in general. Chemistry algorithms depend on preparing a good initial state.
-- Raz and Tal (2018) built an oracle relative to which BQP is not contained in the polynomial hierarchy. This is evidence that quantum computation can do things classical computation, even with nondeterminism, cannot.
-
-<div class="code-reference">
-<i class="fas fa-code"></i> Implementation: <a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/quantum_complexity.py">quantum_complexity.py</a>
-</div>
+- Raz and Tal (2018) built an oracle relative to which BQP is not contained in the polynomial hierarchy. This is evidence, not proof, that quantum computers can do things that classical computers cannot even with layers of nondeterminism.
 
 ### Quantum advantage experiments {#quantum-supremacy-crossing-the-classical-frontier}
 
@@ -366,24 +390,21 @@ flowchart BT
 
 | Year | Group / device | Task | Claim | Later developments |
 |------|----------------|------|-------|--------------------|
-| 2019 | Google Sycamore (53 qubits) | Random circuit sampling (RCS) | 200 s vs. an estimated 10,000 years | Tensor-network simulations (2021–2022) reproduced comparable samples in hours to days |
+| 2019 | Google Sycamore (53 qubits) | Random circuit sampling (RCS) | 200 s vs. an estimated 10,000 years | Tensor-network simulations (2021–2022) produced comparable samples in hours to days |
 | 2020–21 | USTC Jiuzhang (photonic) and Zuchongzhi (superconducting) | Gaussian boson sampling; RCS | Classical cost of $10^{9}$ years or more | Partially challenged by approximate classical samplers |
 | 2023 | IBM Eagle (127 qubits) | Kicked-Ising dynamics with error mitigation ("utility") | Accurate expectation values beyond brute-force simulation | Reproduced within weeks by tensor-network and belief-propagation methods |
 | 2024 | Google Willow (105 qubits) | RCS | Under 5 min vs. about $10^{25}$ years on Frontier | Still standing; the task has no application |
 | 2025 | D-Wave Advantage2 prototype | Quench dynamics of spin glasses (annealing) | Beyond-classical simulation of a materials problem | Classical groups disputed it with tensor-network and neural-network simulations |
 | 2025 | Google Willow, "Quantum Echoes" | Out-of-time-order correlators (OTOCs) | About 13,000× faster than the best classical algorithm on Frontier, and **verifiable** by repeating the experiment | A companion preprint applied the method to NMR molecular-structure problems as a proof of principle |
-| 2025 | Quantinuum Helios (98 ions) | RCS at high fidelity | Beyond classical simulation | — |
-
-<div class="code-reference">
-<i class="fas fa-code"></i> Implementation: <a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/quantum_complexity.py#L71">quantum_complexity.py#QuantumSupremacy</a>
-</div>
+| 2025 | Quantinuum Helios (98 ions) | RCS at high fidelity | Beyond classical simulation | Same caveat: no application |
+| 2026 | IBM Heron with partners (three preprints, July) | Sampling encoded circuits; Floquet dynamics on up to 74 qubits; operator Loschmidt echo on 56 qubits | Leading classical methods failed to converge or disagreed with one another | No classical reproduction found as of December 2026; not yet peer reviewed. With no reference value, trust rests on internal consistency checks |
 
 ## Quantum Error Correction {#quantum-error-correction-protecting-quantum-information}
 
 Physical qubits fail at rates around $10^{-3}$ per operation. Shor's algorithm or a serious chemistry calculation needs more than $10^{9}$ operations with a good chance that none of them fails, so errors have to be corrected rather than just made rarer. Three features of quantum mechanics make this harder than classical error correction:
 
 - **No cloning.** An unknown state cannot be copied for majority voting.
-- **Continuous errors.** Small over-rotations are possible, not just discrete flips. Measuring a syndrome projects them onto discrete Pauli errors ($X$, $Z$, or $Y = iXZ$), so correcting Paulis is enough. This is **error discretization**.
+- **Continuous errors.** Small over-rotations are possible, not just discrete flips. Measuring a syndrome projects them onto discrete Pauli errors ($X$, $Z$, or $Y = iXZ$), so correcting Paulis is enough ([worked example](../physics/quantum-mechanics/qm-computing.html#quantum-error-correction)).
 - **Measurement destroys superposition.** The code has to reveal *which error* occurred without revealing *the encoded data*.
 
 ### From the repetition code to stabilizer codes
@@ -401,14 +422,90 @@ A code is labeled $[[n, k, d]]$: $n$ physical qubits encode $k$ logical qubits w
 | Color codes | $[[n,1,d]]$ on 2D lattices | Transversal Clifford gates; demonstrated on trapped ions and superconducting qubits |
 | Bivariate bicycle ("gross") code | $[[144,12,12]]$ | A quantum LDPC code: 12 logical qubits in 288 physical qubits (including checks), versus several thousand for surface codes of the same distance. Needs long-range couplers; IBM's chosen architecture |
 
+The surface code generalizes the idea to two dimensions. Each check measures the parity of two or four neighbors and nothing else:
+
+<figure class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-label="Distance-5 rotated surface code: 25 data qubits on a grid with alternating X and Z checks, one X error chain and its two flagged checks">
+  <path class="w4" d="M70 55A23.0 23.0 0 0 1 116 55Z"/>
+  <path class="w4" d="M162 55A23.0 23.0 0 0 1 208 55Z"/>
+  <rect class="w1" x="70" y="55" width="46" height="46"/>
+  <rect class="w4" x="116" y="55" width="46" height="46"/>
+  <rect class="w1" x="162" y="55" width="46" height="46"/>
+  <rect class="w4" x="208" y="55" width="46" height="46"/>
+  <path class="w1" d="M254 55A23.0 23.0 0 0 1 254 101Z"/>
+  <path class="w1" d="M70 101A23.0 23.0 0 0 0 70 147Z"/>
+  <rect class="w4" x="70" y="101" width="46" height="46"/>
+  <rect class="w1" x="116" y="101" width="46" height="46"/>
+  <rect class="w4" x="162" y="101" width="46" height="46"/>
+  <rect class="w1" x="208" y="101" width="46" height="46"/>
+  <rect class="w1" x="70" y="147" width="46" height="46"/>
+  <rect class="w4" x="116" y="147" width="46" height="46"/>
+  <rect class="w1" x="162" y="147" width="46" height="46"/>
+  <rect class="w4" x="208" y="147" width="46" height="46"/>
+  <path class="w1" d="M254 147A23.0 23.0 0 0 1 254 193Z"/>
+  <path class="w1" d="M70 193A23.0 23.0 0 0 0 70 239Z"/>
+  <rect class="w4" x="70" y="193" width="46" height="46"/>
+  <rect class="w1" x="116" y="193" width="46" height="46"/>
+  <rect class="w4" x="162" y="193" width="46" height="46"/>
+  <rect class="w1" x="208" y="193" width="46" height="46"/>
+  <path class="w4" d="M116 239A23.0 23.0 0 0 0 162 239Z"/>
+  <path class="w4" d="M208 239A23.0 23.0 0 0 0 254 239Z"/>
+  <circle class="head" cx="70" cy="55" r="6"/>
+  <circle class="head" cx="116" cy="55" r="6"/>
+  <circle class="head" cx="162" cy="55" r="6"/>
+  <circle class="head" cx="208" cy="55" r="6"/>
+  <circle class="head" cx="254" cy="55" r="6"/>
+  <circle class="head" cx="70" cy="101" r="6"/>
+  <circle class="head" cx="116" cy="101" r="6"/>
+  <circle class="head" cx="162" cy="101" r="6"/>
+  <circle class="head" cx="208" cy="101" r="6"/>
+  <circle class="head" cx="254" cy="101" r="6"/>
+  <circle class="head" cx="70" cy="147" r="6"/>
+  <circle class="head" cx="116" cy="147" r="6"/>
+  <circle class="f2" cx="162" cy="147" r="9"/>
+  <text class="inv th" x="162" y="151.5" text-anchor="middle">X</text>
+  <circle class="f2" cx="208" cy="147" r="9"/>
+  <text class="inv th" x="208" y="151.5" text-anchor="middle">X</text>
+  <circle class="head" cx="254" cy="147" r="6"/>
+  <circle class="head" cx="70" cy="193" r="6"/>
+  <circle class="head" cx="116" cy="193" r="6"/>
+  <circle class="head" cx="162" cy="193" r="6"/>
+  <circle class="head" cx="208" cy="193" r="6"/>
+  <circle class="head" cx="254" cy="193" r="6"/>
+  <circle class="head" cx="70" cy="239" r="6"/>
+  <circle class="head" cx="116" cy="239" r="6"/>
+  <circle class="head" cx="162" cy="239" r="6"/>
+  <circle class="head" cx="208" cy="239" r="6"/>
+  <circle class="head" cx="254" cy="239" r="6"/>
+  <circle class="s2" cx="139.0" cy="124.0" r="11"/>
+  <text class="th" x="139" y="129" text-anchor="middle">!</text>
+  <circle class="s2" cx="231.0" cy="124.0" r="11"/>
+  <text class="th" x="231" y="129" text-anchor="middle">!</text>
+  <circle class="head" cx="360" cy="62" r="6"/>
+  <text x="382" y="67">data qubit (25)</text>
+  <rect class="w1" x="349" y="88" width="22" height="22"/>
+  <text x="382" y="104">Z check: parity of its corners, detects X errors</text>
+  <rect class="w4" x="349" y="126" width="22" height="22"/>
+  <text x="382" y="142">X check, detects Z errors</text>
+  <circle class="f2" cx="360" cy="175" r="9"/>
+  <text class="inv th" x="360" y="179.5" text-anchor="middle">X</text>
+  <text x="382" y="180">bit-flip error</text>
+  <circle class="s2" cx="360" cy="213" r="11"/>
+  <text class="th" x="360" y="218" text-anchor="middle">!</text>
+  <text x="382" y="218">check that reports −1</text>
+  <text class="t2" x="349" y="256">Only the ends of an error chain are visible.</text>
+  <text class="t2" x="349" y="275">The decoder infers the likeliest chain between them.</text>
+</svg>
+<figcaption>A distance-5 rotated surface code: 25 data qubits and 24 checks. Two neighbouring bit flips cancel on the check they share and light up only the checks at each end. A logical error needs a chain of at least five flips across the patch, or three that fool the decoder into completing it the wrong way.</figcaption>
+</figure>
+
 ### The error-correction cycle
 
 ```mermaid
 flowchart LR
-    D["Data qubits<br/>(encoded logical state)"] --> S["Syndrome extraction:<br/>entangle ancillas with<br/>stabilizer neighborhoods"]
-    S --> M["Measure ancillas<br/>(syndrome bits)"]
-    M --> DEC["Classical decoder<br/>(MWPM, union-find, neural)<br/>must keep pace, ~1 us per round"]
-    DEC --> F["Update Pauli frame /<br/>apply correction"]
+    D["Entangle ancillas<br/>with data qubits"] --> M["Measure<br/>ancillas"]
+    M --> DEC["Classical decoder,<br/>about 1 μs per round"]
+    DEC --> F["Update record<br/>of errors"]
     F --> D
 ```
 
@@ -416,53 +513,108 @@ The decoder is a real-time classical computation that is easy to overlook. A sup
 
 ### Threshold theorem and scaling
 
-The **threshold theorem** says that if the physical error rate $p$ is below a threshold $p_{\text{th}}$, logical errors can be suppressed as far as needed at polylogarithmic overhead. For the surface code, $p_{\text{th}} \approx 1\%$, and the logical error rate per round scales roughly as
+More qubits mean more protection but also more places for errors to occur. The **threshold theorem** says which effect wins: if the physical error rate $p$ is below a threshold $p_{\text{th}}$, logical errors can be suppressed as far as needed at polylogarithmic overhead. For the surface code $p_{\text{th}} \approx 1\%$, and the logical error rate per round scales roughly as
 
-$$p_L \approx A\left(\frac{p}{p_{\text{th}}}\right)^{\lfloor (d+1)/2 \rfloor}$$
+$$p_L \approx A\left(\frac{p}{p_{\text{th}}}\right)^{(d+1)/2}$$
 
-Each increase of the distance by 2 divides $p_L$ by the **suppression factor** $\Lambda = p_{\text{th}}/p$. With $p = 10^{-3}$, $\Lambda \approx 10$. Reaching $p_L \approx 10^{-12}$ then takes a distance around 23, or roughly 1,000 physical qubits per logical qubit. That ratio is the origin of the "1000:1" rule of thumb. qLDPC codes and better decoders are the main routes to lowering it.
+for odd $d$. Raising the distance by 2 divides $p_L$ by the **suppression factor** $\Lambda \approx p_{\text{th}}/p$. Because $\Lambda$ is compounded, small improvements in physical error rate pay off enormously:
+
+<figure class="fig">
+<svg viewBox="0 0 720 390" role="img" aria-label="Logical error per cycle against code distance on a log axis: Willow surface code falls by 2.14 per step and Helios color code by 12 per step">
+  <path class="grid" d="M58 34L658 34"/>
+  <text class="t2" x="51" y="38" text-anchor="end">10⁻²</text>
+  <path class="grid" d="M58 87.6L658 87.6"/>
+  <text class="t2" x="51" y="91.6" text-anchor="end">10⁻⁴</text>
+  <path class="grid" d="M58 141.3L658 141.3"/>
+  <text class="t2" x="51" y="145.3" text-anchor="end">10⁻⁶</text>
+  <path class="grid" d="M58 194.9L658 194.9"/>
+  <text class="t2" x="51" y="198.9" text-anchor="end">10⁻⁸</text>
+  <path class="grid" d="M58 248.5L658 248.5"/>
+  <text class="t2" x="51" y="252.5" text-anchor="end">10⁻¹⁰</text>
+  <path class="grid" d="M58 302.2L658 302.2"/>
+  <text class="t2" x="51" y="306.2" text-anchor="end">10⁻¹²</text>
+  <path class="axis" d="M70 329L70 333"/>
+  <text class="t2" x="70" y="347" text-anchor="middle">3</text>
+  <path class="axis" d="M118 329L118 333"/>
+  <text class="t2" x="118" y="347" text-anchor="middle">7</text>
+  <path class="axis" d="M166 329L166 333"/>
+  <text class="t2" x="166" y="347" text-anchor="middle">11</text>
+  <path class="axis" d="M214 329L214 333"/>
+  <text class="t2" x="214" y="347" text-anchor="middle">15</text>
+  <path class="axis" d="M286 329L286 333"/>
+  <text class="t2" x="286" y="347" text-anchor="middle">21</text>
+  <path class="axis" d="M406 329L406 333"/>
+  <text class="t2" x="406" y="347" text-anchor="middle">31</text>
+  <path class="axis" d="M526 329L526 333"/>
+  <text class="t2" x="526" y="347" text-anchor="middle">41</text>
+  <path class="axis" d="M646 329L646 333"/>
+  <text class="t2" x="646" y="347" text-anchor="middle">51</text>
+  <path class="axis" d="M58 34V329H658"/>
+  <text class="t2" x="358" y="366" text-anchor="middle">code distance d</text>
+  <text class="t2" x="24" y="22">logical error per cycle</text>
+  <path class="s1" d="M70 38.9L118 56.7"/>
+  <path class="s1 dash" d="M118 56.7L646 251.6"/>
+  <path class="s2" d="M70 67.8L94 98.9L118 122.5"/>
+  <path class="s2 dash" d="M118 122.5L262 296.2"/>
+  <path class="s4 dash" d="M70 60.8L286 302.2"/>
+  <circle class="f1" cx="70" cy="38.9" r="4.5"/>
+  <circle class="f1" cx="94" cy="47.8" r="4.5"/>
+  <circle class="f1" cx="118" cy="56.7" r="4.5"/>
+  <circle class="f2" cx="70" cy="67.8" r="4.5"/>
+  <circle class="f2" cx="94" cy="98.9" r="4.5"/>
+  <circle class="f2" cx="118" cy="122.5" r="4.5"/>
+  <path class="edge dash" d="M58 248.5L658 248.5"/>
+  <text class="t2" x="304" y="265.5">10⁻¹⁰: enough for billions of logical gates</text>
+  <text x="322" y="122">Willow, surface code: Λ = 2.14</text>
+  <text x="298" y="310.2">Helios, color code: Λ ≈ 12</text>
+  <text x="298" y="323.9"></text>
+  <text class="t2" x="245.2" y="217.8">rule of thumb, p = 10⁻³: Λ = 10</text>
+</svg>
+<figcaption>Error suppression as measured (dots, solid) and extrapolated (dashed). Willow figures are the reported distance-7 rate and Λ; Helios figures are the reported rates at distances 3, 5 and 7. At constant Λ, a 10⁻¹⁰ error rate would take distance 51 (5,201 physical qubits) in the first case and distance 17 (217 data qubits plus checks) in the second. Extrapolation assumes no error floor, which no experiment has tested that far.</figcaption>
+</figure>
+
+**Worked example.** With $p = 10^{-3}$, $\Lambda = 10$ and $A = 0.1$, a target of $p_L = 10^{-12}$ needs $(d+1)/2 = 11$, so $d = 21$. A rotated surface-code patch uses $2d^2 - 1 = 881$ physical qubits. That is the origin of the "about 1,000 physical per logical" rule of thumb. qLDPC codes, better decoders and lower physical error rates are the ways to beat it.
 
 ### Fault-tolerant gates and magic states
 
-Clifford gates can be applied to surface-code qubits cheaply, through lattice surgery or by tracking them in software. Non-Clifford gates such as $T$ cannot be done transversally. They are implemented by consuming **magic states** $|T\rangle = T|+\rangle$. Magic states are prepared noisily and then purified by **magic-state distillation**, which traditionally takes up most of the machine. **Magic-state cultivation** (Gidney, Shutty and Jones, 2024) grows high-fidelity $T$ states in place at a fraction of the cost, and it is one reason resource estimates fell sharply in 2024 and 2025.
+Clifford gates can be applied to surface-code qubits cheaply, through lattice surgery or by tracking them in software. Non-Clifford gates such as $T$ cannot be applied qubit by qubit in this code, and the Eastin–Knill theorem says no code gets a universal set that way. They are implemented by consuming **magic states** $|T\rangle = T|+\rangle$. Magic states are prepared noisily and then purified by **magic-state distillation**, which traditionally takes up most of the machine. **Magic-state cultivation** (Gidney, Shutty and Jones, 2024) grows high-fidelity $T$ states in place at a fraction of the cost, and it is one reason resource estimates fell sharply. Google demonstrated it on Willow ([arXiv:2512.13908](https://arxiv.org/abs/2512.13908), published in *Science* in October 2026), cutting the error 40-fold to a state fidelity of 0.9999(1) while keeping 8% of attempts.
 
 ### Experimental milestones
 
 | Year | Result |
 |------|--------|
 | 2023 | Google: a distance-5 surface code slightly outperforms distance 3, the first sign of scaling |
-| 2023 | Harvard/MIT/QuEra: 48 logical qubits on reconfigurable neutral atoms, with logical-level algorithms |
-| 2024 | Google Willow: surface-code memory **below threshold** at $d = 3, 5, 7$, with $\Lambda \approx 2.1$. The $d=7$ logical qubit outlives the best physical qubit, and decoding runs in real time |
-| 2024 | Microsoft and Quantinuum; Microsoft and Atom Computing: tens of logical qubits with error rates below the physical rates, using error detection or correction |
-| 2025 | Quantinuum Helios: 48 error-corrected logical qubits at a 2:1 encoding ratio, plus a 94-logical-qubit GHZ state with error detection |
-| 2025 | IBM Loon: test processor with the long-range couplers that bivariate bicycle codes need |
+| 2023 | Harvard, MIT and QuEra: circuits on up to 48 logical qubits on reconfigurable neutral atoms, mostly with error detection |
+| 2024 | Google Willow: surface-code memory **below threshold** at $d = 3, 5, 7$, with $\Lambda = 2.14(2)$ and 0.143% error per cycle on 101 qubits. The $d=7$ logical qubit outlives the best physical qubit by a factor of 2.4 ([*Nature* 638, 920](https://arxiv.org/abs/2408.13687)) |
+| 2025 | Quantinuum Helios: 48 error-corrected logical qubits at a 2:1 encoding ratio, and 94 logical qubits in an error-detected GHZ state |
+| 2025 | Harvard, MIT and collaborators: all the ingredients of a universal fault-tolerant architecture on up to 448 neutral atoms, including 2.14(13)× below-threshold surface codes and hundreds of logical teleportations ([arXiv:2506.20661](https://arxiv.org/abs/2506.20661), *Nature* 649, 39) |
+| 2026 (Oct) | Quantinuum Helios: color codes at $d = 3, 5, 7$ with $\Lambda \approx 12$ and error rates down to $5\times10^{-6}$ per cycle; logical two-qubit Cliffords at $7\times10^{-5}$ for $d = 5$. Company paper, not yet peer reviewed |
+| 2026 (Dec) | Quantinuum and NVIDIA: universal computation in the high-rate $[[30,8,3]]$ qLDPC code, with a GPU decoding in real time ([arXiv:2612.02257](https://arxiv.org/abs/2612.02257)) |
 
-<div class="code-reference">
-<i class="fas fa-code"></i> Implementation: <a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/quantum_error_correction.py">quantum_error_correction.py</a> · Formal treatment: <a href="../advanced/quantum-algorithms-research/#quantum-error-correction">quantum error correction theory</a>
-</div>
+What has not been shown by anyone: a logical error rate near $10^{-10}$, or a long algorithm on many logical qubits at once.
 
 ## Hardware Platforms {#building-quantum-computers-from-theory-to-hardware}
 
 DiVincenzo's criteria (2000) still frame the engineering problem. A quantum computer needs well-defined, scalable qubits; reliable initialization; coherence times much longer than gate times; a universal gate set; and qubit-specific measurement. No platform leads on every criterion.
 
-| Platform | Qubit | Best 2Q fidelity (approx.) | 2Q gate time | Connectivity | Largest systems (2025–26) | Main players |
+| Platform | Qubit | Best two-qubit fidelity | Two-qubit gate time | Connectivity | Representative systems | Main players |
 |----------|-------|----------------------------|--------------|--------------|---------------------------|--------------|
-| **Superconducting** | Transmon: a Josephson-junction circuit at about 10 mK | 99.7–99.9% | 20–100 ns | Fixed nearest-neighbor; long-range couplers emerging | About 100–1,100 qubits | Google, IBM, Rigetti, IQM, USTC, AWS |
-| **Trapped ion** | Hyperfine levels of ions (Yb⁺, Ba⁺, Ca⁺) | Up to ~99.9% or better | 10–500 µs | All-to-all within a trap; ion shuttling (QCCD) | ~100 qubits | Quantinuum, IonQ, AQT |
-| **Neutral atom** | Rydberg-excitable atoms (Rb, Cs, Yb) held in optical tweezers | 99.5% and above | ~0.2–1 µs | Reconfigurable: atoms physically moved mid-circuit | Arrays of 1,000–6,000+ atoms; fewer used in circuits | QuEra, Pasqal, Atom Computing, Infleqtion |
-| **Photonic** | Photon modes: polarization, time bins, squeezed light | Gates are probabilistic or measurement-based | — | Set by optical routing | Special-purpose samplers; fault-tolerant designs in development | PsiQuantum, Xanadu, Quandela |
-| **Silicon spin** | Electron or hole spins in quantum dots | ~99% and above | ~100 ns | Nearest-neighbor | Tens of qubits | Intel, Diraq, Quantum Motion |
-| **Topological** | Majorana zero modes in superconductor–semiconductor nanowires | Not yet demonstrated as a qubit | — | — | Early devices; physics disputed | Microsoft |
+| **Superconducting** | Transmon circuit at about 10 mK | About 99.7–99.9% | 20–100 ns | Fixed nearest-neighbor; long-range couplers emerging | About 100–150 qubits per current chip | Google, IBM, Rigetti, IQM, USTC, AWS |
+| **Trapped ion** | Hyperfine or optical levels of Yb⁺, Ba⁺, Ca⁺ | 99.92% across all pairs of a 98-qubit machine; above 99.99% in a two-qubit laboratory test (IonQ, 2025) | 10–500 µs | All-to-all, by moving ions | Up to 98 qubits | Quantinuum, IonQ, AQT |
+| **Neutral atom** | Rb, Cs, Sr or Yb atoms in optical tweezers, coupled through Rydberg states | 99.85%, or 99.94% discarding runs with atom loss (2026) | ~0.2–1 µs | Atoms moved mid-circuit | Up to 448 atoms in error-correction experiments; 6,100 trapped | QuEra, Pasqal, Atom Computing, Infleqtion |
+| **Photonic** | Polarization, path, time bins, squeezed light | Gates are probabilistic or measurement-based | — | Set by optical routing | Special-purpose samplers | PsiQuantum, Xanadu, Quandela |
+| **Silicon spin** | Electron or hole spins in quantum dots | ~99% and above | ~100 ns | Nearest-neighbor | Tens of qubits at most | Intel, Diraq, Quantum Motion |
+| **Topological** | Majorana zero modes in nanowires | Not demonstrated | — | — | Test devices; interpretation disputed | Microsoft |
 
-Figures are representative of leading published devices and move quickly. Treat them as orders of magnitude.
+Figures are representative of published results to December 2026. Best-device numbers and whole-machine averages are not comparable with each other, which is why the source matters.
 
 ### Superconducting circuits
 
-A transmon is an anharmonic LC oscillator whose inductor is a Josephson junction. Its lowest two levels serve as the qubit, controlled by microwave pulses inside a dilution refrigerator. The 2025 Nobel Prize in Physics (Clarke, Devoret, Martinis) recognized the 1980s experiments showing macroscopic quantum tunnelling and energy quantization in such circuits, the physical foundation of the platform. Gates are fast and fabrication borrows from the chip industry. The limits are coherence times of roughly 100 µs, fixed wiring, and the cryogenic I/O needed for thousands of control lines. Google's 105-qubit **Willow** (2024) set the error-correction milestones above. IBM moved away from ever-larger monolithic chips (Condor, 1,121 qubits, 2023) toward quality and modularity: **Heron** (133–156 qubits, tunable couplers), **Nighthawk** (120 qubits with square-lattice connectivity, 2025), and **Loon** (qLDPC test chip, 2025).
+A transmon is an anharmonic LC oscillator whose inductor is a Josephson junction. Its lowest two levels serve as the qubit, controlled by microwave pulses inside a dilution refrigerator. The 2025 Nobel Prize in Physics (Clarke, Devoret, Martinis) recognized the 1980s experiments showing macroscopic quantum tunnelling and energy quantization in such circuits, the physical foundation of the platform. Gates are fast and fabrication borrows from the chip industry. The limits are coherence times of roughly 100 µs in large processors (a tantalum-on-silicon transmon reached 1.68 ms in 2025), fixed wiring, and the cryogenic I/O needed for thousands of control lines. Google's 105-qubit **Willow** (2024) set the superconducting error-correction milestones above. IBM moved away from ever-larger chips (Condor, 1,121 qubits, 2023) toward quality and modularity: **Heron** (133–156 qubits), **Nighthawk** (120 qubits on a square lattice; revision 2 in August 2026 runs circuits of more than 7,500 gates), and **Loon** (a test chip with the long-range couplers that qLDPC codes need).
 
 ### Trapped ions
 
-Identical atomic ions held in radio-frequency traps have coherence times of seconds or more and the highest gate fidelities of any platform. They are also slow, with gates taking microseconds to hundreds of microseconds. Quantinuum's QCCD architecture shuttles ions between zones to give all-to-all connectivity. Its **Helios** system (November 2025; 98 barium ions; 99.92% two-qubit fidelity across all pairs) holds the fidelity records. IonQ, which bought Oxford Ionics in 2025, is pursuing electronically controlled traps built with standard chip fabrication. (Honeywell's trapped-ion business merged into Quantinuum in 2021.)
+Identical atomic ions held in radio-frequency traps have coherence times of seconds or more and the highest gate fidelities of any platform. They are also slow, with gates taking microseconds to hundreds of microseconds. Quantinuum's QCCD architecture shuttles ions between zones to give all-to-all connectivity. Its **Helios** system (November 2025; 98 barium ions; 99.92% two-qubit fidelity across all pairs) has the best whole-machine fidelity reported. IonQ, which bought Oxford Ionics in 2025, is pursuing electronically controlled traps built with standard chip fabrication.
 
 ### Neutral atoms
 
@@ -472,29 +624,21 @@ Optical tweezers hold arrays of single atoms. Entangling gates excite pairs into
 
 - **Photonic** systems operate at room temperature, apart from their detectors, and use existing fiber networks. Photons barely interact, so entangling gates are probabilistic. Fault-tolerant designs rely on **fusion-based** or measurement-based computation with very large numbers of components.
 - **Silicon spin qubits** are tiny and compatible with CMOS manufacturing, and could in principle reach millions of qubits per chip. They are at an earlier stage, with device variability and wiring as the main problems.
-- **Topological qubits** would store information non-locally in Majorana zero modes and be protected from local noise by the physics itself. Microsoft announced its "Majorana 1" chip in February 2025. The accompanying peer-reviewed paper showed interferometric parity measurements, but the editors noted that it did not establish topological protection, and the claims are still contested. A 2018 Majorana-signature paper in the same field was retracted in 2021.
-
-<div class="code-reference">
-<i class="fas fa-code"></i> Implementation: <a href="https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/physical_implementations.py">physical_implementations.py</a>
-</div>
+- **Topological qubits** would store information non-locally in Majorana zero modes and be protected by the physics itself. Whether anyone has made one is disputed. Microsoft's "Majorana 1" (February 2025) came with a *Nature* paper whose editors noted that it was not evidence for Majorana zero modes. "Majorana 2" (June 2026) reported a state living 20 seconds, but critics point out that only one type of measurement was shown, which would fit a long-lived classical bit equally well. A related 2018 paper was retracted in 2021.
 
 ## Roadmaps and Outlook {#the-current-landscape-nisq-era-and-practical-progress}
 
 John Preskill named the **NISQ** (noisy intermediate-scale quantum) era in 2018: devices of 50 to a few hundred qubits without error correction. The field is now leaving it. Current work targets **early fault-tolerant** machines with tens to hundreds of logical qubits, able to run about a million logical operations (Preskill's "megaquop" regime), before full-scale fault tolerance.
 
-```mermaid
-timeline
-    title Quantum computing milestones and published targets
-    2019 : Sycamore random-circuit-sampling advantage
-    2023 : IBM utility experiment : First logical-qubit arrays on neutral atoms
-    2024 : Willow below-threshold surface code : NIST PQC standards (FIPS 203-205)
-    2025 : Verifiable advantage (Quantum Echoes) : Helios 98-qubit trapped-ion system : RSA-2048 estimate under 1M qubits
-    2026 : IBM target - first verified quantum advantage claims
-    2029 : IBM Starling target - 200 logical qubits, 100M gates : Quantinuum Apollo target - universal fault tolerance
-    2033+ : IBM Blue Jay target - 2,000 logical qubits, 1B gates
-```
+| Published target | Who | What |
+|---|---|---|
+| 2027 | IBM | Nighthawk r3: 520 qubits, 10,000-gate circuits; two linked for 1,040 qubits |
+| 2027 | Quantinuum | Sol: 192 physical qubits |
+| 2029 | IBM | Starling: 200 logical qubits, $10^8$ gates |
+| 2029 | Quantinuum | Apollo: described as fully fault tolerant |
+| 2033 and after | IBM | Blue Jay: 2,000 logical qubits, $10^9$ gates |
 
-Entries from 2026 on are vendor targets, not results. The US DARPA **Quantum Benchmarking Initiative** (QBI) is independently evaluating whether any approach can reach utility-scale operation by 2033. It advanced a first cohort of companies to its Stage B in late 2025.
+These are vendor goals, not results, and dates slip: IBM's Kookaburra processor, on the roadmap for 2026, had not been announced when this page was checked in December 2026. DARPA's **Quantum Benchmarking Initiative** is the main independent review of whether any design can be worth more than it costs by 2033. By October 2026 six companies had reached its final stage: Microsoft, PsiQuantum, Atom Computing, Diraq, IBM and IonQ.
 
 The open engineering problems:
 
@@ -505,27 +649,26 @@ The open engineering problems:
 
 ## Applications {#real-world-applications-where-quantum-computing-will-make-a-difference}
 
-Separating demonstrated results from speculation is essential here. Press coverage often cites pilot projects that show no advantage over classical methods.
+| Area | Key algorithms | Nature of the speedup | Status, December 2026 |
+|------|----------------|-----------------------|-----------------------|
+| Condensed-matter physics | Hamiltonian simulation, analog simulation | Exponential (believed) | The most credible near-term use; first advantage claims are here |
+| Chemistry and materials | Phase estimation, qubitization, sample-based diagonalization | Exponential for some strongly correlated systems (believed, debated) | Targets such as FeMoco or cytochrome P450 need hundreds to thousands of logical qubits; no advantage yet |
+| Cryptanalysis | Shor | Super-polynomial | Far beyond current machines, but drives the migration now |
+| Finance and Monte Carlo | Amplitude estimation | Quadratic | Overheads currently cancel the gain |
+| Optimization | QAOA, annealing, Grover-type search, decoded quantum interferometry | Mostly quadratic or unproven | No demonstrated practical advantage over classical heuristics |
+| Machine learning | Quantum kernels, singular-value methods | Often dequantized; exponential for quantum data | Research |
 
-| Area | Key algorithms | Nature of the speedup | Hardware needed | Status (2026) |
-|------|----------------|-----------------------|-----------------|---------------|
-| Quantum chemistry and materials | QPE, qubitization, SQD, VQE | Exponential for strongly correlated systems (believed) | Fault tolerant: hundreds to thousands of logical qubits, $10^{8}$ to $10^{11}$ $T$ gates for industrial targets such as FeMoco or cytochrome P450 | Resource estimates falling fast; no advantage demonstrated yet |
-| Condensed-matter physics | Hamiltonian simulation, analog simulation | Exponential (believed) | Some tasks on today's analog and digital devices | The most credible near-term scientific use |
-| Cryptanalysis | Shor | Super-polynomial | About 1M physical qubits for RSA-2048 (2025 estimate) | Far beyond current machines, but drives the PQC migration now |
-| Optimization | QAOA, annealing, Grover-type search, decoded quantum interferometry (DQI) | Mostly quadratic or unproven | Varies | No demonstrated practical advantage over classical heuristics |
-| Finance and Monte Carlo | Amplitude estimation | Quadratic | Fault tolerant | Long-term; overheads currently cancel the gain |
-| Machine learning | Quantum kernels, QSVT-based linear algebra | Often dequantized; exponential only for quantum data | Varies | Research stage |
-| Sensing and networking | QKD, entanglement distribution, quantum sensing | Security or precision rather than speed | Specialized hardware | QKD networks deployed, including China's satellite links; niche use |
+Press coverage often cites pilot projects in the lower rows. Running on quantum hardware is not the same as beating a laptop.
 
 ### Cryptography
 
 Shor's algorithm breaks RSA, finite-field Diffie–Hellman, and elliptic-curve cryptography. Grover's algorithm only halves the effective key length of symmetric ciphers and hashes, so AES-256 and SHA-256/384 remain adequate. The threat is real today because of **harvest now, decrypt later**: traffic recorded now can be decrypted once a large enough machine exists.
 
-- **NIST standards (August 2024):** FIPS 203 **ML-KEM** (Kyber) for key encapsulation, FIPS 204 **ML-DSA** (Dilithium) and FIPS 205 **SLH-DSA** (SPHINCS+) for signatures. **HQC** was selected in March 2025 as a backup KEM based on different mathematics, and **FN-DSA** (Falcon) is being standardized as FIPS 206.
-- **Deprecation timeline:** NIST's draft IR 8547 proposes deprecating quantum-vulnerable public-key algorithms after 2030 and disallowing them after 2035.
+- **NIST standards (August 2024):** FIPS 203 **ML-KEM** (Kyber) for key encapsulation, FIPS 204 **ML-DSA** (Dilithium) and FIPS 205 **SLH-DSA** (SPHINCS+) for signatures. **HQC** (selected in March 2025 as a backup KEM based on codes) and **FN-DSA** (Falcon, planned as FIPS 206) were still being standardized in late 2026.
+- **Deadlines:** NIST IR 8547, final since October 2026, deprecates quantum-vulnerable public-key algorithms after 2030 and disallows them after 2035.
 - **Deployment:** hybrid key exchange (X25519 combined with ML-KEM-768) is already the default in major browsers, Cloudflare, and OpenSSH.
 
-See [Cybersecurity](cybersecurity/) and the [cryptography](cybersecurity/cryptography.html) page for migration details.
+See [Cryptography](cybersecurity/cryptography.html) for migration and [Cryptography: Foundations & Post-Quantum](../advanced/cryptography/) for the mathematics.
 
 ## Programming Quantum Computers {#getting-started-programming-quantum-computers}
 
@@ -544,14 +687,14 @@ flowchart TD
 
 ### Frameworks
 
-| Framework | Maintainer | Strengths |
+| Framework | Maintainer | Strengths (versions as of December 2026) |
 |-----------|------------|-----------|
-| **Qiskit** (2.x) | IBM | The largest ecosystem, a strong transpiler, and the Qiskit Runtime primitives. Version 1.0 (February 2024) brought API stability and removed `execute`; 2.0 (2025) removed the pulse and `BackendV1` APIs |
-| **Cirq** | Google | Fine control of circuits and moments for Google hardware; pairs with `qsim` and `Stim` |
-| **PennyLane** | Xanadu | Differentiable programming with JAX, PyTorch, and TensorFlow; variational algorithms; runs on many backends |
+| **Qiskit** 2.6 | IBM | The largest ecosystem, a strong transpiler, and the Runtime primitives. Tutorials written before 2024 use `execute` and `BackendV1`, which are gone |
+| **Cirq** 1.8 | Google | Fine control of circuits and moments for Google hardware; pairs with `qsim` and `Stim` |
+| **PennyLane** 0.45 | Xanadu | Differentiable programming with JAX, PyTorch, and TensorFlow; variational algorithms; runs on many backends |
 | **CUDA-Q** | NVIDIA | C++/Python kernels, GPU-accelerated simulation, hybrid HPC workflows, QEC and decoder libraries |
 | **Amazon Braket SDK** | AWS | One API across several hardware vendors, plus managed simulators |
-| **Q# / Microsoft QDK** | Microsoft | A domain-specific language with a Rust-based toolchain (the "modern QDK", 2024) and fault-tolerant **resource estimation** |
+| **QDK** (`qdk` on PyPI) | Microsoft | Q# and OpenQASM, plus fault-tolerant **resource estimation** |
 | **Stim** | Google (open source) | Very fast stabilizer-circuit simulation, the standard tool for QEC research |
 
 ### Bell state in Qiskit
@@ -609,8 +752,8 @@ print(task.result().measurement_counts)
 
 | Service | Hardware | Notes |
 |---------|----------|-------|
-| **IBM Quantum Platform** | IBM Heron-class superconducting processors (100+ qubits) | A free Open Plan gives a small monthly allowance of QPU time; paid plans add priority and dedicated access |
-| **Amazon Braket** | IonQ (Forte), IQM (Garnet, Emerald), Rigetti (Ankaa-3, Cepheus), AQT (IBEX), QuEra Aquila (analog) | Pay-per-shot; managed simulators SV1 and DM1; hybrid jobs |
+| **IBM Quantum Platform** | IBM Heron and Nighthawk processors (120–156 qubits) | A free Open Plan gives a small monthly allowance of QPU time; paid plans add priority and dedicated access |
+| **Amazon Braket** | IonQ (Forte), IQM (Garnet, Emerald), Rigetti (Cepheus), AQT (IBEX), QuEra Aquila (analog) | Pay per task and shot; managed simulators SV1 and DM1; hybrid jobs |
 | **Azure Quantum** | Partner hardware (for example Quantinuum, IonQ, Pasqal, Rigetti) | Q#/QDK integration and the Azure Quantum Resource Estimator |
 | **Google Quantum AI** | Willow-generation processors | Access through research collaborations rather than a public pay-as-you-go service |
 | **Vendor clouds** | Quantinuum (Nexus), IonQ, D-Wave Leap (annealing), Pasqal | Direct access, often with extra features |
@@ -653,26 +796,28 @@ print(sv.psi.round(3))       # [0.707, 0, 0, 0.707]
 print(sv.sample(1000))       # only '00' and '11'
 ```
 
-Natural extensions are parameterized rotations, measurement with state collapse, density matrices with noise channels, and Grover's algorithm on 3 to 5 qubits.
+Natural extensions are parameterized rotations, measurement with collapse, and noise. Longer worked modules for the algorithms, error correction and complexity sections are in the [code examples](https://github.com/andrewaltimit/Documentation/tree/main/github-pages/code-examples/technology/quantum-computing) of this repository.
 
 ## Further Reading
 
 **Textbooks**
+
 - Nielsen, M. A., & Chuang, I. L. (2010). *Quantum Computation and Quantum Information* (10th anniversary ed.). Cambridge University Press.
 - Kitaev, A., Shen, A., & Vyalyi, M. (2002). *Classical and Quantum Computation*. AMS.
 - Johnston, E. R., Harrigan, N., & Gimeno-Segovia, M. (2019). *Programming Quantum Computers*. O'Reilly.
 
 **Key papers**
+
 - Preskill, J. (2018). "Quantum Computing in the NISQ era and beyond." *Quantum* 2, 79.
-- Arute, F., et al. (2019). "Quantum supremacy using a programmable superconducting processor." *Nature* 574, 505–510.
-- Kim, Y., et al. (2023). "Evidence for the utility of quantum computing before fault tolerance." *Nature* 618, 500–505.
-- Bluvstein, D., et al. (2024). "Logical quantum processor based on reconfigurable atom arrays." *Nature* 626, 58–65.
-- Bravyi, S., et al. (2024). "High-threshold and low-overhead fault-tolerant quantum memory." *Nature* 627, 778–782.
-- Google Quantum AI and collaborators (2025). "Quantum error correction below the surface code threshold." *Nature* 638, 920–926.
-- Gidney, C. (2025). "How to factor 2048 bit RSA integers with less than a million noisy qubits." arXiv:2505.15917.
 - Cerezo, M., et al. (2021). "Variational quantum algorithms." *Nature Reviews Physics* 3, 625–644.
+- Bravyi, S., et al. (2024). "High-threshold and low-overhead fault-tolerant quantum memory." *Nature* 627, 778–782.
+- Google Quantum AI (2025). "Quantum error correction below the surface code threshold." *Nature* 638, 920–926.
+- Gidney, C. (2025). "How to factor 2048 bit RSA integers with less than a million noisy qubits." [arXiv:2505.15917](https://arxiv.org/abs/2505.15917).
+- Webster, P., et al. (2026). "The Pinnacle Architecture." [arXiv:2602.11457](https://arxiv.org/abs/2602.11457).
+- Cain, M., et al. (2026). "Shor's algorithm is possible with as few as 10,000 reconfigurable atomic qubits." [arXiv:2603.28627](https://arxiv.org/abs/2603.28627).
 
 **Online**
+
 - [IBM Quantum Learning](https://quantum.cloud.ibm.com/learning): free courses built on Qiskit
 - [Quantum Algorithm Zoo](https://quantumalgorithmzoo.org/): a catalogue of quantum algorithms and their speedups
 - [Quirk](https://algassert.com/quirk): a drag-and-drop circuit simulator in the browser
@@ -680,12 +825,9 @@ Natural extensions are parameterized rotations, measurement with state collapse,
 - [Quantum Computing Stack Exchange](https://quantumcomputing.stackexchange.com/)
 - [arXiv quant-ph](https://arxiv.org/list/quant-ph/recent): new preprints
 
-## See Also
+## See also
 
-- [Quantum Computing Hub](../quantum-computing/): learning paths and a topic map
-- [Quantum Algorithms Research](../advanced/quantum-algorithms-research/): rigorous algorithms, complexity, and QEC theory
-- [Quantum Mechanics](../physics/quantum-mechanics/): the physics underneath
-- [Condensed Matter Physics](../physics/condensed-matter/): superconductivity and topological phases behind the hardware
-- [Cybersecurity](cybersecurity/): post-quantum cryptography migration
-- [AWS](aws/): the Amazon Braket service
-- [AI Fundamentals](ai/): the classical ML that quantum ML is measured against
+- [Quantum Computing](../quantum-computing/): the overview, and where the field stands
+- [The Physics of Qubits](../physics/quantum-mechanics/qm-computing.html): control pulses, decoherence and platforms
+- [Quantum Algorithms Research](../advanced/quantum-algorithms-research/): rigorous algorithms, complexity, and error-correction theory
+- [Cryptography: Foundations & Post-Quantum](../advanced/cryptography/): what replaces RSA and elliptic curves

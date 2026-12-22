@@ -1,302 +1,136 @@
 ---
 layout: docs
 title: Quantum Computing
-description: "Hub for quantum computing on this site: core concepts, the algorithm landscape, hardware platforms, error correction and the road to fault tolerance, post-quantum cryptography, and a current quick start with Qiskit, Cirq, and the Microsoft QDK."
+description: "What quantum computers can and cannot do, how far the hardware is from doing it as of December 2026, and which page to read for each part of the subject."
 permalink: /docs/quantum-computing/
 ---
 
-**Quantum computing** processes information stored in quantum states. A register of $n$ qubits is described by $2^n$ complex amplitudes. Gates manipulate the amplitudes, and quantum algorithms arrange for **interference** to concentrate probability on correct answers before measurement. For certain problems this gives provable speedups: exponential for factoring and for simulating quantum systems, and quadratic for unstructured search. For most everyday workloads it offers nothing. This hub summarizes the field as of late 2026 and points to the detailed pages on this site.
+A quantum computer stores information in the joint state of $n$ two-level systems, described by $2^n$ complex amplitudes. Gates change the amplitudes, and a measurement returns just $n$ bits, drawn at random with probabilities given by the squared magnitudes. The skill is in arranging **interference**, so that amplitudes leading to wrong answers cancel before anyone looks. That works for a short list of problems with the right structure. For everything else a quantum computer is a slow, expensive classical one.
 
-## Pages in This Section
+The short list matters because it contains two important things: the simulation of quantum matter, and the factoring and discrete-logarithm problems that protect most of today's encrypted traffic. Neither can yet be done at a useful scale. The figure shows the distance still to go for factoring, and why the estimate of that distance keeps changing.
 
-| Page | Covers | Level |
-|---|---|---|
-| [Introduction to Quantum Computing](../technology/quantumcomputing.html) | Qubits, gates, circuits, the standard algorithms, error correction, hardware, and programming | Introductory to intermediate |
-| [Quantum Mechanics: Quantum Computing](../physics/quantum-mechanics/qm-computing.html) | The physics of qubits and gates from the quantum-mechanics side | Intermediate |
-| [Bell's Theorem & Experimental Tests](../physics/quantum-mechanics/bell-inequalities-and-tests.html) | Entanglement, nonlocality, and the experiments behind them | Intermediate |
-| [Quantum Algorithms Research](../advanced/quantum-algorithms-research/) | Rigorous algorithm design and analysis, query and circuit complexity | Graduate |
-| [Computational Complexity Theory](../advanced/complexity-theory/) | BQP and its relationship to P, NP, and PH | Graduate |
-| [Information & Coding Theory](../advanced/information-coding-theory/) | Classical and quantum channels and codes | Graduate |
-| [Cryptography: Foundations & Post-Quantum](../advanced/cryptography/) | Shor's threat to RSA/ECC and the lattice- and hash-based replacements | Graduate |
-| [Quantum Computational Methods](../physics/computational-physics/quantum-methods.html) | Classical simulation of quantum systems, the benchmark quantum hardware must beat | Graduate |
+<figure class="fig">
+<svg viewBox="0 0 720 380" role="img" aria-label="Physical qubits against year on a log scale: published estimates for factoring RSA-2048 fall from one billion in 2012 to under one hundred thousand in 2026, while gate-model processors rise from 53 qubits in 2019 to about 100 to 1,100">
+  <path class="grid" d="M58 324L618 324"/>
+  <text class="t2" x="51" y="328" text-anchor="end">10¹</text>
+  <path class="grid" d="M58 289.8L618 289.8"/>
+  <text class="t2" x="51" y="293.8" text-anchor="end">10²</text>
+  <path class="grid" d="M58 255.6L618 255.6"/>
+  <text class="t2" x="51" y="259.6" text-anchor="end">10³</text>
+  <path class="grid" d="M58 221.4L618 221.4"/>
+  <text class="t2" x="51" y="225.4" text-anchor="end">10⁴</text>
+  <path class="grid" d="M58 187.2L618 187.2"/>
+  <text class="t2" x="51" y="191.2" text-anchor="end">10⁵</text>
+  <path class="grid" d="M58 153L618 153"/>
+  <text class="t2" x="51" y="157" text-anchor="end">10⁶</text>
+  <path class="grid" d="M58 118.7L618 118.7"/>
+  <text class="t2" x="51" y="122.7" text-anchor="end">10⁷</text>
+  <path class="grid" d="M58 84.5L618 84.5"/>
+  <text class="t2" x="51" y="88.5" text-anchor="end">10⁸</text>
+  <path class="grid" d="M58 50.3L618 50.3"/>
+  <text class="t2" x="51" y="54.3" text-anchor="end">10⁹</text>
+  <path class="axis" d="M76.1 324L76.1 328"/>
+  <text class="t2" x="76.1" y="342" text-anchor="middle">2012</text>
+  <path class="axis" d="M184.5 324L184.5 328"/>
+  <text class="t2" x="184.5" y="342" text-anchor="middle">2015</text>
+  <path class="axis" d="M292.8 324L292.8 328"/>
+  <text class="t2" x="292.8" y="342" text-anchor="middle">2018</text>
+  <path class="axis" d="M401.2 324L401.2 328"/>
+  <text class="t2" x="401.2" y="342" text-anchor="middle">2021</text>
+  <path class="axis" d="M509.6 324L509.6 328"/>
+  <text class="t2" x="509.6" y="342" text-anchor="middle">2024</text>
+  <path class="axis" d="M618 324L618 328"/>
+  <text class="t2" x="618" y="342" text-anchor="middle">2027</text>
+  <path class="axis" d="M58 34V324H618"/>
+  <text class="t2" x="24" y="22">physical qubits</text>
+  <path class="s2" d="M97.7 50.3L267.5 50.3L267.5 72.2L336.2 72.2L336.2 76.6L345.2 76.6L345.2 108.4L560.2 108.4L560.2 153L585.5 153L585.5 187.2"/>
+  <circle class="f2" cx="97.7" cy="50.3" r="4.5"/>
+  <text class="t2" x="105.7" y="41.3" text-anchor="start">Fowler et al. 2012: 1 billion</text>
+  <circle class="f2" cx="267.5" cy="72.2" r="4.5"/>
+  <text class="t2" x="273.5" y="63.2" text-anchor="start">O’Gorman, Campbell 2017: 230 million</text>
+  <circle class="f2" cx="336.2" cy="76.6" r="4.5"/>
+  <circle class="f2" cx="345.2" cy="108.4" r="4.5"/>
+  <text class="t2" x="336.2" y="113.4" text-anchor="end">Gidney, Ekerå 2019: 20 million</text>
+  <circle class="f2" cx="560.2" cy="153" r="4.5"/>
+  <text class="t2" x="551.2" y="158" text-anchor="end">Gidney 2025: under 1 million</text>
+  <circle class="f2" cx="585.5" cy="187.2" r="4.5"/>
+  <text class="t2" x="576.5" y="192.2" text-anchor="end">Pinnacle 2026: under 100,000</text>
+  <circle class="f1" cx="357.9" cy="299.2" r="4.5"/>
+  <text class="t2" x="357.9" y="317.2" text-anchor="middle">Sycamore 53</text>
+  <circle class="f1" cx="432.7" cy="286.2" r="4.5"/>
+  <text class="t2" x="424.7" y="279.2" text-anchor="end">Eagle 127</text>
+  <circle class="f1" cx="506.7" cy="253.9" r="4.5"/>
+  <text class="t2" x="498.7" y="246.9" text-anchor="end">Condor 1,121</text>
+  <circle class="f1" cx="543.2" cy="289.1" r="4.5"/>
+  <text class="t2" x="535.2" y="306.1" text-anchor="end">Willow 105</text>
+  <circle class="f1" cx="576.5" cy="290.1" r="4.5"/>
+  <text class="t2" x="578.5" y="322.1" text-anchor="middle">Helios 98</text>
+  <circle class="f1" cx="605.7" cy="287.1" r="4.5"/>
+  <text class="t2" x="613.7" y="291.1" text-anchor="start">Nighthawk r2 120</text>
+  <text class="th" x="200" y="132.4" text-anchor="middle">needed to factor RSA-2048</text>
+  <text class="th" x="150" y="273.5" text-anchor="middle">built (gate model)</text>
+</svg>
+<figcaption>Two trends closing a gap. The orange steps are published estimates of the noisy physical qubits needed to factor RSA-2048, all at a 0.1% gate error rate; they have fallen by four orders of magnitude through better codes and arithmetic, with the hardware assumptions unchanged except that the 2026 point needs long-range qLDPC connections. The blue dots are processors that exist. Qubit count is only one axis: every estimate also needs the machine to run error correction continuously for days or weeks.</figcaption>
+</figure>
 
-How the topics depend on one another:
+## What it is good for
 
-```mermaid
-flowchart TD
-    LA[Linear algebra] --> QI[Qubits, gates, measurement]
-    QM[Quantum mechanics] --> QI
-    QI --> Circ[Circuits and programming]
-    QI --> Alg[Algorithms]
-    Circ --> HW[Hardware platforms]
-    HW --> QEC[Error correction and<br/>fault tolerance]
-    QEC --> FT[Fault-tolerant algorithms:<br/>Shor, phase estimation, simulation]
-    Alg --> FT
-    Alg --> NISQ[Near-term heuristics:<br/>VQE, QAOA, sampling]
-    Circ --> NISQ
-    FT --> PQC[Cryptographic impact<br/>and post-quantum crypto]
-    Alg --> Cx[Complexity: BQP]
-```
+| Problem | Speedup over the best classical method | How firmly established | What it needs |
+|---|---|---|---|
+| Simulating quantum dynamics (chemistry, materials, particle physics) | Exponential in general | Believed; the problem is as hard as anything a quantum computer can do | Hundreds of logical qubits for industrial chemistry; smaller physics problems are within reach first |
+| Factoring and discrete logarithms (RSA, Diffie–Hellman, elliptic curves) | Super-polynomial | Quantum algorithm proven; classical hardness assumed | About 1,200–1,400 logical qubits, error-corrected for hours to days |
+| Unstructured search, Monte Carlo averages | Quadratic | Proven, and proven optimal for search | So many operations that the gain is [lost to slow clocks](../technology/quantumcomputing.html#grovers-algorithm-searching-the-unsearchable) for the foreseeable future |
+| Optimization, machine learning on classical data | None demonstrated | Heuristic; several claimed speedups were later matched classically | Unknown |
+| Sorting, databases, web serving, graphics | None | Lower bounds, or input too large to load | — |
 
-## Core Concepts
+Two misreadings cause most of the confusion. A superposition over all inputs is **not** a parallel search: measured directly, it returns one random input. And $2^n$ amplitudes are **not** $2^n$ bits of storage: at most $n$ classical bits can be read back from $n$ qubits (Holevo's bound).
 
-A **qubit** is a unit vector in $\mathbb{C}^2$:
+## Where the field stands, December 2026
 
-$$\lvert\psi\rangle = \alpha\lvert 0\rangle + \beta\lvert 1\rangle, \qquad \lvert\alpha\rvert^2 + \lvert\beta\rvert^2 = 1.$$
+- **Error correction works, and gets better with size.** Google showed in 2024 that a surface code on its Willow chip halves its error rate with each step in code distance. In October 2026 Quantinuum reported a factor of about 12 per step for a color code on trapped ions, down to $5\times10^{-6}$ per cycle. Useful algorithms need $10^{-10}$ or lower.
+- **Logic on protected qubits has begun, at small scale.** Neutral-atom and trapped-ion machines have run universal gate sets on encoded qubits, and in December 2026 Quantinuum reported such a computation steered by real-time decoding. These are demonstrations with tens of logical qubits at most.
+- **Quantum advantage is claimed for narrow physics tasks, not for commercial ones.** Google's 2025 "Quantum Echoes" experiment and three IBM-partner preprints in July 2026 measure quantities that leading classical simulations could not reproduce. Earlier claims of this kind were often matched by better classical algorithms within months.
+- **The cost of breaking encryption is falling on paper.** Published estimates for RSA-2048 went from 20 million physical qubits in 2019 to under 1 million in 2025 and under 100,000 in 2026. The standards bodies have responded with migration deadlines rather than predictions: NIST's final transition report deprecates today's public-key algorithms after 2030 and disallows them after 2035.
 
-An $n$-qubit state lives in the tensor product $(\mathbb{C}^2)^{\otimes n}$, which has dimension $2^n$. A computation applies a unitary $U$, built from a small set of one- and two-qubit gates, and then measures. Measuring in the computational basis returns bitstring $x$ with probability $\lvert\langle x\rvert U\lvert\psi_0\rangle\rvert^2$ (the **Born rule**).
+The evidence behind each point, with sources and the comparison of hardware platforms, is on [Qubits to Hardware](../technology/quantumcomputing.html#experimental-milestones).
 
-| Concept | Meaning | Why it matters |
-|---|---|---|
-| Superposition | A state is a linear combination of basis states | The state space grows as $2^n$. Measurement returns only $n$ bits, so a superposition is not free parallelism. |
-| Entanglement | A joint state that cannot be factored, e.g. $\tfrac{1}{\sqrt2}(\lvert00\rangle+\lvert11\rangle)$ | Needed for any exponential speedup, since weakly entangled circuits can be simulated efficiently |
-| Interference | Amplitudes add with phases and can cancel | The mechanism every quantum algorithm relies on |
-| Unitary gates | Reversible operations: $H$, $S$, $T$, $X$, CNOT, ... | $\{H, T, \text{CNOT}\}$ is universal. The Clifford gates alone ($H$, $S$, CNOT) are classically simulable (Gottesman-Knill theorem). |
-| Measurement | Projects onto a basis and destroys superposition | Algorithms must end in a state where the answer has high probability |
-| Decoherence | Uncontrolled coupling to the environment | Limits circuit depth, which is why error correction is needed |
-| No-cloning | Unknown states cannot be copied | Rules out classical-style redundancy; QEC has to work differently |
+### Reading a headline
 
-Gates are unitary matrices. The two workhorses are
+When a press release reports a record, five questions separate progress from publicity:
 
-$$H = \frac{1}{\sqrt{2}}\begin{pmatrix} 1 & 1 \\ 1 & -1 \end{pmatrix}, \qquad \text{CNOT} = \begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \end{pmatrix}.$$
+1. **Physical or logical qubits?** A thousand physical qubits may hold one good logical qubit, or none.
+2. **Corrected or detected?** Error *detection* throws away the runs in which something went wrong. The surviving results look clean, but the discarded fraction grows exponentially with circuit size.
+3. **Memory or computation?** Keeping a logical qubit alive is easier than performing gates on it, and Clifford gates are easier than the non-Clifford gates that make the computation hard to simulate.
+4. **Compared with which classical algorithm?** Brute-force simulation is the weakest opponent. Tensor networks and Pauli-path methods are the strong ones.
+5. **Can the answer be checked?** By an efficient classical test, by repeating on a different machine, or not at all?
 
-Applying $H$ to the first qubit of $\lvert00\rangle$ and then CNOT produces the Bell state
-
-$$\lvert\Phi^+\rangle = \frac{1}{\sqrt{2}}\left(\lvert 00\rangle + \lvert 11\rangle\right).$$
-
-## Algorithm Landscape
-
-Quantum speedups are problem-specific. Speedups also differ in how firmly they are established: some are proven in the query model, some depend on unproven complexity assumptions, and some are heuristic.
-
-| Algorithm | Problem | Best classical | Quantum | Notes |
-|---|---|---|---|---|
-| Shor (1994) | Factoring, discrete log | $\exp\!\left(O(n^{1/3}\log^{2/3} n)\right)$ (number field sieve) | Polynomial, roughly $O(n^2\log n)$ to $O(n^3)$ gates | Breaks RSA, Diffie-Hellman, and ECC; needs fault tolerance |
-| Grover (1996) | Unstructured search over $N$ items | $O(N)$ | $O(\sqrt N)$ | Provably optimal. The quadratic gain is often eaten by error-correction overhead. |
-| Quantum phase estimation | Eigenvalues of a unitary | Varies | $O(1/\epsilon)$ uses of $U$ (Heisenberg limit) | Core subroutine of Shor, chemistry, and HHL |
-| Hamiltonian simulation | Time evolution $e^{-iHt}$ | Exponential in general | Polynomial (Trotter, qubitization, QSP) | Feynman's original motivation; the likeliest first useful application |
-| HHL (2009) | Sample from solution of $Ax=b$ | $\text{poly}(N)$ | $\text{poly}(\log N,\kappa)$ | Needs efficient state preparation and readout; many proposed uses were "dequantized" (Tang, 2018 onward) |
-| Quantum walks | Graph search, element distinctness | Varies | Polynomial speedups, e.g. $O(N^{2/3})$ for element distinctness | Also give an exponential separation for the glued-trees problem |
-| VQE, QAOA | Ground states, combinatorial optimization | Heuristics | Heuristic, no proven speedup | Hybrid quantum-classical; limited by barren plateaus and noise |
-| Random-circuit sampling | Sample a random circuit's output distribution | Believed exponential | Polynomial | Used for "beyond-classical" demonstrations; no practical use |
-
-**Quantum singular value transformation (QSVT)**, introduced in 2019, gives one framework that covers amplitude amplification, Hamiltonian simulation, and linear-systems solvers. Most modern fault-tolerant algorithms are expressed in it. For derivations, see [Quantum Algorithms Research](../advanced/quantum-algorithms-research/).
-
-## Hardware Platforms
-
-Several physical platforms compete, and none has won. They differ in speed, connectivity, coherence, and how they scale.
-
-| Platform | Qubit | Strengths | Weaknesses | Notable players |
-|---|---|---|---|---|
-| Superconducting | Transmon (Josephson-junction circuit) at ~10 mK | Fast gates (tens of ns), mature fabrication | Short coherence, nearest-neighbor wiring, cryogenic I/O | Google (Willow), IBM (Heron, Nighthawk), Rigetti |
-| Trapped ion | Hyperfine levels of Yb$^+$, Ba$^+$, Ca$^+$ | Highest two-qubit fidelities (>99.9%), all-to-all connectivity | Slow gates (tens to hundreds of µs); scaling needs ion shuttling or photonic links | Quantinuum (H2, Helios), IonQ |
-| Neutral atom | Rydberg-excited atoms (Rb, Cs, Sr, Yb) in optical tweezers | Thousands of qubits, reconfigurable connectivity, native multi-qubit gates | Slow cycle time, atom loss and reloading | QuEra, Atom Computing, Pasqal, Infleqtion |
-| Photonic | Photon modes (dual-rail or GKP) | Room-temperature components, natural networking | Probabilistic gates, photon loss | PsiQuantum, Xanadu |
-| Spin qubits | Electron or nuclear spins in Si/SiGe quantum dots | Small qubits, compatible with CMOS fabrication | Device variability, early scale | Intel, Diraq, Quantum Motion |
-| Topological | Majorana zero modes in superconductor-semiconductor nanowires | Intrinsic protection from errors, in principle | Existence of a working topological qubit is still disputed | Microsoft (Majorana 1, 2025) |
-
-Headline qubit counts say little about capability on their own. The more useful measures are two-qubit gate error, coherence relative to gate time, connectivity, measurement and reset speed, and, increasingly, the **number and error rate of logical qubits**.
-
-## Error Correction and the Road to Fault Tolerance
-
-Physical error rates of around $10^{-3}$ limit uncorrected circuits to a few thousand gates. Useful fault-tolerant algorithms need $10^{9}$ or more gates at logical error rates of $10^{-10}$ or lower. **Quantum error correction (QEC)** closes this gap by encoding each logical qubit in many physical qubits and repeatedly measuring **stabilizers**, which reveal errors without disturbing the encoded information.
+## Where to go next
 
 ```mermaid
 flowchart LR
-    subgraph Cycle["One QEC cycle (repeated about every microsecond)"]
-        direction LR
-        D[Data qubits<br/>hold logical state] --> S[Measure stabilizers<br/>via ancilla qubits]
-        S --> Syn[Syndrome bits]
-        Syn --> Dec[Real-time classical<br/>decoder]
-        Dec --> Fix[Track or apply<br/>Pauli correction]
-        Fix --> D
-    end
+    A["Quantum mechanics:<br/>states and measurement"] --> B["Qubits to Hardware:<br/>gates, algorithms, codes, machines"]
+    A --> C["The Physics of Qubits:<br/>control, noise, readout"]
+    B --> D["Quantum Algorithms Research:<br/>proofs and complexity"]
+    C --> D
+    B --> E["Post-quantum<br/>cryptography"]
 ```
 
-The **threshold theorem** says that when physical error rates are below a threshold $p_{\text{th}}$, logical errors can be made arbitrarily small at polylogarithmic overhead. For the **surface code** of distance $d$,
+| If you want to | Read |
+|---|---|
+| Learn the subject from the beginning, with a Bloch sphere, a circuit simulator and Grover's algorithm to operate | [Qubits to Hardware](../technology/quantumcomputing.html) |
+| Understand what a qubit physically is, how a pulse becomes a gate, and where errors come from | [The Physics of Qubits](../physics/quantum-mechanics/qm-computing.html) |
+| Run a circuit today | [Programming quantum computers](../technology/quantumcomputing.html#getting-started-programming-quantum-computers) |
+| See theorems and derivations: phase estimation, hidden subgroups, stabilizer codes, query bounds | [Quantum Algorithms Research](../advanced/quantum-algorithms-research/) |
+| Place BQP among the complexity classes | [Computational Complexity Theory](../advanced/complexity-theory/) |
+| Replace RSA and elliptic curves | [Cryptography: Foundations & Post-Quantum](../advanced/cryptography/) |
+| Convince yourself that entanglement is not hidden classical information | [Bell's Theorem](../physics/quantum-mechanics/bell-inequalities-and-tests.html) |
+| Know what classical simulation can do, the bar any quantum machine must clear | [Computational Methods](../physics/quantum-mechanics/qm-computational-methods.html) |
 
-$$p_L \approx A\left(\frac{p}{p_{\text{th}}}\right)^{\lfloor (d+1)/2 \rfloor},$$
+The only firm prerequisite is linear algebra over the complex numbers: vectors, unitary matrices, eigenvalues and tensor products. Physics helps for the hardware and is not needed for the algorithms.
 
-with $p_{\text{th}} \approx 1\%$ under circuit-level noise. The ratio $\Lambda = p_L(d)/p_L(d+2)$ measures how much each increase in distance helps. Below threshold, $\Lambda > 1$.
+## See also
 
-| Code family | Encoding rate | Connectivity needed | Status |
-|---|---|---|---|
-| Surface code | 1 logical per $\sim 2d^2$ physical | 2D nearest-neighbor | Below-threshold operation demonstrated (Google, 2024) |
-| Color codes | Similar to surface code | 2D, higher-weight checks | Transversal Clifford gates; demonstrated on superconducting and neutral-atom hardware |
-| qLDPC codes (e.g. IBM's bivariate bicycle "gross" code) | Much higher; the $[[144,12,12]]$ code stores 12 logical qubits in 144 data qubits | Long-range couplers | Basis of IBM's fault-tolerance roadmap |
-| Bosonic codes (cat, GKP) | Encoded in an oscillator | Cavities or photonics | Cat qubits give biased noise (AWS, Alice & Bob) |
-
-Magic-state distillation or cultivation supplies the non-Clifford $T$ gates needed for universality. These factories often dominate resource estimates.
-
-### Milestones
-
-```mermaid
-timeline
-    title Selected milestones
-    1982 : Feynman proposes quantum simulation
-    1994 : Shor's factoring algorithm
-    1995 : Shor's 9-qubit code, first QEC scheme
-    1996 : Grover search
-    1997 : Kitaev surface and toric codes
-    2019 : Google Sycamore random-circuit sampling
-    2023 : Harvard and QuEra run circuits on 48 logical qubits
-    2024 : Google Willow surface code below threshold, d = 7
-    2025 : Gidney estimates RSA-2048 needs under 1M noisy qubits
-         : Google Quantum Echoes verifiable-advantage experiment
-         : Quantinuum Helios trapped-ion system
-    2029 : IBM Starling target, 200 logical qubits
-```
-
-- **Google Willow (Nature, Dec 2024):** a 105-qubit superconducting chip ran surface-code memories at distances 3, 5, and 7. The logical error rate fell by a factor of about 2.14 with each step in distance, reaching roughly 0.14% per cycle at $d=7$. This was the first clear demonstration of below-threshold scaling.
-- **Resource estimates for breaking RSA:** Gidney (2025) estimated that 2048-bit RSA could be factored in under a week with fewer than one million noisy qubits, down from the roughly 20 million estimated in 2019. The machines that exist today are still orders of magnitude short of this.
-- **Verifiable advantage:** in 2025 Google reported its "Quantum Echoes" out-of-time-order-correlator experiment on Willow (Nature). Its output can be checked, unlike random-circuit sampling. The practical relevance of such demonstrations is still debated.
-- **Roadmaps:** IBM's published roadmap targets a fault-tolerant machine, **Starling**, for 2029, running about $10^8$ gates on 200 logical qubits with qLDPC codes. Other vendors, including Quantinuum, QuEra, and PsiQuantum, have announced fault-tolerance targets for the late 2020s. Treat all such dates as goals, not guarantees.
-
-The industry usually divides progress into three eras:
-
-| Era | Characteristics | Typical workloads |
-|---|---|---|
-| NISQ (roughly 2018-2024) | 50 to 1,000 noisy physical qubits, no error correction | Error-mitigated variational algorithms, sampling experiments |
-| Early fault tolerance (mid-2020s onward) | Tens to hundreds of logical qubits, limited $T$-gate budget | Small-scale simulation, QEC research, logical-level benchmarks |
-| Fault-tolerant (FTQC) | Thousands of logical qubits, $10^{9}$ or more gates | Chemistry, materials, cryptanalysis |
-
-**Error mitigation** techniques such as zero-noise extrapolation, probabilistic error cancellation, and readout correction reduce bias in expectation values without encoding. Their sampling cost grows exponentially with circuit size, so they serve as a bridge to error correction, not a replacement for it.
-
-## Cryptographic Impact and Post-Quantum Cryptography
-
-A large enough fault-tolerant machine running Shor's algorithm would break RSA, finite-field Diffie-Hellman, and elliptic-curve cryptography. Grover's algorithm only halves the effective key length of symmetric ciphers and hashes, so AES-256 and SHA-384 remain adequate. The immediate concern is **"harvest now, decrypt later"**: adversaries can record encrypted traffic today and decrypt it once quantum computers become capable enough.
-
-In August 2024, NIST published the first post-quantum standards:
-
-| Standard | Algorithm | Based on | Use |
-|---|---|---|---|
-| FIPS 203 | ML-KEM (Kyber) | Module lattices | Key encapsulation |
-| FIPS 204 | ML-DSA (Dilithium) | Module lattices | Signatures |
-| FIPS 205 | SLH-DSA (SPHINCS+) | Hash functions | Conservative stateless signatures |
-| FIPS 206 (draft) | FN-DSA (Falcon) | NTRU lattices | Compact signatures |
-| Selected 2025 | HQC | Codes | Backup KEM with a non-lattice assumption |
-
-NIST's transition guidance (IR 8547) proposes deprecating quantum-vulnerable public-key algorithms after 2030 and disallowing them after 2035. Hybrid key exchange (X25519 combined with ML-KEM-768) is already the default in current major browsers and in OpenSSH. **Quantum key distribution (QKD)** takes a different approach, deriving security from physics rather than computational hardness, but it requires dedicated hardware and authenticated channels. National security agencies generally recommend PQC over QKD for most uses. For details, see [Cryptography: Foundations & Post-Quantum](../advanced/cryptography/).
-
-## Applications
-
-Realistic expectations, ordered from most to least established:
-
-| Area | Why quantum could help | Current assessment |
-|---|---|---|
-| Quantum simulation (chemistry, materials, high-energy physics) | Nature is quantum, and phase estimation gives exponential speedups for suitable Hamiltonians | Strongest case. Needs fault tolerance for industrially relevant molecules such as FeMoco and P450. |
-| Cryptanalysis | Shor's algorithm | Certain in principle; drives PQC migration now |
-| Certified randomness, verifiable sampling | Outputs that are classically hard to spoof | Demonstrated; niche applications |
-| Optimization (logistics, finance) | Grover-type and heuristic speedups | At most quadratic speedups, largely consumed by overhead; no demonstrated practical advantage |
-| Quantum machine learning | High-dimensional feature spaces | Many claimed speedups were dequantized or require quantum data; still at the research stage |
-| Sensing and networking | Entanglement-enhanced metrology, distributed entanglement | Separate from computing; some sensing is already deployed |
-
-## Programming and Tools
-
-Most quantum software is Python-based. It is usually written at the circuit level and compiled ("transpiled") to each device's native gates and qubit connectivity.
-
-```mermaid
-flowchart TD
-    App[Application / algorithm] --> SDK[SDK: Qiskit, Cirq, QDK, PennyLane, CUDA-Q]
-    SDK --> IR[Circuit IR: OpenQASM 3, QIR]
-    IR --> Comp[Transpiler: layout, routing,<br/>gate synthesis, optimization]
-    Comp --> Run{Target}
-    Run --> Sim[Simulator<br/>statevector, MPS, stabilizer]
-    Run --> Cloud[Cloud QPU service]
-    Cloud --> Ctrl[Control electronics<br/>pulses, readout, QEC decoding]
-    Ctrl --> QPU[Physical qubits]
-```
-
-| Framework | Maintainer | Current line (Sept 2026) | Notes |
-|---|---|---|---|
-| **Qiskit** | IBM | 2.x (2.5) | Primitives-based API (`Sampler`, `Estimator`). The Rust core also has a C API. `execute()` and BackendV1 have been removed. |
-| **Cirq** | Google | 1.x (1.7) | Low-level control, noise modeling, Google hardware access; requires Python 3.11 or later |
-| **Microsoft QDK** | Microsoft | `qdk` Python package (1.32) | Q# and OpenQASM, resource estimator, Azure Quantum; replaces the retired .NET-based IQ# kernel |
-| **PennyLane** | Xanadu | 0.x | Differentiable programming and variational algorithms |
-| **CUDA-Q** | NVIDIA | — | GPU-accelerated simulation and hybrid CPU-GPU-QPU workflows |
-| **Amazon Braket SDK** | AWS | — | Single API for IonQ, Rigetti, QuEra, IQM, and other devices |
-
-### Quick Start
-
-Install Qiskit into a virtual environment. Qiskit 2.x requires Python 3.10 or later and a 64-bit platform.
-
-```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install qiskit qiskit-ibm-runtime   # IBM SDK + cloud runtime client
-pip install cirq                        # Google Cirq (optional)
-pip install qdk                         # Microsoft QDK: Q#, OpenQASM, resource estimation (optional)
-```
-
-A Bell state, simulated locally with Qiskit's reference `StatevectorSampler`:
-
-```python
-from qiskit import QuantumCircuit
-from qiskit.primitives import StatevectorSampler
-
-qc = QuantumCircuit(2)
-qc.h(0)          # superposition on qubit 0
-qc.cx(0, 1)      # entangle qubit 1 with qubit 0
-qc.measure_all() # adds a classical register named "meas"
-
-result = StatevectorSampler().run([qc], shots=1000).result()
-print(result[0].data.meas.get_counts())   # about 500 '00' and 500 '11', never '01' or '10'
-```
-
-The same circuit in Cirq:
-
-```python
-import cirq
-
-q0, q1 = cirq.LineQubit.range(2)
-circuit = cirq.Circuit(cirq.H(q0), cirq.CNOT(q0, q1), cirq.measure(q0, q1, key="m"))
-result = cirq.Simulator().run(circuit, repetitions=1000)
-print(result.histogram(key="m"))   # Counter({0: ~500, 3: ~500})
-```
-
-To run on IBM hardware, create an account on the [IBM Quantum Platform](https://quantum.cloud.ibm.com/), which includes a free Open Plan with a monthly allocation of QPU time. Save the API key once with `QiskitRuntimeService.save_account(...)`, then transpile the circuit to the device's native instruction set architecture (ISA) and submit it:
-
-```python
-from qiskit.transpiler import generate_preset_pass_manager
-from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2 as Sampler
-
-service = QiskitRuntimeService()
-backend = service.least_busy(operational=True, simulator=False)
-
-isa_circuit = generate_preset_pass_manager(backend=backend, optimization_level=1).run(qc)
-job = Sampler(mode=backend).run([isa_circuit], shots=1000)
-print(job.result()[0].data.meas.get_counts())   # mostly '00' and '11', plus some hardware noise
-```
-
-On real hardware, a few percent of shots will land on `01` and `10` because of gate and readout errors. Measuring that noise is a useful first exercise.
-
-### Cloud Access
-
-| Service | Hardware available | Entry point |
-|---|---|---|
-| IBM Quantum Platform | IBM superconducting (Heron, Nighthawk) | Free Open Plan; paid plans |
-| Amazon Braket | IonQ, Rigetti, IQM, QuEra, and others | Pay per task and shot; simulators included |
-| Azure Quantum | Quantinuum, IonQ, Pasqal, Rigetti, and others | Credits programs; QDK integration |
-| Google Quantum AI | Willow-class devices | Research access by proposal |
-
-## Further Reading
-
-**Textbooks**
-- Nielsen & Chuang, *Quantum Computation and Quantum Information* (10th anniversary ed., 2010). This is the standard reference.
-- Aaronson, *Quantum Computing Since Democritus* (2013), on complexity-theoretic perspectives.
-- Preskill, *Lecture Notes for Physics 219* (Caltech), free online, especially the chapters on error correction and fault tolerance.
-- Preskill, "Quantum Computing in the NISQ era and beyond," *Quantum* 2, 79 (2018), the paper that named the NISQ era.
-
-**Online**
-- [IBM Quantum Learning](https://quantum.cloud.ibm.com/learning): courses and tutorials that replace the retired Qiskit Textbook.
-- [Qiskit documentation](https://quantum.cloud.ibm.com/docs) and [Cirq documentation](https://quantumai.google/cirq).
-- [Quantum Algorithm Zoo](https://quantumalgorithmzoo.org/): a catalog of known quantum algorithms and their speedups.
-- [Error Correction Zoo](https://errorcorrectionzoo.org/): a catalog of classical and quantum codes.
-- [arXiv quant-ph](https://arxiv.org/list/quant-ph/recent), [*Quantum*](https://quantum-journal.org/) (open access), [*npj Quantum Information*](https://www.nature.com/npjqi/).
-- [Quantum Computing Stack Exchange](https://quantumcomputing.stackexchange.com/).
-
-## See Also
-
-- [Introduction to Quantum Computing](../technology/quantumcomputing.html): the full walkthrough of gates, algorithms, error correction, and hardware.
-- [Quantum Mechanics](../physics/quantum-mechanics/): the physics underlying qubits.
-- [Quantum Algorithms Research](../advanced/quantum-algorithms-research/): rigorous theory and complexity.
-- [Cryptography: Foundations & Post-Quantum](../advanced/cryptography/): lattice cryptography and migration.
-- [AI/ML Documentation](../ai-ml/) and the [Artificial Intelligence Hub](../artificial-intelligence/): where quantum machine learning connects to classical ML.
+- Nielsen and Chuang, *Quantum Computation and Quantum Information* (10th anniversary ed., 2010): the standard textbook.
+- Preskill, [*Lecture Notes for Physics 219*](https://www.preskill.caltech.edu/ph229/): free, and especially good on error correction.
+- [Quantum Algorithm Zoo](https://quantumalgorithmzoo.org/) and [Error Correction Zoo](https://errorcorrectionzoo.org/): maintained catalogues of algorithms and codes.
+- [Information & Coding Theory](../advanced/information-coding-theory/): the classical and quantum theory of channels and codes.
