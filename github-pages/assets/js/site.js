@@ -243,3 +243,6 @@ addEventListener('keydown', (e) => {
 });
 const searchPage = $('[data-search-page]');
 if (searchPage) loadSearch().then((m) => m.attach(searchPage, new URLSearchParams(location.search).get('q') || ''));
+
+// Phones: figures keep readable labels and scroll sideways instead of shrinking.
+$$('.fig > svg[viewBox]').forEach((v) => v.style.setProperty('--vb', v.viewBox.baseVal.width));
