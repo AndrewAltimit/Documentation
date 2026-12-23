@@ -171,12 +171,15 @@ class Surface {
     return api;
   }
 
-  /** Pointer handling in CSS px. onDown may return false to ignore the gesture. */
-  pointer({ onDown, onMove, onUp, onHover, onLeave } = {}) {
+  /** Pointer handling in CSS px. onDown may return false to ignore the gesture; sideways: true leaves vertical swipes to the page. */
+  pointer({ onDown, onMove, onUp, onHover, onLeave, sideways = false } = {}) {
     const at = (e) => { const r = this.el.getBoundingClientRect(); return [((e.clientX - r.left) * this.w) / r.width, ((e.clientY - r.top) * this.h) / r.height]; };
     let down = false;
     this.el.addEventListener('pointerdown', (e) => { if (onDown?.(...at(e), e) === false) return; down = true; try { this.el.setPointerCapture(e.pointerId); } catch { /* synthetic event */ } this.lab.redraw(); });
     this.el.addEventListener('pointermove', (e) => { if (down) { onMove?.(...at(e), e); this.lab.redraw(); } else if (onHover) { onHover(...at(e), e); this.lab.redraw(); } });
+    // A finger scrolls the page unless onDown took hold of something draggable.
+    if (sideways) this.el.style.touchAction = 'pan-y';
+    else if (onMove) this.el.addEventListener('touchstart', (e) => { if (down) e.preventDefault(); }, { passive: false });
     const end = (e) => { if (!down) return; down = false; onUp?.(...at(e), e); this.lab.redraw(); };
     this.el.addEventListener('pointerup', end);
     this.el.addEventListener('pointercancel', end);

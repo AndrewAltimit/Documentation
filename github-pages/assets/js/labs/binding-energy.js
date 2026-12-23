@@ -40,7 +40,7 @@ export default function (lab) {
   const name = (Z, A) => `${EL[Z] || `Z=${Z}`}-${A}`;
   let plot = null;
   const pick = (x) => { if (plot) mass.value = lab.clamp(Math.round(plot.invX(x)), 6, 250); };
-  s.pointer({ onDown: pick, onMove: pick });
+  s.pointer({ sideways: true, onDown: pick, onMove: pick });
 
   lab.draw(() => {
     const c = lab.colors, A = mass.value, top = best[A - 1];

@@ -23,7 +23,7 @@ export default function (lab) {
   const states = () => { const o = []; for (let n = 0; n <= 16; n++) for (let w = 0; w <= (wind.value ? 16 : 0); w++) if (4 * n * w - 4 <= TOP) o.push([n, w]); return o; };
   let plot;
   const set = (x) => { rad.value = lab.clamp(Math.log2(plot.invX(x)), -2, 2); };
-  s.pointer({ onDown: set, onMove: set });
+  s.pointer({ sideways: true, onDown: set, onMove: set });
   const num = (x) => (Math.abs(x) < 5e-3 ? '0' : x.toFixed(2)).replace('-', '−');
 
   function ladder(x, width, rho, title, sub, lo) {

@@ -29,7 +29,7 @@ export default function (lab) {
   lab.legend([['c1', 'This budget'], ['c3', 'Best split'], ['c2', 'Your split']]);
   let pick = 8e9, plot = null;
   const move = (x) => { if (plot) pick = lab.clamp(plot.invX(x), 1e8, 1e13); };
-  s.pointer({ onDown: move, onMove: move });
+  s.pointer({ sideways: true, onDown: move, onMove: move });
 
   lab.draw(() => {
     const c = lab.colors, f = FITS[fit.value], c0 = 10 ** C.value, t = T.value <= 9 ? 0 : 10 ** T.value;

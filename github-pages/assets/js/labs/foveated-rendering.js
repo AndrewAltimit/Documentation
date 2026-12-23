@@ -25,7 +25,7 @@ export default function (lab) {
   const cost = lab.readout('Fragments shaded');
   const areas = lab.readout('Area at 1×1 / 2×2 / 4×4');
   const set = (x, y) => { const k = FIELD / Math.min(s.w, s.h); gaze = [lab.clamp((x - s.w / 2) * k, -49, 49), lab.clamp((y - s.h / 2) * k, -49, 49)]; };
-  s.pointer({ onDown: set, onMove: set });
+  s.pointer({ sideways: true, onDown: set, onMove: set });
 
   lab.draw(() => {
     const c = lab.colors, r2 = radius(2, ppd.value, err.value), r4 = radius(4, ppd.value, err.value);

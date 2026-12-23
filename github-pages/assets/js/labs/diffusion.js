@@ -100,7 +100,7 @@ export default function (lab) {
   }
   build();
   const forward = (v) => S_MIN * (S_MAX / S_MIN) ** v;
-  g.pointer({
+  g.pointer({ sideways: true,
     onDown(px) { lab.play(false); scrub(px); },
     onMove(px) { scrub(px); },
   });

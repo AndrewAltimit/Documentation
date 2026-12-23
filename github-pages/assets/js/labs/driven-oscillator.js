@@ -30,8 +30,8 @@ export default function (lab) {
   const pick = (x) => { if (pg) w.value = Math.round(lab.clamp(pg.invX(x), ...W) * 200) / 200; };
   const pickH = (x) => { if (ph) w.value = Math.round(lab.clamp(ph.invX(x), ...W) * 200) / 200; };
   let ph = null;
-  g.pointer({ onDown: pick, onMove: pick });
-  h.pointer({ onDown: pickH, onMove: pickH });
+  g.pointer({ sideways: true, onDown: pick, onMove: pick });
+  h.pointer({ sideways: true, onDown: pickH, onMove: pickH });
 
   lab.draw(() => {
     const c = lab.colors, Q = 10 ** lq.value, f = w.value, sol = solve(f, Q), n = s.w < 480 ? 20 : 40, pts = [], tr = [];

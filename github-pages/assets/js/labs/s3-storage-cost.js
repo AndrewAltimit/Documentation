@@ -30,7 +30,7 @@ export default function (lab) {
   const all = lab.readout('Standard costs');
   let inv = null;
   const move = (x) => { if (inv) reads.value = lab.clamp(Math.log10(inv(x)), -3, 1); };
-  s.pointer({ onDown: move, onMove: move });
+  s.pointer({ sideways: true, onDown: move, onMove: move });
 
   lab.draw(() => {
     const c = lab.colors, kb = 8 * 2 ** size.value, days = LIFE[life.value], at = 10 ** reads.value;

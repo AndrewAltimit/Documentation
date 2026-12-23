@@ -163,7 +163,11 @@ async function drawDiagrams() {
   for (const { holder, source } of diagrams) {
     holder.removeAttribute('data-processed');
     holder.textContent = source;
-    try { await mermaid.run({ nodes: [holder] }); } catch (e) { console.error('mermaid:', source.slice(0, 80), e.message); }
+    try {
+      await mermaid.run({ nodes: [holder] });
+      const drawn = $('svg', holder);
+      drawn?.style.setProperty('--vb', drawn.viewBox.baseVal.width);
+    } catch (e) { console.error('mermaid:', source.slice(0, 80), e.message); }
   }
 }
 if (diagrams.length) {

@@ -31,7 +31,7 @@ export default function (lab) {
     const M = ratio.value, ka = Math.PI * k.value, target = plot.invY(y);
     branch.value = Math.abs(mode(ka, M, true).w - target) < Math.abs(mode(ka, M, false).w - target) ? 'op' : 'ac';
   };
-  disp.pointer({ onDown: pick, onMove: pick });
+  disp.pointer({ sideways: true, onDown: pick, onMove: pick });
 
   lab.draw(() => {
     const c = lab.colors, M = ratio.value, ka = Math.PI * k.value, opt = branch.value === 'op';

@@ -64,7 +64,7 @@ export default function (lab) {
   }
 
   const move = (x, y) => { hole.x = lab.clamp(x / s.w, 0.15, 0.9); hole.y = lab.clamp(y / s.h, 0.12, 0.88); };
-  s.pointer(hero ? { onHover: move, onDown: move, onMove: move } : { onDown: move, onMove: move });
+  s.pointer(hero ? { sideways: true, onHover: move, onDown: move, onMove: move } : { sideways: true, onDown: move, onMove: move });
 
   let t = 0;
   lab.draw(() => {

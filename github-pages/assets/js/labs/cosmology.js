@@ -63,7 +63,7 @@ export default function (lab) {
     Om.value = lab.clamp(s.p.invX(x), 0, 2.5); OL.value = lab.clamp(s.p.invY(y), -1, 2);
     solve();
   };
-  s.pointer({ onDown: pick, onMove: pick });
+  s.pointer({ sideways: true, onDown: pick, onMove: pick });
   solve();
 
   lab.draw(() => {

@@ -73,7 +73,7 @@ export default function (lab) {
         test: noise.value ** 2 + xs.reduce((a, x, i) => a + (f(x) - evalAt(w, basis[i])) ** 2, 0) / GRID };
     });
   }
-  e.pointer({ onDown(px) { deg.value = pick(px); }, onMove(px) { deg.value = pick(px); } });
+  e.pointer({ sideways: true, onDown(px) { deg.value = pick(px); }, onMove(px) { deg.value = pick(px); } });
   let pe = null;
   const pick = (px) => (pe ? lab.clamp(Math.round(pe.invX(px)), 0, DMAX) : deg.value);
   sample();

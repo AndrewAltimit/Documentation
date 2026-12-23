@@ -51,7 +51,7 @@ export default function (lab) {
     const m = [0, 1, 2].map((k) => cloud.reduce((a, p) => a + p[k], 0) / N);
     return Math.sqrt(cloud.reduce((a, p) => a + (p[0] - m[0]) ** 2 + (p[1] - m[1]) ** 2 + (p[2] - m[2]) ** 2, 0) / N);
   }
-  s.pointer({
+  s.pointer({ sideways: true,
     onDown(x, y) { grab = [x, y, yaw, tilt]; },
     onMove(x, y) { yaw = grab[2] + (x - grab[0]) * 0.01; tilt = lab.clamp(grab[3] + (y - grab[1]) * 0.008, -1.5, 1.5); },
   });

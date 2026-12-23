@@ -119,7 +119,7 @@ export default function (lab) {
 | `lab.colors` | Current theme's `bg surface ink ink2 ink3 line line2 grid accent c1..c8`. Read inside `draw`, never cache |
 | `s.plot({x, y, xlabel, ylabel, log, box, xticks, yticks, xfmt, yfmt})` | Axes; returns `line area points vline hline X Y invX invY box` |
 | `s.text`, `s.dot`, `s.arrow` | Drawing helpers |
-| `s.pointer({onDown, onMove, onUp, onHover, onLeave})` | Mouse and touch, in canvas coordinates. Pass `drag: true` to the canvas if it can be dragged |
+| `s.pointer({onDown, onMove, onUp, onHover, onLeave})` | Mouse and touch, in canvas coordinates. Return `false` from `onDown` when nothing was grabbed, or pass `sideways: true` for left-right scrubbing, so that a finger can still scroll the page. Pass `drag: true` to the canvas if it can be dragged |
 | `lab.rng(seed)`, `clamp`, `mix`, `fmt`, `ticks`, `pow10` | Utilities |
 
 `assets/js/labs/double-pendulum.js` and `light-bending.js` are worked examples.

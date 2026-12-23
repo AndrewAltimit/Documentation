@@ -14,7 +14,7 @@ export default function (lab) {
   const verdict = lab.readout('Verdict');
   let q;
   const pick = (px) => { f.value = lab.clamp(q.invX(px), 0.5, 40); };
-  g.pointer({ onDown: pick, onMove: pick });
+  g.pointer({ sideways: true, onDown: pick, onMove: pick });
 
   lab.draw(() => {
     const c = lab.colors, F = f.value, S = fs.value, nyq = S / 2;

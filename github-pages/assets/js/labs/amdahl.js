@@ -19,7 +19,7 @@ export default function (lab) {
   const cores = lab.slider({ label: 'Cores', min: 0, max: 8, step: 0.25, value: 5, format: (v) => String(Math.round(2 ** v)) });
   lab.legend([['c1', 'Amdahl: same work'], ['c3', 'Gustafson: work grows with the machine'], ['c2', 'With coordination (USL)']]);
   const r1 = lab.readout('Amdahl'), r3 = lab.readout('Gustafson'), r2 = lab.readout('With coordination'), lim = lab.readout('Amdahl limit'), pk = lab.readout('Best core count');
-  g.pointer({ onDown: (x) => set(x), onMove: (x) => set(x) });
+  g.pointer({ sideways: true, onDown: (x) => set(x), onMove: (x) => set(x) });
   let inv = null;
   function set(x) { if (inv) cores.value = lab.clamp(Math.log2(inv(x)), 0, 8); }
 
