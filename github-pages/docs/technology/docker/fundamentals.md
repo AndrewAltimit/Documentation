@@ -1,323 +1,384 @@
 ---
 layout: docs
 title: "Docker: Fundamentals"
-description: "Core Docker concepts: images, containers, the engine architecture (dockerd, containerd, runc), namespaces and cgroups, image layers, the container lifecycle, and everyday commands."
+description: "What a container is at the kernel level, how layered images work, and how containers start, stop and use resources."
 permalink: /docs/technology/docker/fundamentals.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-[Docker](./) &raquo; Fundamentals
-
-Docker packages an application and its user-space dependencies into an **image**, and runs that image as an isolated process called a **container**. This page explains the model behind that sentence: what images and containers actually are, how the Docker Engine is put together, which Linux kernel features provide the isolation, how layered images and copy-on-write storage work, and the commands that cover day-to-day use. Storage, networking, Dockerfiles, and registries each have their own page (see [See Also](#see-also)).
+A container is a normal Linux process that the kernel shows a restricted view of the system. An image is the filesystem and settings that process starts from. Nearly every surprise in day-to-day Docker follows from those two sentences: why data vanishes, why deleting files does not shrink an image, why `docker stop` hangs for ten seconds, and why root in a container is a security concern.
 
 ## Core Concepts
 
 | Term | What it is |
 |------|------------|
 | **Image** | An immutable, content-addressed bundle: an ordered stack of filesystem layers plus a JSON config (entrypoint, environment, user, exposed ports). Defined by the [OCI Image Specification](https://github.com/opencontainers/image-spec). |
-| **Container** | A running (or stopped) instance of an image: the image's layers, a private writable layer, and one or more processes confined by namespaces and cgroups. |
-| **Dockerfile** | A text recipe that BuildKit executes to produce an image. See [Dockerfiles &amp; CI/CD](dockerfiles.html). |
-| **Registry** | An HTTP service that stores and serves images (Docker Hub, GHCR, ECR, Harbor). See [Registries &amp; Supply Chain](registry.html). |
+| **Container** | An instance of an image: its layers, a private writable layer, and one or more processes confined by namespaces and cgroups. |
+| **Dockerfile** | The recipe BuildKit executes to produce an image. See [Dockerfiles &amp; CI/CD](dockerfiles.html). |
+| **Registry** | An HTTP service that stores and serves images. See [Registries &amp; Supply Chain](registry.html). |
 | **Volume** | Docker-managed storage that outlives any container. See [Storage &amp; Security](storage-security.html). |
-| **Network** | A virtual network that containers attach to; user-defined networks give name-based DNS. See [Networking](docker-networking.html). |
-| **Compose** | A YAML description (`compose.yaml`) of a multi-container application, run with `docker compose`. |
+| **Network** | A virtual network containers attach to. See [Networking](docker-networking.html). |
+| **Compose** | A YAML description of a multi-container application, run with `docker compose`. |
 
-The relationship to keep in mind: an image is to a container what a program binary is to a process. Many containers can run from one image, each with its own writable state.
-
-## What Problem Containers Solve
-
-A service depends on far more than its own code: a language runtime of a specific version, system libraries, CA certificates, configuration files, locale data. When those differ between a laptop, a CI runner, and a production host, the same code behaves differently. A container image captures the entire user-space filesystem the application needs, so the only remaining dependency on the host is a compatible Linux kernel and a container runtime.
-
-This gives three practical properties:
-
-- **Reproducibility.** The same image digest yields the same filesystem everywhere it runs.
-- **Isolation.** Each container has its own filesystem view, process tree, network stack, and resource limits, so two services that need conflicting library versions coexist on one host.
-- **Density and speed.** A container is a process, not a machine; it starts in milliseconds to seconds and costs little more memory than the process itself.
-
-### What containers do not guarantee
-
-Because every container on a host shares the host's kernel, some things remain host-dependent:
-
-- **Kernel version and features.** A workload that needs a recent syscall, eBPF feature, or cgroup v2 controller will fail on an older kernel regardless of the image.
-- **CPU architecture.** An `amd64` image does not run natively on `arm64`; publish multi-platform images (see [Registries](registry.html#how-a-registry-works)) or accept slow QEMU emulation.
-- **Hardware and drivers.** GPU access requires the host driver plus a runtime hook such as the NVIDIA Container Toolkit (`docker run --gpus all ...`).
-- **The OS family.** Linux containers need a Linux kernel. Docker Desktop on macOS and Windows runs them inside a lightweight Linux VM.
+An image is to a container what a program file is to a process: many containers can run from one image, each with its own state.
 
 ## Containers vs. Virtual Machines
 
-A virtual machine virtualizes hardware: each guest boots its own kernel on top of a hypervisor. A container virtualizes the operating system view: processes share the host kernel, and the kernel gives each group of processes a private view of system resources.
+A virtual machine virtualizes hardware, and each guest boots its own kernel. A container virtualizes the operating system's view: processes share the host kernel, which gives each group its own files, process IDs and network.
 
-<div class="architecture-diagram" style="overflow-x:auto">
-<svg viewBox="0 0 640 300" role="img" aria-label="Side-by-side stacks. Containers: apps with their libraries run directly on a container runtime on the host kernel. Virtual machines: each app has its own guest OS and kernel on top of a hypervisor." style="max-width:640px;width:100%;height:auto;font-family:inherit" fill="none" stroke="currentColor">
-  <g font-size="13" fill="currentColor" stroke="none" text-anchor="middle" font-weight="600">
-    <text x="160" y="20">Containers</text>
-    <text x="480" y="20">Virtual machines</text>
-  </g>
-  <!-- Containers stack -->
-  <g stroke-width="1.5">
-    <rect x="20" y="40" width="85" height="80" rx="4" stroke-dasharray="4 3"/>
-    <rect x="117" y="40" width="85" height="80" rx="4" stroke-dasharray="4 3"/>
-    <rect x="214" y="40" width="85" height="80" rx="4" stroke-dasharray="4 3"/>
-    <rect x="20" y="170" width="280" height="36" rx="4"/>
-    <rect x="20" y="214" width="280" height="36" rx="4" fill="currentColor" fill-opacity="0.08"/>
-    <rect x="20" y="258" width="280" height="36" rx="4" fill="currentColor" fill-opacity="0.16"/>
-  </g>
-  <g font-size="11" fill="currentColor" stroke="none" text-anchor="middle">
-    <text x="62" y="72">App A</text><text x="62" y="92" font-size="10" opacity="0.8">libs/runtime</text>
-    <text x="159" y="72">App B</text><text x="159" y="92" font-size="10" opacity="0.8">libs/runtime</text>
-    <text x="256" y="72">App C</text><text x="256" y="92" font-size="10" opacity="0.8">libs/runtime</text>
-    <text x="160" y="148" font-size="10" opacity="0.8">namespaces + cgroups (no guest kernel)</text>
-    <text x="160" y="193">Container runtime (dockerd / containerd / runc)</text>
-    <text x="160" y="237">Host OS + shared Linux kernel</text>
-    <text x="160" y="281">Hardware</text>
-  </g>
-  <!-- VM stack -->
-  <g stroke-width="1.5">
-    <rect x="340" y="40" width="85" height="120" rx="4"/>
-    <rect x="437" y="40" width="85" height="120" rx="4"/>
-    <rect x="534" y="40" width="85" height="120" rx="4"/>
-    <rect x="346" y="112" width="73" height="40" rx="3" fill="currentColor" fill-opacity="0.08"/>
-    <rect x="443" y="112" width="73" height="40" rx="3" fill="currentColor" fill-opacity="0.08"/>
-    <rect x="540" y="112" width="73" height="40" rx="3" fill="currentColor" fill-opacity="0.08"/>
-    <rect x="340" y="170" width="280" height="36" rx="4"/>
-    <rect x="340" y="214" width="280" height="36" rx="4" fill="currentColor" fill-opacity="0.08"/>
-    <rect x="340" y="258" width="280" height="36" rx="4" fill="currentColor" fill-opacity="0.16"/>
-  </g>
-  <g font-size="11" fill="currentColor" stroke="none" text-anchor="middle">
-    <text x="382" y="72">App A</text><text x="382" y="92" font-size="10" opacity="0.8">libs/runtime</text>
-    <text x="479" y="72">App B</text><text x="479" y="92" font-size="10" opacity="0.8">libs/runtime</text>
-    <text x="576" y="72">App C</text><text x="576" y="92" font-size="10" opacity="0.8">libs/runtime</text>
-    <text x="382" y="129" font-size="10">Guest OS</text><text x="382" y="143" font-size="10">+ kernel</text>
-    <text x="479" y="129" font-size="10">Guest OS</text><text x="479" y="143" font-size="10">+ kernel</text>
-    <text x="576" y="129" font-size="10">Guest OS</text><text x="576" y="143" font-size="10">+ kernel</text>
-    <text x="480" y="193">Hypervisor (KVM, Hyper-V, ESXi)</text>
-    <text x="480" y="237">Host OS / firmware</text>
-    <text x="480" y="281">Hardware</text>
-  </g>
+<figure class="fig">
+<svg viewBox="0 0 720 250" role="img" aria-label="Containers: three applications with their libraries sit directly on one shared Linux kernel. Virtual machines: each application sits on its own guest kernel, above a hypervisor.">
+  <text class="th" x="180" y="22" text-anchor="middle">Containers</text>
+  <text class="th" x="540" y="22" text-anchor="middle">Virtual machines</text>
+  <rect class="w1" x="20" y="92" width="100" height="56" rx="4"/>
+  <text x="70" y="116" text-anchor="middle">App A</text>
+  <text class="t2" x="70" y="136" text-anchor="middle">libs, runtime</text>
+  <rect class="w1" x="380" y="36" width="100" height="56" rx="4"/>
+  <text x="430" y="60" text-anchor="middle">App A</text>
+  <text class="t2" x="430" y="80" text-anchor="middle">libs, runtime</text>
+  <rect class="hot" x="380" y="96" width="100" height="52" rx="4"/>
+  <text x="430" y="118" text-anchor="middle">Guest kernel</text>
+  <text class="t2" x="430" y="137" text-anchor="middle">+ OS services</text>
+  <rect class="w1" x="130" y="92" width="100" height="56" rx="4"/>
+  <text x="180" y="116" text-anchor="middle">App B</text>
+  <text class="t2" x="180" y="136" text-anchor="middle">libs, runtime</text>
+  <rect class="w1" x="490" y="36" width="100" height="56" rx="4"/>
+  <text x="540" y="60" text-anchor="middle">App B</text>
+  <text class="t2" x="540" y="80" text-anchor="middle">libs, runtime</text>
+  <rect class="hot" x="490" y="96" width="100" height="52" rx="4"/>
+  <text x="540" y="118" text-anchor="middle">Guest kernel</text>
+  <text class="t2" x="540" y="137" text-anchor="middle">+ OS services</text>
+  <rect class="w1" x="240" y="92" width="100" height="56" rx="4"/>
+  <text x="290" y="116" text-anchor="middle">App C</text>
+  <text class="t2" x="290" y="136" text-anchor="middle">libs, runtime</text>
+  <rect class="w1" x="600" y="36" width="100" height="56" rx="4"/>
+  <text x="650" y="60" text-anchor="middle">App C</text>
+  <text class="t2" x="650" y="80" text-anchor="middle">libs, runtime</text>
+  <rect class="hot" x="600" y="96" width="100" height="52" rx="4"/>
+  <text x="650" y="118" text-anchor="middle">Guest kernel</text>
+  <text class="t2" x="650" y="137" text-anchor="middle">+ OS services</text>
+  <rect class="hot" x="20" y="156" width="320" height="40" rx="4"/>
+  <text x="180" y="181" text-anchor="middle">One shared Linux kernel</text>
+  <rect class="box" x="20" y="204" width="320" height="36" rx="4"/>
+  <text x="180" y="227" text-anchor="middle">Hardware (or a VM)</text>
+  <rect class="box" x="380" y="156" width="320" height="40" rx="4"/>
+  <text x="540" y="181" text-anchor="middle">Hypervisor: KVM, Hyper-V, ESXi</text>
+  <rect class="box" x="380" y="204" width="320" height="36" rx="4"/>
+  <text x="540" y="227" text-anchor="middle">Hardware</text>
 </svg>
-</div>
+<figcaption>Highlighted boxes are kernels. Three containers share one; three VMs boot three. The runtime (dockerd, containerd) is not in the picture because it is not in the path: it starts the process and then only supervises it.</figcaption>
+</figure>
 
 | Property | Containers | Virtual machines |
 |----------|------------|------------------|
-| Unit of isolation | Process group confined by kernel namespaces, cgroups, seccomp, LSMs | Full guest OS on virtual hardware |
-| Kernel | Shared with host | One per VM |
-| Startup | Milliseconds to seconds | Seconds to minutes |
-| Footprint | Image size in MB; memory ~ the process itself | Guest OS disk in GB; reserved guest RAM |
-| Isolation strength | Weaker: a kernel bug is a potential escape path for every container | Stronger: hardware-virtualization boundary |
-| Guest OS choice | Must match host kernel family (Linux on Linux) | Any OS the hypervisor supports |
-| Typical use | Microservices, CI jobs, dense multi-tenant hosting of trusted code | Legacy systems, different OSes, hard multi-tenancy |
+| Kernel | Shared with the host | One per VM |
+| Startup | Time to start a process | Time to boot an operating system |
+| Memory | About what the process uses | Guest kernel and services on top |
+| Boundary | Kernel namespaces, cgroups, seccomp, LSMs. A kernel bug can be an escape path | Hardware virtualization, a much smaller attack surface |
+| Guest OS | Must match the host kernel family | Any the hypervisor supports |
+| Suits | Services, CI jobs, dense packing of trusted code | Other operating systems, hostile multi-tenancy |
 
-The line between the two has blurred. Sandboxed runtimes such as gVisor (a user-space kernel) and Kata Containers or Firecracker (lightweight microVMs per container) keep the container workflow while restoring a VM-like boundary. Kubernetes nodes are also usually VMs themselves. See [Container Runtimes](../container-runtimes.html) for these options.
+The two combine. Cloud container hosts are usually VMs, and sandboxed runtimes such as gVisor, Kata Containers and Firecracker put a VM-like boundary around each container. See [Container Runtimes](../container-runtimes.html).
+
+### What containers do not guarantee
+
+An image fixes the user-space files. It does not fix the kernel or the hardware:
+
+- **Kernel features.** A workload that needs a recent system call or cgroup v2 controller fails on an older kernel, whatever the image contains.
+- **CPU architecture.** An `amd64` image needs emulation on `arm64`, which is slow. Publish [multi-platform images](dockerfiles.html#multi-platform-images).
+- **Hardware.** GPU access needs the host's driver plus the NVIDIA Container Toolkit or an equivalent (`docker run --gpus all ...`).
+- **OS family.** Linux containers need a Linux kernel. Docker Desktop on macOS and Windows supplies one in a VM.
+
+## The Isolation Primitives
+
+The kernel has no "container" object. `runc` starts a process inside a set of **namespaces** (which control what it can see) and a **cgroup** (which controls how much it can use), with reduced privileges.
+
+<figure class="fig">
+<svg viewBox="0 0 720 280" role="img" aria-label="Table comparing one process seen from the host and from the container. PID 27181 is PID 1 inside; root filesystem, network, hostname and cgroup path differ; user id 0 and the kernel are the same on both sides.">
+  <rect class="box" x="16" y="34" width="330" height="236" rx="6"/>
+  <text class="th" x="181" y="24" text-anchor="middle">Seen from the host</text>
+  <rect class="hot" x="374" y="34" width="330" height="236" rx="6"/>
+  <text class="th" x="539" y="24" text-anchor="middle">Seen from inside the container</text>
+  <rect class="w2" x="22" y="194" width="676" height="62" rx="4"/>
+  <text class="t2" x="30" y="62">PID</text>
+  <text class="tm" x="104" y="62">27181</text>
+  <text class="t2" x="388" y="62">PID</text>
+  <text class="tm" x="462" y="62">1</text>
+  <text class="t2" x="30" y="92">Root /</text>
+  <text class="tm" x="104" y="92">overlay mount on the host</text>
+  <text class="t2" x="388" y="92">Root /</text>
+  <text class="tm" x="462" y="92">python:3.14-slim files</text>
+  <text class="t2" x="30" y="122">Network</text>
+  <text class="tm" x="104" y="122">veth end on a bridge</text>
+  <text class="t2" x="388" y="122">Network</text>
+  <text class="tm" x="462" y="122">eth0, own localhost</text>
+  <text class="t2" x="30" y="152">Hostname</text>
+  <text class="tm" x="104" y="152">the host name</text>
+  <text class="t2" x="388" y="152">Hostname</text>
+  <text class="tm" x="462" y="152">c5ec358b2514</text>
+  <text class="t2" x="30" y="182">cgroup</text>
+  <text class="tm" x="104" y="182">/…/c5ec358b2514…</text>
+  <text class="t2" x="388" y="182">cgroup</text>
+  <text class="tm" x="462" y="182">/</text>
+  <text class="t2" x="30" y="212">User</text>
+  <text class="tm" x="104" y="212">uid 0 (real root)</text>
+  <text class="t2" x="388" y="212">User</text>
+  <text class="tm" x="462" y="212">uid 0</text>
+  <text class="t2" x="30" y="242">Kernel</text>
+  <text class="tm" x="104" y="242">6.18</text>
+  <text class="t2" x="388" y="242">Kernel</text>
+  <text class="tm" x="462" y="242">6.18</text>
+</svg>
+<figcaption>One <code>sleep</code> process in a default container, read through <code>/proc</code> on both sides (Engine 29.9). Five views differ because five namespaces differ. The shaded rows are the same on both sides, and they are the security story: without user namespaces, root inside is root outside, and the kernel is always shared.</figcaption>
+</figure>
+
+| Mechanism | What it isolates or limits | Visible effect |
+|-----------|----------------------------|----------------|
+| **mount** namespace | Filesystem view | The image's root filesystem, not the host's |
+| **PID** namespace | Process IDs | The entrypoint is PID 1; host processes are invisible |
+| **network** namespace | Interfaces, routes, ports, firewall | Its own `eth0` and its own `localhost` |
+| **UTS** namespace | Hostname | `hostname` returns the container ID or `--hostname` |
+| **IPC** namespace | System V IPC, POSIX message queues | No shared memory with other containers by default |
+| **cgroup** namespace | cgroup hierarchy view | The container sees its own cgroup as `/` |
+| **time** namespace | Boot and monotonic clocks | Private by default on supported kernels since Engine 29.5 |
+| **user** namespace | UID and GID mapping | **Off by default.** With `userns-remap` or rootless mode, container root maps to an unprivileged host UID |
+| **cgroups v2** | CPU, memory, I/O, process count | `--cpus`, `--memory`, `--pids-limit` |
+| **Capabilities** | Slices of root's privileges | Docker keeps 14 and drops the rest; `--cap-drop ALL` drops those too |
+| **seccomp** | Allowed system calls | The default profile blocks several dozen dangerous ones |
+| **AppArmor / SELinux** | Mandatory access control | Profiles such as `docker-default` or the `container_t` type |
+
+[Running containers securely](storage-security.html#running-containers-securely) covers how to tighten these.
+
+### What the resource limits do
+
+**`--memory` is a wall.** If the container's cgroup exceeds the limit and nothing can be reclaimed, the kernel's OOM killer kills a process in it, usually the application. The exit code is 137 and `docker inspect` reports `OOMKilled: true`.
+
+**`--cpus` is a budget, not a core count.** `--cpus 1` writes `100000 100000` to `cpu.max`: 100 ms of CPU time per 100 ms period, spendable on any number of cores at once.
+
+<figure class="fig">
+<svg viewBox="0 0 712 210" role="img" aria-label="Timeline of four busy threads in a container with a one CPU limit. In each 100 ms period all four threads run for 25 ms, using up the 100 ms quota, and are then frozen for 75 ms.">
+  <path class="grid" d="M112 30V164"/>
+  <text class="t2" x="112" y="182" text-anchor="middle">0</text>
+  <path class="grid" d="M256 30V164"/>
+  <text class="t2" x="256" y="182" text-anchor="middle">100</text>
+  <path class="grid" d="M400 30V164"/>
+  <text class="t2" x="400" y="182" text-anchor="middle">200</text>
+  <path class="grid" d="M544 30V164"/>
+  <text class="t2" x="544" y="182" text-anchor="middle">300</text>
+  <path class="grid" d="M688 30V164"/>
+  <text class="t2" x="688" y="182" text-anchor="middle">400</text>
+  <text class="t2" x="100" y="52" text-anchor="end">thread 1</text>
+  <rect class="f1" x="112" y="36" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="148" y="36" width="108" height="22" rx="2"/>
+  <rect class="f1" x="256" y="36" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="292" y="36" width="108" height="22" rx="2"/>
+  <rect class="f1" x="400" y="36" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="436" y="36" width="108" height="22" rx="2"/>
+  <rect class="f1" x="544" y="36" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="580" y="36" width="108" height="22" rx="2"/>
+  <text class="t2" x="100" y="83" text-anchor="end">thread 2</text>
+  <rect class="f1" x="112" y="67" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="148" y="67" width="108" height="22" rx="2"/>
+  <rect class="f1" x="256" y="67" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="292" y="67" width="108" height="22" rx="2"/>
+  <rect class="f1" x="400" y="67" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="436" y="67" width="108" height="22" rx="2"/>
+  <rect class="f1" x="544" y="67" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="580" y="67" width="108" height="22" rx="2"/>
+  <text class="t2" x="100" y="114" text-anchor="end">thread 3</text>
+  <rect class="f1" x="112" y="98" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="148" y="98" width="108" height="22" rx="2"/>
+  <rect class="f1" x="256" y="98" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="292" y="98" width="108" height="22" rx="2"/>
+  <rect class="f1" x="400" y="98" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="436" y="98" width="108" height="22" rx="2"/>
+  <rect class="f1" x="544" y="98" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="580" y="98" width="108" height="22" rx="2"/>
+  <text class="t2" x="100" y="145" text-anchor="end">thread 4</text>
+  <rect class="f1" x="112" y="129" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="148" y="129" width="108" height="22" rx="2"/>
+  <rect class="f1" x="256" y="129" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="292" y="129" width="108" height="22" rx="2"/>
+  <rect class="f1" x="400" y="129" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="436" y="129" width="108" height="22" rx="2"/>
+  <rect class="f1" x="544" y="129" width="36" height="22" rx="2"/>
+  <rect class="box dash" x="580" y="129" width="108" height="22" rx="2"/>
+  <text class="t2" x="116" y="22">runs 25 ms</text>
+  <text class="t2" x="202" y="51" text-anchor="middle">frozen 75 ms</text>
+  <text class="t2" x="400" y="202" text-anchor="middle">time (ms)</text>
+</svg>
+<figcaption><code>--cpus 1</code> with four busy threads. The quota is 100 ms of CPU time per 100 ms period, not one core: four threads spend it in 25 ms, then every thread is frozen until the next period.</figcaption>
+</figure>
+
+In a test with this setup, 42 of 45 periods were throttled (`nr_throttled` in `/sys/fs/cgroup/cpu.stat`). The average looks like one core, but a request that arrives just after the quota is spent waits up to 75 ms. If a service has poor tail latency at modest CPU use, check that counter, then lower the thread count to match the limit or raise the limit. Runtimes that size thread pools from the host's core count make this worse.
+
+## Images and Layers
+
+Each Dockerfile instruction that changes files (`RUN`, `COPY`, `ADD`, and `WORKDIR` when it creates a directory) produces one read-only layer. A union filesystem, overlayfs on Linux, stacks the layers and adds one **writable layer** per container.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 724 392" role="img" aria-label="Overlay filesystem: five files as columns and layers as rows. The merged view shows the topmost version of each file. A configuration file edited at run time exists both as the original in layer 4 and as an edited copy in the writable layer. A build artefact in layer 2 is hidden by a whiteout in layer 3, but still occupies 40 MB.">
+  <text class="tm" x="200" y="24" text-anchor="middle">/bin/sh</text>
+  <text class="tm" x="314" y="24" text-anchor="middle">/app/main.py</text>
+  <text class="tm" x="428" y="24" text-anchor="middle">/app/app.conf</text>
+  <text class="tm" x="542" y="24" text-anchor="middle">/tmp/build.o</text>
+  <text class="tm" x="656" y="24" text-anchor="middle">/app/out.log</text>
+  <text class="th" x="8" y="55">Merged view</text>
+  <text class="t2" x="8" y="72">what a process sees</text>
+  <rect class="box" x="142" y="36" width="568" height="46" rx="4"/>
+  <rect class="w4" x="150" y="42" width="100" height="34" rx="3"/>
+  <text x="200" y="63" text-anchor="middle">base</text>
+  <rect class="w3" x="264" y="42" width="100" height="34" rx="3"/>
+  <text x="314" y="63" text-anchor="middle">app v1</text>
+  <rect class="w1" x="378" y="42" width="100" height="34" rx="3"/>
+  <text x="428" y="63" text-anchor="middle">edited</text>
+  <rect class="w1" x="606" y="42" width="100" height="34" rx="3"/>
+  <text x="656" y="63" text-anchor="middle">new file</text>
+  <text class="th" x="8" y="125">Writable layer</text>
+  <text class="t2" x="8" y="142">per container</text>
+  <rect class="box" x="142" y="106" width="568" height="46" rx="4"/>
+  <rect class="w1" x="378" y="112" width="100" height="34" rx="3"/>
+  <text x="428" y="133" text-anchor="middle">copy, edited</text>
+  <rect class="w1" x="606" y="112" width="100" height="34" rx="3"/>
+  <text x="656" y="133" text-anchor="middle">new file</text>
+  <text class="th" x="8" y="183">Layer 4</text>
+  <text class="t2" x="8" y="200">COPY . /app</text>
+  <rect class="box" x="142" y="164" width="568" height="46" rx="4"/>
+  <rect class="w3" x="264" y="170" width="100" height="34" rx="3"/>
+  <text x="314" y="191" text-anchor="middle">app v1</text>
+  <rect class="w3" x="378" y="170" width="100" height="34" rx="3"/>
+  <text x="428" y="191" text-anchor="middle">original</text>
+  <text class="th" x="8" y="241">Layer 3</text>
+  <text class="t2" x="8" y="258">RUN rm build.o</text>
+  <rect class="box" x="142" y="222" width="568" height="46" rx="4"/>
+  <rect class="box dash" x="492" y="228" width="100" height="34" rx="3"/>
+  <text class="t2" x="542" y="249" text-anchor="middle">whiteout</text>
+  <text class="th" x="8" y="299">Layer 2</text>
+  <text class="t2" x="8" y="316">RUN make</text>
+  <rect class="box" x="142" y="280" width="568" height="46" rx="4"/>
+  <rect class="w2" x="492" y="286" width="100" height="34" rx="3"/>
+  <text x="542" y="307" text-anchor="middle">40 MB</text>
+  <text class="th" x="8" y="357">Layer 1</text>
+  <text class="t2" x="8" y="374">FROM</text>
+  <rect class="box" x="142" y="338" width="568" height="46" rx="4"/>
+  <rect class="w4" x="150" y="344" width="100" height="34" rx="3"/>
+  <text x="200" y="365" text-anchor="middle">base</text>
+</svg>
+<figcaption>Look down each column: the first entry met is the one the process sees. Editing <code>/app/app.conf</code> copied the whole file up first. Deleting <code>/tmp/build.o</code> in a later step hid it with a whiteout, but its bytes stay in Layer 2 and are still pushed and pulled.</figcaption>
+</figure>
+
+Four consequences:
+
+- **Sharing.** Layers are identified by digest. Ten containers from one image, or ten images on one base, store each common layer once on disk and share its pages in memory.
+- **Copy-up.** The first write to a file from a lower layer copies the entire file. In a test, appending one byte to a 500 MiB file grew the container by 524 MB; the second append was free. Changing only the mode with `chmod` costs the same copy. Databases and logs belong in a [volume](storage-security.html#volumes).
+- **Deletion does not shrink images.** Creating a 100 MiB file in one `RUN` and deleting it in the next gives a 105 MB layer plus a 4 kB whiteout. Doing both in one `RUN` gives 4 kB in total. Anyone with the image can also read the "deleted" file, which matters if it was a password.
+- **Persistence stops at `docker rm`.** The writable layer survives stop and start, and goes with the container.
+
+### Where the layers live
+
+On a fresh Engine 29 install, containerd's image store keeps both the compressed layers (as pulled) and an unpacked snapshot of each, under `/var/lib/containerd`. `docker images` therefore shows two numbers:
+
+```text
+IMAGE              DISK USAGE   CONTENT SIZE
+python:3.14-slim        182MB           46MB
+```
+
+*Content size* is what travels over the network. *Disk usage* is compressed plus unpacked, so it looks larger than the same image did on older engines. Hosts upgraded from before Engine 29 keep the classic `overlay2` store under `/var/lib/docker` until they are migrated.
+
+```bash
+docker image history python:3.14-slim   # layers, and the instruction behind each
+docker image inspect --format '{% raw %}{{json .RootFS.Layers}}{% endraw %}' python:3.14-slim
+docker ps -s                            # size of each container's writable layer
+docker system df                        # images, containers, volumes, build cache
+```
+
+How layers are cached between builds is covered in [Dockerfiles](dockerfiles.html#layers-and-the-build-cache).
+
+## The Container Lifecycle
+
+```mermaid
+flowchart LR
+    I["Image"] -->|create| C(["Created"])
+    C -->|start| R(["Running"])
+    I -->|run| R
+    R <-->|"pause / unpause"| P(["Paused"])
+    R -->|"stop, kill, or<br/>PID 1 ends"| E(["Exited"])
+    E -->|start| R
+    E -->|rm| X["Gone"]
+```
+
+A container runs exactly as long as its **PID 1**. When that process ends, on its own or through `docker stop`, the container has exited, whatever else was running in it. A restart policy (`--restart unless-stopped`) starts it again automatically. The writable layer, logs and exit code remain until `docker rm`, which is why stopped containers still use disk.
+
+### Stopping, signals and PID 1
+
+`docker stop` sends `SIGTERM` (or the image's `STOPSIGNAL`) to PID 1, waits 10 seconds by default (`--timeout`), then sends `SIGKILL`. Two things commonly prevent a clean exit:
+
+1. **A shell is PID 1.** `CMD python app.py` runs as `/bin/sh -c "python app.py"`. On Debian-based images the shell stays as PID 1 and does not pass the signal on.
+2. **The kernel protects PID 1.** For any other process, an unhandled `SIGTERM` is fatal. For PID 1 of a namespace it is ignored unless the program installed a handler. An application that never thought about signals exits promptly on your laptop and ignores `docker stop` in a container.
+
+The results of `docker stop` on a small Python program, on Engine 29:
+
+| How it was started | PID 1 | App has no handler | App handles `SIGTERM` |
+|---|---|---|---|
+| `CMD ["python", "app.py"]` | `python` | 137, killed at timeout | **0, clean shutdown** |
+| `CMD python app.py`, Debian base | `/bin/sh -c` | 137, killed at timeout | 137, handler never runs |
+| `CMD python app.py`, Alpine base | `python`; its `sh` replaces itself | 137, killed at timeout | **0, clean shutdown** |
+| `--init` with `["python", "app.py"]` | `docker-init` | 143, stops at once | **0, clean shutdown** |
+| `--init` with `python app.py`, Debian base | `docker-init`, then `sh` | 143, stops at once | 143, handler never runs |
+
+So: use the exec form (a JSON array) and handle `SIGTERM` in the application. `--init` adds a small init (tini) that forwards signals and reaps orphaned zombie processes. It makes stopping quick, but it signals only its direct child, so it does not repair a shell-form command.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | PID 1 finished normally |
+| 125, 126, 127 | `docker run` itself failed; command not executable; command not found |
+| 137 | 128 + 9, `SIGKILL`: out of memory, a stop timeout, or `docker kill` |
+| 143 | 128 + 15, `SIGTERM`: terminated by the signal without handling it |
 
 ## How Docker Is Built
 
-"Docker" names several layered components. The `docker` CLI is only a client; it talks to the **Docker Engine** daemon (`dockerd`) over a REST API, usually on the Unix socket `/var/run/docker.sock`. The daemon delegates container execution to **containerd**, which in turn launches each container through a small per-container shim and the OCI runtime **runc**.
+The `docker` command is only a client. It calls a REST API, normally on the Unix socket `/var/run/docker.sock`, and a chain of smaller programs does the work.
 
 ```mermaid
-flowchart TB
-    CLI["docker CLI / Compose / SDKs"] -->|"REST API over<br/>/var/run/docker.sock"| D["dockerd<br/>(Docker Engine)"]
-    D --> BK["BuildKit<br/>(image builds)"]
-    D --> NET["libnetwork<br/>(bridges, iptables/nftables, DNS)"]
-    D -->|gRPC| CT["containerd<br/>(image store, snapshots, lifecycle)"]
-    CT --> S1["containerd-shim-runc-v2"]
-    CT --> S2["containerd-shim-runc-v2"]
-    S1 --> R1["runc: create namespaces + cgroups,<br/>then exec the container process"]
-    S2 --> R2["runc"]
-    R1 --> P1(["container process"])
-    R2 --> P2(["container process"])
+flowchart LR
+    CLI["docker CLI,<br/>Compose, SDKs"] -->|"REST over<br/>docker.sock"| D["dockerd"]
+    D --> BK["BuildKit<br/>(builds)"]
+    D --> NET["Networking<br/>(bridges, NAT, DNS)"]
+    D -->|gRPC| CT["containerd<br/>(images, snapshots)"]
+    CT --> S1["shim, one<br/>per container"]
+    S1 --> R1["runc<br/>(sets up, then exits)"]
+    R1 --> P1(["your process"])
 ```
 
 | Component | Responsibility |
 |-----------|----------------|
-| `docker` CLI | Parses commands, calls the Engine API. Can target a remote engine via `docker context` or `DOCKER_HOST`. |
-| `dockerd` | The Engine: API server, networking, volumes, BuildKit integration, orchestration of containerd. |
-| BuildKit | The build backend (default since Engine 23.0). Executes Dockerfiles as a dependency graph with parallel stages, cache mounts, and secrets. `docker buildx` is its full CLI. |
-| containerd | CNCF-graduated runtime daemon: pulls and stores images, manages snapshots (layer filesystems), supervises containers. Also the runtime under most Kubernetes clusters. |
-| shim | One per container; keeps the container running if `dockerd` or containerd restarts, and holds its stdio and exit status. |
-| runc | Reference implementation of the [OCI Runtime Specification](https://github.com/opencontainers/runtime-spec). Sets up the isolation, starts the process, then exits. |
+| `docker` CLI | Parses commands and calls the Engine API. Can target a remote engine with `docker context` or `DOCKER_HOST`. |
+| `dockerd` | The Engine: API server, networking, volumes, integration of the rest. |
+| BuildKit | Executes Dockerfiles as a dependency graph. `docker buildx` is its full CLI. |
+| containerd | Stores images, manages snapshots, supervises containers. Also the runtime under most Kubernetes clusters. |
+| shim | Holds a container's output streams and exit status. With `"live-restore": true` in `daemon.json`, containers keep running while `dockerd` restarts. |
+| runc | Reference implementation of the [OCI Runtime Specification](https://github.com/opencontainers/runtime-spec). Creates the namespaces and cgroup, starts the process, exits. |
 
-Because the Engine API is a root-equivalent control plane, **access to `docker.sock` is equivalent to root on the host**. Membership in the `docker` group, or mounting the socket into a container, grants it. [Rootless mode](https://docs.docker.com/engine/security/rootless/) runs the whole daemon as an unprivileged user to remove that risk.
+> **Access to `docker.sock` is root on the host.** Anyone who can call the API can start a container that mounts `/`. That includes members of the `docker` group and any container the socket is mounted into. [Rootless mode](https://docs.docker.com/engine/security/rootless/) runs the whole daemon as an unprivileged user.
+{: .warning }
 
-### Docker Engine in 2026
-
-Recent Engine releases changed several defaults that older tutorials do not reflect:
-
-| Change | Since | Effect |
-|--------|-------|--------|
-| BuildKit is the default builder | Engine 23.0 | `DOCKER_BUILDKIT=1` is no longer needed; the legacy builder is deprecated. |
-| Compose V2 is a CLI plugin | 2022; V1 end of life 2023 | Use `docker compose` (space), not the Python `docker-compose`. The top-level `version:` key in Compose files is obsolete. |
-| containerd image store is the default for fresh installs | Engine 29.0 (Nov 2025) | Images are stored as containerd content and snapshots rather than in the classic `overlay2` graph driver. Enables multi-platform images locally, attestations, and image mounts. Existing installs keep their current store until migrated. |
-| Docker Content Trust removed from the CLI | Engine 29.0 | `DOCKER_CONTENT_TRUST=1` no longer does anything in the stock CLI; use cosign or Notation (see [Image Signing](registry.html#image-signing)). |
-| cgroup v1 deprecated | Engine 29.0 | Supported until at least May 2029; hosts should run cgroup v2 (the default on current distributions). |
-| Minimum API version 1.44 | Engine 29.0 | Clients older than Docker 25.0 can no longer talk to the daemon. |
-| nftables firewall backend (experimental) | Engine 29.0 | Opt in with the daemon option `"firewall-backend": "nftables"` instead of iptables. |
-
-**Docker Desktop** (macOS, Windows, Linux) bundles the Engine inside a managed VM with a GUI, Compose, BuildKit, Scout, and Kubernetes. It requires a paid subscription for larger commercial organizations; Docker Engine on Linux is open source (Moby project) and free. OCI-compatible alternatives include Podman (daemonless, rootless by default), nerdctl (a Docker-compatible CLI directly on containerd), and, on macOS, Colima and OrbStack.
-
-## The Isolation Primitives
-
-A container is not a kernel object. It is an ordinary Linux process that runc has placed into a set of namespaces and cgroups, with a restricted set of privileges. Knowing the pieces explains most container behavior and most container security advice.
-
-| Mechanism | What it isolates or limits | Visible effect |
-|-----------|----------------------------|----------------|
-| **mount** namespace | Filesystem view | The container sees the image's root filesystem, not the host's. |
-| **PID** namespace | Process IDs | The entrypoint is PID 1; host processes are invisible. |
-| **network** namespace | Interfaces, routes, ports, firewall | Each container has its own `eth0` and `localhost`. |
-| **UTS** namespace | Hostname | `hostname` returns the container ID or `--hostname`. |
-| **IPC** namespace | System V IPC, POSIX message queues | No shared memory with other containers by default. |
-| **user** namespace | UID/GID mapping | Optional (`userns-remap`, rootless): container root maps to an unprivileged host UID. |
-| **cgroup** namespace | cgroup hierarchy view | The container sees its own cgroup as the root. |
-| **time** namespace | Boot and monotonic clocks | Used by default on supported kernels since Engine 29.5. |
-| **cgroups v2** | CPU, memory, I/O, PIDs | `--memory`, `--cpus`, `--pids-limit`; exceeding a memory limit triggers the OOM killer inside the container. |
-| **Capabilities** | Slices of root's privileges | Docker drops most by default; `--cap-drop ALL` removes the rest. |
-| **seccomp** | Allowed syscalls | The default profile blocks dozens of dangerous syscalls. |
-| **AppArmor / SELinux** | Mandatory access control | Profiles such as `docker-default` or the `container_t` type confine file and device access. |
-
-Everything else Docker offers (networks, volumes, restart policies, health checks) is built on top of these kernel features. The [Storage &amp; Security](storage-security.html#running-containers-securely) page covers how to tighten them.
-
-## Images and Layers
-
-An image is a stack of read-only layers. Each filesystem-changing Dockerfile instruction (`RUN`, `COPY`, `ADD`) produces one layer: a tarball of the files it added, changed, or deleted. At run time a union filesystem (overlayfs on Linux) stacks the layers and adds one thin **writable layer** per container.
-
-```mermaid
-flowchart BT
-    L1["Layer 1: FROM python:3.13-slim<br/>(Debian base + Python)"]
-    L2["Layer 2: RUN pip install -r requirements.txt"]
-    L3["Layer 3: COPY . ."]
-    L1 --> L2 --> L3
-    L3 --> W1["Container A<br/>writable layer"]
-    L3 --> W2["Container B<br/>writable layer"]
-    subgraph shared["Image: read-only, shared by all containers"]
-        L1
-        L2
-        L3
-    end
-```
-
-Three consequences follow from this design:
-
-- **Sharing.** Layers are content-addressed by SHA-256 digest, so ten containers from one image, or ten images built on the same base, store each shared layer once on disk and in the page cache.
-- **Copy-on-write.** When a container modifies a file from a lower layer, the file is first copied up into the writable layer. Reads are fast, but the first write to a large file is slow, and write-heavy data (databases, logs) belongs in a volume rather than the writable layer.
-- **Deletion does not shrink images.** Removing a file in a later layer only adds a "whiteout" marker; the bytes remain in the earlier layer. Clean up in the same `RUN` that created the files, or use a multi-stage build.
-
-**Build cache.** BuildKit reuses a cached layer when an instruction and its inputs are unchanged. Once one step misses the cache, every step after it is rebuilt, so order instructions from least to most frequently changing: base image, system packages, dependency manifests and install, then application source.
-
-**Where the layers live.** With the classic storage drivers the layers are under `/var/lib/docker/overlay2`. With the containerd image store (the default on new Engine 29 installs) containerd keeps compressed content blobs and unpacks them through its overlayfs *snapshotter* under `/var/lib/containerd`. The layer model is the same; only the on-disk bookkeeping differs. Useful inspection commands:
-
-```bash
-docker image history python:3.13-slim   # layers and the instruction that made each one
-docker image inspect --format '{% raw %}{{json .RootFS.Layers}}{% endraw %}' python:3.13-slim
-docker system df                        # space used by images, containers, volumes, build cache
-```
-
-## The Container Lifecycle
-
-A container moves through a small set of states. The writable layer and configuration exist from `create` until `rm`, which is why stopped containers still consume disk.
-
-```mermaid
-stateDiagram-v2
-    [*] --> Created: docker create
-    [*] --> Running: docker run (= create + start)
-    Created --> Running: docker start
-    Running --> Paused: docker pause
-    Paused --> Running: docker unpause
-    Running --> Exited: process exits / docker stop / docker kill
-    Running --> Restarting: exits under a restart policy
-    Restarting --> Running
-    Exited --> Running: docker start
-    Exited --> [*]: docker rm
-    Created --> [*]: docker rm
-```
-
-| State | Meaning |
-|-------|---------|
-| Created | Filesystem and config prepared; no process yet. |
-| Running | PID 1 of the container is executing. |
-| Paused | All processes frozen with the cgroup freezer; memory retained. |
-| Restarting | The process exited and a restart policy (`--restart on-failure`, `unless-stopped`, `always`) is bringing it back. |
-| Exited | The process ended. Exit code, logs, and writable layer are kept until `docker rm`. |
-
-A container lives exactly as long as its **PID 1**. `docker stop` sends `SIGTERM` (or the image's `STOPSIGNAL`) to PID 1, waits 10 seconds by default (`--time` / `-t`), then sends `SIGKILL`. A shell-form entrypoint (`CMD python app.py`) runs the app under `/bin/sh -c`, which does not forward signals, so the app is killed rather than shut down cleanly; use the exec form (`CMD ["python", "app.py"]`) or run with `--init` to add a minimal init (tini) that forwards signals and reaps zombie processes. Exit code 137 means the container was killed by `SIGKILL`, commonly by the OOM killer or a stop timeout.
+**Docker Desktop** bundles the Engine, Compose, BuildKit and Kubernetes in a managed VM for macOS, Windows and Linux. Commercial use in larger companies (Docker's threshold is 250 employees or 10 million US dollars in annual revenue) needs a paid subscription. Docker Engine on Linux is open source and free. Podman, nerdctl, Colima and OrbStack are alternatives that run the same images.
 
 ## Everyday Commands
 
-### Running containers
+The core loop, on one container. [Command Essentials](../docker-essentials.html) has the full task-organized list.
 
 ```bash
-# Interactive, removed on exit
-docker run --rm -it ubuntu:24.04 bash
-
-# Detached web server, host port 8080 -> container port 80
-docker run -d --name web -p 8080:80 nginx:1.29
-
-# With limits, environment, a volume, and a restart policy
+docker build -t my-app:dev .                          # image from ./Dockerfile
 docker run -d --name api \
   --memory 512m --cpus 1 \
-  -e LOG_LEVEL=info \
+  -p 127.0.0.1:8080:5000 \
   --mount type=volume,src=api-data,dst=/var/lib/api \
   --restart unless-stopped \
-  my-api:1.4.2
+  my-app:dev
+docker logs -f --tail 100 api                         # its stdout and stderr
+docker exec -it api sh                                # a second process inside it
+docker stop api && docker rm api                      # the volume api-data remains
 ```
-
-| Flag | Meaning |
-|------|---------|
-| `-d` | Detach; run in the background. |
-| `-it` | Interactive with a TTY (for shells). |
-| `--rm` | Delete the container when it exits. |
-| `-p HOST:CONTAINER` | Publish a port. Add an address (`127.0.0.1:8080:80`) to avoid exposing it on all interfaces. |
-| `-e`, `--env-file` | Set environment variables. |
-| `--mount`, `-v` | Attach a volume, bind mount, or tmpfs. |
-| `--network` | Attach to a named network. |
-| `--init` | Run a minimal init as PID 1 for signal forwarding and zombie reaping. |
-
-### Inspecting and debugging
-
-```bash
-docker ps                          # running containers (-a includes stopped)
-docker logs -f --tail 100 web      # stream stdout/stderr
-docker exec -it web sh             # new process inside a running container
-docker inspect web                 # full JSON: state, mounts, networks, config
-docker stats                       # live CPU / memory / I/O per container
-docker top web                     # processes in the container, as seen from the host
-docker cp web:/etc/nginx/nginx.conf .
-docker events                      # stream daemon events (start, die, oom, ...)
-```
-
-`docker exec` starts an additional process in an existing container; it fails on minimal images (distroless, `scratch`) that ship no shell. To debug those, attach a tool-rich container to the target's namespaces, for example `docker run --rm -it --pid container:web --network container:web nicolaka/netshoot`, or use an image mount (containerd image store only) to bring tools in read-only.
-
-Application logs should go to stdout and stderr. Docker captures them through a logging driver; the default `json-file` driver does not rotate unless configured, so set `max-size` and `max-file` (or use the `local` driver) in `/etc/docker/daemon.json` on long-lived hosts.
-
-### Building images
-
-```dockerfile
-# syntax=docker/dockerfile:1
-FROM python:3.13-slim
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY . .
-USER 1000
-CMD ["python", "app.py"]
-```
-
-```bash
-docker build -t my-app:dev .
-docker run --rm -p 5000:5000 my-app:dev
-```
-
-The trailing `.` is the **build context**: the directory whose files `COPY` can see. BuildKit transfers only the files a build actually references, but anything in the context can still end up in an image through a broad `COPY . .`. A `.dockerignore` file (gitignore syntax) keeps VCS metadata, dependency directories, and local secrets out:
-
-```text
-.git
-node_modules
-__pycache__
-*.log
-.env
-```
-
-Dockerfile instructions, multi-stage builds, cache mounts, and multi-platform builds are covered in [Dockerfiles &amp; CI/CD](dockerfiles.html).
 
 ### Multi-container applications with Compose
 
@@ -327,7 +388,7 @@ services:
   web:
     build: .
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     environment:
       REDIS_URL: redis://cache:6379
     depends_on:
@@ -340,59 +401,47 @@ services:
       interval: 5s
 ```
 
-```bash
-docker compose up -d        # build if needed, create network, start services
-docker compose logs -f web
-docker compose watch        # rebuild or sync files on source changes (dev loop)
-docker compose down         # stop and remove containers and the network (add -v for volumes)
-```
-
-Compose creates a project network on which services resolve each other by service name, so `web` reaches Redis at `cache:6379`. `depends_on` with `condition: service_healthy` waits for the dependency's health check rather than merely for it to start.
-
-### Cleaning up
-
-```bash
-docker container prune       # remove stopped containers
-docker image prune           # remove dangling (untagged) images; -a for all unused
-docker builder prune         # remove build cache
-docker system prune          # all of the above except volumes
-```
+`docker compose up -d` creates a network, builds `web` if its image is missing, starts `cache`, waits for its health check, then starts `web`. Services find each other by name, so `web` reaches Redis at `cache:6379`. `docker compose down` removes the containers and the network but keeps named volumes; `-v` deletes those too.
 
 ## Networking in Brief
 
-Every container gets its own network namespace. With the default **bridge** driver, Docker connects it to a Linux bridge through a veth pair, assigns an address from the network's subnet (Docker's own IPAM, not DHCP), and NATs outbound traffic through the host. Published ports (`-p`) are implemented as firewall DNAT rules plus, in some cases, a userland proxy.
-
-```mermaid
-flowchart LR
-    Client([External client]) -->|"host-ip:8080"| FW["Host firewall<br/>DNAT 8080 to 172.18.0.2:80"]
-    FW --> Br(["user-defined bridge<br/>172.18.0.0/16"])
-    Br --> Web["web<br/>172.18.0.2"]
-    Br --> DB["db<br/>172.18.0.3"]
-    Web -->|"embedded DNS:<br/>db resolves to 172.18.0.3"| DB
-```
-
-On a **user-defined** network, Docker's embedded DNS server (127.0.0.11 inside each container) resolves container and service names; on the legacy default `bridge` network it does not, which is why multi-container setups should always create their own network (Compose does this automatically). The other drivers (`host`, `overlay`, `macvlan`, `ipvlan`, `none`), port-publishing security, and segmentation are covered in [Docker: Networking](docker-networking.html#default-bridge-vs-user-defined-bridge).
+By default a container joins a private bridge network, gets an address there, and reaches the outside through NAT. Nothing outside the host can reach it until a port is published with `-p`. On a network you create (Compose creates one for you), containers find each other by name; on the default `bridge` network they do not. [Networking](docker-networking.html) has the details, including why published ports bypass `ufw`.
 
 ## Common Pitfalls
 
-| Pitfall | Why it bites | Fix |
+| Pitfall | What happens | Fix |
 |---------|--------------|-----|
-| Data kept in the writable layer | Deleted with the container; slow copy-on-write | Use a named volume for state. |
-| Deploying `:latest` | The tag moves; two hosts can run different code | Pin a version tag and deploy by digest. |
-| Running as root | Container root is host root unless user namespaces are enabled | Set `USER` to a non-root UID in the image. |
-| Shell-form `CMD` / no init | `SIGTERM` never reaches the app; slow, unclean stops | Exec-form `CMD`, or `--init`. |
-| Publishing on `0.0.0.0` | Published ports bypass host firewalls such as UFW on many setups | Bind to `127.0.0.1` for local-only services; see [Networking](docker-networking.html). |
-| Unbounded logs | `json-file` logs grow until the disk fills | Configure `max-size` / `max-file` or the `local` driver. |
-| Mounting `docker.sock` | Gives the container root on the host | Avoid; use a socket proxy with a restricted API if unavoidable. |
+| Data in the writable layer | Deleted with the container; slow first writes | Use a volume |
+| Deploying `:latest` | The tag moves, so two hosts can run different code | Pin a version, deploy by digest |
+| Running as root | Container root is host root unless user namespaces are on | Set `USER` to a non-root UID in the image |
+| Shell-form `CMD` | `SIGTERM` never reaches the app; slow, unclean stops | Exec form, and handle the signal |
+| Publishing on all addresses | The port is open to the network even if `ufw` denies it | `-p 127.0.0.1:...` for local services |
+| Unbounded logs | The default `json-file` driver never rotates, and the disk fills | Set `max-size` and `max-file`, or use the `local` driver, in `daemon.json` |
+| Mounting `docker.sock` | Gives the container root on the host | Avoid it, or put a filtering socket proxy in front |
 
----
+## Docker Engine in 2026
 
-## See Also
+Defaults that older tutorials get wrong. Engine 29.10.2 is current as of December 2026.
 
-- [Storage &amp; Security](storage-security.html) - Volumes, bind mounts, backups, and runtime hardening
-- [Docker: Networking](docker-networking.html) - Drivers, DNS, port publishing, and segmentation
-- [Dockerfiles &amp; CI/CD](dockerfiles.html) - Writing and optimizing images, build pipelines
-- [Registries &amp; Supply Chain](registry.html) - Distribution, digests, signing, SBOMs, provenance
-- [Container Runtimes](../container-runtimes.html) - OCI, containerd, CRI-O, gVisor, Kata, Wasm
-- [Docker Essentials](../docker-essentials.html) - Command cheat sheet
-- [Kubernetes](../kubernetes/) - Orchestrating containers across many hosts
+| Change | Since | Effect |
+|--------|-------|--------|
+| BuildKit is the default builder | Engine 23.0 | `DOCKER_BUILDKIT=1` is unnecessary |
+| Compose is a CLI plugin | v1 ended in 2023 | `docker compose`, not `docker-compose`. The `version:` key is ignored with a warning |
+| Unpublished ports are blocked from the LAN | Engine 28.0 | Neighbours can no longer route directly to a container's bridge address |
+| containerd image store on fresh installs | Engine 29.0 (November 2025) | Multi-platform images and attestations in the local store. Not used with `userns-remap` |
+| Docker Content Trust removed from the CLI | Engine 29.0 | Use cosign or Notation; see [image signing](registry.html#image-signing) |
+| cgroup v1 deprecated | Engine 29.0 | Supported until at least May 2029 |
+| nftables firewall backend, experimental | Engine 29.0 | `"firewall-backend": "nftables"` in `daemon.json` |
+| Minimum API version | Raised to 1.44 in 29.0, lowered to 1.40 in 29.3 | Clients from Docker 19.03 on work again |
+| Private time namespace by default | Engine 29.5 | On supported kernels |
+| Image mounts are stable | Engine 29.7 | `--mount type=image` is no longer experimental |
+
+Source: the [Engine release notes](https://docs.docker.com/engine/release-notes/).
+
+## See also
+
+- [Dockerfiles &amp; CI/CD](dockerfiles.html): writing images that build quickly and stay small
+- [Networking](docker-networking.html): drivers, name lookup, published ports and firewalls
+- [Storage &amp; Security](storage-security.html): volumes, backups and hardening
+- [Container Runtimes](../container-runtimes.html): containerd, CRI-O, gVisor, Kata, Wasm
+- [Kubernetes](../kubernetes/): containers across many hosts

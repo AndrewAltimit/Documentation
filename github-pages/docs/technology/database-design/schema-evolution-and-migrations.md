@@ -1,18 +1,11 @@
 ---
 layout: docs
 title: "Database Design: Schema Evolution & Migrations"
-description: "Changing a live database schema safely: versioned and declarative migration tools, the real cost of ALTER TABLE in PostgreSQL and MySQL, expand–contract for zero-downtime changes, batched backfills, online schema change tools, CI checks, and rollback strategy."
+description: "How to change the schema of a live database without an outage: what each ALTER costs, expand and contract, backfills, and recovery."
 permalink: /docs/technology/database-design/schema-evolution-and-migrations.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-<p><a href="./">&larr; Database Design</a></p>
-
-# Schema Evolution & Migrations
-
-A schema is never finished: features add columns, growth demands indexes, refactors split tables, and yesterday's `VARCHAR(50)` turns out to be too short. Writing the `ALTER TABLE` is easy. Changing a schema that a *running* application depends on — often a table with hundreds of millions of rows — without dropping requests or corrupting data is the hard part. This page covers the discipline that makes schema change routine: **migration tooling** that versions the schema like code, the actual **locking and rewrite cost** of DDL in PostgreSQL and MySQL, the **expand–contract** pattern for zero-downtime changes, safe **backfills**, **online schema change** tools, CI/CD integration, and **rollback** strategy.
+Writing an `ALTER TABLE` is easy. Running it against a table with hundreds of millions of rows, while an application keeps reading and writing it, is where outages come from. Two things go wrong: the statement holds or waits for a lock that stops everything else, or it changes the schema under application code that still expects the old one. This page covers how to tell which statements are dangerous on your engine, and how to split a breaking change into steps that are each safe.
 
 > **Mental model.** Treat the schema as code. Every change is a small, reviewed, version-controlled step that runs in the same order in every environment, and the database's current shape is fully described by which steps have been applied.
 
@@ -138,18 +131,24 @@ Most `ALTER TABLE` forms take an `ACCESS EXCLUSIVE` lock, which blocks all reads
 | `ADD COLUMN ... DEFAULT <volatile>` (e.g. `clock_timestamp()`, `gen_random_uuid()`) | Full table rewrite | Add without default, then backfill |
 | `DROP COLUMN` | Metadata only | Space is reclaimed as rows are later rewritten |
 | `RENAME COLUMN` / `RENAME TABLE` | Metadata only | But breaks every running query that uses the old name |
+| `ADD COLUMN ... GENERATED` | `VIRTUAL` (PG 18+): metadata only; `STORED`: full rewrite | Virtual is the default since PG 18 |
 | `ALTER COLUMN TYPE` | Usually a full rewrite plus index rebuilds | Exceptions: binary-compatible changes such as increasing a `varchar` length or `varchar` to `text` |
 | `SET NOT NULL` | Full scan under the lock | Skipped if a validated `CHECK (col IS NOT NULL)` already proves it (PG 12+) |
-| `ADD CONSTRAINT ... CHECK / FOREIGN KEY ... NOT VALID` | Metadata only | Enforced for new rows immediately; existing rows unchecked |
+| `ADD CONSTRAINT ... CHECK / FOREIGN KEY ... NOT VALID` | Metadata only | Enforced for new rows immediately; existing rows unchecked. Adding a foreign key takes `SHARE ROW EXCLUSIVE` on both tables, which blocks writes but not reads |
 | `ADD CONSTRAINT ... NOT NULL col NOT VALID` | Metadata only (PG 18+) | Validate later, as with `CHECK` |
 | `VALIDATE CONSTRAINT` | Full scan, but only a `SHARE UPDATE EXCLUSIVE` lock | Reads and writes continue |
 | `CREATE INDEX` | Blocks writes for the whole build | |
+| `REPACK (CONCURRENTLY)` | Full rewrite in the background (PG 19+) | Strong lock only for the final swap; needs a primary key or replica identity index |
 | `CREATE INDEX CONCURRENTLY` | Two scans, no write blocking | Cannot run in a transaction; a failure leaves an `INVALID` index that must be dropped |
 
-**The lock queue trap.** Even a metadata-only change must *acquire* `ACCESS EXCLUSIVE`. If a long-running query or an idle-in-transaction session holds any lock on the table, the `ALTER` waits — and every query that arrives after it queues behind the `ALTER`, so a "free" DDL statement can take the application down. Always set a short `lock_timeout` and retry:
+**The lock queue trap.** Even a metadata-only change must *acquire* `ACCESS EXCLUSIVE`. If a long-running query or an idle-in-transaction session holds any lock on the table, the `ALTER` waits, and every query that arrives after it queues behind the `ALTER`. A statement that needs milliseconds of work can take the application down for as long as somebody else's report runs.
+
+{% include lab.html id="lock-queue" title="An instant ALTER behind a slow report" caption="The ALTER is issued at 5 s while a report is still reading the table. With lock_timeout off, application queries that have no conflict with the report pile up until it ends. Set a timeout of 1 s: the ALTER needs several attempts and finishes later, but no request waits longer than a second. Then find the timeout at which the pool stops running out." %}
+
+The longest wait an application query can see is roughly `lock_timeout`, and the queue peaks at that time multiplied by the arrival rate. So choose the timeout from what the connection pool can absorb: 50 queries per second and 100 connections give 2 seconds. Set it, and retry:
 
 ```sql
-SET lock_timeout = '3s';          -- give up quickly instead of blocking the table
+SET lock_timeout = '1s';          -- give up quickly instead of blocking the table
 SET statement_timeout = '15min';  -- for operations that legitimately scan
 ALTER TABLE orders ADD COLUMN status text;
 -- On lock_timeout: back off, check pg_stat_activity for the blocker, retry
@@ -164,7 +163,7 @@ InnoDB classifies each DDL operation by algorithm, which you can request explici
 | `ALGORITHM=` | What happens | Examples |
 |---|---|---|
 | `INSTANT` | Metadata only | Add a column (any position since 8.0.29), drop a column (8.0.29+), rename a column, set or drop a default, extend an `ENUM` |
-| `INPLACE` | Rebuilds in place; concurrent DML allowed for most operations, with brief exclusive metadata locks at start and end | Add a secondary index, change row format |
+| `INPLACE` | Done inside InnoDB without the server copying the table, though some operations still rebuild it; concurrent DML allowed for most operations, with brief exclusive metadata locks at start and end | Add a secondary index, extend a `VARCHAR` within the same length-byte size, make a column `NOT NULL` |
 | `COPY` | Copies the whole table; writes blocked throughout | Changing a column's data type, most charset conversions |
 
 ```sql
@@ -173,38 +172,79 @@ ALTER TABLE orders ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'pending',
 ALTER TABLE orders ADD INDEX ix_status (status), ALGORITHM=INPLACE, LOCK=NONE;
 ```
 
-Caveats: a table can take only a limited number of `INSTANT` column changes before it needs a rebuild; MySQL DDL is **not transactional** (each statement commits implicitly, so a multi-statement migration can half-apply); and the metadata lock trap is the same as in PostgreSQL — set `lock_wait_timeout` low. MySQL 8.0 reached end of standard support in April 2026, so new work should target 8.4 LTS or later. When native online DDL is not enough, use an [online schema change tool](#online-schema-change-tools).
+Caveats: a table can take only a limited number of `INSTANT` column additions and drops before it needs a rebuild (64 row versions in 8.0 and 8.4, 255 in 9.7); MySQL DDL is **not transactional** (each statement commits implicitly, so a multi-statement migration can half-apply); and the metadata lock trap is the same as in PostgreSQL — set `lock_wait_timeout` low. MySQL 8.0 reached end of life in April 2026; the current long-term releases are 8.4 and 9.7, and 8.0 has to pass through 8.4 on the way to 9.7. When native online DDL is not enough, use an [online schema change tool](#online-schema-change-tools).
 
 ## Zero-Downtime Migrations: The Expand–Contract Pattern
 
 You cannot change the schema and every running instance of the application at the same instant. **Expand–contract** (also called *parallel change*) splits a breaking change into steps such that **the deployed application and the current schema are compatible at every moment**:
 
-```mermaid
-flowchart LR
-    E["1. Expand<br/>add new structure<br/>(backward compatible)"] --> D["2. Dual-write<br/>app writes old + new"]
-    D --> B["3. Backfill<br/>copy historical rows"]
-    B --> S["4. Switch reads<br/>app reads new only"]
-    S --> X["5. Stop old writes<br/>app ignores old"]
-    X --> C["6. Contract<br/>drop old structure"]
-```
+1. **Expand.** Add the new structure in a backward-compatible way.
+2. **Dual-write.** Deploy a version that writes old and new, and still reads old.
+3. **Backfill.** Copy historical rows.
+4. **Switch reads.** Deploy a version that reads new and still writes both.
+5. **Stop old writes.** Deploy a version that ignores the old structure.
+6. **Contract.** Drop the old structure.
 
-Each arrow is a separate deploy or migration. Every step before *contract* can be abandoned by redeploying the previous application version, because the old structure is still present and populated.
+Each step is a separate deploy or migration. Every step before *contract* can be abandoned by redeploying the previous application version.
 
 ### Worked Example: Rename `users.name` to `users.full_name`
 
 `ALTER TABLE users RENAME COLUMN name TO full_name` is instant — and immediately breaks every running instance still selecting `name`. With expand–contract:
 
-```mermaid
-sequenceDiagram
-    participant DB as Schema
-    participant App as Application
-    DB->>DB: ADD COLUMN full_name (expand)
-    App->>App: deploy v2: write name and full_name, read name
-    DB->>DB: backfill full_name for old rows (batched job)
-    App->>App: deploy v3: read full_name, still write both
-    App->>App: deploy v4: read and write full_name only
-    DB->>DB: DROP COLUMN name (contract, after a soak period)
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 268" role="img" aria-label="Lanes showing, for each of the six steps, the state of the old and new columns and which of them the application reads and writes.">
+  <text x="168" y="20" class="t2" text-anchor="middle">start</text>
+  <text x="252" y="20" class="th" text-anchor="middle">1 expand</text>
+  <path class="grid" d="M210 30V262"/>
+  <text x="336" y="20" class="th" text-anchor="middle">2 deploy</text>
+  <path class="grid" d="M294 30V262"/>
+  <text x="420" y="20" class="th" text-anchor="middle">3 backfill</text>
+  <path class="grid" d="M378 30V262"/>
+  <text x="504" y="20" class="th" text-anchor="middle">4 deploy</text>
+  <path class="grid" d="M462 30V262"/>
+  <text x="588" y="20" class="th" text-anchor="middle">5 deploy</text>
+  <path class="grid" d="M546 30V262"/>
+  <text x="672" y="20" class="th" text-anchor="middle">6 contract</text>
+  <path class="grid" d="M630 30V262"/>
+  <text x="6" y="62" class="tm">name</text>
+  <text x="6" y="106" class="tm">full_name</text>
+  <text x="6" y="150" class="t2">app version</text>
+  <text x="6" y="194" class="t2">app reads</text>
+  <text x="6" y="238" class="t2">app writes</text>
+  <rect class="w1" x="128" y="42" width="416" height="30" rx="4"/>
+  <text x="336" y="62" class="t2" text-anchor="middle">every row current</text>
+  <rect class="box" x="548" y="42" width="80" height="30" rx="4"/>
+  <text x="588" y="62" class="t2" text-anchor="middle">going stale</text>
+  <text x="672" y="62" class="t2" text-anchor="middle">dropped</text>
+  <rect class="box" x="212" y="86" width="80" height="30" rx="4"/>
+  <text x="252" y="106" class="t2" text-anchor="middle">empty</text>
+  <rect class="box" x="296" y="86" width="80" height="30" rx="4"/>
+  <text x="336" y="106" class="t2" text-anchor="middle">new rows</text>
+  <rect class="box" x="380" y="86" width="80" height="30" rx="4"/>
+  <text x="420" y="106" class="t2" text-anchor="middle">filling</text>
+  <rect class="w2" x="464" y="86" width="248" height="30" rx="4"/>
+  <text x="588" y="106" class="t2" text-anchor="middle">every row current</text>
+  <rect class="hot" x="128" y="130" width="164" height="30" rx="4"/>
+  <text x="210" y="150" class="th" text-anchor="middle">v1</text>
+  <rect class="hot" x="296" y="130" width="164" height="30" rx="4"/>
+  <text x="378" y="150" class="th" text-anchor="middle">v2</text>
+  <rect class="hot" x="464" y="130" width="80" height="30" rx="4"/>
+  <text x="504" y="150" class="th" text-anchor="middle">v3</text>
+  <rect class="hot" x="548" y="130" width="164" height="30" rx="4"/>
+  <text x="630" y="150" class="th" text-anchor="middle">v4</text>
+  <rect class="w1" x="128" y="174" width="332" height="30" rx="4"/>
+  <text x="294" y="194" class="tm" text-anchor="middle">name</text>
+  <rect class="w2" x="464" y="174" width="248" height="30" rx="4"/>
+  <text x="588" y="194" class="tm" text-anchor="middle">full_name</text>
+  <rect class="w1" x="128" y="218" width="164" height="30" rx="4"/>
+  <text x="210" y="238" class="tm" text-anchor="middle">name</text>
+  <rect class="w3" x="296" y="218" width="248" height="30" rx="4"/>
+  <text x="420" y="238" class="th" text-anchor="middle">both</text>
+  <rect class="w2" x="548" y="218" width="164" height="30" rx="4"/>
+  <text x="630" y="238" class="tm" text-anchor="middle">full_name</text>
+</svg>
+<figcaption>Read down any column of the chart: the application only ever reads a column that is complete. That is also why each boundary is safe during a rolling deploy, when two adjacent versions run at once. The first point of no return is step 6.</figcaption>
+</figure>
 
 ```sql
 -- 1. Expand
@@ -270,6 +310,8 @@ while last_id < max_id:
     time.sleep(0.05)
 ```
 
+**How long will it take?** For 200 million rows, 5,000 at a time, there are 40,000 batches. At 40 ms per batch plus the 50 ms pause that is one hour; if replicas can absorb only 10,000 rows per second it is five and a half hours. Work this out before scheduling the deploy that depends on it.
+
 The loop is bounded by the maximum ID rather than stopping at the first empty batch, because ID ranges can have gaps and some ranges may already be filled by dual writes.
 
 A safe backfill is:
@@ -303,7 +345,7 @@ flowchart LR
 |---|---|---|
 | **pt-online-schema-change** (Percona Toolkit) | Triggers on the original table | Mature and simple; adds trigger overhead to every write and conflicts with existing triggers |
 | **gh-ost** (GitHub) | Reads the binary log | Triggerless, pausable, can run from a replica; single-threaded copy |
-| **Spirit** (Block/Cash App) | Reads the binary log | gh-ost reimplementation for MySQL 8.0+ only; multi-threaded copy and apply, resumable checkpoints — faster, at the cost of more replica lag |
+| **Spirit** (Block/Cash App) | Reads the binary log | gh-ost reimplementation for MySQL 8.0+ only; tries `INSTANT` first, multi-threaded copy and apply, checksum before cutover, resumes from checkpoints. Faster, but its authors advise against it if read replicas must stay less than 10 seconds behind |
 | **Vitess / PlanetScale online DDL** | VReplication | Built into the platform; supports reverting a completed migration |
 
 ```bash
@@ -319,7 +361,7 @@ gh-ost \
   --execute
 ```
 
-PostgreSQL rarely needs these tools, because most additive changes are metadata-only and indexes can be built concurrently. For the remaining cases — reclaiming bloat, or rewriting a hot table — **pg_repack** rebuilds tables and indexes online by the same shadow-and-swap method, holding an exclusive lock only briefly at the start and end.
+PostgreSQL rarely needs these tools, because most additive changes are metadata-only and indexes can be built concurrently. For the remaining cases, such as reclaiming bloat or the space of dropped columns, PostgreSQL 19 has `REPACK (CONCURRENTLY)` built in: it copies the table, captures concurrent changes by logical decoding, and takes an exclusive lock only for the swap. On earlier versions the **pg_repack** extension does the same with triggers. Neither changes a column type; for that, use expand and contract.
 
 > **Trade-off.** Online tools turn a blocking `ALTER` into a slow background copy. You pay in elapsed time, extra disk for a full second copy of the table, and replication load, to buy availability. Run them off-peak, watch replication lag, and make sure binlog or WAL retention covers the whole run.
 
@@ -356,7 +398,7 @@ If a migration destroyed or corrupted data and no forward fix exists, recover fr
 
 - **Use transactional DDL where available.** In PostgreSQL, wrap related DDL in one transaction so a failure leaves nothing half-applied. In MySQL each DDL statement commits implicitly, so keep one DDL statement per migration and write cleanup by hand.
 - **Isolate irreversible steps.** A migration that drops a column should do nothing else, so its blast radius is exactly one understood change.
-- **Delay destructive changes.** Run the contract step after a soak period — days, not minutes — or rename the old column or table first (for example `name_deprecated_2026_09`) and drop it later, so a mistake is recoverable without a restore.
+- **Delay destructive changes.** Run the contract step after a soak period — days, not minutes — or rename the old column or table first (for example `name_deprecated_2026_12`) and drop it later, so a mistake is recoverable without a restore.
 
 ## Checklist
 
@@ -369,7 +411,7 @@ If a migration destroyed or corrupted data and no forward fix exists, recover fr
 | Is anything irreversible? Is there a fresh backup? | Rollback may require PITR |
 | Has it run against production-sized data? | Duration surprises |
 
-## See Also
+## See also
 
 - [Data Modeling & Normalization](modeling.html) — the schema being evolved and the integrity rules migrations must preserve.
 - [Indexing & Query Execution](indexing-and-queries.html) — how indexes are built and why concurrent builds matter.
@@ -377,4 +419,3 @@ If a migration destroyed or corrupted data and no forward fix exists, recover fr
 - [Storage Engines & Recovery](storage-internals.html) — table rewrites, WAL, and why large updates create bloat.
 - [Replication & Consensus](replication-and-consensus.html) — replication lag during backfills, and logical replication for major-version upgrades.
 - [ORMs & Data-Access Patterns](orm-patterns.html) — ORM-generated migrations and their pitfalls.
-- **Up:** [Database Design hub](./)

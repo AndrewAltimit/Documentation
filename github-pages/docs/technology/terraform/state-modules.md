@@ -1,34 +1,47 @@
 ---
 layout: docs
 title: "Terraform: State & Modules"
+description: "What state records and how to store, lock and change it safely, and how to write, version and test reusable modules."
 permalink: /docs/technology/terraform/state-modules.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-**State** is the record Terraform keeps of the real objects it manages; **modules** are the unit of reuse for configuration. This page covers how state participates in every plan, where to store it (backends and locking), how to change it safely (config-driven `moved`, `import`, and `removed` blocks, plus the `terraform state` CLI), keeping secrets out of it, workspaces, sharing data between configurations, and how to write, version, compose, and test modules. Content reflects Terraform 1.16 (current stable as of September 2026); version notes mark where features were introduced.
-
----
+**State** is Terraform's record of which real objects it manages. **Modules** are how you package configuration for reuse. Most serious Terraform accidents are state accidents, so this page starts there: what state holds, where to keep it, and how to rename, adopt or release resources without destroying them. The second half covers writing, versioning and testing modules. Everything here is current for Terraform 1.17 (December 2026), and version notes mark newer features.
 
 ## How State Works
 
-Terraform configuration describes *desired* infrastructure, but the configuration alone cannot say which real object a block corresponds to. If you `apply` a configuration that declares one EC2 instance and then apply it again, something must tell Terraform that instance `i-0abc…` already *is* `aws_instance.web`. That something is the state file: a JSON document mapping each resource address in configuration to the remote object's ID and last-known attributes.
+Configuration says there should be an `aws_instance.web`. It does not say which of the machines in your account that is. State holds the answer: a JSON document mapping each resource address to a real object's ID and last-known attributes. A plan is therefore decided by which of three places a resource appears in.
 
-Every `plan` combines three inputs:
+<figure class="fig fig--wide">
+<svg viewBox="0 0 760 352" role="img" aria-label="Six cases of a resource being present or absent in configuration, state and the real world, with the resulting plan: no change, create, destroy, recreate, invisible, forget">
+  <text class="th" x="78" y="24" text-anchor="middle">Configuration</text>
+  <text class="th" x="222" y="24" text-anchor="middle">State</text>
+  <text class="th" x="366" y="24" text-anchor="middle">Real world</text>
+  <text class="th" x="460" y="24">Plan</text>
+  <path class="axis" d="M10 36H750"/>
+  <path class="grid" d="M10 88H750M10 140H750M10 192H750M10 244H750M10 296H750"/>
+  <path class="edge" d="M138 62H162M282 62H306"/>
+  <path class="edge" d="M282 166H306M138 218H162"/>
+  <rect class="w1" x="18" y="46" width="120" height="32" rx="6"/><text class="tm" x="78" y="66" text-anchor="middle">web</text>
+  <rect class="w2" x="162" y="46" width="120" height="32" rx="6"/><text class="tm" x="222" y="66" text-anchor="middle">web = i-0abc</text>
+  <rect class="w3" x="306" y="46" width="120" height="32" rx="6"/><text class="tm" x="366" y="66" text-anchor="middle">i-0abc</text>
+  <text x="460" y="59">No change, or update/replace</text><text class="t2" x="460" y="77">if the arguments differ</text>
+  <rect class="w1" x="18" y="98" width="120" height="32" rx="6"/><text class="tm" x="78" y="118" text-anchor="middle">api</text>
+  <text x="460" y="111">Create</text><text class="t2" x="460" y="129">new block, nothing recorded yet</text>
+  <rect class="w2" x="162" y="150" width="120" height="32" rx="6"/><text class="tm" x="222" y="170" text-anchor="middle">old = i-0def</text>
+  <rect class="w3" x="306" y="150" width="120" height="32" rx="6"/><text class="tm" x="366" y="170" text-anchor="middle">i-0def</text>
+  <text x="460" y="163">Destroy</text><text class="t2" x="460" y="181">the block was deleted, or renamed</text>
+  <rect class="w1" x="18" y="202" width="120" height="32" rx="6"/><text class="tm" x="78" y="222" text-anchor="middle">job</text>
+  <rect class="w2" x="162" y="202" width="120" height="32" rx="6"/><text class="tm" x="222" y="222" text-anchor="middle">job = i-0fed</text>
+  <text x="460" y="215">Create again</text><text class="t2" x="460" y="233">deleted by hand; refresh noticed</text>
+  <rect class="w3" x="306" y="254" width="120" height="32" rx="6"/><text class="tm" x="366" y="274" text-anchor="middle">i-0123</text>
+  <text x="460" y="267">Nothing: Terraform cannot see it</text><text class="t2" x="460" y="285">created by hand; import to adopt</text>
+  <rect class="w2" x="162" y="306" width="120" height="32" rx="6"/><text class="tm" x="222" y="326" text-anchor="middle">tmp = i-0456</text>
+  <text x="460" y="319">Nothing to destroy</text><text class="t2" x="460" y="337">gone from both; the entry is dropped</text>
+</svg>
+<figcaption>State decides ownership. The third and fifth rows are the ones that hurt: renaming a block looks exactly like deleting it, and losing a state entry turns a managed object into an invisible one.</figcaption>
+</figure>
 
-```mermaid
-flowchart LR
-    Cfg["Configuration<br/>(.tf files)<br/>desired state"] --> Diff
-    St["State<br/>(terraform.tfstate)<br/>address → object ID"] --> Ref
-    Ref["Refresh<br/>provider reads each<br/>object's live attributes"] --> Diff
-    Diff{"Diff"} --> Plan["Plan<br/>create / update / replace / destroy"]
-    Plan -->|apply| New["Updated state<br/>(serial + 1)"]
-```
-
-1. **State** says which remote objects Terraform owns and where to find them.
-2. **Refresh** asks each provider for the current attributes of those objects, surfacing *drift* (changes made outside Terraform).
-3. **Configuration** is compared against the refreshed state; the difference is the plan.
+Before comparing, Terraform **refreshes**: it asks each provider for the current attributes of every object in state, so that changes made by hand (*drift*) appear in the plan.
 
 ### What the State File Contains
 
@@ -41,25 +54,15 @@ flowchart LR
 | `lineage` | UUID fixed when the state is created; prevents pushing one state over an unrelated one |
 | `terraform_version`, provider schema versions | Used to upgrade state formats when tooling changes |
 
-Two consequences follow. First, **state is authoritative for ownership**: a resource that is in AWS but not in state is invisible to Terraform, and deleting a state entry makes Terraform forget (not destroy) the object. Second, **state contains every attribute providers return, including secrets** — database passwords, generated keys, and tokens are stored in plaintext JSON unless kept out by the mechanisms in [Keeping Secrets Out of State](#keeping-secrets-out-of-state). Treat the state store as sensitive data.
+Two consequences follow. First, deleting a state entry makes Terraform *forget* an object, not destroy it. Second, **state contains every attribute providers return, including secrets**. Database passwords, generated keys, and tokens are stored in plaintext JSON unless kept out by the mechanisms in [Keeping Secrets Out of State](#keeping-secrets-out-of-state). Treat the state store as sensitive data.
 
 Use `terraform plan -refresh-only` to see drift without proposing configuration changes, and `terraform apply -refresh-only` to accept the drifted values into state.
-
----
 
 ## Backends: Where State Lives
 
 A **backend** determines where state is stored and whether it can be locked. The default `local` backend writes `terraform.tfstate` in the working directory, which is adequate only for experiments: it cannot be shared, has no locking, and is one `rm` away from loss.
 
-| Aspect | Local backend | Remote backend (S3, GCS, azurerm, HCP Terraform) |
-|--------|---------------|--------------------------------------------------|
-| Sharing | One machine | Any authorized user or CI runner |
-| Locking | Local process lock only | Distributed lock prevents concurrent writes |
-| History / recovery | Manual backups (`terraform.tfstate.backup` keeps one) | Object versioning, point-in-time restore |
-| Access control and encryption | Filesystem permissions | IAM / RBAC, encryption at rest (e.g. KMS) |
-| Suitable for | Learning, throwaway experiments | Teams, CI/CD, anything long-lived |
-
-Commonly used backends:
+A remote backend gives you four things: every engineer and CI runner sees the same state, a lock stops two applies running at once, old versions can be restored, and access goes through IAM and encryption at rest.
 
 | Backend | Storage | Locking |
 |---------|---------|---------|
@@ -87,6 +90,8 @@ terraform {
 }
 ```
 
+The role that runs Terraform needs `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on the `.tflock` object as well as access to the state itself. OpenTofu supports the same argument since 1.10.
+
 To migrate an existing DynamoDB-locked backend, set `use_lockfile = true` *alongside* `dynamodb_table` (both locks are acquired during the transition), run `terraform init -reconfigure`, and remove `dynamodb_table` once every user and pipeline runs a Terraform version that supports S3 locking.
 
 ```mermaid
@@ -105,7 +110,7 @@ sequenceDiagram
     S3-->>B: 200 OK, lock acquired
 ```
 
-If a process dies while holding a lock, release it with `terraform force-unlock <LOCK_ID>` — only after confirming no run is still in progress.
+If a process dies while holding a lock, release it with `terraform force-unlock <LOCK_ID>`, but only after confirming no run is still in progress.
 
 ### Bootstrapping the State Bucket
 
@@ -149,26 +154,24 @@ After the first apply, add a `backend "s3"` block and run `terraform init -migra
 
 ### Backend Configuration Rules
 
-- **No variables or expressions in `backend` blocks.** Backends are initialized before variables are evaluated. Supply environment-specific values with *partial configuration*: `terraform init -backend-config=backends/prod.s3.tfbackend`.
+- **No variables or expressions in `backend` blocks.** Terraform initializes the backend before it evaluates variables. (OpenTofu 1.8 and later allow variables and locals here if their values are known at `init`.) Supply environment-specific values with *partial configuration*: `terraform init -backend-config=backends/prod.s3.tfbackend`.
 - **One state per blast radius.** Split state by environment and by component (network, data, compute) so a bad apply or a corrupted file affects one slice, plans stay fast, and IAM can restrict who may write production networking.
 - **Never commit state to Git.** Add `*.tfstate`, `*.tfstate.*`, and `.terraform/` to `.gitignore`. Do commit `.terraform.lock.hcl`, the provider dependency lock file.
 
----
-
 ## Changing State Safely
 
-Refactoring configuration — renaming a resource, moving it into a module, adopting something created by hand, handing something off to another tool — changes resource addresses. Without telling Terraform, a renamed resource looks like "destroy the old address, create the new one." Terraform offers two ways to express these changes.
+Renaming a resource, moving it into a module, adopting something created by hand, or handing something to another tool all change which address owns which object. Unless you say so, a renamed resource looks like "destroy the old address, create the new one".
 
-**Config-driven blocks** (preferred) are written in `.tf` files, reviewed like code, shown in `plan`, and applied atomically with everything else. **CLI state commands** mutate state immediately and invisibly to reviewers; they remain useful for one-off repairs.
+Prefer **configuration blocks**. They sit in `.tf` files, are reviewed like code, appear in the plan, and take effect during apply with everything else. The **CLI state commands** change state immediately, with no plan and no review, so keep them for one-off repairs.
 
 | Goal | Config-driven block | CLI equivalent |
 |------|--------------------|----------------|
 | Rename or move a resource / module | `moved { from, to }` (1.1) | `terraform state mv` |
 | Adopt an existing remote object | `import { to, id }` (1.5; `for_each` in 1.7; allowed inside modules in 1.16) | `terraform import` |
 | Stop managing an object without destroying it | `removed { from; lifecycle { destroy = false } }` (1.7) | `terraform state rm` |
-| Inspect state | — | `terraform state list`, `terraform state show [-json]` |
-| Back up / restore raw state | — | `terraform state pull` / `terraform state push` |
-| Force re-creation | — | `terraform apply -replace=ADDRESS` (replaces the deprecated `taint`) |
+| Inspect state | none | `terraform state list`, `terraform state show [-json]` |
+| Back up / restore raw state | none | `terraform state pull` / `terraform state push` |
+| Force re-creation | none | `terraform apply -replace=ADDRESS` (replaces the deprecated `taint`) |
 
 ### Renaming and Moving: `moved`
 
@@ -180,7 +183,9 @@ moved {
 }
 ```
 
-The plan reports the object as moved, not replaced. Module authors should leave `moved` blocks in place for at least one release so that every caller's state is upgraded; removing them early turns the move back into a destroy-and-create for anyone who skipped a version.
+The plan reports the object as moved, not replaced. Since 1.8, `moved` also works between *different* resource types where the provider supports it, for example from `aws_security_group_rule` to `aws_vpc_security_group_ingress_rule`.
+
+Module authors should leave `moved` blocks in place for at least one major version so that every caller's state is upgraded; removing them early turns the move back into a destroy-and-create for anyone who skipped a version.
 
 ### Adopting Existing Resources: `import`
 
@@ -191,7 +196,7 @@ import {
 }
 ```
 
-Running `terraform plan -generate-config-out=generated.tf` writes starter HCL for any import target that has no resource block yet. Review and tidy the generated code — it contains every attribute, including defaults — then apply. After the import succeeds the `import` block can be deleted or kept as documentation. Importing many objects is a `for_each` over a map:
+Running `terraform plan -generate-config-out=generated.tf` writes starter HCL for any import target that has no resource block yet. Review and tidy the generated code, which spells out every attribute including defaults, then apply. After the import succeeds the `import` block can be deleted or kept as documentation. Importing many objects is a `for_each` over a map:
 
 ```hcl
 import {
@@ -200,6 +205,8 @@ import {
   id       = each.value
 }
 ```
+
+If you do not have a list of IDs, [`terraform query`](advanced.html#finding-unmanaged-resources-terraform-query) can ask the provider for one.
 
 ### Releasing Ownership: `removed`
 
@@ -218,14 +225,12 @@ With `destroy = false` the bucket is dropped from state but continues to exist; 
 ### Rules for Manual State Surgery
 
 - Run `terraform state pull > backup.tfstate` before any CLI state command; with a versioned bucket you also have the previous object versions.
-- Never edit the JSON by hand. If you must, bump `serial` and push with `terraform state push`, which refuses writes with a lower serial or different lineage unless forced.
+- Do not edit the JSON by hand. If you must, bump `serial` and push with `terraform state push`, which refuses writes with a lower serial or different lineage unless forced.
 - After any change, `terraform plan` should show **no changes** for the affected resources. Anything else means configuration and state disagree.
-
----
 
 ## Keeping Secrets Out of State
 
-Because state stores every attribute, a password passed to `aws_db_instance.password` ends up in plaintext in the state file (and in plan files). Marking a variable `sensitive = true` only redacts it from CLI output — it is still persisted. Newer language features avoid persisting it at all:
+Because state stores every attribute, a password passed to `aws_db_instance.password` ends up in plaintext in the state file (and in plan files). Marking a variable `sensitive = true` only redacts it from CLI output, so it is still persisted. Newer language features avoid storing it at all:
 
 | Mechanism | Since | Effect |
 |-----------|-------|--------|
@@ -246,9 +251,37 @@ resource "aws_db_instance" "main" {
 }
 ```
 
-Ephemeral values can only flow into other ephemeral contexts (write-only arguments, provider configuration, provisioners, other ephemeral values); Terraform rejects configurations that would persist them. Write-only support is per-argument, so check the provider documentation. Encrypting the backend at rest remains necessary in any case — OpenTofu, the open-source fork, additionally offers client-side state encryption (since OpenTofu 1.7).
+[Advanced Topics](advanced.html#ephemeral-values-and-write-only-arguments) explains how these work and where the value can still leak. Write-only support is added argument by argument, so check the provider documentation. OpenTofu has supported all of this since 1.11.
 
----
+### Encrypting state with OpenTofu
+
+A backend such as S3 encrypts state at rest, but anyone who can read the object reads the plaintext. OpenTofu (since 1.7) can encrypt state and plan files on the client, so the backend only ever holds ciphertext:
+
+```hcl
+terraform {
+  encryption {
+    key_provider "aws_kms" "main" {
+      kms_key_id = "alias/tofu-state"
+      region     = "us-east-1"
+      key_spec   = "AES_256"
+    }
+
+    method "aes_gcm" "main" {
+      keys = key_provider.aws_kms.main
+    }
+
+    state {
+      method = method.aes_gcm.main
+    }
+
+    plan {
+      method = method.aes_gcm.main
+    }
+  }
+}
+```
+
+Other key providers include GCP KMS, OpenBao and a passphrase (`pbkdf2`). To convert existing state, add an `unencrypted` method in a `fallback` block for one apply, then remove it. Back up the key: without it the state cannot be read. Terraform has no equivalent, and a Terraform binary cannot read state encrypted this way.
 
 ## Workspaces
 
@@ -307,8 +340,6 @@ infra/
 
 Note that *HCP Terraform workspaces* are a different concept from CLI workspaces: each one is a separate unit with its own state, variables, permissions, and run history, closer to the "directory per environment" column.
 
----
-
 ## Outputs and Sharing Data Between Configurations
 
 **Outputs** expose values from a module. In a child module they are the module's return values; in a root module they are printed after `apply`, queryable with `terraform output [-json]`, and stored in state where other configurations can read them.
@@ -327,15 +358,6 @@ output "db_endpoint" {
 ```
 
 Splitting infrastructure into several states (network, data, services) means later layers need values from earlier ones. The options, from tightest to loosest coupling:
-
-```mermaid
-flowchart LR
-    Net["network state<br/>outputs: vpc_id,<br/>private_subnet_ids"]
-    Net -->|"terraform_remote_state<br/>(reads whole state)"| App1["service config"]
-    Net -->|"publishes to SSM / Consul"| Store[("Parameter store")]
-    Store -->|"data source"| App2["service config"]
-    AWS[("Cloud API")] -->|"data aws_vpc (by tag)"| App3["service config"]
-```
 
 | Method | How | Trade-off |
 |--------|-----|-----------|
@@ -360,7 +382,7 @@ resource "aws_instance" "app" {
 }
 ```
 
----
+Within one team, `terraform_remote_state` is fine. Across a team boundary, publish values or look objects up by tag, so that reading a VPC ID does not also grant access to another team's secrets.
 
 ## Modules
 
@@ -368,10 +390,10 @@ A **module** is any directory of `.tf` files. The directory where you run Terraf
 
 ### Why and When to Modularize
 
-Modules pay off when the same *pattern* is deployed more than once (a service with its load balancer, alarms, and IAM role; a standard VPC) or when a platform team wants to encode guardrails — encryption on, public access off — so consumers cannot forget them. They cost indirection: every extra layer is another interface to version and another place to look during an incident.
+Modules pay off when the same pattern is deployed more than once (a service with its load balancer, alarms, and IAM role; a standard VPC) or when a platform team wants to encode guardrails, such as encryption on and public access off, so consumers cannot forget them. They cost indirection: every extra layer is another interface to version and another place to look during an incident.
 
 - Extract a module when a pattern is genuinely reused or needs enforced defaults, not preemptively.
-- Keep module trees shallow (root → a layer of composable modules), and prefer composition — passing one module's outputs into another at the root — over modules that call modules that call modules.
+- Keep module trees shallow (root → a layer of composable modules), and prefer composition (passing one module's outputs into another at the root) over modules that call modules that call modules.
 - A module that wraps a single resource and passes every argument through adds nothing; call the resource directly.
 
 ### Module Structure
@@ -387,7 +409,7 @@ modules/webserver/
     └── webserver.tftest.hcl
 ```
 
-**variables.tf** — type every input, describe it, and validate what you can:
+**variables.tf**: type every input, describe it, and validate what you can:
 
 ```hcl
 variable "name" {
@@ -417,7 +439,7 @@ variable "scaling" {
 }
 ```
 
-**main.tf** — resources use the inputs:
+**main.tf**: resources use the inputs:
 
 ```hcl
 data "aws_ami" "al2023" {
@@ -510,7 +532,7 @@ flowchart TB
 | GitHub shorthand | `"github.com/acme/tf-modules//vpc?ref=v1.4.0"` | Tag or commit in `ref` |
 | S3 / GCS archive | `"s3::https://s3.amazonaws.com/acme-modules/vpc-1.4.0.zip"` | Encoded in the object key |
 
-The `version` argument only works for registry sources; for Git sources pin with `?ref=`, ideally to a tag or full commit SHA. The `//subdir` syntax selects a directory within a repository. Run `terraform init -upgrade` to pick up newer versions allowed by a constraint.
+Since Terraform 1.15 (OpenTofu 1.8), `source` and `version` may use variables and locals whose values are known at `init`. The `version` argument only works for registry sources; for Git sources pin with `?ref=`, ideally to a tag or full commit SHA. The `//subdir` syntax selects a directory within a repository. Run `terraform init -upgrade` to pick up newer versions allowed by a constraint.
 
 ```hcl
 module "vpc" {
@@ -563,29 +585,21 @@ run "rejects_bad_names" {
 }
 ```
 
-See [Enterprise Patterns](patterns.html) for testing levels beyond the module (policy checks, integration environments).
-
----
+See [Enterprise Patterns](patterns.html) for testing levels beyond the module (integration tests, policy checks).
 
 ## Common Pitfalls
 
 | Pitfall | Consequence | Remedy |
 |---------|-------------|--------|
 | State committed to Git | Secrets leaked in history; merge conflicts corrupt state | Remote backend; ignore `*.tfstate*` |
-| No locking | Two concurrent applies interleave writes and lose resources from state | `use_lockfile = true` (S3) or a backend with built-in locking |
-| One giant state for everything | Slow plans, huge blast radius, everyone needs admin | Split by environment and component |
+| No locking | Two applies at once overwrite each other's state | `use_lockfile = true` (S3) or a backend with built-in locking |
 | Unversioned state bucket | A bad write or deletion is unrecoverable | Enable bucket versioning |
 | Renaming without `moved` | Plan destroys and re-creates the resource | Add a `moved` block |
-| Secrets in resource arguments | Plaintext in state and plan files | Ephemeral values and write-only arguments |
-| Unpinned module/provider versions | An upstream release silently changes infrastructure | Registry `version` constraints, Git `?ref=`, commit `.terraform.lock.hcl` |
-| Premature or deep module nesting | Every change touches several layers and releases | Modularize reused patterns only; compose at the root |
+| Unpinned module versions | An upstream release silently changes infrastructure | Registry `version` constraints, Git `?ref=` |
+| Deep module nesting | Every change touches several layers and releases | Modularize reused patterns only; compose at the root |
 
----
+## See also
 
-## See Also
-
-- [Core Concepts](core-concepts.html) — HCL, providers, variables, and the plan/apply cycle
-- [Enterprise Patterns](patterns.html) — multi-account layouts, module governance, and infrastructure testing
-- [Advanced Topics](advanced.html) — troubleshooting, state recovery, and policy as code
-- [AWS Cloud Services](../aws/) — the services these examples provision
-- [Kubernetes](../kubernetes/) — provisioning clusters and deploying workloads with Terraform
+- [Core Concepts](core-concepts.html): HCL, providers, and how a plan is computed
+- [Enterprise Patterns](patterns.html): dividing state between teams, CI/CD, and policy
+- [Advanced Topics](advanced.html): ephemeral values, troubleshooting, and dependency cycles

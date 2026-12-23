@@ -1,0 +1,14 @@
+{%- comment -%} Topic cards for one section, generated from _data/nav.yml. {% raw %}{% include section-map.html id="physics" %}{% endraw %} {%- endcomment -%}
+{%- for s in site.data.nav -%}{%- if s.id == include.id -%}
+<div class="section-map" data-section="{{ s.id }}">
+{%- for g in s.groups -%}
+<div class="section-map__group"><p class="section-map__label">{{ g.title }}</p><div class="topic-cards">
+{%- for t in g.topics -%}
+<div class="topic-card"><a class="topic-card__title" href="{{ t.url | relative_url }}">{{ t.title }}</a><ul>
+{%- for p in t.pages -%}<li><a href="{{ p.url | relative_url }}">{{ p.title | escape }}</a></li>{%- endfor -%}
+</ul></div>
+{%- endfor -%}
+</div></div>
+{%- endfor -%}
+</div>
+{%- endif -%}{%- endfor -%}

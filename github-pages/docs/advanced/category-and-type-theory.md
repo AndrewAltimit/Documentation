@@ -1,27 +1,21 @@
 ---
 layout: docs
 title: "Category Theory & Type Theory"
-description: "Categories, functors, adjunctions and monads; the lambda calculus and type systems; Curry-Howard-Lambek; dependent types, HoTT, and modern proof assistants."
+description: "How arrows describe structure, how types describe programs, and why proofs, programs and morphisms turn out to be the same thing."
 permalink: /docs/advanced/category-and-type-theory/
-parent: "Advanced Topics"
-hide_title: true
 ---
 
-# Category Theory &amp; Type Theory
+A function that swaps the two halves of a pair, a proof that "A and B" implies "B and A", and the symmetry of a product in a category are one object described in three languages. This page explains the languages and why they agree.
 
-[Advanced Topics](../) &raquo; Category Theory &amp; Type Theory
+**Category theory** studies mathematical structure through the maps (*morphisms*) between objects rather than through the objects' elements. **Type theory** studies formal systems of terms classified by types; it underlies programming languages and offers an alternative foundation for mathematics. The link is the **Curry-Howard-Lambek correspondence**: propositions, types, and objects of a cartesian closed category are three presentations of the same structure, and so are proofs, programs, and morphisms. Dependent type theory extends the idea far enough to state most of mathematics, and proof assistants such as Lean and Rocq put it to work.
 
-<div class="advanced-note" markdown="1">
-**Prerequisites:** abstract algebra (groups, monoids), naive set theory, first-order logic. Reading knowledge of a typed functional language (Haskell, OCaml, Lean, or Agda) helps with the code examples.
-</div>
-
-**Category theory** studies mathematical structure through the structure-preserving maps (*morphisms*) between objects rather than through the objects' elements. **Type theory** studies formal systems of terms classified by types, and serves both as a foundation for programming languages and as an alternative foundation for mathematics. The two are linked by the **Curry-Howard-Lambek correspondence**: intuitionistic propositions, types, and objects of a cartesian closed category are three presentations of the same structure, as are proofs, programs, and morphisms. This page covers the core categorical vocabulary (categories through monads), the lambda calculus and its type systems, the correspondence itself, dependent type theory, and the proof assistants that implement it.
+Some familiarity with groups or monoids, basic logic, and a typed functional language helps. The code is Haskell and Lean 4.
 
 ## Overview
 
 ### The three-way dictionary
 
-The table below is the organizing idea of the page. Each row is one concept seen from logic, from programming, and from category theory; later sections develop each column.
+Each row is one concept seen from logic, from programming, and from category theory. Later sections develop each column.
 
 | Logic | Type theory / programming | Category theory |
 |---|---|---|
@@ -59,7 +53,7 @@ flowchart TD
 
 ## Categories
 
-A category keeps only the arrows between objects and how they compose. Everything that can be said about an object is said through the morphisms into and out of it, which is why the same definitions apply unchanged to sets, groups, topological spaces, types, and propositions.
+A category keeps only the arrows between objects and how they compose. A category sees an object only through the morphisms into and out of it, which is why the same definitions apply unchanged to sets, groups, topological spaces, types, and propositions.
 
 **Definition.** A **category** $\mathcal{C}$ consists of
 
@@ -99,7 +93,7 @@ The monoid and preorder examples give two useful readings: a category is a *many
 |---|---|---|
 | Monomorphism | Left-cancellable: $f \circ g = f \circ h \implies g = h$ | Injection |
 | Epimorphism | Right-cancellable: $g \circ f = h \circ f \implies g = h$ | Surjection |
-| Split mono / section | Has a left inverse $r \circ f = \mathrm{id}$ | Injection from a non-empty set |
+| Split mono (section) | Has a left inverse: $r \circ f = \mathrm{id}$ | Injection, if the domain is non-empty |
 | Isomorphism | Two-sided inverse $g$: $g \circ f = \mathrm{id}_A$, $f \circ g = \mathrm{id}_B$ | Bijection |
 
 The **Set** intuitions do not transfer in general. In **Ring** the inclusion $\mathbb{Z} \hookrightarrow \mathbb{Q}$ is both mono and epi (a ring map out of $\mathbb{Q}$ is determined by its values on $\mathbb{Z}$) but is not an isomorphism.
@@ -140,33 +134,37 @@ $$
 G(f) \circ \eta_A = \eta_B \circ F(f).
 $$
 
-<figure class="diagram">
-<svg viewBox="0 0 360 220" role="img" aria-labelledby="ctt-nat-title" style="max-width: 360px; width: 100%; color: inherit;">
-  <title id="ctt-nat-title">Naturality square: F(A) to F(B) along F(f), G(A) to G(B) along G(f), with vertical components eta_A and eta_B</title>
-  <defs>
-    <marker id="ctt-arrow-nat" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
-    </marker>
-  </defs>
-  <g font-family="serif" font-size="18" fill="currentColor" text-anchor="middle">
-    <text x="70" y="55">F(A)</text>
-    <text x="290" y="55">F(B)</text>
-    <text x="70" y="185">G(A)</text>
-    <text x="290" y="185">G(B)</text>
-    <text x="180" y="38" font-size="15">F(f)</text>
-    <text x="180" y="210" font-size="15">G(f)</text>
-    <text x="42" y="124" font-size="15">η<tspan font-size="11" dy="4">A</tspan></text>
-    <text x="322" y="124" font-size="15">η<tspan font-size="11" dy="4">B</tspan></text>
-    <text x="180" y="125" font-size="14" opacity="0.7">commutes</text>
-  </g>
-  <g stroke="currentColor" stroke-width="1.6" fill="none">
-    <line x1="105" y1="50" x2="250" y2="50" marker-end="url(#ctt-arrow-nat)"/>
-    <line x1="105" y1="180" x2="250" y2="180" marker-end="url(#ctt-arrow-nat)"/>
-    <line x1="70" y1="65" x2="70" y2="160" marker-end="url(#ctt-arrow-nat)"/>
-    <line x1="290" y1="65" x2="290" y2="160" marker-end="url(#ctt-arrow-nat)"/>
-  </g>
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 240" role="img" aria-label="Naturality square: F of f along the top, G of f along the bottom, eta down each side. The example reverses a list and multiplies by ten in either order">
+<defs><marker id="ct-nat" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<text x="70" y="65" class="ti" text-anchor="middle">F(A)</text>
+<text x="240" y="65" class="ti" text-anchor="middle">F(B)</text>
+<text x="70" y="205" class="ti" text-anchor="middle">G(A)</text>
+<text x="240" y="205" class="ti" text-anchor="middle">G(B)</text>
+<path class="edge" d="M104 60H206" marker-end="url(#ct-nat)"/>
+<path class="edge" d="M104 200H206" marker-end="url(#ct-nat)"/>
+<path class="s1" d="M70 78V180" marker-end="url(#ct-nat)"/>
+<path class="s1" d="M240 78V180" marker-end="url(#ct-nat)"/>
+<text x="155" y="48" class="ti" text-anchor="middle">F(f)</text>
+<text x="155" y="222" class="ti" text-anchor="middle">G(f)</text>
+<text x="60" y="133" class="ti" text-anchor="end">η<tspan dy="4" font-size="11">A</tspan></text>
+<text x="250" y="133" class="ti">η<tspan dy="4" font-size="11">B</tspan></text>
+<text x="155" y="134" class="t2" text-anchor="middle">both ways agree</text>
+<text x="425" y="65" class="tm" text-anchor="middle">[1,2,3]</text>
+<text x="645" y="65" class="tm" text-anchor="middle">[10,20,30]</text>
+<text x="425" y="205" class="tm" text-anchor="middle">[3,2,1]</text>
+<text x="645" y="205" class="tm" text-anchor="middle">[30,20,10]</text>
+<path class="edge" d="M487 60H583" marker-end="url(#ct-nat)"/>
+<path class="edge" d="M487 200H583" marker-end="url(#ct-nat)"/>
+<path class="s1" d="M425 78V180" marker-end="url(#ct-nat)"/>
+<path class="s1" d="M645 78V180" marker-end="url(#ct-nat)"/>
+<text x="535" y="48" class="t2" text-anchor="middle">fmap (*10)</text>
+<text x="535" y="222" class="t2" text-anchor="middle">fmap (*10)</text>
+<text x="415" y="133" class="t2" text-anchor="end">reverse</text>
+<text x="655" y="133" class="t2">reverse</text>
+<text x="535" y="134" class="t2" text-anchor="middle">both ways agree</text>
 </svg>
-<figcaption>The naturality square. Both paths from F(A) to G(B) give the same morphism: transforming and then mapping equals mapping and then transforming.</figcaption>
+<figcaption>Left: the naturality square. Right: an instance with F and G both the list functor and η = reverse. Mapping and then reversing gives the same list as reversing and then mapping, because reversing never looks at the elements.</figcaption>
 </figure>
 
 Naturality expresses that $\eta$ is defined uniformly, without choices that depend on the particular object. In programming, a polymorphic function `eta :: forall a. f a -> g a` between functors is automatically natural by **parametricity** (Reynolds 1983; Wadler's "Theorems for free!", 1989). For example `reverse :: [a] -> [a]` and `listToMaybe :: [a] -> Maybe a` satisfy `fmap f . eta == eta . fmap f` without any proof obligation.
@@ -180,6 +178,8 @@ $$
 $$
 
 *Proof sketch.* Given $x \in F(A)$, define $\alpha_B(f) = F(f)(x)$ for $f : A \to B$; this is natural by functoriality of $F$. Conversely, naturality forces $\alpha_B(f) = \alpha_B(f \circ \mathrm{id}_A) = F(f)(\alpha_A(\mathrm{id}_A))$, so $\alpha$ is determined by the single element $\alpha_A(\mathrm{id}_A)$.
+
+The lemma sounds abstract, but it says something concrete about programs. A function of type `forall b. (Int -> b) -> [b]` must work for every `b` and has no other source of `b` values than its argument, so all it can do is apply that argument to a fixed list of integers. The function *is* that list, and passing it `id` reveals which one.
 
 Two consequences are used constantly:
 
@@ -211,34 +211,25 @@ $$
 \pi_1 \circ \langle f, g \rangle = f, \qquad \pi_2 \circ \langle f, g \rangle = g.
 $$
 
-<figure class="diagram">
-<svg viewBox="0 0 380 230" role="img" aria-labelledby="ctt-prod-title" style="max-width: 380px; width: 100%; color: inherit;">
-  <title id="ctt-prod-title">Universal property of the product: maps f and g from X factor uniquely through A times B</title>
-  <defs>
-    <marker id="ctt-arrow-prod" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
-    </marker>
-  </defs>
-  <g font-family="serif" font-size="18" fill="currentColor" text-anchor="middle">
-    <text x="190" y="40">X</text>
-    <text x="190" y="185">A × B</text>
-    <text x="45" y="185">A</text>
-    <text x="335" y="185">B</text>
-    <text x="95" y="95" font-size="15">f</text>
-    <text x="285" y="95" font-size="15">g</text>
-    <text x="222" y="115" font-size="15">⟨f, g⟩</text>
-    <text x="112" y="205" font-size="15">π₁</text>
-    <text x="268" y="205" font-size="15">π₂</text>
-  </g>
-  <g stroke="currentColor" stroke-width="1.6" fill="none">
-    <line x1="175" y1="50" x2="60" y2="165" marker-end="url(#ctt-arrow-prod)"/>
-    <line x1="205" y1="50" x2="320" y2="165" marker-end="url(#ctt-arrow-prod)"/>
-    <line x1="190" y1="52" x2="190" y2="162" stroke-dasharray="6 5" marker-end="url(#ctt-arrow-prod)"/>
-    <line x1="155" y1="180" x2="62" y2="180" marker-end="url(#ctt-arrow-prod)"/>
-    <line x1="225" y1="180" x2="318" y2="180" marker-end="url(#ctt-arrow-prod)"/>
-  </g>
+<figure class="fig fig--small">
+<svg viewBox="0 0 420 228" role="img" aria-label="Universal property of the product: maps f and g from X factor uniquely through A times B">
+<defs><marker id="ct-prod" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<text x="210" y="36" class="ti" text-anchor="middle">X</text>
+<text x="210" y="196" class="ti" text-anchor="middle">A × B</text>
+<text x="50" y="196" class="ti" text-anchor="middle">A</text>
+<text x="370" y="196" class="ti" text-anchor="middle">B</text>
+<path class="s1" d="M196 42L62 176" marker-end="url(#ct-prod)"/>
+<path class="s2" d="M224 42L358 176" marker-end="url(#ct-prod)"/>
+<path class="sa dash" d="M210 46V174" marker-end="url(#ct-prod)"/>
+<path class="edge" d="M172 191H66" marker-end="url(#ct-prod)"/>
+<path class="edge" d="M248 191H354" marker-end="url(#ct-prod)"/>
+<text x="112" y="102" class="ti" text-anchor="middle">f</text>
+<text x="308" y="102" class="ti" text-anchor="middle">g</text>
+<text x="220" y="122" class="ti">⟨f, g⟩</text>
+<text x="118" y="214" class="ti" text-anchor="middle">π<tspan dy="4" font-size="11">1</tspan></text>
+<text x="302" y="214" class="ti" text-anchor="middle">π<tspan dy="4" font-size="11">2</tspan></text>
 </svg>
-<figcaption>Product diagram. The dashed arrow is the unique mediating morphism; both triangles commute.</figcaption>
+<figcaption>The product diagram. Any pair of maps f, g out of X factors through A × B by exactly one dashed arrow, and both triangles commute.</figcaption>
 </figure>
 
 The **coproduct** $A + B$ is the dual: injections $\iota_1 : A \to A + B$, $\iota_2 : B \to A + B$ and, for any $f : A \to X$, $g : B \to X$, a unique copairing $[f, g] : A + B \to X$. In **Set** these are the cartesian product and the disjoint union; in **Vect**$_k$ finite products and coproducts coincide as the direct sum (a *biproduct*); in a preorder they are meets and joins.
@@ -310,6 +301,8 @@ $$
 | Pullback $f^{*}$ | $\forall_f$ (dependent product) | Universal quantification is right adjoint to weakening |
 | Monotone $f$ in a Galois connection | Monotone $g$ | $f(x) \le y \iff x \le g(y)$ |
 
+Read the first row with a concrete case. Let $A = \{x, y\}$ and let $B$ be the group $\mathbb{Z}$. A homomorphism from the free group on $x, y$ to $\mathbb{Z}$ is fixed by where $x$ and $y$ go, say $3$ and $5$, and any choice works: the word $x y x^{-1} y$ must then go to $3 + 5 - 3 + 5 = 10$. So homomorphisms $F(A) \to \mathbb{Z}$ correspond exactly to plain functions $\{x, y\} \to \mathbb{Z}$. The unit $\eta$ inserts the generators into the free group, and the counit $\varepsilon$ evaluates a formal word whose letters are group elements.
+
 Two facts make adjunctions a working tool:
 
 - **Adjoints are unique** up to unique natural isomorphism: a functor has at most one right adjoint.
@@ -327,18 +320,11 @@ $$
 
 These are the associativity and unit laws of a monoid, stated in the category of endofunctors with composition as the tensor product; hence the slogan "a monad is a monoid in the category of endofunctors." A **comonad** is the dual (a counit $T \Rightarrow \mathrm{Id}$ and comultiplication $T \Rightarrow TT$).
 
+The list functor is the standard example. Its unit puts one element in a list, $\eta(a) = [a]$, and its multiplication flattens one level, $\mu([[1,2],[3]]) = [1,2,3]$. Associativity says that a triply nested list can be flattened from the inside or the outside first. The unit laws say that wrapping each element, or wrapping the whole list, and then flattening changes nothing.
+
 ### Monads and adjunctions
 
 Every adjunction $F \dashv G$ yields a monad $T = G F$ with unit $\eta$ and multiplication $\mu = G \varepsilon F$. Conversely, every monad arises from an adjunction, and there are two canonical choices: the **Kleisli category** $\mathcal{C}_T$ (the initial one) and the **Eilenberg-Moore category** $\mathcal{C}^T$ of $T$-algebras (the terminal one).
-
-```mermaid
-flowchart LR
-    ADJ["Adjunction F -| G"] -->|"T = GF, mu = G epsilon F"| MON["Monad (T, eta, mu)"]
-    MON --> KL["Kleisli category C_T<br/>objects of C, arrows A -> T B"]
-    MON --> EM["Eilenberg-Moore category C^T<br/>T-algebras T X -> X"]
-    KL -->|"initial resolution"| ADJ2["Adjunctions inducing T"]
-    EM -->|"terminal resolution"| ADJ2
-```
 
 The Kleisli category is the one programmers use: its morphisms $A \to B$ are "effectful functions" $A \to T(B)$, composed by
 
@@ -346,7 +332,39 @@ $$
 g \circ_T f = \mu_C \circ T(g) \circ f, \qquad f : A \to T B,\; g : B \to T C,
 $$
 
-with $\eta_A$ as identity. The monad laws are exactly the statement that this is a category. Algebras in the Eilenberg-Moore sense recover familiar structure: the algebras of the free-monoid (list) monad on **Set** are monoids, and the algebras of the free-group monad are groups.
+with $\eta_A$ as identity.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 215" role="img" aria-label="A function returning lists drawn as branching arrows from 1 to 2 and 3, then to 4 and 5; composition collects one result per path">
+<defs><marker id="ct-kl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<path class="s1" d="M77 115.5L211 80" marker-end="url(#ct-kl)"/>
+<path class="s1" d="M77 124.5L211 160" marker-end="url(#ct-kl)"/>
+<path class="s2" d="M247 75L381 75" marker-end="url(#ct-kl)"/>
+<path class="s2" d="M247 84L381 154.9" marker-end="url(#ct-kl)"/>
+<path class="s2" d="M247 165L381 165" marker-end="url(#ct-kl)"/>
+<circle class="box" cx="60" cy="120" r="16"/>
+<text x="60" y="125" text-anchor="middle">1</text>
+<circle class="box" cx="230" cy="75" r="16"/>
+<text x="230" y="80" text-anchor="middle">2</text>
+<circle class="box" cx="230" cy="165" r="16"/>
+<text x="230" y="170" text-anchor="middle">3</text>
+<circle class="box" cx="400" cy="75" r="16"/>
+<text x="400" y="80" text-anchor="middle">4</text>
+<circle class="box" cx="400" cy="165" r="16"/>
+<text x="400" y="170" text-anchor="middle">5</text>
+<text x="145" y="30" class="tm" text-anchor="middle">f : A → [B]</text>
+<text x="315" y="30" class="tm" text-anchor="middle">g : B → [C]</text>
+<text x="470" y="64" class="tm">f 1 = [2, 3]</text>
+<text x="470" y="88" class="tm">map g (f 1) = [[4, 5], [5]]</text>
+<text x="470" y="112" class="tm">concat … = [4, 5, 5]</text>
+<text x="470" y="146" class="tm">(f &gt;=&gt; g) 1 = [4, 5, 5]</text>
+<text x="470" y="180" class="t2">one entry per path,</text>
+<text x="470" y="198" class="t2">so 5 appears twice</text>
+</svg>
+<figcaption>Kleisli composition in the list monad. An arrow A → [B] may branch, and composition follows every path and flattens the result with μ = concat. Replacing lists by sets would merge the two 5s and give composition of relations; replacing them by probability distributions would add the path weights and give a Markov chain.</figcaption>
+</figure>
+
+The monad laws are exactly the statement that this is a category. Algebras in the Eilenberg-Moore sense recover familiar structure: the algebras of the free-monoid (list) monad on **Set** are monoids, and the algebras of the free-group monad are groups.
 
 ### Monads in functional programming
 
@@ -408,6 +426,10 @@ Key facts:
 - **Non-termination.** $\Omega = (\lambda x.\, x\,x)(\lambda x.\, x\,x)$ reduces only to itself.
 - **Reduction strategies.** Normal-order (leftmost-outermost) reduction finds a normal form whenever one exists; call-by-value and call-by-need (lazy evaluation) are the strategies real languages implement.
 
+The strategy matters for termination, not for the answer. Try the first term below under both strategies: normal order throws $\Omega$ away unevaluated, while applicative order tries to evaluate it first and never returns.
+
+{% include lab.html id="lambda-reduction" title="Reducing lambda terms step by step" caption="Each step contracts one redex: a function (blue) applied to an argument (orange). Compare the strategies on 'Duplicate work': normal order copies an unevaluated argument and pays for it twice. In 'Variable capture' the bound y must be renamed before the free y moves under it. The arithmetic examples show numerals adding and multiplying with nothing but substitution." %}
+
 ### Simply typed lambda calculus
 
 Types are built from base types and the arrow:
@@ -420,9 +442,9 @@ A **typing judgment** $\Gamma \vdash t : \tau$ reads "in context $\Gamma$, term 
 
 $$
 \frac{x : \tau \in \Gamma}{\Gamma \vdash x : \tau}\;(\mathrm{var})
-\qquad
+\quad
 \frac{\Gamma,\, x : \sigma \vdash t : \tau}{\Gamma \vdash \lambda x{:}\sigma.\, t : \sigma \to \tau}\;(\to\mathrm{I})
-\qquad
+\quad
 \frac{\Gamma \vdash t : \sigma \to \tau \quad \Gamma \vdash u : \sigma}{\Gamma \vdash t\; u : \tau}\;(\to\mathrm{E})
 $$
 
@@ -442,59 +464,46 @@ Its metatheory is the template for every later system:
 
 Barendregt's **lambda cube** (1991) organizes typed calculi by which dependencies between terms and types they permit. Starting from STLC ($\lambda{\to}$) at the origin, each axis adds one kind of abstraction.
 
-<figure class="diagram">
-<svg viewBox="0 0 440 330" role="img" aria-labelledby="ctt-cube-title" style="max-width: 440px; width: 100%; color: inherit;">
-  <title id="ctt-cube-title">Barendregt's lambda cube with STLC at the bottom-front-left corner and the Calculus of Constructions at the top-back-right corner</title>
-  <defs>
-    <marker id="ctt-arrow-cube" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
-    </marker>
-  </defs>
-  <g stroke="currentColor" stroke-width="1.4" fill="none">
-    <!-- front face -->
-    <line x1="80" y1="270" x2="280" y2="270"/>
-    <line x1="80" y1="130" x2="280" y2="130"/>
-    <line x1="80" y1="270" x2="80" y2="130"/>
-    <line x1="280" y1="270" x2="280" y2="130"/>
-    <!-- back face -->
-    <line x1="160" y1="210" x2="360" y2="210" stroke-dasharray="5 4"/>
-    <line x1="160" y1="70" x2="360" y2="70"/>
-    <line x1="160" y1="210" x2="160" y2="70" stroke-dasharray="5 4"/>
-    <line x1="360" y1="210" x2="360" y2="70"/>
-    <!-- connecting edges -->
-    <line x1="80" y1="270" x2="160" y2="210" stroke-dasharray="5 4"/>
-    <line x1="280" y1="270" x2="360" y2="210"/>
-    <line x1="80" y1="130" x2="160" y2="70"/>
-    <line x1="280" y1="130" x2="360" y2="70"/>
-  </g>
-  <g fill="currentColor">
-    <circle cx="80" cy="270" r="3.5"/><circle cx="280" cy="270" r="3.5"/>
-    <circle cx="80" cy="130" r="3.5"/><circle cx="280" cy="130" r="3.5"/>
-    <circle cx="160" cy="210" r="3.5"/><circle cx="360" cy="210" r="3.5"/>
-    <circle cx="160" cy="70" r="3.5"/><circle cx="360" cy="70" r="3.5"/>
-  </g>
-  <g font-family="serif" font-size="15" fill="currentColor">
-    <text x="70" y="292" text-anchor="end">λ→ (STLC)</text>
-    <text x="290" y="292">λP (LF)</text>
-    <text x="70" y="126" text-anchor="end">λ2 (System F)</text>
-    <text x="268" y="150" text-anchor="end">λP2</text>
-    <text x="170" y="228">λ<tspan text-decoration="underline">ω</tspan></text>
-    <text x="370" y="228">λP<tspan text-decoration="underline">ω</tspan></text>
-    <text x="150" y="60" text-anchor="end">λω (Fω)</text>
-    <text x="370" y="62">λC (CoC)</text>
-  </g>
-  <g stroke="currentColor" stroke-width="1.2" fill="none" opacity="0.75">
-    <line x1="20" y1="315" x2="80" y2="315" marker-end="url(#ctt-arrow-cube)"/>
-    <line x1="20" y1="315" x2="20" y2="265" marker-end="url(#ctt-arrow-cube)"/>
-    <line x1="20" y1="315" x2="52" y2="291" marker-end="url(#ctt-arrow-cube)"/>
-  </g>
-  <g font-family="sans-serif" font-size="11" fill="currentColor" opacity="0.85">
-    <text x="86" y="319">types depend on terms</text>
-    <text x="26" y="258">terms depend on types</text>
-    <text x="58" y="286">types depend on types</text>
-  </g>
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 330" role="img" aria-label="Barendregt lambda cube with the simply typed calculus at the lower front left and the Calculus of Constructions at the upper back right">
+<path class="s1" d="M150 290L380 290"/>
+<path class="s2" d="M150 290L150 140"/>
+<path class="s3 dash" d="M150 290L255 215"/>
+<path class="s1 dash" d="M255 215L485 215"/>
+<path class="s2 dash" d="M255 215L255 65"/>
+<path class="s1" d="M150 140L380 140"/>
+<path class="s3" d="M150 140L255 65"/>
+<path class="s1" d="M255 65L485 65"/>
+<path class="s2" d="M380 290L380 140"/>
+<path class="s3" d="M380 290L485 215"/>
+<path class="s2" d="M485 215L485 65"/>
+<path class="s3" d="M380 140L485 65"/>
+<circle class="fa" cx="150" cy="290" r="5"/>
+<text x="138" y="310" class="th" text-anchor="end">λ→</text>
+<text x="138" y="326" class="t2" text-anchor="end">simply typed</text>
+<circle class="head" cx="380" cy="290" r="5"/>
+<text x="394" y="310" class="th">λP</text>
+<text x="394" y="326" class="t2">LF</text>
+<circle class="head" cx="150" cy="140" r="5"/>
+<text x="138" y="134" class="th" text-anchor="end">λ2</text>
+<text x="138" y="150" class="t2" text-anchor="end">System F</text>
+<circle class="head" cx="380" cy="140" r="5"/>
+<text x="368" y="162" class="th" text-anchor="end">λP2</text>
+<circle class="head" cx="255" cy="215" r="5"/>
+<text x="267" y="237" class="th">λ<tspan text-decoration="underline">ω</tspan></text>
+<circle class="head" cx="485" cy="215" r="5"/>
+<text x="497" y="231" class="th">λP<tspan text-decoration="underline">ω</tspan></text>
+<circle class="head" cx="255" cy="65" r="5"/>
+<text x="245" y="53" class="th" text-anchor="end">λω</text>
+<text x="245" y="69" class="t2" text-anchor="end">System Fω</text>
+<circle class="fa" cx="485" cy="65" r="5"/>
+<text x="497" y="57" class="th">λC</text>
+<text x="497" y="73" class="t2">Calculus of Constructions</text>
+<text x="265" y="318" class="t2" text-anchor="middle">→ dependent types</text>
+<text x="140" y="215" class="t2" text-anchor="end">↑ polymorphism</text>
+<text x="438" y="268" class="t2">↗ type operators</text>
 </svg>
-<figcaption>The lambda cube. Moving right adds dependent types, up adds polymorphism, and back adds type operators. The Calculus of Constructions (top-back-right) has all three.</figcaption>
+<figcaption>The lambda cube. Right (types may depend on terms), up (terms may depend on types), back (types may depend on types). The simply typed calculus has none of the three, the Calculus of Constructions has all.</figcaption>
 </figure>
 
 | Corner | Adds | Example system or use |
@@ -503,7 +512,7 @@ Barendregt's **lambda cube** (1991) organizes typed calculi by which dependencie
 | $\lambda 2$ | Terms depending on types (polymorphism) | System F |
 | $\lambda\underline{\omega}$ | Types depending on types (type operators) | Type-level functions |
 | $\lambda P$ | Types depending on terms (dependent types) | LF logical framework (Twelf) |
-| $\lambda\omega$ | Polymorphism + type operators | System F$\omega$; extended by GHC's Core language (System FC) |
+| $\lambda\omega$ | Polymorphism + type operators | System $F_\omega$; extended by GHC's Core language (System FC) |
 | $\lambda C$ | All three | Calculus of Constructions (Coquand and Huet, 1988) |
 
 Adding inductive types and a hierarchy of universes to $\lambda C$ gives the Calculus of Inductive Constructions (CIC), the kernel theory of Rocq and, in a variant, Lean.
@@ -525,6 +534,44 @@ k x _ = x
 s :: (a -> b -> c) -> (a -> b) -> a -> c
 s f g x = f x (g x)
 ```
+
+A longer example shows the shape of the correspondence. To swap a conjunction, use the hypothesis twice, once for each half:
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 165" role="img" aria-label="A natural deduction proof that A and B implies B and A, next to the typing derivation of the swap function. Both trees have the same shape">
+<text x="10" y="18" class="th">A proof in natural deduction</text>
+<text x="385" y="18" class="th">The program with the same shape</text>
+<text x="75" y="40" class="tm" text-anchor="middle">[A ∧ B]</text>
+<text x="245" y="40" class="tm" text-anchor="middle">[A ∧ B]</text>
+<path class="edge" d="M10 52H140"/>
+<path class="edge" d="M180 52H310"/>
+<text x="75" y="74" class="tm" text-anchor="middle">B</text>
+<text x="245" y="74" class="tm" text-anchor="middle">A</text>
+<path class="edge" d="M20 88H300"/>
+<text x="160" y="110" class="tm" text-anchor="middle">B ∧ A</text>
+<path class="edge" d="M10 124H310"/>
+<text x="160" y="146" class="tm" text-anchor="middle">(A ∧ B) ⇒ (B ∧ A)</text>
+<text x="145" y="57" class="t2">∧E₂</text>
+<text x="315" y="57" class="t2">∧E₁</text>
+<text x="305" y="93" class="t2">∧I</text>
+<text x="315" y="129" class="t2">⇒I</text>
+<text x="450" y="40" class="tm" text-anchor="middle">p : A × B</text>
+<text x="620" y="40" class="tm" text-anchor="middle">p : A × B</text>
+<path class="edge" d="M385 52H515"/>
+<path class="edge" d="M555 52H685"/>
+<text x="450" y="74" class="tm" text-anchor="middle">snd p : B</text>
+<text x="620" y="74" class="tm" text-anchor="middle">fst p : A</text>
+<path class="edge" d="M395 88H675"/>
+<text x="535" y="110" class="tm" text-anchor="middle">(snd p, fst p) : B × A</text>
+<path class="edge" d="M385 124H685"/>
+<text x="535" y="146" class="tm" text-anchor="middle">λp. (snd p, fst p) : A × B → B × A</text>
+<text x="520" y="57" class="t2"></text>
+<text x="690" y="57" class="t2"></text>
+<text x="680" y="93" class="t2"></text>
+<text x="690" y="129" class="t2"></text>
+</svg>
+<figcaption>One derivation read twice. Erase the terms on the right and the proof on the left remains; every inference rule leaves one constructor or projection in the program. The brackets mark the hypothesis discharged by ⇒I, which is the variable bound by λp.</figcaption>
+</figure>
 
 By contrast, Peirce's law $((A \Rightarrow B) \Rightarrow A) \Rightarrow A$ is classically valid but has no total inhabitant of type `((a -> b) -> a) -> a` in Haskell or STLC.
 
@@ -606,14 +653,14 @@ Hofmann and Streicher (1994) showed that uniqueness of identity proofs is not de
 | Proof of $p = q$ between paths | Homotopy |
 | Dependent type $B : A \to \mathsf{Type}$ | Fibration over $A$ |
 
-Voevodsky's **univalence axiom** states that for types in a universe the canonical map $(A = B) \to (A \simeq B)$ is an equivalence: equivalent types are equal, so every construction is automatically invariant under equivalence. Together with **higher inductive types** (for example the circle $S^1$, generated by a point and a loop), this supports synthetic homotopy theory, as developed in the HoTT book (2013). Because univalence as an axiom blocks computation, **cubical type theory** (Cohen, Coquand, Huber, and Mörtberg, 2015) gives it a constructive interpretation in which univalence is a theorem; Cubical Agda implements it.
+Voevodsky's **univalence axiom** states that for types in a universe the canonical map $(A = B) \to (A \simeq B)$ is an equivalence: equivalent types are equal, so every construction is automatically invariant under equivalence. A concrete consequence: the type of Booleans has two equivalences with itself, the identity and negation, so univalence gives $\mathsf{Bool} = \mathsf{Bool}$ two different proofs. Equality here carries information, and transporting a value along the second proof negates it. Together with **higher inductive types** (for example the circle $S^1$, generated by a point and a loop), this supports synthetic homotopy theory, as developed in the HoTT book (2013). Because univalence as an axiom blocks computation, **cubical type theory** (Cohen, Coquand, Huber, and Mörtberg, 2015) gives it a constructive interpretation in which univalence is a theorem; Cubical Agda implements it.
 
 ## Proof Assistants
 
 A proof assistant implements a logic or type theory so that proofs are checked by machine. Most follow the **de Bruijn criterion**: a small trusted kernel checks every proof, so the elaborator, tactics, and automation around it can be large and fallible without compromising soundness.
 
 ```mermaid
-flowchart LR
+flowchart TD
     U["User: statements,<br/>tactic scripts"] --> E["Elaborator<br/>(implicit args, notation, unification)"]
     E --> T["Tactics and automation<br/>simp, grind, hammers, AI provers"]
     T --> PT["Proof term<br/>(CIC / HOL derivation)"]
@@ -627,8 +674,8 @@ flowchart LR
 
 | System | Foundation | Notes |
 |---|---|---|
-| **Lean 4** | Dependent type theory (CIC variant with quotient types and proof-irrelevant `Prop`) | Also a general-purpose programming language; `mathlib` is the largest unified library of formalized mathematics (over 200,000 theorems as of 2026); the SMT-style `grind` tactic shipped in Lean 4.22 (August 2025) |
-| **Rocq** (formerly Coq) | Calculus of Inductive Constructions | Renamed from Coq with the 9.0 release (March 2025), which ships a single `rocq` binary and splits the standard library as `Stdlib`; used for CompCert, the Four Colour Theorem, and Feit-Thompson |
+| **Lean 4** | Dependent type theory (CIC variant with quotient types and proof-irrelevant `Prop`) | Also a general-purpose programming language; `mathlib` is the largest unified library of formalized mathematics (about 147,000 definitions and 300,000 theorems in December 2026); the SMT-style `grind` tactic shipped in Lean 4.22 (August 2025) |
+| **Rocq** (formerly Coq) | Calculus of Inductive Constructions | Renamed from Coq with the 9.0 release (March 2025), which ships a single `rocq` binary and splits the standard library as `Stdlib`; 9.2 followed in March 2026; used for CompCert, the Four Colour Theorem, and Feit-Thompson |
 | **Agda** | Intensional Martin-Löf type theory | Dependently typed programming language first; `--cubical` mode implements cubical type theory |
 | **Isabelle/HOL** | Classical higher-order logic (not dependent) | Sledgehammer calls external ATPs and SMT solvers; used for the seL4 microkernel proofs; hosts the Archive of Formal Proofs |
 | **HOL Light**, HOL4 | Higher-order logic | Very small kernels; HOL Light was central to the Flyspeck proof of the Kepler conjecture |
@@ -659,11 +706,16 @@ In practice this goal is closed by `omega` (linear arithmetic) or `grind`, or by
 | 2022 | Liquid Tensor Experiment: a core theorem of Clausen-Scholze condensed mathematics | Lean |
 | 2023 | Polynomial Freiman-Ruzsa conjecture (Gowers, Green, Manners, Tao), formalized about three weeks after the preprint | Lean |
 | 2024-2025 | Equational Theories Project: all 22,028,942 implications among 4,694 magma laws settled, with a Lean-checked core | Lean |
-| 2024 onward | Fermat's Last Theorem project (Buzzard), reducing FLT to results known by the 1980s | Lean, in progress |
+| 2026 | Sphere packing in dimensions 8 and 24 (Viazovska and coauthors); a human-led project for dimension 8, completed and extended to 24 with Math, Inc.'s AI system Gauss | Lean |
+| 2026 | Fermat's Last Theorem: first complete machine-checked proof, about 13 million lines written largely autonomously by Anthropic's Claude, compiled and reviewed by Kevin Buzzard | Lean |
 
 ### Machine learning and formal proof
 
-Formal verification gives machine-learning systems an unambiguous reward signal: a proof either type-checks or it does not. DeepMind's AlphaProof (reinforcement learning over Lean) reached silver-medal standard on the 2024 International Mathematical Olympiad, with the method published in *Nature* in 2025. At the 2025 IMO, Harmonic's Aristotle produced Lean-verified solutions to five of the six problems, a gold-medal-level score, while other systems reached gold level with unverified natural-language proofs. Current research directions include **autoformalization** (translating informal mathematics into formal statements), premise selection over large libraries such as `mathlib`, and using proof assistants to check AI-generated mathematics; see [Advanced AI Mathematics](../ai-mathematics/).
+Formal verification gives machine-learning systems an unambiguous reward signal: a proof either type-checks or it does not. DeepMind's AlphaProof (reinforcement learning over Lean) reached silver-medal standard on the 2024 International Mathematical Olympiad, with the method published in *Nature* in 2025. At the 2025 IMO, Harmonic's Aristotle produced Lean-verified solutions to five of the six problems, a gold-medal-level score. For the 2026 IMO, Axiom Math published Lean proofs of all six.
+
+The larger change of 2026 is scale. The Fermat proof followed the 1995 exposition of Darmon, Diamond and Taylor and took about eleven days of machine work. It added no new mathematics, and at several times the size of `mathlib` it is not written for people to read or for the library to absorb. The human-led Fermat project at Imperial College continues with that second goal: a readable proof along a modern route, with its foundations contributed to `mathlib`.
+
+A kernel check settles whether a proof is correct. It does not settle whether the *statement* means what its author intended, so definitions and theorem statements still need expert review. Other active topics are **autoformalization** (translating informal mathematics into formal statements) and premise selection over large libraries; see [Advanced AI Mathematics](../ai-mathematics/).
 
 ## Research Directions
 
@@ -671,16 +723,7 @@ Formal verification gives machine-learning systems an unambiguous reward signal:
 - **Synthetic and higher category theory.** Directed type theories for $(\infty, 1)$-categories, and large formalization efforts for $\infty$-categories.
 - **Effects and resources.** Algebraic effect systems, graded and quantitative type theories, and linear types for memory safety and quantum programming (the no-cloning theorem matches linearity; see [Quantum Algorithms Research](../quantum-algorithms-research/)).
 - **Applied category theory.** Monoidal categories and string diagrams as a common language for quantum circuits, probabilistic programming (Markov categories), databases, and open systems.
-- **Mechanized mathematics at scale.** Library engineering for `mathlib`-sized developments, proof repair, and AI-assisted formalization.
-
-## See Also
-
-- [Automata and Formal Languages](../automata-and-formal-languages/): the other classical model of computation, and decidability
-- [Computational Complexity Theory](../complexity-theory/): resource bounds on computation; the complexity of type inference and proof search
-- [Distributed Systems Theory](../distributed-systems-theory/): formal specification and verification with temporal logic and TLA+
-- [Quantum Algorithms Research](../quantum-algorithms-research/): monoidal categories and linear types as semantics for quantum computation
-- [Advanced AI Mathematics](../ai-mathematics/): learning theory and AI-assisted theorem proving
-- [Mathematical Reference](../../reference/): notation and quick reference
+- **Mechanized mathematics at scale.** Library engineering for `mathlib`-sized developments, proof repair, and turning very long machine-written proofs into reusable library material.
 
 ## References
 
@@ -697,3 +740,11 @@ Formal verification gives machine-learning systems an unambiguous reward signal:
 11. The Univalent Foundations Program (2013). *Homotopy Type Theory: Univalent Foundations of Mathematics*. Institute for Advanced Study.
 12. Barendregt, H. (1991). "Introduction to generalized type systems." *Journal of Functional Programming* 1(2).
 13. The mathlib Community (2020). "The Lean mathematical library." *CPP 2020*.
+
+## See also
+
+- [Automata & Formal Languages](../automata-and-formal-languages/): the other classical model of computation, and decidability
+- [Computational Complexity Theory](../complexity-theory/): what computation costs once it terminates
+- [Topology & Geometry in Computation](../topology-and-geometry-in-computation/): homology, a functor put to work on data
+- [Quantum Algorithms Research](../quantum-algorithms-research/): where no-cloning meets linear types
+- [Mathematics of AI](../ai-mathematics/): learning theory and AI-assisted proving

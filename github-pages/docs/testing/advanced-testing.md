@@ -1,27 +1,13 @@
 ---
 layout: docs
 title: "Testing: Advanced Strategies"
+description: "Finding the bugs that examples miss: contracts, properties, fuzzing, mutation, load, chaos, and controlled exposure in production."
 permalink: /docs/testing/advanced-testing.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-[Testing Hub](./) &raquo; Advanced Strategies
-
-Once a codebase has solid example-based [unit and integration tests](unit-and-integration.html), the remaining bugs are harder to reach: they live in inputs nobody thought to write down, in the boundary between two services that each pass their own tests, in tail latency at saturation, in failure modes that never occur in CI, or in the tests themselves. This page covers the techniques aimed at those bugs — **contract testing**, **property-based testing**, **fuzzing**, **mutation testing**, **end-to-end and snapshot testing**, **load and performance testing**, **chaos engineering**, **testing in production**, and **AI-assisted test generation** — with what each catches, how it works, and current tooling.
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
+Once a codebase has solid example-based [unit and integration tests](unit-and-integration.html), the remaining bugs are harder to reach. They live in inputs nobody thought to write down, between two services that each pass their own tests, in the tail of the latency distribution, in failures that never occur in CI, or in the tests themselves. Each technique here is aimed at one of those places.
 
 ## Where These Techniques Fit
-
-Example tests check individual *points* in a program's behavior. The techniques here check *regions* of the input space, *boundaries* between deployables, *the quality of the suite itself*, and *operating conditions* that cannot be reproduced in CI.
 
 | Axis | Question | Techniques |
 |------|----------|------------|
@@ -33,11 +19,9 @@ Example tests check individual *points* in a program's behavior. The techniques 
 | Failure | What happens when infrastructure breaks? | Chaos engineering |
 | Reality | Does it work on real traffic and data? | Feature flags, canaries, shadow traffic |
 
----
-
 ## Contract Testing
 
-When services are deployed independently, a test that runs the real consumer against the real provider is slow, flaky, and pushes teams toward lock-step releases. **Contract testing** replaces it with two fast, independent checks against a shared artifact, the **contract**: the consumer verifies it only relies on what the contract describes, and the provider verifies it satisfies the contract. If both pass, the pair is compatible without ever being deployed together in a test.
+When services are deployed independently, a test that runs the real consumer against the real provider is slow, flaky, and pushes teams toward lock-step releases. **Contract testing** replaces it with two fast, independent checks against a shared artifact, the **contract**. The consumer verifies that it relies only on what the contract describes, and the provider verifies that it satisfies the contract. If both pass, the pair is compatible without ever being deployed together in a test.
 
 ### Consumer-Driven Contracts (Pact)
 
@@ -59,10 +43,10 @@ sequenceDiagram
     B-->>C: yes, if every relevant pact is verified
 ```
 
-The consumer test uses the `Pact` class (the PactV4 API, current in Pact JS):
+The consumer test uses the `Pact` class, which has meant the V4 specification API since Pact JS 16:
 
 ```javascript
-// Consumer side (Pact JS) — the contract is derived from what the consumer uses
+// Consumer side (Pact JS): the contract is derived from what the consumer uses
 import { Pact, MatchersV3 } from '@pact-foundation/pact';
 const { like, eachLike } = MatchersV3;
 
@@ -110,7 +94,7 @@ Key properties:
 
 - **Contracts contain only what consumers use.** The provider can add fields and endpoints freely; only removing or changing something a consumer depends on breaks verification.
 - **Matchers, not literals.** `like`, `eachLike`, `regex`, `integer`, and `datetime` assert type and structure. A contract pinned to literal seed data would break on every data change.
-- **Consumer version selectors** choose which pacts the provider verifies — typically the consumer's main branch plus whatever is currently deployed or released.
+- **Consumer version selectors** choose which pacts the provider verifies, typically the consumer's main branch plus whatever is currently deployed or released.
 
 ### The Deployment Gate: `can-i-deploy`
 
@@ -129,11 +113,9 @@ pact-broker record-deployment \
 
 In **bi-directional** (schema-based) contract testing, supported by PactFlow, the provider publishes its OpenAPI document along with evidence that its implementation conforms to it, consumers publish their pacts, and the broker checks that each pact is a compatible subset of the schema. This scales to providers with many consumers and an existing spec, at the cost of verifying the *documented* surface rather than behavior in specific provider states. For gRPC and GraphQL, schema-compatibility checkers (such as `buf breaking` for Protobuf) cover much of the same ground. Contract testing complements the [API design](../api-design/) discipline of versioning and additive change; it does not replace it.
 
----
-
 ## Property-Based Testing
 
-An example-based test asserts that one input produces one output. A **property-based test** (PBT) states a property that must hold for *all* inputs in a domain, and a framework generates hundreds of inputs trying to falsify it. The change in mindset is from "for 3, the output is 9" to "for every list, sorting preserves length and yields ascending order."
+An example-based test asserts that one input produces one output. A **property-based test** (PBT) states a property that must hold for *all* inputs in a domain, and a framework generates hundreds of inputs trying to falsify it. Instead of "sorting `[3, 1]` gives `[1, 3]`" you write "for every list, sorting preserves the elements and yields ascending order."
 
 ### Finding Properties
 
@@ -148,7 +130,7 @@ The hard part is stating properties. Reusable patterns:
 | Metamorphic | A relation between outputs for related inputs | Adding a filter never *adds* search results; permuting rows doesn't change an aggregate |
 | Algebraic | Commutativity, associativity, identity | Merge functions, CRDTs, set operations |
 
-Metamorphic properties are especially useful when no oracle exists — numerical code, search ranking, ML models — because they relate outputs to each other instead of to a known right answer.
+Metamorphic properties are especially useful when no oracle exists, as in numerical code, search ranking and ML models, because they relate outputs to each other instead of to a known right answer.
 
 ### Hypothesis (Python)
 
@@ -182,11 +164,320 @@ Hypothesis stores every failing example in a local database and replays it first
 
 ### Shrinking
 
-A randomly found counterexample is usually large and noisy. **Shrinking** repeatedly simplifies the failing input — dropping list elements, moving numbers toward zero, shortening strings — while the property still fails, then reports the minimal case. "Fails on some 200-element list" becomes "fails on `[0, -1]`." Shrinking is what makes PBT output actionable.
+A counterexample found at random is usually large and noisy. **Shrinking** repeatedly simplifies it (dropping elements, moving numbers toward zero, shortening strings) for as long as the property still fails, then reports the smallest case. Take a run-length codec with a subtle bug:
+
+```python
+import re
+from itertools import groupby
+from hypothesis import given, strategies as st
+
+def encode(s):
+    return "".join(f"{len(list(g))}{c}" for c, g in groupby(s))
+
+def decode(t):
+    return "".join(c * int(n) for n, c in re.findall(r"(\d)(\D)", t))
+
+runs = st.lists(st.tuples(st.sampled_from("abc"), st.integers(1, 30)))
+strings = runs.map(lambda rs: "".join(c * n for c, n in rs))
+
+@given(strings)
+def test_roundtrip(s):
+    assert decode(encode(s)) == s
+```
+
+<figure class="fig">
+<svg viewBox="0 0 720 256" role="img" aria-label="Eight successively smaller failing strings, from 27 letters down to ten letters a">
+<text class="t2" x="20" y="24">run</text>
+<text class="t2" x="70" y="24">smallest failing input so far</text>
+<text class="t2" x="700" y="24" text-anchor="end">encodes to</text>
+<text class="th" x="40" y="51" text-anchor="middle">3</text>
+<rect class="w1" x="70" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="78.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="89" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="97.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="108" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="116.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="127" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="135.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="146" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="154.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="165" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="173.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="184" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="192.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="203" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="211.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="222" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="230.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="241" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="249.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="260" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="268.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="279" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="287.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="298" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="306.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="317" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="325.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="336" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="344.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="355" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="363.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="374" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="382.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="393" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="401.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w1" x="412" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="420.5" y="50.5" text-anchor="middle">b</text>
+<rect class="w2" x="431" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="439.5" y="50.5" text-anchor="middle">c</text>
+<rect class="w2" x="450" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="458.5" y="50.5" text-anchor="middle">c</text>
+<rect class="w2" x="469" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="477.5" y="50.5" text-anchor="middle">c</text>
+<rect class="w2" x="488" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="496.5" y="50.5" text-anchor="middle">c</text>
+<rect class="w2" x="507" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="515.5" y="50.5" text-anchor="middle">c</text>
+<rect class="w2" x="526" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="534.5" y="50.5" text-anchor="middle">c</text>
+<rect class="w2" x="545" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="553.5" y="50.5" text-anchor="middle">c</text>
+<rect class="w2" x="564" y="36" width="17" height="20" rx="2"/>
+<text class="t2" x="572.5" y="50.5" text-anchor="middle">c</text>
+<text class="tm" x="700" y="51" text-anchor="end">19b8c</text>
+<text class="th" x="40" y="78" text-anchor="middle">6</text>
+<rect class="w1" x="70" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="78.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="89" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="97.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="108" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="116.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="127" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="135.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="146" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="154.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="165" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="173.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="184" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="192.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="203" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="211.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="222" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="230.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="241" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="249.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="260" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="268.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="279" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="287.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="298" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="306.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="317" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="325.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="336" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="344.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="355" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="363.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="374" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="382.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="393" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="401.5" y="77.5" text-anchor="middle">b</text>
+<rect class="w1" x="412" y="63" width="17" height="20" rx="2"/>
+<text class="t2" x="420.5" y="77.5" text-anchor="middle">b</text>
+<text class="tm" x="700" y="78" text-anchor="end">19b</text>
+<text class="th" x="40" y="105" text-anchor="middle">11</text>
+<rect class="w3" x="70" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="78.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="89" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="97.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="108" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="116.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="127" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="135.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="146" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="154.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="165" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="173.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="184" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="192.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="203" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="211.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="222" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="230.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="241" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="249.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="260" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="268.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="279" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="287.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="298" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="306.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="317" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="325.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="336" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="344.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="355" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="363.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="374" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="382.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="393" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="401.5" y="104.5" text-anchor="middle">a</text>
+<rect class="w3" x="412" y="90" width="17" height="20" rx="2"/>
+<text class="t2" x="420.5" y="104.5" text-anchor="middle">a</text>
+<text class="tm" x="700" y="105" text-anchor="end">19a</text>
+<text class="th" x="40" y="132" text-anchor="middle">14</text>
+<rect class="w3" x="70" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="78.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="89" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="97.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="108" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="116.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="127" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="135.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="146" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="154.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="165" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="173.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="184" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="192.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="203" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="211.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="222" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="230.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="241" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="249.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="260" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="268.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="279" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="287.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="298" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="306.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="317" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="325.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="336" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="344.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="355" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="363.5" y="131.5" text-anchor="middle">a</text>
+<rect class="w3" x="374" y="117" width="17" height="20" rx="2"/>
+<text class="t2" x="382.5" y="131.5" text-anchor="middle">a</text>
+<text class="tm" x="700" y="132" text-anchor="end">17a</text>
+<text class="th" x="40" y="159" text-anchor="middle">16</text>
+<rect class="w3" x="70" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="78.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="89" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="97.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="108" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="116.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="127" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="135.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="146" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="154.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="165" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="173.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="184" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="192.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="203" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="211.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="222" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="230.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="241" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="249.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="260" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="268.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="279" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="287.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="298" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="306.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="317" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="325.5" y="158.5" text-anchor="middle">a</text>
+<rect class="w3" x="336" y="144" width="17" height="20" rx="2"/>
+<text class="t2" x="344.5" y="158.5" text-anchor="middle">a</text>
+<text class="tm" x="700" y="159" text-anchor="end">15a</text>
+<text class="th" x="40" y="186" text-anchor="middle">17</text>
+<rect class="w3" x="70" y="171" width="17" height="20" rx="2"/>
+<text class="t2" x="78.5" y="185.5" text-anchor="middle">a</text>
+<rect class="w3" x="89" y="171" width="17" height="20" rx="2"/>
+<text class="t2" x="97.5" y="185.5" text-anchor="middle">a</text>
+<rect class="w3" x="108" y="171" width="17" height="20" rx="2"/>
+<text class="t2" x="116.5" y="185.5" text-anchor="middle">a</text>
+<rect class="w3" x="127" y="171" width="17" height="20" rx="2"/>
+<text class="t2" x="135.5" y="185.5" text-anchor="middle">a</text>
+<rect class="w3" x="146" y="171" width="17" height="20" rx="2"/>
+<text class="t2" x="154.5" y="185.5" text-anchor="middle">a</text>
+<rect class="w3" x="165" y="171" width="17" height="20" rx="2"/>
+<text class="t2" x="173.5" y="185.5" text-anchor="middle">a</text>
+<rect class="w3" x="184" y="171" width="17" height="20" rx="2"/>
+<text class="t2" x="192.5" y="185.5" text-anchor="middle">a</text>
+<rect class="w3" x="203" y="171" width="17" height="20" rx="2"/>
+<text class="t2" x="211.5" y="185.5" text-anchor="middle">a</text>
+<rect class="w3" x="222" y="171" width="17" height="20" rx="2"/>
+<text class="t2" x="230.5" y="185.5" text-anchor="middle">a</text>
+<rect class="w3" x="241" y="171" width="17" height="20" rx="2"/>
+<text class="t2" x="249.5" y="185.5" text-anchor="middle">a</text>
+<rect class="w3" x="260" y="171" width="17" height="20" rx="2"/>
+<text class="t2" x="268.5" y="185.5" text-anchor="middle">a</text>
+<rect class="w3" x="279" y="171" width="17" height="20" rx="2"/>
+<text class="t2" x="287.5" y="185.5" text-anchor="middle">a</text>
+<rect class="w3" x="298" y="171" width="17" height="20" rx="2"/>
+<text class="t2" x="306.5" y="185.5" text-anchor="middle">a</text>
+<text class="tm" x="700" y="186" text-anchor="end">13a</text>
+<text class="th" x="40" y="213" text-anchor="middle">18</text>
+<rect class="w3" x="70" y="198" width="17" height="20" rx="2"/>
+<text class="t2" x="78.5" y="212.5" text-anchor="middle">a</text>
+<rect class="w3" x="89" y="198" width="17" height="20" rx="2"/>
+<text class="t2" x="97.5" y="212.5" text-anchor="middle">a</text>
+<rect class="w3" x="108" y="198" width="17" height="20" rx="2"/>
+<text class="t2" x="116.5" y="212.5" text-anchor="middle">a</text>
+<rect class="w3" x="127" y="198" width="17" height="20" rx="2"/>
+<text class="t2" x="135.5" y="212.5" text-anchor="middle">a</text>
+<rect class="w3" x="146" y="198" width="17" height="20" rx="2"/>
+<text class="t2" x="154.5" y="212.5" text-anchor="middle">a</text>
+<rect class="w3" x="165" y="198" width="17" height="20" rx="2"/>
+<text class="t2" x="173.5" y="212.5" text-anchor="middle">a</text>
+<rect class="w3" x="184" y="198" width="17" height="20" rx="2"/>
+<text class="t2" x="192.5" y="212.5" text-anchor="middle">a</text>
+<rect class="w3" x="203" y="198" width="17" height="20" rx="2"/>
+<text class="t2" x="211.5" y="212.5" text-anchor="middle">a</text>
+<rect class="w3" x="222" y="198" width="17" height="20" rx="2"/>
+<text class="t2" x="230.5" y="212.5" text-anchor="middle">a</text>
+<rect class="w3" x="241" y="198" width="17" height="20" rx="2"/>
+<text class="t2" x="249.5" y="212.5" text-anchor="middle">a</text>
+<rect class="w3" x="260" y="198" width="17" height="20" rx="2"/>
+<text class="t2" x="268.5" y="212.5" text-anchor="middle">a</text>
+<text class="tm" x="700" y="213" text-anchor="end">11a</text>
+<text class="th" x="40" y="240" text-anchor="middle">19</text>
+<rect class="w3" x="70" y="225" width="17" height="20" rx="2"/>
+<text class="t2" x="78.5" y="239.5" text-anchor="middle">a</text>
+<rect class="w3" x="89" y="225" width="17" height="20" rx="2"/>
+<text class="t2" x="97.5" y="239.5" text-anchor="middle">a</text>
+<rect class="w3" x="108" y="225" width="17" height="20" rx="2"/>
+<text class="t2" x="116.5" y="239.5" text-anchor="middle">a</text>
+<rect class="w3" x="127" y="225" width="17" height="20" rx="2"/>
+<text class="t2" x="135.5" y="239.5" text-anchor="middle">a</text>
+<rect class="w3" x="146" y="225" width="17" height="20" rx="2"/>
+<text class="t2" x="154.5" y="239.5" text-anchor="middle">a</text>
+<rect class="w3" x="165" y="225" width="17" height="20" rx="2"/>
+<text class="t2" x="173.5" y="239.5" text-anchor="middle">a</text>
+<rect class="w3" x="184" y="225" width="17" height="20" rx="2"/>
+<text class="t2" x="192.5" y="239.5" text-anchor="middle">a</text>
+<rect class="w3" x="203" y="225" width="17" height="20" rx="2"/>
+<text class="t2" x="211.5" y="239.5" text-anchor="middle">a</text>
+<rect class="w3" x="222" y="225" width="17" height="20" rx="2"/>
+<text class="t2" x="230.5" y="239.5" text-anchor="middle">a</text>
+<rect class="w3" x="241" y="225" width="17" height="20" rx="2"/>
+<text class="t2" x="249.5" y="239.5" text-anchor="middle">a</text>
+<text class="tm" x="700" y="240" text-anchor="end">10a</text>
+<text class="th" x="290" y="240">nine letters pass, ten fail</text>
+</svg>
+<figcaption>A real run (Hypothesis 6.177, seed 3). The third generated input fails; sixteen more runs reduce 27 letters of two kinds to ten of one. The minimal case points straight at the bug: a two-digit count.</figcaption>
+</figure>
+
+The generator matters as much as the property. With the obvious strategy, `st.text(alphabet="abc")`, the same test passed in all 200 seeded runs of 100 examples we tried, because strings of independent letters almost never contain ten in a row. If a property never fails, check that the generator reaches the interesting region: `hypothesis.event()` and `target()` exist for this.
 
 ### Stateful (Model-Based) Testing
 
-Stateful PBT generates *sequences of operations* against a system and an executable model, and checks they agree after every step. It finds bugs that need a specific history to trigger — the classic case being a cache or a storage engine that misbehaves only after a particular interleaving of writes, deletes, and compactions.
+Stateful PBT generates *sequences of operations* against a system and an executable model, and checks they agree after every step. It finds bugs that need a specific history, such as a storage engine that misbehaves only after a particular sequence of writes, deletes and compactions.
 
 ```python
 from hypothesis.stateful import RuleBasedStateMachine, rule, invariant
@@ -234,9 +525,7 @@ prop_reverseInvolution xs = reverse (reverse xs) == xs
 | Go | `rapid`, gopter |
 | Scala / .NET / Erlang | ScalaCheck, FsCheck / CsCheck, PropEr |
 
-Stateful PBT applied to distributed systems — with simulated networks and injected faults — is covered in [Testing Distributed Systems](../distributed-systems/testing-distributed-systems.html#property-based-testing).
-
----
+Stateful PBT applied to distributed systems, with simulated networks and injected faults, is covered in [Testing Distributed Systems](../distributed-systems/testing-distributed-systems.html#property-based-testing).
 
 ## Fuzzing
 
@@ -256,7 +545,9 @@ flowchart LR
     Run -->|"nothing new"| Pick
 ```
 
-Over millions of executions this feedback loop steers generation deep into parsers and state machines, producing inputs no human would write. Go has this built into its toolchain:
+The feedback is what makes this work. Suppose a parser rejects anything that does not start with the four bytes `FUZZ`, checked one byte at a time. Blind random input gets past the check once in $2^{32} \approx 4.3$ billion tries. A coverage-guided fuzzer that changes one random byte at a time needs about $4 \times 256 = 1{,}024$ tries to get the next byte right, sees a new branch, saves that input and continues from it. All four bytes take about 4,096 tries. (A single 32-bit comparison gives no such staircase, which is why fuzzers also split comparisons and record their operands.)
+
+Go has coverage-guided fuzzing built into its toolchain:
 
 ```go
 // go test -fuzz=FuzzParseConfig -fuzztime=60s
@@ -285,7 +576,7 @@ Without instrumentation, a fuzzer only notices bugs that crash outright. Compili
 
 ### Structure-Aware Fuzzing
 
-Byte-level mutation wastes most executions on inputs that fail the first validity check. **Structure-aware** fuzzers generate inputs that are already syntactically valid — protobuf messages via `libprotobuf-mutator`, typed values via Rust's `arbitrary` crate or libFuzzer's `FuzzedDataProvider`, grammar-based generators for languages — so effort goes into semantic logic. At that point a fuzzer is effectively a coverage-guided property-based tester.
+Byte-level mutation wastes most executions on inputs that fail the first validity check. **Structure-aware** fuzzers generate inputs that are already syntactically valid (protobuf messages via `libprotobuf-mutator`, typed values via Rust's `arbitrary` crate or libFuzzer's `FuzzedDataProvider`, grammar-based generators for languages), so that effort goes into semantic logic. At that point a fuzzer is effectively a coverage-guided property-based tester.
 
 ### Tooling
 
@@ -300,17 +591,15 @@ Byte-level mutation wastes most executions on inputs that fail the first validit
 | Jazzer | JVM | Coverage-guided; also detects injection-style bugs |
 | OSS-Fuzz / ClusterFuzzLite | Open-source projects / your own CI | Continuous fuzzing infrastructure from Google; ClusterFuzzLite runs in CI |
 
-**OSS-Fuzz** has run continuous fuzzing for over a thousand open-source projects and found many thousands of bugs, a large share of them security vulnerabilities in parsers, codecs, and network stacks. Since 2023 Google has also used LLMs to write new fuzz harnesses for OSS-Fuzz projects, reporting previously unknown vulnerabilities (including one in OpenSSL) in code that existing harnesses did not reach.
-
----
+**OSS-Fuzz** has run continuous fuzzing for over a thousand open-source projects and found many thousands of bugs, a large share of them security vulnerabilities in parsers, codecs, and network stacks. Since 2023 Google has also used LLMs to write fuzz harnesses for OSS-Fuzz projects, and in November 2024 reported 26 new vulnerabilities found this way, one of them in OpenSSL (CVE-2024-9143).
 
 ## Mutation Testing
 
-Coverage says whether a test *executed* a line; it cannot say whether a test would *notice a bug* on that line. **Mutation testing** measures that directly and is the only mainstream technique that grades the test suite itself.
+Coverage says whether a test *executed* a line; it cannot say whether a test would *notice a bug* on that line. **Mutation testing** measures that directly: it grades the test suite itself.
 
 ### How It Works
 
-The tool creates **mutants** — copies of the program with one small fault each — and runs the relevant tests against every mutant:
+The tool creates **mutants**, copies of the program with one small fault each, and runs the relevant tests against every mutant:
 
 ```mermaid
 flowchart LR
@@ -332,20 +621,89 @@ A surviving mutant is a precise, actionable finding: this exact change to this e
 
 ```python
 def apply_discount(price, pct):
-    if pct > 50:          # mutants: > to >=, 50 to 51
-        pct = 50          # mutant: delete this line
+    if pct > 50:
+        pct = 50
     return price * (1 - pct / 100)
-
-# A suite that only checks apply_discount(100, 10) == 90 leaves every
-# clamp mutant alive. Adding apply_discount(100, 50) == 50 and
-# apply_discount(100, 51) == 50 kills them.
 ```
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 310" role="img" aria-label="Seven mutants of apply_discount against three test suites, showing which are killed and which survive">
+<text class="th" x="14" y="42">Mutant</text>
+<text class="th" x="366" y="24" text-anchor="middle">Suite 1</text>
+<text class="t2" x="366" y="42" text-anchor="middle">(100, 10) == 90</text>
+<text class="th" x="498" y="24" text-anchor="middle">Suite 2</text>
+<text class="t2" x="498" y="42" text-anchor="middle">+ (100, 50) == 50</text>
+<text class="th" x="630" y="24" text-anchor="middle">Suite 3</text>
+<text class="t2" x="630" y="42" text-anchor="middle">+ (100, 51) == 50</text>
+<text class="tm" x="14" y="72">pct &gt;= 50</text>
+<text class="t2" x="142" y="72">replace &gt; with &gt;=</text>
+<rect class="box" x="302" y="54" width="128" height="27" rx="3"/>
+<text class="t2" x="366" y="72" text-anchor="middle">equivalent</text>
+<rect class="box" x="434" y="54" width="128" height="27" rx="3"/>
+<text class="t2" x="498" y="72" text-anchor="middle">equivalent</text>
+<rect class="box" x="566" y="54" width="128" height="27" rx="3"/>
+<text class="t2" x="630" y="72" text-anchor="middle">equivalent</text>
+<text class="tm" x="14" y="104">pct &lt; 50</text>
+<text class="t2" x="142" y="104">replace &gt; with &lt;</text>
+<rect class="w2" x="302" y="86" width="128" height="27" rx="3"/>
+<text class="th" x="366" y="104" text-anchor="middle">killed</text>
+<rect class="w2" x="434" y="86" width="128" height="27" rx="3"/>
+<text class="th" x="498" y="104" text-anchor="middle">killed</text>
+<rect class="w2" x="566" y="86" width="128" height="27" rx="3"/>
+<text class="th" x="630" y="104" text-anchor="middle">killed</text>
+<text class="tm" x="14" y="136">pct &gt; 51</text>
+<text class="t2" x="142" y="136">50 to 51 in the test</text>
+<rect class="box" x="302" y="118" width="128" height="27" rx="3"/>
+<text class="t2" x="366" y="136" text-anchor="middle">survived</text>
+<rect class="box" x="434" y="118" width="128" height="27" rx="3"/>
+<text class="t2" x="498" y="136" text-anchor="middle">survived</text>
+<rect class="w2" x="566" y="118" width="128" height="27" rx="3"/>
+<text class="th" x="630" y="136" text-anchor="middle">killed</text>
+<text class="tm" x="14" y="168">pct = 51</text>
+<text class="t2" x="142" y="168">50 to 51 in the clamp</text>
+<rect class="box" x="302" y="150" width="128" height="27" rx="3"/>
+<text class="t2" x="366" y="168" text-anchor="middle">survived</text>
+<rect class="box" x="434" y="150" width="128" height="27" rx="3"/>
+<text class="t2" x="498" y="168" text-anchor="middle">survived</text>
+<rect class="w2" x="566" y="150" width="128" height="27" rx="3"/>
+<text class="th" x="630" y="168" text-anchor="middle">killed</text>
+<text class="tm" x="14" y="200">delete clamp</text>
+<text class="t2" x="142" y="200">remove pct = 50</text>
+<rect class="box" x="302" y="182" width="128" height="27" rx="3"/>
+<text class="t2" x="366" y="200" text-anchor="middle">survived</text>
+<rect class="box" x="434" y="182" width="128" height="27" rx="3"/>
+<text class="t2" x="498" y="200" text-anchor="middle">survived</text>
+<rect class="w2" x="566" y="182" width="128" height="27" rx="3"/>
+<text class="th" x="630" y="200" text-anchor="middle">killed</text>
+<text class="tm" x="14" y="232">1 + pct/100</text>
+<text class="t2" x="142" y="232">- to +</text>
+<rect class="w2" x="302" y="214" width="128" height="27" rx="3"/>
+<text class="th" x="366" y="232" text-anchor="middle">killed</text>
+<rect class="w2" x="434" y="214" width="128" height="27" rx="3"/>
+<text class="th" x="498" y="232" text-anchor="middle">killed</text>
+<rect class="w2" x="566" y="214" width="128" height="27" rx="3"/>
+<text class="th" x="630" y="232" text-anchor="middle">killed</text>
+<text class="tm" x="14" y="264">price / (...)</text>
+<text class="t2" x="142" y="264">* to /</text>
+<rect class="w2" x="302" y="246" width="128" height="27" rx="3"/>
+<text class="th" x="366" y="264" text-anchor="middle">killed</text>
+<rect class="w2" x="434" y="246" width="128" height="27" rx="3"/>
+<text class="th" x="498" y="264" text-anchor="middle">killed</text>
+<rect class="w2" x="566" y="246" width="128" height="27" rx="3"/>
+<text class="th" x="630" y="264" text-anchor="middle">killed</text>
+<text class="th" x="14" y="298">Score (one equivalent)</text>
+<text class="th" x="366" y="298" text-anchor="middle">3 of 6 = 50%</text>
+<text class="th" x="498" y="298" text-anchor="middle">3 of 6 = 50%</text>
+<text class="th" x="630" y="298" text-anchor="middle">6 of 6 = 100%</text>
+</svg>
+<figcaption>Every cell was computed by running the mutant. The first suite already executes the comparison and the return line, and the second adds the boundary value that looks most careful, but neither notices the clamp being deleted. One test just past the boundary kills everything that can be killed.</figcaption>
+</figure>
 
 ### Cost and the Equivalent-Mutant Problem
 
-Mutation testing is expensive — roughly one test run per mutant — so tools restrict each mutant to the tests that cover it, run in parallel, and support **incremental** mode that only mutates changed code. A common CI pattern is mutation testing on the diff of each pull request, with a full run nightly or weekly on critical modules.
+Mutation testing is expensive, roughly one test run per mutant, so tools restrict each mutant to the tests that cover it, run in parallel, and support **incremental** mode that only mutates changed code. A common CI pattern is mutation testing on the diff of each pull request, with a full run nightly or weekly on critical modules.
 
-Some mutants are **equivalent**: they change the code without changing behavior (for instance, mutating a bound that a later `break` makes irrelevant). No test can kill them, and detecting them is undecidable in general. Treat the score as a guide rather than a target, and review survivors instead of chasing 100%.
+Some mutants are **equivalent**: they change the code without changing behavior. `pct >= 50` above is one, because clamping 50 to 50 does nothing. No test can kill them, and detecting them is undecidable in general. Treat the score as a guide rather than a target, and review survivors instead of chasing 100%.
 
 | Language | Tools |
 |----------|-------|
@@ -356,13 +714,11 @@ Some mutants are **equivalent**: they change the code without changing behavior 
 | C / C++ | Mull |
 | Go | go-mutesting, Gremlins |
 
----
-
 ## End-to-End and Snapshot Testing
 
 ### End-to-End Tests
 
-**End-to-end (E2E) tests** drive the assembled system as a user would — through a real browser or the public API, against real backends. They catch integration gaps that lower levels structurally miss: a broken redirect, a CORS misconfiguration, a front-end/back-end field mismatch, a missing environment variable in the deployed build.
+**End-to-end (E2E) tests** drive the assembled system as a user would, through a real browser or the public API, against real backends. They catch integration gaps that lower levels structurally miss: a broken redirect, a CORS misconfiguration, a front-end/back-end field mismatch, a missing environment variable in the deployed build.
 
 ```javascript
 // Playwright
@@ -382,7 +738,7 @@ test('user can sign in and reach the dashboard', async ({ page }) => {
 Keeping E2E suites reliable:
 
 - Use **auto-waiting, auto-retrying assertions** (Playwright, Cypress) instead of fixed sleeps.
-- Select elements by **role, label, or test ID** — what users and assistive technology see — rather than CSS paths that change with styling.
+- Select elements by **role or label**, which is what users and assistive technology see, or by a test ID, rather than by CSS paths that change with styling.
 - Give each test its own data (create a fresh account via the API in setup) so parallel runs don't collide; log in once and reuse the authenticated storage state.
 - Keep the suite **small**: critical user journeys only. Use traces (Playwright's trace viewer) to debug failures instead of re-running blind.
 
@@ -408,9 +764,7 @@ test('formats a currency amount', () => {
 
 The weakness is **rubber-stamping**: when a snapshot fails, the easy path is to re-record it without reading the diff, silently accepting a regression. Keep snapshots small and focused, review snapshot diffs in code review like any other change, scrub volatile values (timestamps, IDs), and prefer explicit assertions for anything with a precise expected value. Language-agnostic equivalents include `insta` (Rust), `syrupy` (Python), and golden-file tests (common in Go).
 
-**Visual regression testing** — Playwright's `toHaveScreenshot`, Chromatic, Percy — compares rendered pixels instead, catching CSS and layout regressions that markup snapshots miss. Run it in a pinned browser and OS image; font rendering differences between machines are the main source of false positives.
-
----
+**Visual regression testing** (Playwright's `toHaveScreenshot`, Chromatic, Percy) compares rendered pixels instead, catching CSS and layout regressions that markup snapshots miss. Run it in a pinned browser and OS image; font rendering differences between machines are the main source of false positives.
 
 ## Load and Performance Testing
 
@@ -426,27 +780,17 @@ Functional tests ask whether the system is correct; **performance tests** ask wh
 
 ### Measure the Tail, and Avoid Coordinated Omission
 
-Report **percentiles**, not averages: the mean hides the slow requests users complain about, and p99 is the experience of one request in a hundred. Tail latency also amplifies with fan-out — if a request calls 100 backends in parallel and each is slow 1% of the time, the request is slow with probability $1 - 0.99^{100} \approx 0.63$. Set SLOs on p95/p99 and watch p99.9.
+Report **percentiles**, not averages: the mean hides the slow requests that users complain about. Fan-out makes this worse, because a request that waits for 100 backends, each slow 1% of the time, is slow with probability $1 - 0.99^{100} \approx 63\%$ (try it in [Reading percentiles](../observability/metrics.html#reading-percentiles)).
 
-**Coordinated omission** is the classic measurement bug: a *closed-loop* generator (each virtual user waits for a response before sending the next request) stops sending while the system is stalled, so it never records the latency that queued requests would have experienced. *Open-loop* generators that schedule requests at a fixed arrival rate regardless of responses avoid this bias.
+**Coordinated omission** (the name is Gil Tene's) is the classic measurement bug. A *closed-loop* generator has a fixed number of virtual users, each of which waits for a response before sending again. When the system stalls, the generator politely stops sending, so the requests that real users would have made during the stall are never recorded as slow. An *open-loop* generator schedules requests at a fixed arrival rate regardless of responses, and measures each one from the moment it was due.
 
-```mermaid
-flowchart LR
-    subgraph Closed["Closed loop (VUs wait)"]
-        direction TB
-        C1["send"] --> C2["wait for response"] --> C1
-    end
-    subgraph Open["Open loop (arrival rate)"]
-        direction TB
-        O1["scheduler emits N req/s"] --> O2["requests queue if system slows"]
-    end
-    Closed -->|"system stalls: requests stop,<br/>stall under-reported"| R1["optimistic latency"]
-    Open -->|"system stalls: queue grows,<br/>stall fully measured"| R2["true user latency"]
-```
+{% include lab.html id="coordinated-omission" title="One freeze, two verdicts" caption="Both generators test the same server through the same three-second freeze. The closed loop records one slow request per connection and reports a p99 of 2 ms. The open loop records hundreds. Raise the number of connections and the closed loop slowly becomes honest. Then go back to four connections and shorten the freeze to half a second: the closed loop still says 2 ms, the open loop about 260 ms." %}
+
+Closed loops are right when the real clients are a fixed pool of workers. For traffic from independent users, use an open one.
 
 ### Tools
 
-**k6** (Grafana Labs; JavaScript scripts, Go engine, now in its 2.x release line) expresses SLOs as **thresholds** that fail the run — and therefore the CI job — when breached:
+**k6** (Grafana Labs; JavaScript scripts, Go engine, now in its 2.x release line) expresses SLOs as **thresholds** that fail the run, and therefore the CI job, when breached:
 
 ```javascript
 import http from 'k6/http';
@@ -500,13 +844,11 @@ class Shopper(HttpUser):
 | Apache JMeter | GUI / XML test plans | Thread groups (closed); plugins for arrival rate | Broad protocol support (HTTP, JDBC, JMS); mature enterprise tooling |
 | wrk2, Vegeta | CLI | Constant rate (open) | Quick HTTP benchmarks with correct latency measurement |
 
-Whatever the tool: generate realistic, skewed traffic (real access patterns are rarely uniform), test in an environment that resembles production, and collect server-side metrics — CPU, memory, connection pools, GC, queue depth — alongside client latency, to find the bottleneck and not just the symptom. See [Performance Optimization](../optimization/) for analyzing the results.
-
----
+Whatever the tool, generate realistic, skewed traffic (real access patterns are rarely uniform), test in an environment that resembles production, and collect server-side metrics (CPU, memory, connection pools, GC, queue depth) alongside client latency, so that you find the bottleneck and not just the symptom. See [Performance Optimization](../optimization/) for analyzing the results.
 
 ## Chaos Engineering
 
-**Chaos engineering** deliberately injects failures into a system — often in production — to verify it tolerates them before they happen for real. Many severe outages are failures of *recovery* paths (a failover that was never exercised, retries that amplify load, a timeout that cascades), and the only way to exercise a recovery path is to trigger the failure.
+**Chaos engineering** deliberately injects failures into a system, often in production, to verify that it tolerates them before they happen for real. Many severe outages are failures of *recovery* paths (a failover that was never exercised, retries that amplify load, a timeout that cascades), and the only way to exercise a recovery path is to trigger the failure.
 
 ### The Experiment Loop
 
@@ -533,17 +875,15 @@ flowchart LR
 | Exhaust CPU, memory, disk | Leak, noisy neighbor, full volume | stress-ng, Gremlin |
 | Fail a zone or managed service | Cloud provider incident | AWS Fault Injection Service, Azure Chaos Studio |
 
-Netflix's **Chaos Monkey**, which terminates production instances during business hours when engineers are present, popularized the practice. **LitmusChaos** and **Chaos Mesh** are CNCF projects for Kubernetes; **Gremlin** is a commercial platform; AWS and Azure offer managed fault-injection services with built-in stop conditions tied to alarms.
+Netflix's **Chaos Monkey**, which terminates production instances during business hours when engineers are present, popularized the practice. **LitmusChaos** and **Chaos Mesh** are CNCF projects for Kubernetes; **Gremlin** is a commercial platform; AWS and Azure offer managed fault-injection services with stop conditions.
 
 ### Safety and Game Days
 
-Chaos in production is responsible only with guardrails: a minimal initial blast radius, automatic **stop conditions** tied to the steady-state metrics, a manual abort, and scheduling when responders are available. Teams often start with **game days** — supervised exercises in which a failure is injected and the team practices detection and response. Their output is frequently a fixed alert, dashboard, or runbook rather than a code change. Fault injection across many interacting nodes is covered in depth in [Testing Distributed Systems](../distributed-systems/testing-distributed-systems.html#chaos-engineering).
-
----
+Chaos in production is responsible only with guardrails: a minimal initial blast radius, automatic **stop conditions** tied to the steady-state metrics, a manual abort, and scheduling when responders are available. Teams often start with **game days**, supervised exercises in which a failure is injected and the team practices detection and response. Their output is frequently a fixed alert, dashboard, or runbook rather than a code change. Fault injection across many interacting nodes is covered in depth in [Testing Distributed Systems](../distributed-systems/testing-distributed-systems.html#chaos-engineering).
 
 ## Testing in Production
 
-Some bugs only exist in production: real traffic mixes, real data skew, real third-party behavior, real scale. **Testing in production** accepts that staging is always a lower-fidelity copy and adds the controls — incremental exposure, observability, fast rollback — that make production exposure safe.
+Some bugs only exist in production: real traffic mixes, real data skew, real third-party behavior, real scale. **Testing in production** accepts that staging is always a lower-fidelity copy, and adds the controls (incremental exposure, observability, fast rollback) that make production exposure safe.
 
 ### Feature Flags
 
@@ -574,6 +914,14 @@ flowchart LR
 
 Tools such as **Argo Rollouts**, **Flagger**, and **Spinnaker** (with Kayenta) automate the analysis and the promote-or-rollback decision. Comparing against the concurrent baseline controls for time-of-day and traffic-mix effects that make before/after comparisons unreliable.
 
+A canary can only see regressions large enough to stand out from noise in the traffic it receives. To detect a rise in error rate from $p_1$ to $p_2$ with 80% power at 5% significance, each side needs roughly
+
+$$
+n \approx \frac{7.85 \, (p_1 + p_2)}{(p_2 - p_1)^2}
+$$
+
+requests. Going from 0.1% to 0.2% needs about 23,500. A 5% canary of a service that handles 100 requests per second receives 5 per second and takes about 78 minutes to see that many. A ten-minute canary at that traffic would miss it more often than not.
+
 ### Related Techniques
 
 | Technique | How it works | Trade-off |
@@ -583,21 +931,17 @@ Tools such as **Argo Rollouts**, **Flagger**, and **Spinnaker** (with Kayenta) a
 | A/B testing | Split users between variants to measure a product metric | Same machinery as canaries, but the goal is a business decision, not regression detection |
 | Synthetic monitoring | Scripted user journeys run continuously against production | Detects breakage between deploys; covers only scripted paths |
 
-All of these depend on **observability**: they are only safe if the steady-state signal is visible in real time and tied to automatic rollback.
-
----
+All of these depend on [observability](../observability/): they are only safe if the steady-state signal is visible in real time and tied to automatic rollback.
 
 ## AI-Assisted Test Generation
 
 Large language models are increasingly used to write tests, with results that depend heavily on how their output is checked. Generated tests that are only required to *pass* tend to encode whatever the code currently does, bugs included, and add coverage without adding verification. The more robust approaches couple generation to an objective signal:
 
-- **Mutation-guided generation.** Meta's ACH system (2025) has an LLM generate realistic faults of a kind engineers are concerned about, then generate tests and keep only those that pass on the real code and fail on the mutant — tests are guaranteed to catch at least one plausible bug. Meta reported deploying it across products including Facebook, Instagram, Messenger, and WhatsApp.
-- **Fuzz-harness generation.** LLM-written fuzz targets (as in OSS-Fuzz's work described [above](#tooling)) are validated by whether they compile, run, and reach new coverage, and their findings are crashes that can be verified independently.
+- **Mutation-guided generation.** Meta's ACH system (2025) has an LLM generate realistic faults of a kind engineers are concerned about, then generate tests and keep only those that pass on the real code and fail on the mutant, so every kept test catches at least one plausible bug. In a privacy-testing trial at Meta in late 2024, engineers accepted 73% of the generated tests ([Foster et al., 2025](https://arxiv.org/abs/2501.12862)).
+- **Fuzz-harness generation.** LLM-written fuzz targets (as in the OSS-Fuzz work described [above](#tooling)) are validated by whether they compile, run, and reach new coverage, and their findings are crashes that can be verified independently.
 - **Property suggestion.** Models can propose candidate properties or metamorphic relations from code and documentation; a human decides whether each is a real requirement.
 
 The common rule: treat generated tests as proposals, keep them only when a mechanical check (a killed mutant, new coverage, a reproducible crash) shows they detect something, and review their assertions as you would a colleague's.
-
----
 
 ## Putting It Together
 
@@ -612,14 +956,13 @@ The common rule: treat generated tests as proposals, keep them only when a mecha
 | Chaos | Unhandled failures, recovery and runbook gaps | Faults nobody thought to inject | Continuously at low blast radius, plus game days |
 | Production (flags, canaries) | Bugs that only real traffic and data reveal | What metrics cannot see | Every release |
 
-No single technique is sufficient; each catches what the others structurally miss. A mature program runs property, contract, and a small E2E suite on every change, mutation-tests changed code, fuzzes continuously, load-tests before capacity-relevant changes, releases behind flags and automated canaries, and runs low-blast-radius chaos experiments continuously.
+Few teams need all of these. Pick by the bugs that have actually reached production: input edge cases point to properties and fuzzing, incompatible deploys to contracts, regressions in tested code to mutation testing, and incidents under load or failure to load tests and chaos experiments.
 
 ## See Also
 
-- [Testing Hub](./) — the shape of a test suite and how the testing pages fit together
-- [Unit & Integration Testing](unit-and-integration.html) — the example-based foundation these techniques build on
-- [Testing Distributed Systems](../distributed-systems/testing-distributed-systems.html) — deterministic simulation, Jepsen-style checking, and chaos across many nodes
-- [API Design](../api-design/) — the versioning and compatibility discipline that contract testing enforces
-- [Performance Optimization](../optimization/) — interpreting latency distributions and saturation curves
-- [CI/CD Pipelines](../technology/ci-cd/) — where these checks run, gate deploys, and drive canary promotion
-- [Kubernetes](../technology/kubernetes/) — where pod-kill experiments and canary rollouts typically run
+- [Unit & Integration Testing](unit-and-integration.html): the example-based foundation that these techniques build on
+- [Testing Distributed Systems](../distributed-systems/testing-distributed-systems.html): deterministic simulation, Jepsen-style checking, and chaos across many nodes
+- [Metrics &amp; Monitoring](../observability/metrics.html): latency percentiles and error budgets, which load tests and canaries are judged by
+- [API Design](../api-design/): the versioning discipline that contract testing enforces
+- [CI/CD Deployment](../technology/ci-cd/deployment.html): how canaries and blue-green releases are run
+- [Performance Optimization](../optimization/): what to do about a load test's results

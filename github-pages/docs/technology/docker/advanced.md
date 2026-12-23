@@ -1,14 +1,9 @@
 ---
 layout: docs
 title: "Docker: Production Patterns"
-description: "Running Docker in production: Compose for deployment, resource limits, health-gated rollouts, secrets, network segmentation, Docker Swarm, and reference architectures for microservices and ML serving."
+description: "What changes when containers leave the laptop: limits, health-gated rollouts, secrets, network segmentation and logging in Compose, then the same on a Swarm cluster, with two reference architectures."
 permalink: /docs/technology/docker/advanced.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Docker](./) &raquo; Production Patterns
 
 This page covers what changes when containers move from a laptop to production: replication, resource governance, health-gated rolling updates, secrets, network segmentation, and logging, expressed first with **Docker Compose** and then across a cluster with **Docker Swarm**. It closes with two reference architectures (a microservices storefront and an ML model-serving platform) and guidance on when to move to Kubernetes. It assumes familiarity with images, Dockerfiles, and Compose. Multi-container patterns (sidecar, ambassador, init) and image hardening are on [Design Patterns](docker-design-patterns.html); alternative runtimes (gVisor, Kata, Firecracker, WebAssembly) are on [Container Runtimes](../container-runtimes.html).
 
@@ -30,12 +25,7 @@ The image that runs in production is the same artifact that ran in CI. What diff
 
 Most containerized systems follow one of a few shapes, and the shape determines which concerns dominate.
 
-| Architecture | Shape | Dominant concerns |
-|--------------|-------|-------------------|
-| **Microservices** | Many services behind a gateway, each owning its data | Independent scaling and rollouts, service discovery, network segmentation |
-| **Worker pool** | A queue feeding horizontally scaled stateless workers | Scaling to queue depth, idempotent processing, graceful shutdown |
-| **Stateless web tier** | Identical app servers behind a load balancer or CDN, shared cache | Fast startup, small images, health-gated rollouts |
-| **Batch / scheduled jobs** | Containers that run to completion | Retries, exit codes, resource requests (often GPUs) |
+The common ones are **microservices** behind a gateway, a **worker pool** draining a queue, a **stateless web tier** behind a load balancer, and **batch jobs** that run to completion. The first contains most of the others:
 
 ```mermaid
 flowchart TB
@@ -77,7 +67,7 @@ Compose files are the usual deployment descriptor for single-host production and
 | `deploy.placement` | Ignored | Yes |
 | `depends_on` | Yes (with conditions) | Ignored: services must tolerate dependencies starting in any order |
 | `build:` | Yes | Ignored: images must come from a registry |
-| `secrets:` | File-backed secrets only | Swarm secrets (`external: true`) or files |
+| `secrets:` | From a file or environment variable, bind-mounted | Swarm secrets (`external: true`) or files |
 | `healthcheck` | Yes | Yes (also gates rolling updates) |
 
 The top-level `version:` key is obsolete: current Compose ignores it and warns. Omit it.
@@ -111,7 +101,7 @@ services:
       update_config:
         parallelism: 2            # replace 2 replicas per batch
         delay: 10s                # pause between batches
-        monitor: 30s              # watch each batch this long for failures
+        monitor: 30s              # a task that dies this soon after starting counts as failed
         failure_action: rollback
         order: start-first        # start new task before stopping the old one
       restart_policy:
@@ -119,7 +109,67 @@ services:
         max_attempts: 3
 ```
 
-- **Limits vs. reservations.** A *limit* is enforced by the kernel through cgroups: CPU above it is throttled, and memory above it gets the container OOM-killed. A *reservation* is used by the Swarm scheduler to place the task only on a node with that much unreserved capacity. Set memory limits on every service; a service without one can exhaust the host.
+- **Limits vs. reservations.** A *limit* is enforced by the kernel through cgroups: CPU above it is throttled, and memory above it gets the container OOM-killed. A *reservation* is used by the Swarm scheduler to place the task only on a node with that much unreserved capacity. Set memory limits on every service; a service without one can exhaust the host. The two limits fail differently: memory kills, CPU stalls.
+
+<figure class="fig">
+<svg viewBox="0 0 720 242" role="img" aria-label="CPU bandwidth control. Eight busy threads under a limit of 2 CPUs spend the 200 ms quota in the first 25 ms of each 100 ms period and are then stopped for 75 ms.">
+  <defs><marker id="pa1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <path class="axis dash" d="M92 26V178"/>
+  <text class="t2" x="92.0" y="196" text-anchor="middle">0</text>
+  <path class="grid" d="M192 26V178"/>
+  <text class="t2" x="192.0" y="196" text-anchor="middle">50</text>
+  <path class="axis dash" d="M292 26V178"/>
+  <text class="t2" x="292.0" y="196" text-anchor="middle">100</text>
+  <path class="grid" d="M392 26V178"/>
+  <text class="t2" x="392.0" y="196" text-anchor="middle">150</text>
+  <path class="axis dash" d="M492 26V178"/>
+  <text class="t2" x="492.0" y="196" text-anchor="middle">200</text>
+  <path class="grid" d="M592 26V178"/>
+  <text class="t2" x="592.0" y="196" text-anchor="middle">250</text>
+  <path class="axis dash" d="M692 26V178"/>
+  <text class="t2" x="692.0" y="196" text-anchor="middle">300</text>
+  <text class="t2" x="392" y="216" text-anchor="middle">wall-clock time (ms)</text>
+  <text class="th" x="14" y="18">8 threads, --cpus 2, period 100 ms</text>
+  <text class="t2" x="82" y="42" text-anchor="end">thread 1</text>
+  <rect class="f1" x="92.0" y="30" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="292.0" y="30" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="492.0" y="30" width="50.0" height="14" rx="1"/>
+  <text class="t2" x="82" y="60" text-anchor="end">thread 2</text>
+  <rect class="f1" x="92.0" y="48" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="292.0" y="48" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="492.0" y="48" width="50.0" height="14" rx="1"/>
+  <text class="t2" x="82" y="78" text-anchor="end">thread 3</text>
+  <rect class="f1" x="92.0" y="66" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="292.0" y="66" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="492.0" y="66" width="50.0" height="14" rx="1"/>
+  <text class="t2" x="82" y="96" text-anchor="end">thread 4</text>
+  <rect class="f1" x="92.0" y="84" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="292.0" y="84" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="492.0" y="84" width="50.0" height="14" rx="1"/>
+  <text class="t2" x="82" y="114" text-anchor="end">thread 5</text>
+  <rect class="f1" x="92.0" y="102" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="292.0" y="102" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="492.0" y="102" width="50.0" height="14" rx="1"/>
+  <text class="t2" x="82" y="132" text-anchor="end">thread 6</text>
+  <rect class="f1" x="92.0" y="120" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="292.0" y="120" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="492.0" y="120" width="50.0" height="14" rx="1"/>
+  <text class="t2" x="82" y="150" text-anchor="end">thread 7</text>
+  <rect class="f1" x="92.0" y="138" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="292.0" y="138" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="492.0" y="138" width="50.0" height="14" rx="1"/>
+  <text class="t2" x="82" y="168" text-anchor="end">thread 8</text>
+  <rect class="f1" x="92.0" y="156" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="292.0" y="156" width="50.0" height="14" rx="1"/>
+  <rect class="f1" x="492.0" y="156" width="50.0" height="14" rx="1"/>
+  <text class="t2" x="217.0" y="107" text-anchor="middle">throttled 75 ms</text>
+  <text class="t2" x="417.0" y="107" text-anchor="middle">throttled 75 ms</text>
+  <text class="t2" x="617.0" y="107" text-anchor="middle">throttled 75 ms</text>
+  <text class="t2" x="14" y="232">8 threads x 25 ms = 200 ms of CPU, the whole quota for the period</text>
+</svg>
+<figcaption>Why a service can be slow while its average CPU looks fine. The limit is a time budget per 100 ms period, not a set of cores. A request that arrives just after the quota runs out waits up to 75 ms. Check <code>nr_throttled</code> in <code>/sys/fs/cgroup/cpu.stat</code>, and size thread pools to the limit rather than to the host's core count.</figcaption>
+</figure>
+
 - **`start-first` vs. `stop-first`.** `start-first` briefly runs old and new tasks side by side, so capacity never drops, at the cost of headroom during the rollout. `stop-first` (the default) needs no spare capacity but removes a batch before its replacements are ready. Services that bind a fixed host port in `mode: host` must use `stop-first`.
 - **`${VERSION:?...}`** makes the deploy fail if the variable is unset, rather than silently pulling an empty or `latest` tag. Deploying by digest (`image: repo/app@sha256:...`) is stricter still.
 
@@ -176,7 +226,7 @@ networks:
     internal: true
 ```
 
-On a single host, drop the `driver: overlay` lines and the same file creates bridge networks. [Networking](docker-networking.html#network-security) covers the underlying mechanics and firewall integration.
+On a single host, drop the `driver` and `driver_opts` lines and the same file creates bridge networks. [Networking](docker-networking.html#network-security) covers the underlying mechanics and firewall integration.
 
 ### Logging
 
@@ -210,36 +260,20 @@ services:
 
 ## Docker Swarm
 
-Swarm mode is Docker Engine's built-in orchestrator. `docker swarm init` turns an Engine into a cluster manager; other hosts join as managers or workers; and services, stacks, secrets, configs, and overlay networks become cluster-wide objects. Swarm remains part of Docker Engine and continues to receive fixes (the Engine 29 releases improved overlay-network convergence and node-failure recovery), but the container ecosystem's new orchestration features are built for Kubernetes.
+Swarm mode is Docker Engine's built-in orchestrator. `docker swarm init` turns an Engine into a cluster manager; other hosts join as managers or workers; and services, stacks, secrets, configs, and overlay networks become cluster-wide objects. Swarm remains part of Docker Engine and still receives fixes, including security ones: Engine 29.9.3 (November 2026) repaired encrypted overlays that silently lost encryption after a `firewalld` reload (CVE-2026-115538), so keep Swarm nodes at least that current. New orchestration work in the wider ecosystem is built for Kubernetes.
 
 ```bash
 docker swarm init --advertise-addr 10.0.0.11                 # first manager
 docker swarm join-token worker                               # prints the join command
 docker swarm join --token <token> 10.0.0.11:2377             # on each worker
 docker node ls
-docker service create --name web --replicas 3 -p 80:80 nginx:1.29
+docker service create --name web --replicas 3 -p 80:80 nginx:1.30
 docker service scale web=5
 ```
 
 ### Cluster topology: managers and workers
 
 **Managers** hold the cluster state in a Raft-replicated store and make scheduling decisions; **workers** run tasks. Managers can also run workloads, but in production they are usually drained (`docker node update --availability drain <manager>`) so application load cannot destabilize the control plane.
-
-```mermaid
-flowchart TB
-    subgraph managers["Managers (Raft quorum), one per availability zone"]
-        M1["Manager 1<br/>(leader)"] <--> M2["Manager 2"]
-        M2 <--> M3["Manager 3"]
-        M1 <--> M3
-    end
-    subgraph workers["Workers"]
-        W1["Worker 1"]
-        W2["Worker 2"]
-        W3["Worker 3"]
-        W4["Worker 4"]
-    end
-    M1 -->|assigns tasks| W1 & W2 & W3 & W4
-```
 
 Raft needs a **quorum**, a strict majority of managers, to change cluster state. With $2m+1$ managers the cluster tolerates $m$ manager failures:
 
@@ -249,6 +283,62 @@ Raft needs a **quorum**, a strict majority of managers, to change cluster state.
 | 3 | 2 | 1 |
 | 5 | 3 | 2 |
 | 7 | 4 | 3 |
+
+<figure class="fig">
+<svg viewBox="0 0 720 226" role="img" aria-label="Three manager layouts after losing one zone. Three managers in three zones keep two of three and have quorum. Four managers in two zones keep two of four and lose quorum. Five managers in three zones keep three of five and have quorum.">
+  <defs><marker id="pa2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="12" y="20">3 managers, 3 zones</text>
+  <rect class="axis dash" x="8.0" y="32" width="69.3" height="130" rx="6"/>
+  <text class="t2" x="42.7" y="154" text-anchor="middle">a, down</text>
+  <circle class="axis dash" cx="42.7" cy="70" r="15"/>
+  <path class="s2" d="M36.7 64L48.7 76M48.7 64L36.7 76"/>
+  <rect class="box" x="85.3" y="32" width="69.3" height="130" rx="6"/>
+  <text class="t2" x="120.0" y="154" text-anchor="middle">zone b</text>
+  <circle class="w1" cx="120.0" cy="70" r="15"/>
+  <text class="th" x="120.0" y="75" text-anchor="middle">M</text>
+  <rect class="box" x="162.7" y="32" width="69.3" height="130" rx="6"/>
+  <text class="t2" x="197.4" y="154" text-anchor="middle">zone c</text>
+  <circle class="w1" cx="197.4" cy="70" r="15"/>
+  <text class="th" x="197.4" y="75" text-anchor="middle">M</text>
+  <text class="th" x="120" y="190" text-anchor="middle">2 of 3 left: quorum holds</text>
+  <text class="t2" x="120" y="210" text-anchor="middle">deploys and rescheduling continue</text>
+  <text class="th" x="252" y="20">4 managers, 2 zones</text>
+  <rect class="axis dash" x="248.0" y="32" width="108.0" height="130" rx="6"/>
+  <text class="t2" x="302.0" y="154" text-anchor="middle">a, down</text>
+  <circle class="axis dash" cx="302.0" cy="70" r="15"/>
+  <path class="s2" d="M296.0 64L308.0 76M308.0 64L296.0 76"/>
+  <circle class="axis dash" cx="302.0" cy="112" r="15"/>
+  <path class="s2" d="M296.0 106L308.0 118M308.0 106L296.0 118"/>
+  <rect class="box" x="364.0" y="32" width="108.0" height="130" rx="6"/>
+  <text class="t2" x="418.0" y="154" text-anchor="middle">zone b</text>
+  <circle class="w1" cx="418.0" cy="70" r="15"/>
+  <text class="th" x="418.0" y="75" text-anchor="middle">M</text>
+  <circle class="w1" cx="418.0" cy="112" r="15"/>
+  <text class="th" x="418.0" y="117" text-anchor="middle">M</text>
+  <text class="th" x="360" y="190" text-anchor="middle">2 of 4 left: no quorum</text>
+  <text class="t2" x="360" y="210" text-anchor="middle">deploys and rescheduling stop</text>
+  <text class="th" x="492" y="20">5 managers, 3 zones</text>
+  <rect class="axis dash" x="488.0" y="32" width="69.3" height="130" rx="6"/>
+  <text class="t2" x="522.7" y="154" text-anchor="middle">a, down</text>
+  <circle class="axis dash" cx="522.7" cy="70" r="15"/>
+  <path class="s2" d="M516.7 64L528.7 76M528.7 64L516.7 76"/>
+  <circle class="axis dash" cx="522.7" cy="112" r="15"/>
+  <path class="s2" d="M516.7 106L528.7 118M528.7 106L516.7 118"/>
+  <rect class="box" x="565.3" y="32" width="69.3" height="130" rx="6"/>
+  <text class="t2" x="600.0" y="154" text-anchor="middle">zone b</text>
+  <circle class="w1" cx="600.0" cy="70" r="15"/>
+  <text class="th" x="600.0" y="75" text-anchor="middle">M</text>
+  <circle class="w1" cx="600.0" cy="112" r="15"/>
+  <text class="th" x="600.0" y="117" text-anchor="middle">M</text>
+  <rect class="box" x="642.7" y="32" width="69.3" height="130" rx="6"/>
+  <text class="t2" x="677.4" y="154" text-anchor="middle">zone c</text>
+  <circle class="w1" cx="677.4" cy="70" r="15"/>
+  <text class="th" x="677.4" y="75" text-anchor="middle">M</text>
+  <text class="th" x="600" y="190" text-anchor="middle">3 of 5 left: quorum holds</text>
+  <text class="t2" x="600" y="210" text-anchor="middle">deploys and rescheduling continue</text>
+</svg>
+<figcaption>Losing zone a in three layouts. The fourth manager buys nothing: the quorum rises to 3, and in a 2 + 2 split losing either zone loses it.</figcaption>
+</figure>
 
 An even count adds failure points without adding tolerance: 4 managers need 3 for quorum, so they tolerate only 1 failure, the same as 3. Use 3 or 5 managers spread across failure domains; beyond that, Raft replication overhead grows with no practical gain. If quorum is lost, running tasks keep running, but no changes (deploys, rescheduling after failures) are possible until quorum is restored or the cluster is recovered with `docker swarm init --force-new-cluster` on a surviving manager.
 
@@ -283,20 +373,56 @@ The mesh adds a hop and replaces the client's source address with an internal on
 
 `docker service update` (or re-running `docker stack deploy` with a new image) replaces tasks in batches according to `update_config`:
 
-```mermaid
-stateDiagram-v2
-    [*] --> Updating: new image or config
-    Updating --> Batch: take next parallelism tasks
-    Batch --> Monitoring: new tasks started, healthy
-    Monitoring --> Updating: no failures within monitor window, wait delay
-    Monitoring --> RollingBack: failure ratio exceeded (failure_action rollback)
-    Updating --> Completed: all tasks replaced
-    RollingBack --> RolledBack: previous spec restored (rollback_config)
-    Completed --> [*]
-    RolledBack --> [*]
-```
+<figure class="fig">
+<svg viewBox="0 0 720 398" role="img" aria-label="Ready replicas over time during a rolling update of six replicas, computed for three configurations.">
+  <defs><marker id="pa3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="44" y="24">stop-first, with health check</text>
+  <text class="t2" x="706" y="24" text-anchor="end">lowest 4 ready, peak 6 running, done at 86 s</text>
+  <path class="axis" d="M44 112H706"/>
+  <text class="t2" x="36" y="116" text-anchor="end">0</text>
+  <path class="grid" d="M44 86H706"/>
+  <text class="t2" x="36" y="90" text-anchor="end">2</text>
+  <path class="grid" d="M44 60H706"/>
+  <text class="t2" x="36" y="64" text-anchor="end">4</text>
+  <path class="grid" d="M44 34H706"/>
+  <text class="t2" x="36" y="38" text-anchor="end">6</text>
+  <path class="s2" d="M44 34H44V60H56.8V60H184.8V34H248.8V60H261.6V60H389.6V34H453.6V60H466.4V60H594.4V34H706"/>
+  <text class="th" x="44" y="146">start-first, with health check</text>
+  <text class="t2" x="706" y="146" text-anchor="end">lowest 6 ready, peak 8 running, done at 80 s</text>
+  <path class="axis" d="M44 234H706"/>
+  <text class="t2" x="36" y="238" text-anchor="end">0</text>
+  <path class="grid" d="M44 208H706"/>
+  <text class="t2" x="36" y="212" text-anchor="end">2</text>
+  <path class="grid" d="M44 182H706"/>
+  <text class="t2" x="36" y="186" text-anchor="end">4</text>
+  <path class="grid" d="M44 156H706"/>
+  <text class="t2" x="36" y="160" text-anchor="end">6</text>
+  <path class="s1" d="M44 156H44V156H172V156H184.8V156H236V156H364V156H376.8V156H428V156H556V156H568.8V156H706"/>
+  <text class="th" x="44" y="268">start-first, no health check</text>
+  <text class="t2" x="706" y="268" text-anchor="end">lowest 2 ready, peak 8 running, done at 20 s</text>
+  <path class="axis" d="M44 356H706"/>
+  <text class="t2" x="36" y="360" text-anchor="end">0</text>
+  <path class="grid" d="M44 330H706"/>
+  <text class="t2" x="36" y="334" text-anchor="end">2</text>
+  <path class="grid" d="M44 304H706"/>
+  <text class="t2" x="36" y="308" text-anchor="end">4</text>
+  <path class="grid" d="M44 278H706"/>
+  <text class="t2" x="36" y="282" text-anchor="end">6</text>
+  <path class="s2" d="M44 278H44V304H56.8V304H108V330H120.8V330H172V330H184.8V330H236V304H300V278H706"/>
+  <text class="t2" x="44.0" y="374" text-anchor="middle">0</text>
+  <text class="t2" x="172.0" y="374" text-anchor="middle">20</text>
+  <text class="t2" x="300.0" y="374" text-anchor="middle">40</text>
+  <text class="t2" x="428.0" y="374" text-anchor="middle">60</text>
+  <text class="t2" x="556.0" y="374" text-anchor="middle">80</text>
+  <text class="t2" x="684.0" y="374" text-anchor="middle">100</text>
+  <text class="t2" x="375" y="390" text-anchor="middle">seconds since docker stack deploy</text>
+</svg>
+<figcaption>Replicas able to serve during an update with <code>parallelism: 2</code>, <code>delay: 10s</code>, six replicas, a 20 s application startup and a 2 s stop. Computed from SwarmKit's update loop. Without a health check Swarm treats a started process as ready, so <code>start-first</code> removes the old replicas while the new ones are still booting.</figcaption>
+</figure>
 
-A task counts as failed if it exits or never becomes healthy. `max_failure_ratio` (default 0) sets how many failures are tolerated before `failure_action` triggers.
+Internally the updater runs `parallelism` workers. Each takes one task, replaces it, waits for the replacement to reach the running state (which, with a health check, means *healthy*), sleeps for `delay`, and takes the next. `monitor` does not slow this down: it is how long after starting a task's death still counts against the rollout.
+
+A task counts as failed if it never becomes healthy, or if it dies within the `monitor` window after it starts running (5 s by default, which is too short to catch a leak or a crash on the first real request). `max_failure_ratio` (default 0) sets how many failures are tolerated before `failure_action` triggers.
 
 ### A production stack
 
@@ -456,7 +582,7 @@ services:
 
   # Single-node Kafka in KRaft mode (Kafka 4.x has no ZooKeeper)
   kafka:
-    image: apache/kafka:4.1.0
+    image: apache/kafka:4.4.0
     deploy:
       placement: { constraints: [node.labels.kafka == true] }
     environment:
@@ -595,50 +721,11 @@ flowchart TD
 
 Managed container services are a frequently overlooked middle ground: they run images from a registry with scaling and rolling deploys, and no cluster to operate.
 
-## Production Checklist
+## See also
 
-| Area | Check |
-|------|-------|
-| Images | Built by CI, pinned by digest or immutable tag, scanned, non-root, minimal base |
-| Configuration | No secrets in images or environment variables; `*_FILE` secrets; per-environment override files |
-| Resources | Memory limit on every service; CPU limits or reservations where contention matters |
-| Health | Health check on every long-running service; `start_period` sized for real startup time |
-| Rollouts | `update_config` with `failure_action: rollback`; `start-first` where capacity allows |
-| Networking | Only edge services publish ports; data stores on internal networks; overlays encrypted |
-| State | Volumes pinned or on shared storage; backups tested; managed databases considered |
-| Logging | Rotation configured; logs to stdout/stderr; shipped off-host |
-| Cluster | 3 or 5 managers across failure domains; managers drained of workloads; underlay ports documented |
-
-## Current Tooling
-
-| Area | Tool | Role |
-|------|------|------|
-| Build | BuildKit / Buildx | Default builder: parallel stages, cache and secret mounts, multi-platform, attestations |
-| Build | Docker Build Cloud | Remote shared builders and cache for CI |
-| Supply chain | Docker Scout, Trivy, Grype | Vulnerability scanning and SBOM analysis |
-| Supply chain | Docker Hardened Images, Chainguard Images, distroless | Minimal, low-CVE base images |
-| Engine | containerd image store | Default for new installations since Engine 29; stores multi-platform images and attestations |
-| Dev loop | Compose Watch (`docker compose watch`) | Syncs source changes into running containers or rebuilds on change |
-| Testing | Testcontainers | Disposable real dependencies (databases, brokers) in integration tests |
-| Orchestration | Swarm, Kubernetes, managed container services | See [Choosing an Orchestration Level](#choosing-an-orchestration-level) |
-
-## See Also
-
-- [Design Patterns](docker-design-patterns.html) - Sidecar, ambassador, adapter, init, and image hardening
-- [Dockerfiles &amp; CI/CD](dockerfiles.html) - Multi-stage builds, BuildKit, and CI pipelines
-- [Networking](docker-networking.html) - Overlay networks, port publishing, and firewall integration
-- [Storage &amp; Security](storage-security.html) - Volumes, secrets, and container hardening
-- [Registries &amp; Supply Chain](registry.html) - Tagging, digests, and provenance
-- [Container Runtimes](../container-runtimes.html) - gVisor, Kata, Firecracker, and WebAssembly
-- [Docker Essentials](../docker-essentials.html) - Command reference
-- [Kubernetes](../kubernetes/) - Orchestration at scale
-- [AWS](../aws/) - ECS, EKS, and Fargate
-- [Distributed Systems](../../distributed-systems/) - Consensus, replication, and failure models
-
-## References
-
-- [Compose file reference](https://docs.docker.com/reference/compose-file/)
-- [Compose deploy specification](https://docs.docker.com/reference/compose-file/deploy/)
-- [Swarm mode overview](https://docs.docker.com/engine/swarm/)
-- [Raft consensus in Swarm mode](https://docs.docker.com/engine/swarm/raft/)
-- [Configure logging drivers](https://docs.docker.com/engine/logging/configure/)
+- [Design Patterns](docker-design-patterns.html): sidecar, ambassador, adapter, init, and hardened images
+- [Networking](docker-networking.html): overlay networks, port publishing and firewall integration
+- [Storage &amp; Security](storage-security.html): volumes, secrets and container hardening
+- [Kubernetes](../kubernetes/): when Swarm stops being enough
+- [Consensus and Coordination](../../distributed-systems/consensus-and-coordination.html): how Raft works underneath a manager quorum
+- [Compose deploy specification](https://docs.docker.com/reference/compose-file/deploy/) and [Raft in Swarm mode](https://docs.docker.com/engine/swarm/raft/) in the Docker documentation

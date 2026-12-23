@@ -1,28 +1,65 @@
 ---
 layout: docs
 title: "Docker: Networking"
-description: "How Docker wires containers together: network namespaces, bridge, host, overlay, macvlan and ipvlan drivers, embedded DNS, port publishing, firewall integration, IPv6, and troubleshooting."
+description: "How containers reach each other and the outside world: bridges, name lookup, published ports, firewalls and multi-host networks."
 permalink: /docs/technology/docker/docker-networking.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-[Docker](./) &raquo; Networking
-
-Docker networking is built from ordinary Linux kernel features: each container gets a **network namespace**, a **network driver** connects that namespace to the host and to other containers, an **embedded DNS server** provides name-based discovery, and **packet-filter rules** (iptables, or nftables since Engine 29) implement NAT, port publishing, and isolation. This page explains each piece, the drivers and when to choose them, how port publishing interacts with host firewalls, multi-host overlay networking, and how to debug connectivity. Basic command usage is in [Fundamentals](fundamentals.html); a cheat sheet is in [Docker Essentials](../docker-essentials.html#networking).
+Docker builds its networks from ordinary Linux parts: a namespace per container, virtual cables, a software switch, and packet-filter rules. Once you can trace a packet through them, the common puzzles have short answers: why a name does not resolve, why a port is open although `ufw` denies it, why large requests hang between nodes.
 
 ## Building Blocks
 
-| Primitive | Role in Docker networking |
-|-----------|---------------------------|
-| Network namespace | A private copy of the network stack (interfaces, routes, sockets, firewall state) per container |
-| veth pair | A virtual cable: one end is `eth0` inside the container, the other is attached to a bridge on the host |
-| Linux bridge | A software switch (`docker0`, or `br-<id>` per user-defined network) connecting containers on one host |
-| iptables / nftables | NAT (masquerading outbound, DNAT for published ports) and inter-network isolation |
-| Embedded DNS (`127.0.0.11`) | Resolves container, alias, and service names on user-defined networks |
-| VXLAN | Encapsulates layer-2 frames in UDP to stretch a network across hosts (overlay driver) |
-| `docker-proxy` | Userland proxy that handles published-port cases the kernel rules do not (e.g. loopback access, IPv6-to-IPv4) |
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 346" role="img" aria-label="Two containers, web and db, each in its own network namespace with an eth0 interface, are joined by veth pairs to a Linux bridge. The bridge connects through NAT and filter rules to the host network card, where a LAN client connects to port 8080. dockerd answers DNS queries sent to 127.0.0.11 and forwards the rest upstream.">
+<defs><marker id="nw-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="box" x="150" y="16" width="440" height="318" rx="8"/>
+  <text class="th" x="166" y="38">Docker host</text>
+  <rect class="w1" x="176" y="52" width="136" height="78" rx="5"/>
+  <text class="th" x="244" y="72" text-anchor="middle">netns: web</text>
+  <text class="tm" x="244" y="94" text-anchor="middle">eth0</text>
+  <text class="tm" x="244" y="114" text-anchor="middle">172.18.0.2</text>
+  <path class="s2" d="M244 130V166"/>
+  <rect class="w1" x="330" y="52" width="136" height="78" rx="5"/>
+  <text class="th" x="398" y="72" text-anchor="middle">netns: db</text>
+  <text class="tm" x="398" y="94" text-anchor="middle">eth0</text>
+  <text class="tm" x="398" y="114" text-anchor="middle">172.18.0.3</text>
+  <path class="s2" d="M398 130V166"/>
+  <text class="t2" x="321" y="153" text-anchor="middle">veth pairs</text>
+  <rect class="hot" x="176" y="168" width="290" height="40" rx="4"/>
+  <text x="321" y="193" text-anchor="middle">bridge br-app, 172.18.0.1</text>
+  <path class="edge" d="M321 208V232"/>
+  <rect class="w3" x="176" y="234" width="290" height="42" rx="4"/>
+  <text x="321" y="252" text-anchor="middle">NAT and filter rules</text>
+  <text class="t2" x="321" y="269" text-anchor="middle">DNAT in, MASQUERADE out</text>
+  <path class="edge" d="M321 276V292"/>
+  <rect class="box" x="176" y="294" width="290" height="32" rx="4"/>
+  <text x="321" y="315" text-anchor="middle">host NIC 192.0.2.10</text>
+  <rect class="w4" x="484" y="168" width="92" height="76" rx="5"/>
+  <text class="th" x="530" y="190" text-anchor="middle">dockerd</text>
+  <text class="t2" x="530" y="210" text-anchor="middle">DNS for</text>
+  <text class="tm" x="530" y="229" text-anchor="middle">127.0.0.11</text>
+  <path class="edge" d="M576 206H606"/>
+  <rect class="box" x="608" y="176" width="104" height="60" rx="5"/>
+  <text x="660" y="202" text-anchor="middle">upstream</text>
+  <text x="660" y="220" text-anchor="middle">resolver</text>
+  <rect class="box" x="8" y="272" width="122" height="68" rx="5"/>
+  <text x="69" y="293" text-anchor="middle">LAN client</text>
+  <text class="tm" x="69" y="312" text-anchor="middle">192.0.2.50</text>
+  <text class="t2" x="69" y="330" text-anchor="middle">to port 8080</text>
+  <path class="edge" d="M130 310H172" marker-end="url(#nw-a)"/>
+</svg>
+<figcaption>What <code>docker network create</code> and <code>docker run</code> build on the host. web to db stays on the bridge and never meets NAT. Only traffic entering or leaving the host passes the rules, which is why containers on one network need no published ports.</figcaption>
+</figure>
+
+| Primitive | Role |
+|-----------|------|
+| Network namespace | A private network stack per container: interfaces, routes, sockets, firewall state |
+| veth pair | A virtual cable. One end is `eth0` in the container, the other plugs into the bridge |
+| Linux bridge | A software switch: `docker0`, or `br-<id>` for each network you create |
+| iptables or nftables | Translates addresses for published ports and outbound traffic, and isolates networks |
+| Embedded DNS, `127.0.0.11` | Resolves container and service names on networks you create |
+| `docker-proxy` | A small process per published port. It serves connections the kernel rules do not cover, such as `localhost` on the host |
+| VXLAN | Carries a network between hosts inside UDP packets (overlay driver) |
 
 ## Network Drivers
 
@@ -33,7 +70,7 @@ Docker networking is built from ordinary Linux kernel features: each container g
 | **overlay** | Per network; VXLAN tunnel | Yes | VXLAN encapsulation (+ IPsec if encrypted) | Swarm services across nodes |
 | **macvlan** | Own MAC and IP on the physical LAN | Same L2 segment | Minimal (no bridge/NAT) | Containers that must look like physical hosts |
 | **ipvlan** | Own IP, shares the parent's MAC (L2) or routes (L3) | Same L2 / routed | Minimal | Like macvlan where the network allows only one MAC per port |
-| **none** | Loopback only | No | N/A | Jobs that need no network at all |
+| **none** | Loopback only | No | None | Jobs that need no network at all |
 
 Third-party network plugins exist but are rare outside Kubernetes, whose CNI plugins (Calico, Cilium, and others) replace Docker's drivers entirely.
 
@@ -41,26 +78,7 @@ Third-party network plugins exist but are rare outside Kubernetes, whose CNI plu
 
 The bridge driver is the default for single-host Docker. Each bridge network is a Linux bridge on the host; every container attached to it gets a veth pair whose host end is plugged into that bridge. Outbound traffic is masqueraded to the host's address; inbound traffic reaches a container only through a published port.
 
-```mermaid
-flowchart TB
-    subgraph Host["Docker host"]
-        subgraph NS1["netns: web"]
-            E1["eth0<br/>172.18.0.2"]
-        end
-        subgraph NS2["netns: db"]
-            E2["eth0<br/>172.18.0.3"]
-        end
-        BR["br-app (Linux bridge)<br/>gateway 172.18.0.1"]
-        FW["iptables / nftables<br/>MASQUERADE out, DNAT in"]
-        NIC["eth0 (host)<br/>203.0.113.10"]
-        E1 ---|veth| BR
-        E2 ---|veth| BR
-        BR --- FW --- NIC
-    end
-    NIC <--> Net((Network))
-```
-
-Containers on the same bridge talk directly through it, without NAT and without published ports. Containers on *different* bridge networks cannot reach each other unless one is connected to both networks.
+Containers on the same bridge talk directly, without NAT and without published ports. Containers on *different* bridge networks cannot reach each other unless one is attached to both, or the target publishes a port on a host address.
 
 ### Default bridge vs. user-defined bridge
 
@@ -70,21 +88,20 @@ Docker creates a network named `bridge` (the `docker0` interface) at startup and
 |----------|------------------|---------------------|
 | Name resolution | None (legacy `--link` only) | Embedded DNS resolves container names and aliases |
 | Isolation | Every container on the host that did not choose a network shares it | Only containers attached to that network |
-| Connect/disconnect a running container | No | Yes (`docker network connect` / `disconnect`) |
 | Subnet, gateway, MTU, options | Daemon-wide (`daemon.json`) | Per network |
 
 Use a user-defined network for anything beyond a throwaway `docker run`. Compose creates one per project automatically.
 
 ```bash
 docker network create app-net
-docker run -d --name db  --network app-net postgres:18
+docker run -d --name db  --network app-net -e POSTGRES_PASSWORD=dev postgres:19
 docker run -d --name web --network app-net nginx
 docker exec web getent hosts db     # resolves via the embedded DNS
 ```
 
 ### Choosing subnets
 
-Docker allocates bridge subnets from its default address pools (by default ranges inside `172.17.0.0/16`-`172.31.0.0/16` and `192.168.0.0/16`). These collide with corporate or VPN ranges surprisingly often. Either pin a subnet per network or change the pools daemon-wide:
+Docker allocates bridge subnets from its default address pools (fifteen `/16` networks from `172.17.0.0` to `172.31.0.0`, then sixteen `/20` networks in `192.168.0.0/16`). Two problems follow. The ranges often overlap a company or VPN network, and a host runs out after 31 networks. Either pin a subnet per network or change the pools daemon-wide:
 
 ```bash
 docker network create --subnet 10.42.0.0/24 --gateway 10.42.0.1 app-net
@@ -99,7 +116,7 @@ docker run -d --name api --network app-net --ip 10.42.0.10 my-api   # static add
 }
 ```
 
-(`/etc/docker/daemon.json`; applies to networks created after a daemon restart.)
+This goes in `/etc/docker/daemon.json`, allows 256 networks of 254 addresses, and applies to networks created after the daemon restarts.
 
 ## Host Networking
 
@@ -168,19 +185,7 @@ docker run -d \
 
 A container on a bridge network is not reachable from outside the host until a port is **published**. Publishing installs a DNAT rule that rewrites traffic arriving at a host port to the container's address and port, plus rules allowing that forwarded traffic through.
 
-```mermaid
-sequenceDiagram
-    participant C as External client
-    participant H as Host 203.0.113.10
-    participant K as Kernel NAT / filter
-    participant W as web 172.18.0.2:80
-    C->>H: TCP to :8080
-    H->>K: PREROUTING (nat)
-    K->>K: DNAT to 172.18.0.2:80
-    K->>K: FORWARD (Docker chains, DOCKER-USER first)
-    K->>W: deliver via br-app
-    W-->>C: reply (reverse NAT)
-```
+{% include lab.html id="docker-packet-path" title="Can this connection reach the container?" caption="The starting case surprises people: ufw denies port 8080 and the connection still works. Try the same client with DOCKER-USER, then with a loopback-only port, then connect from another container. Rules shown are for a Linux host with default settings (iptables, NAT, userland proxy on); outcomes were checked on Engine 29.10." %}
 
 ```bash
 docker run -d -p 8080:80 nginx               # all host addresses, IPv4 and IPv6
@@ -197,6 +202,7 @@ Points that commonly cause trouble:
 - **Published means published everywhere.** `-p 8080:80` binds every host address. Use `-p 127.0.0.1:8080:80` for host-local services, or set a default per network (`-o com.docker.network.bridge.host_binding_ipv4=127.0.0.1`) or for the default bridge (`"ip": "127.0.0.1"` in `daemon.json`).
 - **Containers on the same network need no published ports** to talk to each other. Publish only what must be reachable from outside Docker.
 - **Published ports bypass the host's INPUT chain.** DNAT happens in `PREROUTING` and the traffic is *forwarded*, so `ufw` and many firewalld setups, which filter `INPUT`, do not protect published ports. See [Firewall integration](#firewall-integration).
+- **Loopback was not always safe.** Before Engine 28.0, a machine on the same LAN could reach ports published on `127.0.0.1`. Upgrade older hosts.
 
 ### Gateway modes
 
@@ -217,24 +223,27 @@ Docker manages its own packet-filter rules. Hand edits to Docker's chains or tab
 
 ### iptables backend and DOCKER-USER
 
-With the iptables backend (the default), Docker evaluates the **`DOCKER-USER`** chain before its own forwarding rules and never modifies it. Filtering for published ports belongs there:
+With the iptables backend (the default), Docker evaluates the **`DOCKER-USER`** chain before its own forwarding rules and leaves its contents alone. Filtering for published ports belongs there:
 
 ```bash
 # Allow only 10.0.0.0/24 to reach published container ports on eth0
-iptables -I DOCKER-USER -i eth0 ! -s 10.0.0.0/24 -j DROP
+iptables -I DOCKER-USER -i eth0 ! -s 10.0.0.0/24 -m conntrack --ctstate NEW -j DROP
 ```
 
-Rules in `DOCKER-USER` see packets *after* DNAT, so match on the container's address and port, or use `-m conntrack --ctorigdstport` to match the original host port. Engine 29 removed the `DOCKER-ISOLATION-STAGE-1/2` chains as part of restructuring these rules; scripts that referenced them need updating.
+> **Keep the `--ctstate NEW`.** Replies to connections your containers open also arrive on `eth0` from outside addresses. Without the match, the rule drops those too, and every container loses internet access.
+{: .warning }
+
+Rules in `DOCKER-USER` see packets *after* DNAT, so `--dport` is the container's port. To match the published host port, use `-m conntrack --ctorigdstport 8080 --ctdir ORIGINAL`. Rules added by hand do not survive a reboot; save them with your distribution's mechanism. Engine 29 removed the `DOCKER-ISOLATION-STAGE-1/2` chains as part of restructuring these rules; scripts that referenced them need updating.
 
 ### nftables backend
 
-Engine 29 added an **experimental nftables backend** (`"firewall-backend": "nftables"` in `daemon.json`). Docker then creates its own `ip docker-bridges` and `ip6 docker-bridges` tables. There is no `DOCKER-USER` equivalent: custom rules go in your own nftables table with base chains at a priority that runs before Docker's, and accept rules that must override Docker's drops mark packets with the firewall mark configured by `--bridge-accept-fwmark`. As of Engine 29 the nftables backend does not support Swarm mode (overlay networking still uses iptables), and IP forwarding must be enabled on the host manually.
+Engine 29 added an **experimental nftables backend** (`"firewall-backend": "nftables"` in `daemon.json`). Docker then creates its own `ip docker-bridges` and `ip6 docker-bridges` tables. There is no `DOCKER-USER` equivalent: custom rules go in your own nftables table with base chains at a priority that runs before Docker's, and accept rules that must override Docker's drops mark packets with the firewall mark configured by `--bridge-accept-fwmark`. Swarm support arrived in Engine 29.10 and is experimental too. IP forwarding must be enabled on the host manually.
 
 | | iptables backend | nftables backend |
 |---|---|---|
 | Status | Default | Experimental (Engine 29+) |
 | Custom filtering | `DOCKER-USER` chain | Your own table/base chains; `--bridge-accept-fwmark` for accepts |
-| Swarm / overlay | Supported | Not supported |
+| Swarm / overlay | Supported | Experimental, since Engine 29.10 |
 | IP forwarding | Enabled by the daemon | Enable yourself (`net.ipv4.ip_forward=1`) |
 
 ## IPv6
@@ -256,16 +265,34 @@ With `routed` mode, the upstream router must route the prefix to the Docker host
 
 A Linux bridge exists on one host. The **overlay** driver connects containers on different Swarm nodes into one layer-2 network by tunneling their frames over the underlay network in VXLAN (UDP port 4789). Swarm's managers distribute the network state (which container address lives on which node) to participating nodes over a gossip protocol.
 
-```mermaid
-flowchart LR
-    subgraph N1["Node A (10.0.0.11)"]
-        C1["api.1<br/>10.10.0.5"] --> BR1["overlay bridge<br/>+ VTEP"]
-    end
-    subgraph N2["Node B (10.0.0.12)"]
-        BR2["overlay bridge<br/>+ VTEP"] --> C2["db.1<br/>10.10.0.8"]
-    end
-    BR1 -->|"VXLAN in UDP 4789<br/>outer: 10.0.0.11 to 10.0.0.12<br/>inner: 10.10.0.5 to 10.10.0.8<br/>(IPsec ESP if encrypted)"| BR2
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 760 174" role="img" aria-label="A VXLAN frame: outer Ethernet header 14 bytes, outer IP header 20, UDP header 8, VXLAN header 8, then the inner Ethernet header of 14 bytes and the container packet of up to 1450 bytes. The overlay adds 50 bytes.">
+  <text class="t2" x="40" y="22">Headers on the wire, widths to scale</text>
+  <rect class="w3" x="40" y="34" width="112" height="48" rx="2"/>
+  <text class="t2" x="96" y="56" text-anchor="middle">Ethernet</text>
+  <text class="t2" x="96" y="74" text-anchor="middle">14 B</text>
+  <rect class="w3" x="152" y="34" width="160" height="48" rx="2"/>
+  <text class="t2" x="232" y="56" text-anchor="middle">outer IP</text>
+  <text class="t2" x="232" y="74" text-anchor="middle">20 B</text>
+  <rect class="w3" x="312" y="34" width="64" height="48" rx="2"/>
+  <text class="t2" x="344" y="56" text-anchor="middle">UDP</text>
+  <text class="t2" x="344" y="74" text-anchor="middle">8 B</text>
+  <rect class="w2" x="376" y="34" width="64" height="48" rx="2"/>
+  <text class="t2" x="408" y="56" text-anchor="middle">VXLAN</text>
+  <text class="t2" x="408" y="74" text-anchor="middle">8 B</text>
+  <rect class="w1" x="440" y="34" width="112" height="48" rx="2"/>
+  <text class="t2" x="496" y="56" text-anchor="middle">Ethernet</text>
+  <text class="t2" x="496" y="74" text-anchor="middle">14 B</text>
+  <rect class="w1" x="552" y="34" width="170" height="48" rx="2"/>
+  <text class="t2" x="637" y="56" text-anchor="middle">container IP packet</text>
+  <text class="t2" x="637" y="74" text-anchor="middle">up to 1450 B</text>
+  <path class="edge" d="M40 94V102H438V94"/>
+  <text x="240" y="120" text-anchor="middle">added by the overlay: 50 bytes</text>
+  <path class="edge" d="M152 136V144H722V136"/>
+  <text x="437" y="162" text-anchor="middle">must fit the underlay MTU of 1500: 20 + 8 + 8 + 14 + 1450</text>
+</svg>
+<figcaption>Why an overlay network defaults to an MTU of 1450. The containers' own frame (blue) travels as the payload of a UDP datagram between nodes. The packet body is not to scale.</figcaption>
+</figure>
 
 ```bash
 # Swarm must be initialized first
@@ -283,7 +310,7 @@ docker service create --name api --network prod-net --replicas 3 my-api:1.0
 
 - `--attachable` lets standalone `docker run` containers join the overlay, not only Swarm services; useful for debugging.
 - `--opt encrypted` enables IPsec (ESP) for the VXLAN data plane between nodes. Swarm's control plane is always TLS-encrypted; the data plane is not unless requested. Encryption has a CPU and MTU cost, and is not supported for Windows containers.
-- VXLAN adds 50 bytes of headers. If the underlay MTU is below 1500 (some clouds, VPNs), set `--opt com.docker.network.driver.mtu=...` on the overlay or large packets will be dropped silently.
+- **MTU.** The overlay default of 1450 assumes an underlay of 1500. On a smaller one (some clouds, VPNs), set `--opt com.docker.network.driver.mtu=` to the underlay MTU minus 50, or lower still with encryption. The symptom of getting it wrong is distinctive: small requests and `ping` work, large responses hang.
 
 ### Required underlay ports
 
@@ -345,7 +372,9 @@ services:
     image: my-api
     networks: [frontend, backend]
   db:
-    image: postgres:18
+    image: postgres:19
+    environment:
+      POSTGRES_PASSWORD: dev
     networks:
       backend:
         aliases: [primary-db]
@@ -390,7 +419,7 @@ An internal network in practice:
 ```bash
 docker network create --internal backend
 docker network create frontend
-docker run -d --name db  --network backend postgres:18
+docker run -d --name db  --network backend -e POSTGRES_PASSWORD=dev postgres:19
 docker run -d --name api --network frontend my-api
 docker network connect backend api      # api is the only path to db
 ```
@@ -427,20 +456,11 @@ docker run --rm --network container:my-app nicolaka/netshoot tcpdump -i eth0 -n 
 | Host cannot reach its macvlan container | macvlan parent/child isolation | Add a host macvlan sub-interface, or use ipvlan/bridge |
 | LAN host cannot reach an unpublished container port by routing | Engine 28+ direct-routing protection | Publish the port, or use `routed`/`trusted_host_interfaces` deliberately |
 
-## See Also
+## See also
 
-- [Fundamentals](fundamentals.html) - Images, containers, and bridge networking basics
-- [Storage &amp; Security](storage-security.html) - Volumes and container hardening
-- [Production Patterns](advanced.html) - Swarm, the routing mesh, and segmented production stacks
-- [Design Patterns](docker-design-patterns.html) - Ambassador and sidecar containers sharing a network namespace
-- [Docker Essentials](../docker-essentials.html) - Quick command reference
-- [Kubernetes](../kubernetes/) - The Kubernetes networking model and CNI
-- [Networking](../networking/) - TCP/IP, DNS, and firewall fundamentals
-
-## References
-
-- [Docker networking overview](https://docs.docker.com/engine/network/)
-- [Packet filtering and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
-- [Port publishing and mapping](https://docs.docker.com/engine/network/port-publishing/)
-- [Overlay network driver](https://docs.docker.com/engine/network/drivers/overlay/)
-- [Docker Engine release notes](https://docs.docker.com/engine/release-notes/)
+- [Fundamentals](fundamentals.html): namespaces, images and the container lifecycle
+- [Production Patterns](advanced.html): Swarm, the routing mesh, and segmented production stacks
+- [Design Patterns](docker-design-patterns.html): ambassador and sidecar containers that share a network namespace
+- [Networking](../networking/): TCP/IP, DNS and firewall fundamentals
+- [Kubernetes](../kubernetes/): its own networking model, built on CNI plugins
+- [Packet filtering and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/) and [port publishing](https://docs.docker.com/engine/network/port-publishing/) (Docker documentation)

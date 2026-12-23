@@ -1,45 +1,50 @@
 ---
 layout: docs
 title: "Terraform: Enterprise Patterns"
-description: "Running Terraform across teams: stack layout and blast radius, cross-stack data, multi-account and multi-region setups, CI/CD, policy as code, security scanning, testing, and reference architectures."
+description: "Running Terraform across many teams: dividing state, accounts and regions, plan and apply from CI, policy, testing, and scale."
 permalink: /docs/technology/terraform/patterns.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-Terraform that one engineer runs from a laptop needs almost no structure. Terraform that dozens of teams run against hundreds of accounts needs a lot. This page covers the patterns that have held up at that scale. It explains how to split configuration into stacks and share data between them, how to organize accounts and regions, how to run plans and applies safely from CI, how to enforce policy, and how to test modules. It ends with short reference architectures that combine these patterns. [State & Modules](state-modules.html) is assumed background.
+Terraform run by one engineer from a laptop needs almost no structure. Run by dozens of teams against hundreds of accounts, it needs a lot, and most of that structure answers one question: how much can a single apply break, and who had to agree to it? This page covers the patterns that have held up at that scale. It assumes [State & Modules](state-modules.html).
 
 ## Splitting configuration into stacks
 
 A **stack** (also called a root module or workspace) is one unit of `plan`/`apply` with its own state. How you draw stack boundaries is the most consequential design decision in a Terraform estate:
 
 - **Blast radius.** A single apply can only damage what is in that stack's state.
-- **Speed.** Plan time grows with the number of resources that have to be refreshed. A stack of a few hundred resources plans in seconds. A stack of several thousand can take tens of minutes and runs into API rate limits.
+- **Speed.** Plan time grows with the number of resources that have to be refreshed. Every resource costs at least one API read per plan, so a stack of several thousand is slow and runs into rate limits.
 - **Ownership.** One stack should have one owning team and one approval path.
 - **Rate of change.** Keep things that change daily, such as application services, apart from things that change yearly, such as the account baseline and core networking.
 
-A common arrangement is a set of **layers**, where each layer consumes outputs from the layers below it:
+A common arrangement is a set of **layers**, each consuming outputs from the layers below it.
 
-```mermaid
-flowchart BT
-    subgraph L0["Layer 0: bootstrap (rarely changed)"]
-        Org["Organization, accounts,<br/>state buckets, CI identities"]
-    end
-    subgraph L1["Layer 1: platform baseline"]
-        Net["Networking<br/>(VPCs, TGW, DNS zones)"]
-        Sec["Security baseline<br/>(logging, guardrails, KMS)"]
-    end
-    subgraph L2["Layer 2: shared services"]
-        EKS["Kubernetes clusters"]
-        Data["Shared databases, queues"]
-    end
-    subgraph L3["Layer 3: applications (changed daily)"]
-        A1["team-a service"]
-        A2["team-b service"]
-    end
-    L0 --> L1 --> L2 --> L3
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 760 336" role="img" aria-label="Four layers of stacks. Applications change daily and are owned by product teams; shared services, platform baseline and bootstrap change less and less often and affect more and more when they break">
+  <defs><marker id="pat-a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L8 4L0 8z"/></marker></defs>
+  <text class="th" x="10" y="22">Layer, one box per state</text>
+  <text class="th" x="452" y="22">Changes</text>
+  <text class="th" x="560" y="22">A bad apply can break</text>
+  <text class="t2" x="10" y="56">3. Applications</text>
+  <rect class="w1" x="10" y="64" width="96" height="34" rx="6"/><text class="tm" x="58" y="86" text-anchor="middle">checkout</text>
+  <rect class="w1" x="116" y="64" width="96" height="34" rx="6"/><text class="tm" x="164" y="86" text-anchor="middle">search</text>
+  <rect class="w1" x="222" y="64" width="96" height="34" rx="6"/><text class="tm" x="270" y="86" text-anchor="middle">billing</text>
+  <rect class="w1" x="328" y="64" width="96" height="34" rx="6"/><text class="tm" x="376" y="86" text-anchor="middle">reports</text>
+  <text x="452" y="86">daily</text><text x="560" y="86">one service</text>
+  <text class="t2" x="10" y="130">2. Shared services</text>
+  <rect class="w2" x="10" y="138" width="202" height="34" rx="6"/><text class="tm" x="111" y="160" text-anchor="middle">eks-prod</text>
+  <rect class="w2" x="222" y="138" width="202" height="34" rx="6"/><text class="tm" x="323" y="160" text-anchor="middle">data-prod</text>
+  <text x="452" y="160">weekly</text><text x="560" y="160">every service using it</text>
+  <text class="t2" x="10" y="204">1. Platform baseline</text>
+  <rect class="w4" x="10" y="212" width="202" height="34" rx="6"/><text class="tm" x="111" y="234" text-anchor="middle">network</text>
+  <rect class="w4" x="222" y="212" width="202" height="34" rx="6"/><text class="tm" x="323" y="234" text-anchor="middle">security-baseline</text>
+  <text x="452" y="234">monthly</text><text x="560" y="234">an environment</text>
+  <text class="t2" x="10" y="278">0. Bootstrap</text>
+  <rect class="w8" x="10" y="286" width="414" height="34" rx="6"/><text class="tm" x="217" y="308" text-anchor="middle">accounts, state buckets, CI identities</text>
+  <text x="452" y="308">yearly</text><text x="560" y="308">everything, CI included</text>
+  <path class="edge" d="M436 320V68" marker-end="url(#pat-a)"/>
+</svg>
+<figcaption>Values flow upward only, from the lower layers to the ones that use them. The closer to the bottom, the fewer people should be able to apply and the more reviewers a change should need. Frequencies are typical, not rules.</figcaption>
+</figure>
 
 ### Directories, workspaces, or an orchestrator
 
@@ -47,21 +52,12 @@ flowchart BT
 |----------|------------------------|----------|---------------|
 | Directory per environment (`envs/prod/`, `envs/dev/`) calling shared modules | Separate root modules with their own backend config and `.tfvars` | Most teams; explicit and easy to review | Boilerplate that is copied between directories |
 | CLI workspaces (`terraform workspace select prod`) | Same code, one state per workspace | Short-lived, near-identical copies (feature environments) | Environments that must differ in structure; easy to apply to the wrong workspace |
-| Terragrunt | A thin wrapper that generates backend and provider config and runs many stacks in dependency order | Large multi-account estates that want DRY configuration | An extra tool and file format to learn |
+| Terragrunt (1.0 in March 2026) | A wrapper that generates backend and provider config and runs many stacks in dependency order; works with either tool | Large multi-account estates that want DRY configuration | An extra tool and file format to learn |
 | HCP Terraform Stacks | `.tfcomponent.hcl` and `.tfdeploy.hcl` files describe components and their deployments (GA, HCP Terraform only) | Organizations already on HCP Terraform | Not available in the open-source CLI or OpenTofu |
 
 ### Sharing data between stacks
 
-Higher layers need IDs from lower ones, such as a VPC ID or subnet IDs. The options, from loosest to tightest coupling:
-
-| Mechanism | Coupling | Notes |
-|-----------|----------|-------|
-| Plain data sources (`data "aws_vpc"` filtered by tag) | Lowest | The consumer needs no access to the producer's state, only a naming or tagging convention |
-| A parameter store (SSM Parameter Store, Consul, a key-value store) written by the producer | Low | Explicit published contract; readable by non-Terraform tools too |
-| `tfe_outputs` data source (HCP Terraform) | Medium | Reads only outputs, not full state |
-| `terraform_remote_state` | Highest | Needs read access to the producer's **entire** state, including any secrets in it |
-
-Prefer the first two for anything that crosses a team boundary.
+Higher layers need IDs from lower ones, such as a VPC ID or subnet IDs. Prefer either looking the object up by tag with a data source, or having the producer publish values to a parameter store. `terraform_remote_state` is simpler, but it requires read access to the producer's whole state, secrets included, so keep it inside a team. [State & Modules](state-modules.html#outputs-and-sharing-data-between-configurations) compares the options.
 
 ## Multi-account and multi-region
 
@@ -111,29 +107,40 @@ Before provider 6.0 (and still, when every region needs a different account or r
 
 ## CI/CD workflow
 
-Production applies should happen only from a pipeline, never from a laptop. The standard flow, sometimes called *GitOps for infrastructure*, runs `plan` on the pull request and `apply` of that same saved plan after approval:
+Production applies should happen only from a pipeline, never from a laptop. The usual flow plans on the pull request and, after approval, applies that same saved plan. The important boundary is between credentials: code nobody has reviewed yet must never run with permission to write.
 
-```mermaid
-flowchart LR
-    PR["Pull request"] --> Static["fmt -check<br/>validate, TFLint"]
-    Static --> Scan["Checkov / Trivy<br/>static scan"]
-    Scan --> Plan["plan -out=tfplan<br/>(OIDC credentials)"]
-    Plan --> Policy["Policy check on<br/>plan JSON (OPA / Sentinel)"]
-    Policy --> Comment["Plan + Infracost diff<br/>posted to PR"]
-    Comment --> Review{"Approval"}
-    Review -- changes requested --> PR
-    Review -- approved --> Apply["apply tfplan"]
-    Apply --> State[("Remote state")]
-    Nightly["Scheduled job"] --> Drift["plan -detailed-exitcode<br/>(exit 2 = drift)"]
-    Drift --> Alert["Open issue / alert"]
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 780 356" role="img" aria-label="Three lanes: on a pull request, static checks, plan with a read-only role, and policy; after approval, apply of the saved plan with a write role; nightly, a plan that raises an alert on drift">
+  <defs><marker id="pat-b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="box" x="6" y="8" width="768" height="122" rx="6"/>
+  <text class="th" x="20" y="32">Pull request</text><text class="t2" x="112" y="32">read-only role</text>
+  <rect class="w1" x="20" y="48" width="150" height="66" rx="6"/><text class="th" x="32" y="70">Static checks</text><text class="t2" x="32" y="89">fmt, validate, TFLint,</text><text class="t2" x="32" y="105">Checkov or Trivy</text>
+  <rect class="w1" x="206" y="48" width="160" height="66" rx="6"/><text class="th" x="218" y="70">Plan</text><text class="tm" x="218" y="94">plan -out=tfplan</text>
+  <rect class="w1" x="402" y="48" width="160" height="66" rx="6"/><text class="th" x="414" y="70">Policy</text><text class="t2" x="414" y="89">OPA, Sentinel or</text><text class="t2" x="414" y="105">Terraform Policy</text>
+  <rect class="w1" x="598" y="48" width="162" height="66" rx="6"/><text class="th" x="610" y="70">Comment on the PR</text><text class="t2" x="610" y="89">plan text and</text><text class="t2" x="610" y="105">cost difference</text>
+  <path class="edge" d="M170 81H202" marker-end="url(#pat-b)"/><path class="edge" d="M366 81H398" marker-end="url(#pat-b)"/><path class="edge" d="M562 81H594" marker-end="url(#pat-b)"/>
+  <rect class="box" x="6" y="148" width="768" height="102" rx="6"/>
+  <text class="th" x="20" y="172">After approval</text><text class="t2" x="128" y="172">write role, behind an environment gate</text>
+  <rect class="hot" x="598" y="184" width="162" height="52" rx="6"/><text class="th" x="610" y="206">A person approves</text><text class="t2" x="610" y="225">the plan, not just code</text>
+  <rect class="w2" x="402" y="184" width="160" height="52" rx="6"/><text class="th" x="414" y="206">Apply</text><text class="tm" x="414" y="225">apply tfplan</text>
+  <rect class="w2" x="206" y="184" width="160" height="52" rx="6"/><text class="th" x="218" y="206">State updated</text><text class="t2" x="218" y="225">lock released</text>
+  <path class="edge" d="M679 114V180" marker-end="url(#pat-b)"/><path class="edge" d="M598 210H566" marker-end="url(#pat-b)"/><path class="edge" d="M402 210H370" marker-end="url(#pat-b)"/>
+  <rect class="box" x="6" y="268" width="768" height="82" rx="6"/>
+  <text class="th" x="20" y="292">Nightly</text><text class="t2" x="78" y="292">read-only role</text>
+  <rect class="w3" x="206" y="282" width="230" height="54" rx="6"/><text class="th" x="218" y="304">Plan the main branch</text><text class="tm" x="218" y="324">plan -detailed-exitcode</text>
+  <rect class="w3" x="500" y="282" width="260" height="54" rx="6"/><text class="th" x="512" y="304">Exit code 2: something drifted</text><text class="t2" x="512" y="324">open an issue for the owning team</text>
+  <path class="edge" d="M436 309H496" marker-end="url(#pat-b)"/>
+</svg>
+<figcaption>If state changes between plan and apply, Terraform rejects the saved plan and the pipeline has to plan again. That is what makes approving a plan meaningful.</figcaption>
+</figure>
 
 Practices that make this safe:
 
+- **Treat `plan` as code execution.** Planning runs provider binaries and `external` data sources from the branch, so a pull request can do whatever the plan role can. Do not plan untrusted forks automatically, and remember that a role able to read state can read the secrets in it.
 - **Short-lived credentials.** The runner authenticates with OIDC federation (for example GitHub Actions to an AWS IAM role, or HCP Terraform dynamic credentials). Give the plan job a read-only role and the apply job a write role gated by environment protection rules.
-- **Apply exactly what was reviewed.** Store the binary `tfplan` as a pipeline artifact and apply that file. If state changed in between, Terraform rejects the stale plan and the pipeline must re-plan.
+- **Apply exactly what was reviewed.** Store the binary `tfplan` as a pipeline artifact and apply that file. Restrict who can download it, since a plan file can contain secrets in plaintext.
 - **One run per stack at a time.** State locking prevents corruption, but the pipeline should also queue runs per stack, so that two merged PRs don't race each other.
-- **Drift detection.** A nightly `terraform plan -detailed-exitcode` returns exit code 0 for no changes, 1 for an error, and 2 when changes are present. Exit code 2 on an unchanged `main` branch means drift.
+- **Drift detection.** `terraform plan -detailed-exitcode` returns 0 for no changes, 1 for an error, and 2 when changes are present. On a `main` branch that is fully applied, 2 means drift.
 - **`-input=false` and `-lock-timeout=5m`** in every automated command.
 
 Tools that implement this loop include Atlantis (self-hosted, driven by PR comments), HCP Terraform and Terraform Enterprise, commercial platforms (Spacelift, env0, Scalr), and plain GitHub Actions or GitLab CI jobs. For generic pipeline design see [CI/CD Platforms and Pipelines](../ci-cd/platforms-and-pipelines.html).
@@ -144,11 +151,24 @@ Static scanners check the source. Policy engines check the **plan**, which has r
 
 | Engine | Where it runs | Language |
 |--------|---------------|----------|
+| Terraform Policy | HCP Terraform, and the CLI's `-policies` flag (generally available since Terraform 1.17, October 2026) | HCL |
 | Sentinel | HCP Terraform / Terraform Enterprise policy sets | Sentinel |
 | OPA | HCP Terraform policy sets, Spacelift, env0, or any CI via `conftest` | Rego |
 | Checkov / Trivy custom policies | CI, on source or plan JSON | Python/YAML, Rego |
 
-A Rego policy for `conftest` that rejects deleting any RDS instance and requires a `CostCenter` tag on every new resource:
+**Terraform Policy** is HashiCorp's newest option. It can check providers and modules during `init`, before they are downloaded, and values after apply, whereas Sentinel and OPA see only the plan. Sentinel and OPA remain supported. A rule reads like the configuration it checks:
+
+```hcl
+# policies/encrypted_ebs.policy.hcl
+resource_policy "aws_ebs_volume" "encrypted" {
+  enforce {
+    condition     = attrs.encrypted == true
+    error_message = "EBS volume is not encrypted"
+  }
+}
+```
+
+**OPA** works with any CI system and with OpenTofu. This Rego policy for `conftest` rejects deleting any RDS instance and requires a `CostCenter` tag on every new resource:
 
 ```rego
 package terraform.plan
@@ -165,8 +185,8 @@ deny contains msg if {
 deny contains msg if {
   rc := input.resource_changes[_]
   "create" in rc.change.actions
-  "tags" in object.keys(rc.change.after) # the resource type supports tags
-  not rc.change.after.tags.CostCenter
+  "tags_all" in object.keys(rc.change.after) # taggable; includes provider default_tags
+  not rc.change.after.tags_all.CostCenter
   msg := sprintf("%s is missing the CostCenter tag", [rc.address])
 }
 ```
@@ -174,7 +194,7 @@ deny contains msg if {
 ```bash
 terraform plan -out=tfplan
 terraform show -json tfplan > plan.json
-conftest test plan.json --policy policy/
+conftest test plan.json --policy policy/ --namespace terraform.plan   # the default namespace is main
 ```
 
 Guardrails that exist outside Terraform, such as AWS Service Control Policies, Azure Policy, and GCP organization policies, remain the final line of defense. Policy checks in CI can be bypassed by anyone who can run Terraform some other way.
@@ -189,15 +209,15 @@ Guardrails that exist outside Terraform, such as AWS Service Control Policies, A
 | TFLint | Provider-aware lint rules: invalid instance types, deprecated syntax, naming | `tflint --recursive` |
 | Checkov | Hundreds of misconfiguration and compliance rules (CIS, PCI, HIPAA mappings) | `checkov -d .` |
 | Trivy | Misconfiguration scanning; the successor to tfsec, which Aqua Security has moved into Trivy | `trivy config .` |
-| Infracost | Monthly cost of the change, as a PR comment | `infracost diff --path .` |
+| Infracost | Monthly cost estimate; its CI integrations comment the difference on the PR | `infracost scan .` |
 
 ### Secrets and state
 
-State contains every attribute of every managed resource. That includes generated passwords, private keys created with the `tls` provider, and database connection strings. Controls, in order of importance:
+Anyone who can read state can read every secret in it. In order of importance:
 
-1. **Keep secrets out of state.** Terraform 1.10 introduced *ephemeral* values and 1.11 introduced *write-only* arguments. Together they let a secret flow from a generator or vault into a resource without being persisted anywhere (example in [Advanced Topics](advanced.html#ephemeral-values-and-write-only-arguments)). Where the platform can own the secret entirely, as with RDS `manage_master_user_password = true`, let it.
-2. **Encrypt and restrict the backend.** Use S3 with SSE-KMS and a bucket policy that allows only the CI roles, or the equivalent on other clouds. Enable versioning on the bucket so a corrupted state can be rolled back. OpenTofu can also encrypt state client-side (since 1.7) with a key from AWS KMS, GCP KMS, OpenBao, or a passphrase.
-3. **Limit who can read state.** Read access to state is effectively read access to every secret in it. This is why `terraform_remote_state` across team boundaries is discouraged.
+1. **Keep secrets out of state** with [ephemeral values and write-only arguments](advanced.html#ephemeral-values-and-write-only-arguments), or let the platform own the secret entirely, as with RDS `manage_master_user_password = true`.
+2. **Limit who can read state.** Allow only the CI roles in the bucket policy, and avoid `terraform_remote_state` across teams.
+3. **Encrypt and version the backend.** Use SSE-KMS and object versioning on S3, or the equivalent elsewhere. OpenTofu can also [encrypt state on the client](state-modules.html#encrypting-state-with-opentofu).
 
 ## Testing infrastructure code
 
@@ -208,36 +228,7 @@ State contains every attribute of every managed resource. That includes generate
 | Integration | Real resources are created and behave correctly | `terraform test` with `command = apply`, or Terratest (Go) | Minutes, costs money |
 | End-to-end | The whole stack works (HTTP responds, failover happens) | Terratest, custom smoke tests | Slowest; nightly or pre-release |
 
-The native framework (`terraform test`, GA in 1.6; mock providers in 1.7) reads `*.tftest.hcl` files from `tests/`. Each `run` block plans or applies the module and checks assertions. Resources created by `apply` runs are destroyed at the end of the test.
-
-```hcl
-# tests/bucket.tftest.hcl
-mock_provider "aws" {}
-
-variables {
-  name        = "logs"
-  environment = "dev"
-}
-
-run "name_includes_environment" {
-  command = plan
-
-  assert {
-    condition     = startswith(aws_s3_bucket.this.bucket, "logs-dev-")
-    error_message = "Bucket name must be prefixed with <name>-<environment>-."
-  }
-}
-
-run "rejects_unknown_environment" {
-  command = plan
-
-  variables {
-    environment = "qa"
-  }
-
-  expect_failures = [var.environment]
-}
-```
+The native framework reads `*.tftest.hcl` files from `tests/`; [State & Modules](state-modules.html#testing-modules) has a worked example. Plan-only tests catch the bugs modules actually have: wrong conditionals, unstable `for_each` keys, and validation that lets bad input through.
 
 ```bash
 terraform test                  # run all suites
@@ -266,10 +257,10 @@ Run static checks and plan-only tests on every PR. Integration tests belong in a
 
 | Symptom | Likely cause | Remedy |
 |---------|--------------|--------|
-| `plan` takes many minutes | Too many resources in one state; refresh calls every API | Split the stack; in an emergency, `-refresh=false` for a plan you know is drift-free |
+| `plan` takes many minutes | Too many resources in one state; refresh calls every API | Split the stack. `-minimal-refresh` (Terraform 1.17) refreshes only what would change; `-refresh=false` skips refresh entirely |
 | `ThrottlingException` / `Rate exceeded` | Parallel refresh against rate-limited APIs | Lower `-parallelism`; raise the provider's `max_retries`; split stacks |
 | Slow `init` in CI | Providers re-downloaded on every run | Set `TF_PLUGIN_CACHE_DIR` and cache it, or use a provider network mirror |
-| Long chains of sequential creates | A deep dependency graph (A → B → C → ...) | Remove unnecessary `depends_on`; put independent resources in separate modules |
+| Long chains of sequential creates | A deep dependency graph (A → B → C → ...) | Remove unnecessary `depends_on`, especially on whole modules |
 
 `-target` narrows a plan to certain addresses and their dependencies. It is meant for recovering from mistakes, not for routine use. Every targeted apply leaves the rest of the configuration unapplied, and Terraform prints a warning to that effect. If you find yourself targeting regularly, the stack is too big.
 
@@ -384,18 +375,14 @@ Each increase should wait for error-rate and latency dashboards to stay healthy.
 
 ## Pitfalls at scale
 
-- **One state for everything.** Every plan is slow, every apply is risky, and the whole organization queues on a single lock. Split early along ownership and rate-of-change lines.
-- **Reading full state across team boundaries.** `terraform_remote_state` gives the consumer every secret in the producer's state. Publish outputs through a parameter store instead.
 - **Floating versions.** Module sources without a `ref` and providers without `~>` turn an unrelated `init -upgrade` into a surprise upgrade.
-- **Routine `-target` applies.** They hide configuration that has never been applied, and state drifts from code.
-- **Auto-apply without a reviewed plan.** Merging a PR is not the same as approving what the plan does. Surface the plan and require approval for production.
-- **Policy only in CI.** Anyone with cloud credentials can bypass it. Back it with SCPs or organization policies.
+- **Auto-apply without a reviewed plan.** Merging a pull request approves the code. It does not approve what the plan will do. Show the plan and require approval for production.
+- **Policy only in CI.** Anyone with cloud credentials can go around it. Back it with SCPs or organization policies.
+- **A platform module for everything.** When one module wraps the network, cluster and services, no team can upgrade one part without the others.
 
-## See Also
+## See also
 
-- [Core Concepts](core-concepts.html): workflow, providers, meta-arguments
 - [State & Modules](state-modules.html): backends, locking, workspaces, module design
-- [Advanced Topics](advanced.html): refactoring blocks, ephemeral values, troubleshooting
-- [CI/CD](../ci-cd/): pipeline design in general
-- [Cloud and Container Security](../cybersecurity/cloud-and-container-security.html): cloud security controls that complement IaC policy
-- [AWS Cloud Services](../aws/): account structure and reference architectures
+- [CI/CD Security, GitOps & Operations](../ci-cd/security-and-operations.html): protecting the pipeline that holds these credentials
+- [Cloud and Container Security](../cybersecurity/cloud-and-container-security.html): cloud controls that complement policy as code
+- [AWS Architecture](../aws/architecture.html): account structure and complete designs

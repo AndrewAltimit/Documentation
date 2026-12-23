@@ -1,440 +1,447 @@
 ---
 layout: docs
 title: "Optimization: Network & I/O Optimization"
-description: "Latency, bandwidth, and concurrency; TCP, QUIC, and HTTP/1.1-3; batching, compression, connection pooling; storage queue depth, the page cache, io_uring, and zero-copy."
+description: "Speed up systems that spend their time waiting: remove round trips, keep requests in flight, leave headroom, and stop copying data."
 permalink: /docs/optimization/network-io-optimization.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-# Network & I/O Optimization
+Many slow systems have idle processors. Their time goes into waiting: for a packet to cross the world, for a disk to answer, or for a place in a queue. Three numbers govern all of it, whether the channel is a TCP connection, an SSD or a pool of database connections: **latency**, **bandwidth**, and how many operations are **in flight**. This page builds on them, then works through batching, compression, pooling, storage and copies.
 
-[Performance Optimization](./) &raquo; Network &amp; I/O Optimization
-
-Many slow systems are not short of CPU; they spend their time **waiting**: for a packet to cross the network, for a storage device to complete a read, for the kernel to copy a buffer, or for a connection handshake. This page covers optimizing those wait states. It starts with the quantities that govern every I/O channel (latency, bandwidth, and concurrency), then covers protocol choice, batching and pipelining, compression, connection pooling, storage access patterns, the page cache, and zero-copy data paths.
-
-The recurring rules:
-
-| Rule | Why |
-|------|-----|
-| Remove round trips before tuning anything else | Latency has a physical floor; bandwidth can be bought |
-| Keep many operations in flight | By Little's Law, concurrency is how throughput rises at fixed latency |
-| Batch small operations | Per-operation overhead dominates small transfers |
-| Avoid copying bytes you only forward | Each copy costs memory bandwidth, cache, and CPU |
-| Treat storage like a network | Device latency, queue depth, and caching obey the same arithmetic |
+In order of usual effect: remove round trips, keep more requests in flight, stay out of the steep part of the queueing curve, batch small operations, and stop copying what you only forward.
 
 ## Latency, Bandwidth, and Concurrency
 
-Every I/O channel, whether a TCP connection, an NVMe SSD, or a PCIe link, has two independent characteristics:
-
-- **Latency**: the time for one operation to complete, such as a round trip (RTT) or the time to first byte of a read. It is set by distance, queuing, and per-operation overhead.
-- **Bandwidth** (throughput): the rate at which data flows once it is flowing, in bytes per second.
-
-A trans-Pacific 10 Gbit/s link has high bandwidth and a round-trip time of well over 100 ms; a datacenter link might have a 50-200 µs RTT. Light in fiber travels about 200 km per millisecond, so no protocol or hardware change reduces a New York-London round trip much below about 55 ms. Latency is attacked with **fewer round trips and more concurrency**; bandwidth with **larger transfers, compression, and parallel streams**.
-
-### Reference Latencies
-
-Approximate figures, useful for back-of-envelope estimates; measure your own environment.
-
-| Operation | Approximate time |
-|-----------|------------------|
-| Main-memory access | ~100 ns |
-| Syscall (simple, no I/O) | ~0.1-1 µs |
-| NVMe SSD random 4 KB read | ~50-100 µs |
-| Round trip within a datacenter | ~50-500 µs |
-| HDD seek + rotational latency | ~5-10 ms |
-| Round trip within a continent | ~20-60 ms |
-| Round trip across an ocean | ~70-200 ms |
-| Round trip over a mobile network | ~30-100+ ms, highly variable |
+Bandwidth can be bought. Latency has a floor: light in fiber covers about 200 km per millisecond, so a New York to London round trip cannot beat 56 ms at any price. [Typical figures](./) for the other operations are on the overview page, and [the components of network delay](../technology/networking/performance-and-security.html#where-latency-comes-from) in the networking section.
 
 ### Bandwidth-Delay Product
 
-The amount of data that must be in flight to keep a link full is the **bandwidth-delay product** (BDP):
-
-$$\text{BDP} = \text{bandwidth} \times \text{RTT}$$
-
-For a 1 Gbit/s link with a 100 ms round trip:
-
-$$\text{BDP} = 125 \times 10^{6} \ \text{B/s} \times 0.1 \ \text{s} = 12.5 \ \text{MB}$$
-
-A TCP sender can have at most one window of unacknowledged data outstanding, so the achievable throughput is bounded by:
+A sender may have only a limited amount of unacknowledged data outstanding, its window. It can send one window per round trip:
 
 $$\text{throughput} \le \frac{\text{window}}{\text{RTT}}$$
 
-A 64 KB window on that 100 ms path caps throughput at about 5 Mbit/s regardless of link capacity. Window scaling (RFC 7323) allows windows up to 1 GB, and Linux autotunes socket buffers, but the maximums in `net.ipv4.tcp_rmem` / `tcp_wmem` (and application-set `SO_RCVBUF`, which disables autotuning) must still be large enough for long, fat paths.
+To fill a link, the window must be at least the **bandwidth-delay product**. For 1 Gb/s and 100 ms that is $125\ \text{MB/s} \times 0.1\ \text{s} = 12.5\ \text{MB}$.
+
+<figure class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-label="Maximum throughput of one TCP connection against round-trip time for three window sizes">
+  <path class="grid" d="M74 270L560 270"/>
+  <text class="t2" x="66" y="274" text-anchor="end">1 Mb/s</text>
+  <path class="grid" d="M74 215.1L560 215.1"/>
+  <text class="t2" x="66" y="219.1" text-anchor="end">10 Mb/s</text>
+  <path class="grid" d="M74 160.3L560 160.3"/>
+  <text class="t2" x="66" y="164.3" text-anchor="end">100 Mb/s</text>
+  <path class="grid" d="M74 105.4L560 105.4"/>
+  <text class="t2" x="66" y="109.4" text-anchor="end">1 Gb/s</text>
+  <path class="grid" d="M74 50.5L560 50.5"/>
+  <text class="t2" x="66" y="54.5" text-anchor="end">10 Gb/s</text>
+  <path class="axis" d="M74 270L74 275"/>
+  <text class="t2" x="74" y="290" text-anchor="middle">0.1 ms</text>
+  <path class="axis" d="M213.8 270L213.8 275"/>
+  <text class="t2" x="213.8" y="290" text-anchor="middle">1 ms</text>
+  <path class="axis" d="M353.5 270L353.5 275"/>
+  <text class="t2" x="353.5" y="290" text-anchor="middle">10 ms</text>
+  <path class="axis" d="M493.3 270L493.3 275"/>
+  <text class="t2" x="493.3" y="290" text-anchor="middle">100 ms</text>
+  <path class="axis" d="M74 34V270H560"/>
+  <text class="t2" x="317" y="310" text-anchor="middle">round-trip time (log scale)</text>
+  <text class="t2" x="28" y="22">throughput limit (log scale)</text>
+  <path class="s1" d="M74 65.9L560 256.7"/>
+  <text class="th" x="568" y="260.7">64 KB window</text>
+  <path class="s2" d="M74 50.5L203.1 50.5L560 190.6"/>
+  <text class="th" x="568" y="194.6">1 MB</text>
+  <path class="s3" d="M74 50.5L353.5 50.5L560 131.6"/>
+  <text class="th" x="568" y="135.6">12.5 MB</text>
+  <circle class="f3" cx="493.3" cy="105.4" r="4.5"/>
+  <text class="t2" x="501.3" y="98.4">1 Gb/s at 100 ms</text>
+  <circle class="f1" cx="493.3" cy="230.5" r="4.5"/>
+  <text class="t2" x="485.3" y="248.5" text-anchor="end">5.2 Mb/s</text>
+</svg>
+<figcaption>Window divided by round-trip time, on a 10 Gb/s link. With a 64 KB window the link speed stops mattering beyond a twentieth of a millisecond. The same server software that saturates a link inside the building delivers 5 Mb/s across an ocean.</figcaption>
+</figure>
+
+Linux grows its socket buffers automatically up to the limits in `net.ipv4.tcp_rmem` and `tcp_wmem`. Raise those for long, fast paths. Setting `SO_RCVBUF` in the application switches the automatic tuning off, which is a common way to make a fast server slow.
 
 ### Little's Law
 
-Throughput, latency, and concurrency are related by Little's Law, which holds for any stable queueing system:
+For any stable system, with $L$ the average number of requests inside, $\lambda$ the throughput and $W$ the average time each spends there:
 
-$$L = \lambda W \qquad \Longleftrightarrow \qquad \lambda = \frac{L}{W}$$
+$$L = \lambda W$$
 
-$L$ is the mean number of requests in flight, $\lambda$ the throughput, and $W$ the mean latency. A 10 ms request handled one at a time yields 100 requests/s; with 50 in flight it yields 5,000 requests/s at the same latency. Connection pools, pipelining, HTTP/2 multiplexing, asynchronous I/O, and deep storage queues are all ways of raising $L$.
+It needs no assumption about distributions and answers most capacity questions. A client that sends 10 ms requests one at a time gets 100 per second; to get 5,000 per second at that latency it must keep 50 in flight. Read the other way: a service handling 2,000 requests per second at 40 ms has 80 requests inside at any moment, and needs that many threads, connections or slots.
+
+### Utilization and Queueing
+
+Little's law says how many requests are inside. It does not say why latency explodes before a system is full. That is the effect of randomness. Requests arrive in clumps and vary in size, so some find the server busy and wait. With random (Poisson) arrivals, exponentially distributed service times of mean $\tau$ and one server at utilization $\rho$, the mean response time is
+
+$$T = \frac{\tau}{1 - \rho}$$
+
+At 50% it is twice the service time, at 80% five times, at 90% ten times. With $c$ servers sharing **one** queue the mean is
+
+$$T = \tau + \frac{C(c, \rho)\,\tau}{c\,(1 - \rho)}$$
+
+where $C$ is the Erlang C probability that all servers are busy on arrival. Since $C \le 1$, the waiting part shrinks at least as fast as $1/c$.
+
+{% include lab.html id="queueing" title="The price of utilization" caption="Move utilization from 80% to 95% and watch the right-hand chart as well as the mean. Then change the number of servers at a fixed load: a shared queue becomes nearly free, and a queue for each server does not improve at all, because a request can be stuck behind a slow one while another server is idle." %}
+
+What follows for design:
+
+- **Plan for 60 to 80% utilization** on anything latency-sensitive. The last 20% of capacity is not usable, and the closer you are to the edge, the more a small rise in load costs.
+- **Share queues.** One pool of 16 workers beats 16 workers with their own queues. If a load balancer cannot hold a central queue, sending each request to the less loaded of two random servers recovers most of the benefit.
+- **Reduce variance.** A few slow requests delay everyone behind them. Give large jobs a separate pool.
+- **Bound every queue** and reject what does not fit. An unbounded queue turns overload into a latency of minutes, by which time the clients have gone and the work is wasted.
+
+[Queueing models](../technology/networking/performance-and-security.html#queueing-models) derives the formulas and covers bursty arrivals.
 
 ### Tail Latency
 
-Averages hide the requests users notice. In a fan-out system, one slow dependency makes the whole response slow: if a request touches 100 backends and each has a 1% chance of being slow, then
+If a response needs 100 backends and each is slow 1% of the time,
 
-$$P(\text{at least one slow}) = 1 - 0.99^{100} \approx 0.63$$
+$$P(\text{at least one slow}) = 1 - 0.99^{100} \approx 0.63 ,$$
 
-so most requests experience some backend's p99. Defenses include bounded queues (shed load rather than queue unboundedly), deadlines propagated through the call graph, **hedged requests** (send a duplicate to another replica after the p95 latency elapses and take whichever answers first), and avoiding head-of-line blocking at every layer.
+so most responses see somebody's p99. Fan-out makes the tail the typical case. Remedies: ask fewer backends, pass deadlines down the call graph, and send a **hedged request** to a second replica when the first has not answered within its p95 time. That adds about 5% load and removes most of the tail, if the slowness is specific to a server and not to the request. More in [Resilience Patterns](../distributed-systems/resilience-patterns.html).
 
 ## Protocol Choice
 
-The transport and application protocols determine how many round trips precede useful data, how loss affects unrelated requests, and the per-message overhead.
+### Handshake cost
 
-### TCP vs. UDP vs. QUIC
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 266" role="img" aria-label="Time before the first response byte for five connection setups on a 100 millisecond path">
+  <text x="216" y="36" text-anchor="end">TCP + TLS 1.2, new</text>
+  <rect class="w4" x="226" y="16" width="110.4" height="30"/>
+  <text class="t2" x="281.2" y="36" text-anchor="middle">TCP</text>
+  <rect class="w2" x="336.4" y="16" width="110.4" height="30"/>
+  <text class="t2" x="391.6" y="36" text-anchor="middle">TLS</text>
+  <rect class="w2" x="446.8" y="16" width="110.4" height="30"/>
+  <text class="t2" x="502" y="36" text-anchor="middle">TLS</text>
+  <rect class="w1" x="557.2" y="16" width="110.4" height="30"/>
+  <text class="t2" x="612.4" y="36" text-anchor="middle">request</text>
+  <text x="216" y="76" text-anchor="end">TCP + TLS 1.3, new</text>
+  <rect class="w4" x="226" y="56" width="110.4" height="30"/>
+  <text class="t2" x="281.2" y="76" text-anchor="middle">TCP</text>
+  <rect class="w2" x="336.4" y="56" width="110.4" height="30"/>
+  <text class="t2" x="391.6" y="76" text-anchor="middle">TLS</text>
+  <rect class="w1" x="446.8" y="56" width="110.4" height="30"/>
+  <text class="t2" x="502" y="76" text-anchor="middle">request</text>
+  <text x="216" y="116" text-anchor="end">QUIC, new</text>
+  <rect class="w2" x="226" y="96" width="110.4" height="30"/>
+  <text class="t2" x="281.2" y="116" text-anchor="middle">QUIC + TLS</text>
+  <rect class="w1" x="336.4" y="96" width="110.4" height="30"/>
+  <text class="t2" x="391.6" y="116" text-anchor="middle">request</text>
+  <text x="216" y="156" text-anchor="end">QUIC, resumed with 0-RTT</text>
+  <rect class="w1" x="226" y="136" width="110.4" height="30"/>
+  <text class="t2" x="281.2" y="156" text-anchor="middle">request</text>
+  <text x="216" y="196" text-anchor="end">Any, connection reused</text>
+  <rect class="w1" x="226" y="176" width="110.4" height="30"/>
+  <text class="t2" x="281.2" y="196" text-anchor="middle">request</text>
+  <path class="axis" d="M226 216L226 221"/>
+  <text class="t2" x="226" y="236" text-anchor="middle">0 ms</text>
+  <path class="axis" d="M336.4 216L336.4 221"/>
+  <text class="t2" x="336.4" y="236" text-anchor="middle">100 ms</text>
+  <path class="axis" d="M446.8 216L446.8 221"/>
+  <text class="t2" x="446.8" y="236" text-anchor="middle">200 ms</text>
+  <path class="axis" d="M557.2 216L557.2 221"/>
+  <text class="t2" x="557.2" y="236" text-anchor="middle">300 ms</text>
+  <path class="axis" d="M667.6 216L667.6 221"/>
+  <text class="t2" x="667.6" y="236" text-anchor="middle">400 ms</text>
+  <path class="axis" d="M226 216L667.6 216"/>
+  <text class="t2" x="446.8" y="258" text-anchor="middle">time until the response starts to arrive, 100 ms round trip</text>
+</svg>
+<figcaption>Every block is one round trip. Protocol upgrades remove one or two; keeping the connection open removes all of them and needs no upgrade.</figcaption>
+</figure>
 
-| Property | TCP | UDP | QUIC (RFC 9000) |
-|----------|-----|-----|-----------------|
-| Delivery | Reliable, ordered byte stream | Best-effort datagrams | Reliable, ordered *per stream*; optional unreliable datagrams (RFC 9221) |
-| Setup | 1 RTT handshake (+ TLS) | None | 1 RTT including TLS 1.3; 0-RTT on resumption |
-| Encryption | Separate (TLS) | None (DTLS optional) | Always (TLS 1.3 integrated) |
-| Head-of-line blocking | Yes, across the whole connection | No | Only within the affected stream |
-| Congestion control | Kernel (CUBIC default on Linux, BBR available) | Application's responsibility | Userspace library (CUBIC, BBR, others) |
-| Connection identity | IP/port 4-tuple | None | Connection ID; survives address changes |
-| Implementation | Kernel, with hardware offloads | Kernel | Usually a userspace library over UDP |
+A response that needs a new connection pays for setup, and then for slow start: a fresh TCP connection may send only about 10 packets (14 KB) in its first round trip. Data sent as 0-RTT can be replayed by an attacker, so accept it only for requests that are safe to repeat.
 
-TCP's reliability means a single lost segment holds back every byte behind it until it is retransmitted. UDP avoids this but leaves reliability, ordering, and congestion control to the application. QUIC provides them in userspace on top of UDP, with independent streams. The trade-off is CPU cost: QUIC stacks cannot use the kernel's mature TCP offloads as fully, and historically cost more CPU per byte than TCP+TLS, although UDP GSO/GRO and improved stacks have narrowed the gap.
+### Which protocol
 
-### Handshake Cost
+| Workload | Use | Why |
+|----------|-------------|---|
+| Web and mobile clients | HTTP/2, and HTTP/3 where the network is lossy or changes | One connection for many requests. HTTP/3 stalls only the affected stream when a packet is lost, and survives a switch from Wi-Fi to cellular |
+| Calls between services | Long-lived pooled HTTP/2 (gRPC) | Setup disappears; loss is rare inside a datacenter |
+| Bulk transfer | TCP, sized for the bandwidth-delay product | Mature kernel and NIC offloads, least CPU per byte |
+| Live media, game state | UDP-based: WebRTC, QUIC datagrams, custom | Late data is worthless, so do not wait for retransmission |
 
-Setup is paid in round trips before the first byte of application data:
+QUIC runs in user space and usually costs more CPU per byte than TCP with TLS, although segmentation offload has narrowed the gap. How the protocols work is in [Transport & Protocols](../technology/networking/transport-and-protocols.html).
 
-| Stack | Round trips before request can be sent |
-|-------|----------------------------------------|
-| TCP + TLS 1.2 (full handshake) | 3 (1 TCP + 2 TLS) |
-| TCP + TLS 1.3 | 2 (1 TCP + 1 TLS) |
-| TCP + TLS 1.3 resumption with 0-RTT early data | 1 |
-| QUIC (first connection) | 1 |
-| QUIC resumption with 0-RTT | 0 |
-
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant S as Server
-    Note over C,S: TCP + TLS 1.3 (2 RTT to first request)
-    C->>S: SYN
-    S->>C: SYN-ACK
-    C->>S: ACK + ClientHello
-    S->>C: ServerHello, certificate, Finished
-    C->>S: Finished + HTTP request
-    S->>C: HTTP response
-    Note over C,S: QUIC (1 RTT to first request)
-    C->>S: Initial (ClientHello)
-    S->>C: Initial + Handshake (ServerHello, certificate, Finished)
-    C->>S: Handshake Finished + HTTP/3 request
-    S->>C: HTTP/3 response
-```
-
-On a 100 ms path, TLS 1.2 over TCP spends 300 ms before sending the request. Reusing connections amortizes this cost across many requests; that is why keep-alive and pooling usually matter more than any protocol tuning. Note that 0-RTT early data can be replayed by an attacker, so servers should accept it only for idempotent requests.
-
-### HTTP/1.1, HTTP/2, and HTTP/3
-
-| | HTTP/1.1 | HTTP/2 (RFC 9113) | HTTP/3 (RFC 9114) |
-|---|----------|-------------------|-------------------|
-| Transport | TCP | TCP | QUIC over UDP |
-| Concurrency per connection | One outstanding request (pipelining unusable in practice) | Many multiplexed streams | Many multiplexed streams |
-| Header compression | None | HPACK | QPACK |
-| Loss behavior | Affects one request | One lost segment stalls **all** streams | Stalls only the affected stream |
-| Typical client behavior | ~6 parallel connections per host | One connection per origin | One connection per origin; migrates across networks |
-
-- **HTTP/1.1** serializes requests on a connection, so browsers open several connections per host, each paying its own handshake and slow-start ramp.
-- **HTTP/2** multiplexes streams over one TCP connection, but TCP delivers bytes strictly in order, so a single loss stalls every stream. On lossy networks, one HTTP/2 connection can underperform six HTTP/1.1 connections. **Server push** has been removed from major browsers (Chrome disabled it in 2022); use `103 Early Hints` or preload links instead.
-- **HTTP/3** moves the same semantics onto QUIC, eliminating transport-level head-of-line blocking and enabling connection migration (Wi-Fi to cellular without reconnecting). All major browsers and CDNs support it; servers advertise it through the `Alt-Svc` header or DNS HTTPS records.
-
-### Choosing
-
-| Workload | Recommended |
-|----------|-------------|
-| Web and API traffic to browsers and mobile clients | HTTP/2 everywhere, plus HTTP/3 for lossy and mobile networks |
-| Internal service-to-service RPC | Pooled, long-lived HTTP/2 connections (e.g. gRPC) |
-| Bulk transfer within a datacenter | TCP with tuned buffers; parallel streams for long, fat paths |
-| Real-time media and game state | UDP with application-level reliability, WebRTC, or QUIC datagrams; conceal loss rather than wait for retransmission |
-| Browser-to-server low-latency messaging | WebSocket today; WebTransport (over HTTP/3) where supported |
-| Tiny request/response within a datacenter | Persistent connection; handshake cost dominates everything else |
-
-### Transport Tuning Knobs
+### Transport tuning knobs
 
 | Setting | Effect |
 |---------|--------|
-| `TCP_NODELAY` | Disables Nagle's algorithm, which delays small writes to coalesce them. Set it for request/response protocols; batch writes yourself instead. |
-| Congestion control (`net.ipv4.tcp_congestion_control`) | CUBIC is the Linux default. BBR models bandwidth and RTT instead of reacting to loss and performs much better on lossy long-haul paths; widely deployed by large content providers. Pair it with the `fq` qdisc. |
-| TCP Fast Open (RFC 7413) | Carries data in the SYN on repeat connections; limited by middlebox interference. TLS 1.3 0-RTT and QUIC achieve similar results more reliably. |
-| Socket buffer limits (`tcp_rmem`, `tcp_wmem`) | Must accommodate the BDP of the longest paths served |
-| Initial congestion window | Linux default is 10 segments (RFC 6928); determines how much a new connection can send in its first RTT |
-| NIC offloads (TSO/GSO, GRO, checksum), RSS, IRQ affinity | Reduce per-packet CPU cost; spread load across cores |
+| `TCP_NODELAY` | Turns off Nagle's algorithm, which holds back small writes while data is unacknowledged. Set it for request/response traffic, and assemble each message into one write yourself |
+| Congestion control | CUBIC is the Linux default. BBR models the path and does not treat every loss as congestion, which helps on long lossy routes |
+| Buffer limits (`tcp_rmem`, `tcp_wmem`) | Must cover the bandwidth-delay product of the longest path you serve |
+| NIC offloads (TSO, GRO), receive-side scaling | Less CPU per packet, spread across cores |
 
 ## Batching and Pipelining
 
-The cheapest round trip is one that is never made.
-
-- **Batching** merges many logical operations into one physical request: one multi-row `INSERT` instead of 1,000 single-row inserts. At 1 ms RTT, 1,000 sequential round trips take at least a second; one batch takes about a millisecond plus transfer time.
-- **Pipelining** sends further requests without waiting for earlier responses, so the RTT is paid once per window rather than once per request.
+**Batching** merges many operations into one. **Pipelining** sends the next request without waiting for the last answer. Both pay the round trip once and not once per item.
 
 ```python
 import redis
 
 r = redis.Redis()
 
-# Anti-pattern: one round trip per command (10,000 x RTT).
+# One round trip per command. At 1 ms each: 10 seconds.
 for i in range(10_000):
     r.set(f"key:{i}", i)
 
-# Pipelined: commands are buffered and sent together (a few RTTs total).
+# Commands are buffered and sent together: a few round trips in total.
 with r.pipeline(transaction=False) as pipe:
     for i in range(10_000):
         pipe.set(f"key:{i}", i)
     pipe.execute()
 ```
 
-The same pattern appears as `executemany` and `COPY` in databases, bulk APIs in object stores, request coalescing in GraphQL (DataLoader), and batch publish in message queues.
+The same idea appears as multi-row `INSERT` and `COPY` in databases, DataLoader in GraphQL, and group commit in write-ahead logs. How large should a batch be? The answer follows from two costs:
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant S as Server
-    Note over C,S: Sequential: N round trips
-    C->>S: GET a
-    S-->>C: a
-    C->>S: GET b
-    S-->>C: b
-    Note over C,S: Pipelined: about one round trip
-    C->>S: GET a
-    C->>S: GET b
-    C->>S: GET c
-    S-->>C: a
-    S-->>C: b
-    S-->>C: c
-```
+<figure class="fig">
+<svg viewBox="0 0 720 320" role="img" aria-label="Throughput and mean added delay against batch size">
+  <path class="grid" d="M64 260L540 260"/>
+  <text class="t2" x="56" y="264" text-anchor="end">0%</text>
+  <path class="grid" d="M64 206.2L540 206.2"/>
+  <text class="t2" x="56" y="210.2" text-anchor="end">25%</text>
+  <path class="grid" d="M64 152.4L540 152.4"/>
+  <text class="t2" x="56" y="156.4" text-anchor="end">50%</text>
+  <path class="grid" d="M64 98.6L540 98.6"/>
+  <text class="t2" x="56" y="102.6" text-anchor="end">75%</text>
+  <path class="grid" d="M64 44.8L540 44.8"/>
+  <text class="t2" x="56" y="48.8" text-anchor="end">100%</text>
+  <path class="axis" d="M64 260L64 265"/>
+  <text class="t2" x="64" y="280" text-anchor="middle">1</text>
+  <path class="axis" d="M222.7 260L222.7 265"/>
+  <text class="t2" x="222.7" y="280" text-anchor="middle">10</text>
+  <path class="axis" d="M381.3 260L381.3 265"/>
+  <text class="t2" x="381.3" y="280" text-anchor="middle">100</text>
+  <path class="axis" d="M540 260L540 265"/>
+  <text class="t2" x="540" y="280" text-anchor="middle">1,000</text>
+  <path class="axis" d="M64 34V260H540"/>
+  <text class="t2" x="302" y="300" text-anchor="middle">items per batch (log scale)</text>
+  <text class="t2" x="18" y="22">share of the time spent on useful work</text>
+  <path class="s1" d="M64 255.8L71.9 255.3L79.9 254.7L87.8 254.1L95.7 253.4L103.7 252.6L111.6 251.7L119.5 250.8L127.5 249.7L135.4 248.5L143.3 247.2L151.3 245.7L159.2 244.1L167.1 242.3L175.1 240.4L183 238.2L190.9 235.9L198.9 233.3L206.8 230.5L214.7 227.4L222.7 224.1L230.6 220.6L238.5 216.7L246.5 212.6L254.4 208.2L262.3 203.5L270.3 198.6L278.2 193.4L286.1 188L294.1 182.4L302 176.6L309.9 170.7L317.9 164.6L325.8 158.4L333.7 152.3L341.7 146.1L349.6 139.9L357.5 133.9L365.5 127.9L373.4 122.1L381.3 116.5L389.3 111.1L397.2 105.9L405.1 101L413.1 96.4L421 92L428.9 87.9L436.9 84.1L444.8 80.5L452.7 77.2L460.7 74.1L468.6 71.3L476.5 68.8L484.5 66.4L492.4 64.3L500.3 62.3L508.3 60.6L516.2 59L524.1 57.5L532.1 56.2L540 55"/>
+  <circle class="f2" cx="64" cy="255.8" r="4.5"/>
+  <circle class="f2" cx="333.6" cy="152.4" r="4.5"/>
+  <circle class="f2" cx="485" cy="66.3" r="4.5"/>
+  <text class="t2" x="74" y="247.7">1 item: 2%</text>
+  <text class="t2" x="323.6" y="146.4" text-anchor="end">50 items: 50%</text>
+  <text class="t2" x="475" y="58.3" text-anchor="end">450 items: 90%</text>
+</svg>
+<figcaption>A fixed cost of 100 µs per operation and 2 µs per item. Efficiency reaches half at the batch size where both are equal (50) and then flattens: going from 1 to 50 items multiplies throughput by 25, and going from 50 to 450 by less than 2, while the wait to fill the batch grows nine times.</figcaption>
+</figure>
 
-**Batching trades latency for throughput.** Waiting to fill a batch delays the first item in it. Production batchers flush on **whichever comes first: a maximum batch size or a maximum delay** (for example, 100 items or 5 ms), so a quiet period never strands a request. Kafka's `linger.ms` and `batch.size` producer settings implement exactly this rule.
+Waiting for a batch to fill delays its first item. Production systems flush at **a maximum size or a maximum delay, whichever comes first**, so a quiet period never strands a request. In Kafka's producer these are `batch.size` and `linger.ms`. A simpler rule needs no timer: send whatever has accumulated as soon as the previous batch returns. Batches are then small when idle and grow with load.
 
 ## Compression
 
-Compression trades CPU for bytes. It helps when the link is the bottleneck and the data is compressible; it hurts when the CPU is the bottleneck or the data is already compressed (images, video, encrypted data, most archives).
+Compression trades CPU for bytes. For a payload of $S$ bytes and a link of $B$ bytes per second it pays when
 
-| Codec | Ratio | Speed | Typical use |
-|-------|-------|-------|-------------|
-| gzip / DEFLATE | Moderate | Moderate | Universal HTTP compatibility |
-| Brotli | Best for text at high levels | Slow at high levels; fast decompression | Static web assets compressed once at build time |
-| Zstandard (RFC 8878) | Good, tunable (negative "fast" levels through 22) | Fast compression, very fast decompression; dictionaries | RPC, logs, storage, databases, HTTP (`Content-Encoding: zstd` supported in Chrome and Firefox since 2024) |
-| LZ4 | Lower | Several GB/s per core | Hot paths: in-memory, page-level, and block-storage compression |
-| Snappy | Lower | Very fast | Legacy big-data systems (being replaced by zstd and LZ4 in many) |
+$$
+\frac{S}{v_c} + \frac{S}{r B} + \frac{S}{v_d} < \frac{S}{B}
+$$
 
-**Decision rule.** Compress when
+with ratio $r$, and compression and decompression speeds $v_c$ and $v_d$. A worked case: a codec with $r = 3$, $v_c = 500$ MB/s and $v_d = 1{,}500$ MB/s spends 2.67 ms of CPU per megabyte. At 1 Gb/s, a megabyte takes 8 ms raw and $2.67 + 2.67 = 5.3$ ms compressed, so it wins. At 10 Gb/s it takes 0.8 ms raw, and compression makes it almost four times slower. The break-even here is 2 Gb/s. (Streaming the stages in parallel moves the limit to the slowest stage.)
 
-$$t_{\text{compress}} + t_{\text{transfer, compressed}} + t_{\text{decompress}} < t_{\text{transfer, uncompressed}}$$
+| Codec | Character | Typical use |
+|-------|-------|-------------|
+| LZ4 | Fastest, modest ratio | Memory pages, block storage, fast networks |
+| Zstandard | Wide range of levels, very fast decompression, dictionaries | Logs, databases, RPC, HTTP |
+| Brotli | Best on text at high levels, slow to compress | Static web files, compressed once at build time |
+| gzip | Universal | Clients that support nothing else |
 
-On a 25-100 Gbit/s datacenter link, a high-ratio codec can be slower than sending raw bytes; LZ4 or no compression wins. Over a slow WAN or mobile link, even expensive compression pays for itself.
+All major browsers accept `Content-Encoding: zstd` (Chrome 123 and Firefox 126 in 2024, Safari 26.3 in February 2026 on the then current Apple systems).
 
-Practical guidance:
-
-- **Precompress static assets** at maximum Brotli or zstd levels at build time and serve the stored file; never recompress per request.
-- **Use a fast level for dynamic responses** (gzip 4-6, Brotli 4-5, zstd 1-3) so CPU cost stays bounded under load.
-- **Skip incompressible payloads** and very small ones (below about 1 KB), where framing overhead exceeds savings.
-- **Use dictionaries for many small, similar messages** (JSON records, log lines, protobufs). A trained zstd dictionary lets a 200-byte message compress well on its own. For the web, **Compression Dictionary Transport** (RFC 9842, 2025) lets a previously downloaded resource serve as the dictionary for the next version, so an updated JavaScript bundle is sent as a small delta (`dcb` for Brotli, `dcz` for zstd).
-- **Beware compression side channels.** Compressing secrets together with attacker-controlled input over TLS enables CRIME/BREACH-style attacks.
+- **Precompress static files** at the highest level. Use a fast level for responses made on demand.
+- **Skip** images, video, encrypted data, and bodies below about 1 KB.
+- **Use a dictionary for many small similar messages.** A 200-byte JSON record has little internal repetition, but shares most of its text with its neighbors. On the web, Compression Dictionary Transport (RFC 9842) lets the old version of a file serve as the dictionary for the new one; Chromium browsers support it.
+- **Never compress secrets together with attacker-controlled text** over TLS. The size leaks the secret (CRIME, BREACH).
 
 ## Connection Pooling
 
-A new connection costs a TCP handshake, a TLS handshake, a slow-start ramp, and for databases authentication and session setup (a PostgreSQL connection is a forked backend process). A **connection pool** keeps established connections open and lends them to callers.
+A new connection costs a TCP handshake, a TLS handshake and slow start, plus authentication and, in PostgreSQL, a new server process. A pool keeps connections open and lends them out.
 
 ```python
 from sqlalchemy import create_engine, text
 
 engine = create_engine(
     "postgresql+psycopg://user:pass@host/db",
-    pool_size=10,         # persistent connections kept open
+    pool_size=10,         # connections kept open
     max_overflow=5,       # temporary extras during bursts
     pool_timeout=5,       # seconds a caller waits before failing
     pool_recycle=1800,    # replace connections older than 30 minutes
-    pool_pre_ping=True,   # validate a connection before lending it out
+    pool_pre_ping=True,   # test a connection before lending it
 )
 
-with engine.connect() as conn:                  # returned to the pool on exit
+with engine.connect() as conn:                  # returned on exit
     rows = conn.execute(text("SELECT 1")).all()
 ```
 
-**Sizing.** From Little's Law, the pool needs about $\lambda \times W_{\text{hold}}$ connections, where $W_{\text{hold}}$ is how long each operation holds a connection. For databases, more is not better: past a small multiple of the server's core count, extra connections add lock contention and memory without adding throughput. With many application instances, put a pooler such as PgBouncer (transaction mode) in front of PostgreSQL so thousands of client connections share a few dozen server connections. PgBouncer 1.21 and later support protocol-level prepared statements in transaction mode.
-
-For HTTP clients, create one client (and one pool) per process and reuse it; constructing a client per request discards the pool and pays a new TLS handshake every time.
+**Sizing.** Little's law gives the need: 400 queries per second that each hold a connection for 10 ms use 4 on average, and 10 leaves room for bursts. More is not better. A database runs about as many queries at once as it has cores and disks to serve them, and further connections only move the queue inside the server, where it holds locks and memory. Many application instances should share a pooler such as PgBouncer.
 
 | Hazard | Symptom | Defense |
 |--------|---------|---------|
-| Stale connections | Errors after idle periods; a load balancer or NAT dropped the connection silently | Pre-ping or validation, idle timeouts shorter than the middlebox's |
-| Pool exhaustion | Callers block until `pool_timeout`; latency cliff | Statement timeouts, always return connections (context managers), alert on wait time |
-| Connection age | Server-side limits, accumulated session state | `pool_recycle`, maximum-lifetime settings |
-| Uneven load after scaling | New backends receive no traffic on long-lived HTTP/2 connections | Maximum connection age, client-side load balancing |
+| Stale connection | Errors after quiet periods, because a NAT or load balancer dropped it | Test before use; idle timeout shorter than the middlebox's |
+| Exhaustion | Callers block and latency jumps | Statement timeouts, always return connections, alert on the wait time |
+| Uneven load | New backends get no traffic on long-lived HTTP/2 connections | Maximum connection age, client-side balancing |
+
+For HTTP, create one client per process. One client per request discards the pool every time.
 
 ## Storage I/O Patterns
 
-Storage follows the same latency, bandwidth, and concurrency rules as the network.
+Storage obeys the same arithmetic. Throughput is operations per second times their size, and Little's law connects operations per second to queue depth.
 
-### Sequential vs. Random
+<figure class="fig">
+<svg viewBox="0 0 720 320" role="img" aria-label="IOPS and latency against queue depth for a modelled SSD">
+  <path class="grid" d="M64 250L352 250"/>
+  <text class="t2" x="56" y="254" text-anchor="end">0</text>
+  <path class="grid" d="M64 197L352 197"/>
+  <text class="t2" x="56" y="201" text-anchor="end">200</text>
+  <path class="grid" d="M64 144L352 144"/>
+  <text class="t2" x="56" y="148" text-anchor="end">400</text>
+  <path class="grid" d="M64 91L352 91"/>
+  <text class="t2" x="56" y="95" text-anchor="end">600</text>
+  <path class="grid" d="M64 38L352 38"/>
+  <text class="t2" x="56" y="42" text-anchor="end">800</text>
+  <path class="axis" d="M64 250L64 255"/>
+  <text class="t2" x="64" y="270" text-anchor="middle">1</text>
+  <path class="axis" d="M136 250L136 255"/>
+  <text class="t2" x="136" y="270" text-anchor="middle">4</text>
+  <path class="axis" d="M208 250L208 255"/>
+  <text class="t2" x="208" y="270" text-anchor="middle">16</text>
+  <path class="axis" d="M280 250L280 255"/>
+  <text class="t2" x="280" y="270" text-anchor="middle">64</text>
+  <path class="axis" d="M352 250L352 255"/>
+  <text class="t2" x="352" y="270" text-anchor="middle">256</text>
+  <path class="axis" d="M64 38V250H352"/>
+  <text class="t2" x="208" y="290" text-anchor="middle">requests in flight (log scale)</text>
+  <text class="t2" x="18" y="26">thousand IOPS</text>
+  <path class="s1" d="M64 246.7L68.5 246.4L73 246.1L77.5 245.7L82 245.3L86.5 244.9L91 244.5L95.5 244L100 243.5L104.5 242.9L109 242.3L113.5 241.6L118 240.9L122.5 240.1L127 239.3L131.5 238.3L136 237.3L140.5 236.3L145 235.1L149.5 233.9L154 232.5L158.5 231.1L163 229.5L167.5 227.9L172 226.1L176.5 224.2L181 222.2L185.5 220L190 217.7L194.5 215.3L199 212.7L203.5 210L208 207.1L212.5 204L217 200.8L221.5 197.5L226 194L230.5 190.3L235 186.6L239.5 182.6L244 178.6L248.5 174.4L253 170.2L257.5 165.8L262 161.4L266.5 156.9L271 152.3L275.5 147.8L280 143.2L284.5 138.6L289 134L293.5 129.5L298 125L302.5 120.6L307 116.3L311.5 112L316 107.9L320.5 103.9L325 100.1L329.5 96.3L334 92.7L338.5 89.3L343 86L347.5 82.9L352 79.9"/>
+  <circle class="f1" cx="64" cy="246.7" r="3.6"/>
+  <circle class="f1" cx="100" cy="243.5" r="3.6"/>
+  <circle class="f1" cx="136" cy="237.3" r="3.6"/>
+  <circle class="f1" cx="172" cy="226.1" r="3.6"/>
+  <circle class="f1" cx="208" cy="207.1" r="3.6"/>
+  <circle class="f1" cx="244" cy="178.6" r="3.6"/>
+  <circle class="f1" cx="280" cy="143.2" r="3.6"/>
+  <circle class="f1" cx="316" cy="107.9" r="3.6"/>
+  <circle class="f1" cx="352" cy="79.9" r="3.6"/>
+  <path class="edge dash" d="M64 38L352 38"/>
+  <text class="t2" x="74" y="54">device limit: 64 units / 80 µs</text>
+  <path class="grid" d="M416 250L704 250"/>
+  <text class="t2" x="408" y="254" text-anchor="end">0</text>
+  <path class="grid" d="M416 197L704 197"/>
+  <text class="t2" x="408" y="201" text-anchor="end">100</text>
+  <path class="grid" d="M416 144L704 144"/>
+  <text class="t2" x="408" y="148" text-anchor="end">200</text>
+  <path class="grid" d="M416 91L704 91"/>
+  <text class="t2" x="408" y="95" text-anchor="end">300</text>
+  <path class="grid" d="M416 38L704 38"/>
+  <text class="t2" x="408" y="42" text-anchor="end">400</text>
+  <path class="axis" d="M416 250L416 255"/>
+  <text class="t2" x="416" y="270" text-anchor="middle">1</text>
+  <path class="axis" d="M488 250L488 255"/>
+  <text class="t2" x="488" y="270" text-anchor="middle">4</text>
+  <path class="axis" d="M560 250L560 255"/>
+  <text class="t2" x="560" y="270" text-anchor="middle">16</text>
+  <path class="axis" d="M632 250L632 255"/>
+  <text class="t2" x="632" y="270" text-anchor="middle">64</text>
+  <path class="axis" d="M704 250L704 255"/>
+  <text class="t2" x="704" y="270" text-anchor="middle">256</text>
+  <path class="axis" d="M416 38V250H704"/>
+  <text class="t2" x="560" y="290" text-anchor="middle">requests in flight (log scale)</text>
+  <text class="t2" x="370" y="26">mean latency, µs</text>
+  <path class="s2" d="M416 207.6L420.5 207.5L425 207.5L429.5 207.4L434 207.3L438.5 207.2L443 207.1L447.5 207L452 206.9L456.5 206.8L461 206.7L465.5 206.5L470 206.4L474.5 206.2L479 206L483.5 205.8L488 205.6L492.5 205.4L497 205.1L501.5 204.8L506 204.5L510.5 204.2L515 203.8L519.5 203.4L524 203L528.5 202.5L533 202L537.5 201.4L542 200.8L546.5 200.1L551 199.3L555.5 198.5L560 197.7L564.5 196.7L569 195.7L573.5 194.5L578 193.3L582.5 191.9L587 190.4L591.5 188.8L596 187.1L600.5 185.1L605 183.1L609.5 180.8L614 178.3L618.5 175.6L623 172.6L627.5 169.4L632 165.9L636.5 162L641 157.8L645.5 153.3L650 148.3L654.5 142.9L659 137L663.5 130.5L668 123.5L672.5 115.8L677 107.4L681.5 98.3L686 88.3L690.5 77.5L695 65.6L699.5 52.7L704 38.7"/>
+  <circle class="f2" cx="416" cy="207.6" r="3.6"/>
+  <circle class="f2" cx="452" cy="206.9" r="3.6"/>
+  <circle class="f2" cx="488" cy="205.6" r="3.6"/>
+  <circle class="f2" cx="524" cy="203" r="3.6"/>
+  <circle class="f2" cx="560" cy="197.7" r="3.6"/>
+  <circle class="f2" cx="596" cy="187.1" r="3.6"/>
+  <circle class="f2" cx="632" cy="165.9" r="3.6"/>
+  <circle class="f2" cx="668" cy="123.5" r="3.6"/>
+  <circle class="f2" cx="704" cy="38.7" r="3.6"/>
+</svg>
+<figcaption>A model of an SSD as 64 independent flash units, each taking 80 µs per read, with requests landing on random units. One request at a time gets 12,500 IOPS. Throughput climbs almost for free until several requests want the same unit; after that, extra depth buys mostly waiting. The knee is where to operate.</figcaption>
+</figure>
 
-- **Sequential** access streams contiguous blocks. HDDs avoid seeks, SSDs spread work across flash channels, and readahead can fetch ahead.
-- **Random** access pays the device's per-operation latency on each request, including a mechanical seek of several milliseconds on HDDs. On an HDD, sequential throughput can exceed random throughput by more than 100x; on NVMe SSDs the gap is much smaller at high queue depths but remains significant, especially for writes.
+A single thread that reads synchronously uses about 2% of this device. More threads, or asynchronous I/O, use the rest. On a real device, measure the curve with `fio` at several depths and stop just past the knee.
 
-This is why storage engines prefer large nodes (B-trees) and append-only writes (write-ahead logs, LSM-trees): converting random writes into sequential ones is often the largest storage optimization available.
-
-### IOPS, Throughput, and Queue Depth
-
-Devices are rated in **IOPS** (operations per second, the limit for small random I/O) and **throughput** (bytes per second, the limit for large sequential I/O):
-
-$$\text{throughput} = \text{IOPS} \times \text{I/O size}$$
-
-An NVMe SSD achieves its rated IOPS only with many requests outstanding. Little's Law again gives the arithmetic:
-
-| Access pattern | Outstanding I/Os | Per-I/O latency | Result |
-|----------------|------------------|-----------------|--------|
-| Synchronous 4 KB reads, one thread | 1 | ~80 µs | ~12,500 IOPS, ~50 MB/s |
-| Asynchronous 4 KB reads | 32 | ~80-100 µs | ~300,000-400,000 IOPS, ~1.2-1.6 GB/s |
-
-A fast device driven by a single synchronous thread leaves most of its capability idle. Measure with `fio` at several queue depths to find where latency begins to rise sharply.
-
-### Buffered, Direct, and Asynchronous I/O
+**Sequential or random?** On a hard disk every random access costs a seek of 5 to 10 ms, so streaming is over 100 times faster. On an SSD the gap for reads is small at high queue depth, but random *writes* still cost extra, because flash is erased in large blocks and live data must be moved out of the way. This is why storage engines turn random writes into sequential ones, with [write-ahead logs and LSM trees](../technology/database-design/storage-internals.html).
 
 | Mode | Behavior | Use when |
 |------|----------|----------|
-| Buffered (default) | Goes through the page cache; reads may hit RAM, writes are deferred | General-purpose file access, repeated reads |
-| Direct (`O_DIRECT`) | Bypasses the page cache; requires aligned buffers, offsets, and sizes | Databases and caches that manage their own buffer pool |
-| Memory-mapped (`mmap`) | File pages appear in the address space; faults load them | Read-mostly random access to large files |
-| Asynchronous (`io_uring`, Windows IOCP / IoRing) | Many operations submitted without blocking a thread each | High-IOPS storage and high-connection-count networking |
+| Buffered (default) | Through the page cache | Almost always |
+| Direct (`O_DIRECT`) | Bypasses the cache; needs aligned buffers and sizes | The application has its own cache |
+| `mmap` | File pages appear in the address space | Read-mostly random access; no control over eviction or I/O errors |
+| Asynchronous (`io_uring`, Windows IOCP) | Many operations per thread | High queue depths, many sockets |
 
-**`io_uring`** (Linux 5.1 and later, still gaining features) uses a pair of ring buffers shared between the application and the kernel: the application places submission entries on one ring and reaps completions from the other, so many operations cost few or no syscalls. It covers files, sockets, timers, and more, and supports registered buffers and files to avoid per-operation setup. It has largely superseded `libaio`, which worked reliably only with `O_DIRECT`.
-
-```mermaid
-flowchart LR
-    subgraph U["User space"]
-        A["Application"]
-    end
-    subgraph SH["Shared memory"]
-        SQ["Submission queue<br/>(SQEs)"]
-        CQ["Completion queue<br/>(CQEs)"]
-    end
-    subgraph K["Kernel"]
-        IO["io_uring<br/>worker / driver"]
-        D["NVMe / NIC"]
-    end
-    A -->|"write SQEs"| SQ
-    SQ -->|"io_uring_enter<br/>or SQPOLL thread"| IO
-    IO --> D
-    D --> IO
-    IO -->|"post CQEs"| CQ
-    CQ -->|"reap, no syscall"| A
-```
-
-Because `io_uring` exposes a large kernel attack surface, some environments restrict it (several container runtimes' default seccomp profiles, some Android and ChromeOS configurations, and a sysctl `kernel.io_uring_disabled` since Linux 6.6). Check the deployment target before depending on it.
+`io_uring` shares two rings with the kernel, one for requests and one for completions, so a batch of operations needs a single system call or none. Some container runtimes and platforms disable it for security reasons, so check the target. Its [mechanics and an example](../linux/filesystems-and-storage.html#io_uring) are on the Linux page.
 
 ## The Page Cache
 
-The page cache is the kernel's in-memory cache of file contents. Understanding it separates "the disk is slow" from "the workload is thrashing the cache."
+The kernel keeps file contents in free memory. It decides whether a "disk" read takes 100 ns or 100 µs, and it accounts for most benchmark results that look too good. The [life of a write](../linux/filesystems-and-storage.html#the-life-of-a-write) explains it in full; for performance, remember four things.
 
-```mermaid
-flowchart TD
-    R["read()"] --> H{"Page in cache?"}
-    H -->|hit| U["Copy to user buffer"]
-    H -->|miss| DEV["Device read"] --> PC["Insert into page cache<br/>+ readahead next pages"] --> U
-    W["write()"] --> DP["Copy into page cache<br/>mark dirty, return"]
-    DP --> FL["Background writeback<br/>or fsync()"] --> DEV2["Device write"]
-```
-
-- **Reads** check the cache first. On a miss, the kernel reads from the device and, if the access looks sequential, **reads ahead** to prefetch subsequent pages.
-- **Writes** copy into the cache, mark pages dirty, and return immediately. Data reaches the device during background writeback or on `fsync`/`fdatasync`. A successful `write()` does not mean the data is durable.
-
-Implications:
-
-- **Cache pollution.** Streaming a file larger than RAM (a backup, a full scan) evicts everyone else's hot data. Use `posix_fadvise(POSIX_FADV_DONTNEED)` after consuming data, or `O_DIRECT` for one-shot scans.
-- **`fsync` is the durability-latency trade-off.** Flushing after every write is safe but slow. **Group commit** (collect many transactions, then issue one `fsync`) amortizes the flush; it is how write-ahead logs achieve high transaction rates.
-- **`mmap`** removes explicit read calls and the read copy, and suits random access over large read-mostly files. It is a poor fit for write-heavy workloads or where the application needs control over eviction and I/O errors, which is why many databases that began with `mmap` moved to their own buffer pools.
-- **Readahead** helps sequential scans and wastes bandwidth on random access. Tune per file with `posix_fadvise(POSIX_FADV_SEQUENTIAL / POSIX_FADV_RANDOM)` or per device with `blockdev --setra`.
+- **`write()` returns before the data is safe.** Only `fsync` makes it durable, and that is a device round trip. **Group commit** gathers many transactions into one `fsync`, which is batching once more.
+- **One large scan can evict everyone's hot data.** For backups and exports call `posix_fadvise` with `POSIX_FADV_DONTNEED` on what you have consumed, or use direct I/O.
+- **Readahead** helps sequential reads and wastes bandwidth on random ones. Say which you are doing with `POSIX_FADV_SEQUENTIAL` or `POSIX_FADV_RANDOM`.
+- **Test with the cache in the state you will have in production**: cold after a deployment, or warm and shared with other programs.
 
 ## Zero-Copy
 
-Serving a file over a socket with `read()` and `write()` copies the data through user space:
+A server that sends a file with `read()` and `write()` moves the bytes into its own memory and back out, although it never looks at them.
 
 ```mermaid
 flowchart LR
-    subgraph T["read() + write(): 2 CPU copies, 4 user/kernel transitions"]
+    subgraph T["read() + write(): 2 CPU copies"]
         direction LR
-        D1["Disk"] -->|DMA| P1["Page cache"] -->|CPU copy| U1["User buffer"] -->|CPU copy| S1["Socket buffer"] -->|DMA| N1["NIC"]
+        D1["Disk"] -->|DMA| P1["Page cache"] -->|copy| U1["User buffer"] -->|copy| S1["Socket buffer"] -->|DMA| N1["NIC"]
     end
-    subgraph Z["sendfile(): 0 CPU copies with scatter-gather NIC"]
+    subgraph Z["sendfile(): none"]
         direction LR
-        D2["Disk"] -->|DMA| P2["Page cache"] -->|"DMA (descriptors only)"| N2["NIC"]
+        D2["Disk"] -->|DMA| P2["Page cache"] -->|"DMA"| N2["NIC"]
     end
 ```
 
-Each CPU copy consumes memory bandwidth and pollutes caches; zero-copy paths let the kernel or hardware move data without touching it with the CPU.
-
-| Mechanism (Linux) | What it does | Notes |
-|-------------------|--------------|-------|
-| `sendfile()` | File to socket entirely in the kernel | The classic static-file fast path |
-| `splice()` / `tee()` / `vmsplice()` | Move data between file descriptors through a pipe | Zero-copy proxying and pipelines |
-| Kernel TLS (kTLS) | TLS record encryption in the kernel or NIC after the handshake | Lets `sendfile` work for HTTPS; with NIC TLS offload, encryption is also removed from the CPU |
-| `MSG_ZEROCOPY` (Linux 4.14+) | `send()` from user memory without copying into the socket buffer | Completion notifications required; pays off for sends larger than about 10 KB |
-| `io_uring` `SEND_ZC` (Linux 6.0+) | Zero-copy send through the ring | Pairs with registered buffers |
-| `io_uring` zero-copy receive (zcrx, Linux 6.15+) | Receives payloads directly into user memory | Requires NIC header/data split and flow steering |
-| RDMA, DPDK, AF_XDP | Bypass or partially bypass the kernel network stack | Specialized high-throughput and low-latency deployments |
+| Mechanism (Linux) | What it does |
+|-------------------|--------------|
+| `sendfile()` | File to socket inside the kernel. The classic fast path for static files |
+| `splice()` | The same between any two descriptors through a pipe; used by proxies |
+| Kernel TLS | Encrypts in the kernel or the NIC, so `sendfile` works for HTTPS |
+| `MSG_ZEROCOPY`, `io_uring` `SEND_ZC` | Sends straight from user memory; the buffer may not be touched until a completion arrives. Pays above roughly 10 KB |
+| `io_uring` zero-copy receive (Linux 6.15) | Receives into user memory; needs support from the NIC |
+| AF_XDP, DPDK, RDMA | Bypass much or all of the kernel's network stack |
 
 ```c
+#include <errno.h>
 #include <sys/sendfile.h>
+#include <sys/types.h>
 
-// Serve a static file: bytes flow page cache -> NIC without entering user space.
-off_t offset = 0;
-while (offset < file_size) {
-    ssize_t n = sendfile(client_fd, file_fd, &offset, file_size - offset);
-    if (n <= 0) { /* handle EAGAIN on non-blocking sockets, or errors */ break; }
+// Send a whole file on a blocking socket. Returns 0 on success.
+int send_file(int client_fd, int file_fd, off_t size) {
+    off_t offset = 0;
+    while (offset < size) {
+        ssize_t n = sendfile(client_fd, file_fd, &offset, size - offset);
+        if (n == 0) return -1;                      // the file shrank
+        if (n < 0 && errno != EINTR) return -1;
+    }
+    return 0;
 }
 ```
 
-Zero-copy pays off for large transfers (file servers, video delivery, proxies, log shipping). For small messages, notification and setup overhead can exceed the cost of the copy; apply it where a profile shows copying is significant.
+It pays for file servers, video, proxies and log shipping. For small messages the bookkeeping costs more than the copy.
 
-## Profiling I/O
+## Finding the Wait
 
 | Question | Tools |
 |----------|-------|
-| Is the process waiting on I/O or CPU? | `pidstat -d`, `top` (I/O wait), off-CPU flame graphs (`offcputime` from BCC/bpftrace) |
-| What is the device doing? | `iostat -x` (utilization, queue size, await), `biolatency`, `biosnoop` |
-| Which syscalls are slow? | `strace -T -c` (high overhead), `perf trace`, `syscount` |
-| What is on the wire? | `tcpdump`, Wireshark, `ss -ti` (per-socket RTT, congestion window, retransmits) |
-| Where is network latency added? | `tcplife`, `tcpretrans`, distributed tracing (OpenTelemetry) |
-| Maximum achievable throughput | `iperf3` (network), `fio` (storage) |
+| Waiting, or computing? | Off-CPU flame graphs (`offcputime` from BCC), `pidstat -d` |
+| What is the device doing? | `iostat -x`, `biolatency` |
+| Which system calls are slow? | `perf trace`, `strace -c` (high overhead) |
+| What does this connection see? | `ss -ti`: round-trip time, congestion window, retransmissions |
+| Which hop of a request is slow? | [Distributed tracing](../observability/tracing.html) |
+| What is the ceiling? | `iperf3` for a path, `fio` for a device |
 
-## Checklist
+Then ask one question. Is the channel **idle while someone waits**? Remove round trips, batch, and raise concurrency. Is it **full**? Compress, transfer less, and stop copying. Is it **in between, with latency climbing**? That is queueing: add headroom, share queues, or shed load.
 
-```mermaid
-flowchart TD
-    S["Slow I/O-bound path"] --> Q{"Latency-bound or<br/>bandwidth-bound?"}
-    Q -->|"latency: idle, waiting"| L1["Reuse connections<br/>(keep-alive, pools)"]
-    L1 --> L2["Batch and pipeline"]
-    L2 --> L3["Raise concurrency<br/>(async I/O, deeper queues)"]
-    L3 --> L4["Fewer handshakes<br/>(TLS 1.3, QUIC, 0-RTT where safe)"]
-    Q -->|"bandwidth: link or device saturated"| B1["Compress, if CPU allows"]
-    B1 --> B2["Larger, sequential transfers"]
-    B2 --> B3["Remove copies<br/>(sendfile, kTLS, io_uring)"]
-    B3 --> B4["Protect the page cache<br/>(fadvise, O_DIRECT, group commit)"]
-```
+## See also
 
-1. **Classify the bottleneck.** Is the path idle and waiting on round trips (latency-bound), or is a link or device saturated (bandwidth-bound)?
-2. **Remove round trips.** Pool connections, enable keep-alive, batch, and pipeline. This is usually the largest win and needs no hardware.
-3. **Match the protocol to the network.** HTTP/2 on stable links, HTTP/3 for lossy and mobile clients, UDP-based protocols for real-time data, pooled connections for internal RPC.
-4. **Compress only when bandwidth-bound**, with a codec matched to link speed and data type.
-5. **Make storage access sequential and concurrent.** Append-only writes, deep asynchronous queues.
-6. **Respect the page cache.** Avoid pollution from one-shot scans; group `fsync` calls.
-7. **Eliminate copies** on large transfers once profiling shows they matter.
-
-## See Also
-
-- [Performance Optimization](./) - section hub and the optimization loop
-- [CPU Optimization](cpu-optimization.html) - threading and concurrency models that underlie asynchronous servers
-- [Memory Optimization](memory-optimization.html) - streaming, memory-mapped assets, and huge pages
-- [Algorithmic Optimization](algorithmic-optimization.html) - data structures and caching that reduce I/O volume
-- [Transport and Protocols](../technology/networking/transport-and-protocols.html) - TCP, UDP, and QUIC mechanics in depth
-- [Network Performance and Security](../technology/networking/performance-and-security.html) - network-level performance tuning
-- [Distributed Tracing](../observability/tracing.html) - attributing latency across services
-- [Docker](../technology/docker/) - container networking and storage driver performance
-- [Kubernetes](../technology/kubernetes/) - service networking and ingress at scale
-- [Distributed Systems Theory](../advanced/distributed-systems-theory/) - latency, consistency, and coordination across the network
+- [Performance, QoS & Security](../technology/networking/performance-and-security.html): queueing theory and buffers in the network
+- [Filesystems & Storage](../linux/filesystems-and-storage.html): durability, the block layer and `io_uring`
+- [Algorithmic Optimization](algorithmic-optimization.html#caching-and-memoization): caches, the round trip you never make
+- [Resilience Patterns](../distributed-systems/resilience-patterns.html): timeouts, retries and load shedding

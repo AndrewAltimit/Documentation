@@ -1,19 +1,15 @@
 ---
 layout: docs
 title: "Classical Mechanics: Lagrangian & Hamiltonian Mechanics"
-description: "Hamilton's principle, the Euler-Lagrange equations, constraints, Noether's theorem, Hamilton's equations, phase space, Poisson brackets, canonical transformations, action-angle variables, and Hamilton-Jacobi theory."
+description: "Mechanics from energies instead of forces: stationary action, constraints, symmetry and conservation, phase space, and the route to quantum mechanics."
 permalink: /docs/physics/classical-mechanics/lagrangian-hamiltonian.html
-toc: true
-toc_sticky: true
 ---
 
-[Classical Mechanics](./) &raquo; Lagrangian &amp; Hamiltonian Mechanics
-
-**Analytical mechanics** reformulates Newton's laws in terms of scalar energy functions instead of vector forces. The **Lagrangian** formulation derives equations of motion from a single variational principle in any convenient coordinates, eliminating constraint forces and exposing the link between symmetries and conservation laws. The **Hamiltonian** formulation recasts the same dynamics as a flow in phase space, which is the natural setting for statistical mechanics, chaos theory, perturbation theory, and quantization. This page covers both, ending with Hamilton-Jacobi theory and the route to quantum mechanics. The deeper geometric structure (symplectic forms, bundles, geometric phases) is treated in [Geometric Formalism](geometric-mechanics.html).
+**Analytical mechanics** replaces vector forces with a single scalar function of energy. In the **Lagrangian** form you write down $T - V$ in whatever coordinates suit the problem, and the equations of motion follow mechanically, with no constraint forces to eliminate. In the **Hamiltonian** form the same motion becomes a flow in phase space, where conservation, stability and chaos can be read from the geometry. The payoff reaches beyond mechanics: symmetries produce conservation laws, and both formulations lead directly to quantum theory.
 
 ## Three Formulations of One Theory
 
-Newtonian, Lagrangian, and Hamiltonian mechanics make identical predictions for classical systems; they differ in what they take as fundamental and in which problems they make easy.
+Newtonian, Lagrangian, and Hamiltonian mechanics make identical predictions for classical systems; they differ in what they take as fundamental and in which problems they make easy. The coordinate-free version is in [Geometric Formalism](geometric-mechanics.html).
 
 ```mermaid
 flowchart LR
@@ -55,25 +51,74 @@ $$
 
 **Hamilton's principle** states that the physical path makes the action *stationary*: $\delta S = 0$ for every variation $\delta q(t)$ that vanishes at the endpoints. The traditional name "principle of least action" is slightly inaccurate. The action is a minimum only for sufficiently short paths; in general the true path can be a saddle point of $S$ (for example, a harmonic oscillator followed for longer than half a period).
 
-<figure style="text-align:center;margin:1.5em 0">
-<svg viewBox="0 0 560 250" role="img" aria-label="The true path between fixed endpoints and a varied path differing by delta q, which vanishes at the endpoints" style="max-width:560px;width:100%;height:auto" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13">
-<defs><marker id="arr-var" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="currentColor"/></marker></defs>
-<line x1="50" y1="215" x2="540" y2="215" stroke="currentColor" stroke-width="1.2" marker-end="url(#arr-var)"/>
-<line x1="50" y1="215" x2="50" y2="15" stroke="currentColor" stroke-width="1.2" marker-end="url(#arr-var)"/>
-<text x="535" y="233" text-anchor="end" fill="currentColor">t</text>
-<text x="58" y="22" fill="currentColor">q</text>
-<path d="M90.0,170.0 L94.9,166.2 L99.9,162.4 L104.8,158.7 L109.7,154.9 L114.7,151.2 L119.6,147.5 L124.6,143.9 L129.5,140.3 L134.4,136.7 L139.4,133.2 L144.3,129.8 L149.2,126.5 L154.2,123.2 L159.1,120.0 L164.1,116.9 L169.0,113.9 L173.9,111.0 L178.9,108.2 L183.8,105.6 L188.7,103.0 L193.7,100.6 L198.6,98.3 L203.5,96.1 L208.5,94.0 L213.4,92.1 L218.4,90.4 L223.3,88.7 L228.2,87.3 L233.2,86.0 L238.1,84.8 L243.0,83.8 L248.0,83.0 L252.9,82.3 L257.8,81.8 L262.8,81.4 L267.7,81.3 L272.7,81.3 L277.6,81.4 L282.5,81.8 L287.5,82.3 L292.4,83.0 L297.3,83.8 L302.3,84.8 L307.2,86.0 L312.2,87.4 L317.1,88.9 L322.0,90.6 L327.0,92.4 L331.9,94.4 L336.8,96.6 L341.8,98.9 L346.7,101.4 L351.6,104.0 L356.6,106.8 L361.5,109.7 L366.5,112.8 L371.4,116.0 L376.3,119.3 L381.3,122.8 L386.2,126.3 L391.1,130.0 L396.1,133.8 L401.0,137.7 L405.9,141.7 L410.9,145.8 L415.8,150.0 L420.8,154.3 L425.7,158.7 L430.6,163.1 L435.6,167.6 L440.5,172.2 L445.4,176.8 L450.4,181.4 L455.3,186.1 L460.3,190.9 L465.2,195.6 L470.1,200.4 L475.1,205.2 L480.0,210.0" fill="none" stroke="#2f7fd8" stroke-width="3"/>
-<path d="M90.0,170.0 L94.9,166.2 L99.9,162.6 L104.8,159.0 L109.7,155.5 L114.7,152.3 L119.6,149.1 L124.6,146.2 L129.5,143.5 L134.4,140.9 L139.4,138.5 L144.3,136.3 L149.2,134.3 L154.2,132.4 L159.1,130.6 L164.1,128.9 L169.0,127.3 L173.9,125.7 L178.9,124.1 L183.8,122.4 L188.7,120.7 L193.7,118.9 L198.6,117.0 L203.5,114.9 L208.5,112.7 L213.4,110.4 L218.4,107.9 L223.3,105.2 L228.2,102.3 L233.2,99.3 L238.1,96.2 L243.0,93.0 L248.0,89.7 L252.9,86.4 L257.8,83.1 L262.8,79.9 L267.7,76.8 L272.7,73.7 L277.6,70.9 L282.5,68.4 L287.5,66.1 L292.4,64.2 L297.3,62.6 L302.3,61.4 L307.2,60.7 L312.2,60.5 L317.1,60.7 L322.0,61.4 L327.0,62.6 L331.9,64.4 L336.8,66.6 L341.8,69.3 L346.7,72.5 L351.6,76.1 L356.6,80.1 L361.5,84.5 L366.5,89.2 L371.4,94.1 L376.3,99.3 L381.3,104.8 L386.2,110.3 L391.1,116.0 L396.1,121.7 L401.0,127.4 L405.9,133.2 L410.9,138.9 L415.8,144.5 L420.8,150.1 L425.7,155.6 L430.6,160.9 L435.6,166.2 L440.5,171.3 L445.4,176.3 L450.4,181.3 L455.3,186.1 L460.3,190.9 L465.2,195.7 L470.1,200.5 L475.1,205.2 L480.0,210.0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="6 4"/>
-<line x1="208.5" y1="94.0" x2="208.5" y2="112.7" stroke="currentColor" stroke-width="1.2"/>
-<text x="214.5" y="107.4" fill="currentColor">δq(t)</text>
-<circle cx="90" cy="170.0" r="5" fill="currentColor"/>
-<text x="90" y="192.0" text-anchor="middle" fill="currentColor">q(t₁)</text>
-<circle cx="480" cy="210.0" r="5" fill="currentColor"/>
-<text x="480" y="232.0" text-anchor="middle" fill="currentColor">q(t₂)</text>
-<text x="307.2" y="72.0" fill="#2f7fd8">true path: δS = 0</text>
-<text x="396.2" y="134.3" fill="currentColor">varied path q + δq</text>
+<figure class="fig">
+<svg viewBox="0 0 720 345" role="img" aria-label="Left: the parabolic path of a thrown ball and four varied paths sharing its endpoints. Right: the action of each path, a parabola with its minimum at the true path">
+  <text x="50" y="20" class="th">paths between the same two events</text>
+  <path class="grid" d="M50 56L50 296"/>
+  <text x="50" y="314" class="t2" text-anchor="middle">0</text>
+  <path class="grid" d="M125 56L125 296"/>
+  <text x="125" y="314" class="t2" text-anchor="middle">0.5</text>
+  <path class="grid" d="M200 56L200 296"/>
+  <text x="200" y="314" class="t2" text-anchor="middle">1</text>
+  <path class="grid" d="M275 56L275 296"/>
+  <text x="275" y="314" class="t2" text-anchor="middle">1.5</text>
+  <path class="grid" d="M350 56L350 296"/>
+  <text x="350" y="314" class="t2" text-anchor="middle">2</text>
+  <path class="grid" d="M50 296L350 296"/>
+  <text x="43" y="300" class="t2" text-anchor="end">0</text>
+  <path class="grid" d="M50 241.5L350 241.5"/>
+  <text x="43" y="245.5" class="t2" text-anchor="end">2</text>
+  <path class="grid" d="M50 186.9L350 186.9"/>
+  <text x="43" y="190.9" class="t2" text-anchor="end">4</text>
+  <path class="grid" d="M50 132.4L350 132.4"/>
+  <text x="43" y="136.4" class="t2" text-anchor="end">6</text>
+  <path class="grid" d="M50 77.8L350 77.8"/>
+  <text x="43" y="81.8" class="t2" text-anchor="end">8</text>
+  <path class="axis" d="M50 296L350 296"/>
+  <path class="axis" d="M50 56L50 296"/>
+  <text x="200" y="333" class="t2" text-anchor="middle">time (s)</text>
+  <text x="46" y="47" class="t2">height (m)</text>
+  <path class="edge dash" d="M50 296L57.5 289.4L65 283.4L72.5 278L80 273.1L87.5 268.8L96.5 264.2L105.5 260.2L114.5 256.8L123.5 254L132.5 251.5L143 249.2L153.5 247.4L164 246L176 244.9L188 244.3L200 244L212 244.3L224 244.9L236 246L246.5 247.4L257 249.2L267.5 251.5L276.5 254L285.5 256.8L294.5 260.2L303.5 264.2L312.5 268.8L320 273.1L327.5 278L335 283.4L342.5 289.4L350 296"/>
+  <path class="edge dash" d="M50 296L57.5 286.2L66.5 275.2L75.5 265.2L84.5 256L93.5 247.7L102.5 240.1L111.5 233.4L122 226.4L131 221.2L141.5 216L150.5 212.3L161 208.8L170 206.5L180.5 204.5L189.5 203.5L200 203.1L210.5 203.5L219.5 204.5L230 206.5L239 208.8L249.5 212.3L258.5 216L269 221.2L278 226.4L288.5 233.4L297.5 240.1L306.5 247.7L315.5 256L324.5 265.2L333.5 275.2L342.5 286.2L350 296"/>
+  <path class="edge dash" d="M50 296L60.5 273.4L69.5 255.2L80 235.2L89 219.2L99.5 202L108.5 188.5L117.5 176.1L126.5 165L132.5 158.2L137 153.5L146 145L150.5 141.3L155 137.8L159.5 134.7L164 131.9L168.5 129.4L173 127.3L177.5 125.5L182 124L186.5 122.8L191 122L195.5 121.5L200 121.3L204.5 121.5L209 122L213.5 122.8L218 124L222.5 125.5L227 127.3L231.5 129.4L236 131.9L240.5 134.7L245 137.8L249.5 141.3L254 145L263 153.5L267.5 158.2L273.5 165L282.5 176.1L291.5 188.5L300.5 202L311 219.2L320 235.2L330.5 255.2L339.5 273.4L350 296"/>
+  <path class="edge dash" d="M50 296L60.5 268.9L71 243.3L81.5 219.2L90.5 199.8L101 178.8L110 162.3L119 147.1L128 133.4L137 121.2L141.5 115.6L146 110.5L150.5 105.7L155 101.4L159.5 97.4L164 93.9L168.5 90.7L173 88L177.5 85.7L182 83.8L186.5 82.3L191 81.3L195.5 80.6L200 80.4L204.5 80.6L209 81.3L213.5 82.3L218 83.8L222.5 85.7L227 88L231.5 90.7L236 93.9L240.5 97.4L245 101.4L249.5 105.7L254 110.5L258.5 115.6L263 121.2L272 133.4L281 147.1L290 162.3L299 178.8L309.5 199.8L318.5 219.2L329 243.3L339.5 268.9L350 296"/>
+  <path class="s1" d="M50 296L59 280.4L68 265.8L78.5 250L87.5 237.5L96.5 225.9L107 213.6L116 204.2L125 195.7L131 190.5L135.5 187L144.5 180.5L153.5 175.1L162.5 170.6L168.5 168.1L173 166.6L182 164.2L191 162.7L195.5 162.3L200 162.2L204.5 162.3L210.5 162.9L219.5 164.5L228.5 167.1L237.5 170.6L246.5 175.1L255.5 180.5L264.5 187L270.5 191.8L275 195.7L284 204.2L293 213.6L303.5 225.9L312.5 237.5L321.5 250L330.5 263.5L339.5 277.9L350 296"/>
+  <circle class="f1" cx="50" cy="296" r="5"/>
+  <circle class="f1" cx="350" cy="296" r="5"/>
+  <text x="200" y="75.1" class="t2" text-anchor="middle">ε = +3 m</text>
+  <text x="200" y="261.2" class="t2" text-anchor="middle">ε = −3 m</text>
+  <text x="430" y="20" class="th">action of each path</text>
+  <path class="grid" d="M452.5 56L452.5 296"/>
+  <text x="452.5" y="314" class="t2" text-anchor="middle">−3</text>
+  <path class="grid" d="M508.8 56L508.8 296"/>
+  <text x="508.8" y="314" class="t2" text-anchor="middle">−1.5</text>
+  <path class="grid" d="M565 56L565 296"/>
+  <text x="565" y="314" class="t2" text-anchor="middle">0</text>
+  <path class="grid" d="M621.2 56L621.2 296"/>
+  <text x="621.2" y="314" class="t2" text-anchor="middle">1.5</text>
+  <path class="grid" d="M677.5 56L677.5 296"/>
+  <text x="677.5" y="314" class="t2" text-anchor="middle">3</text>
+  <path class="grid" d="M430 248L700 248"/>
+  <text x="423" y="252" class="t2" text-anchor="end">−30</text>
+  <path class="grid" d="M430 188L700 188"/>
+  <text x="423" y="192" class="t2" text-anchor="end">−25</text>
+  <path class="grid" d="M430 128L700 128"/>
+  <text x="423" y="132" class="t2" text-anchor="end">−20</text>
+  <path class="grid" d="M430 68L700 68"/>
+  <text x="423" y="72" class="t2" text-anchor="end">−15</text>
+  <path class="axis" d="M430 296L700 296"/>
+  <path class="axis" d="M430 56L430 296"/>
+  <text x="565" y="333" class="t2" text-anchor="middle">size ε of the detour (m)</text>
+  <text x="426" y="47" class="t2">S (J·s)</text>
+  <path class="edge" d="M430 81.1L438.2 103.6L446.4 124.8L454.5 144.5L462.7 162.8L470.9 179.7L479.1 195.2L487.3 209.3L495.5 222L503.6 233.3L509.1 240L514.5 246.1L522.7 254.1L525.5 256.5L530.9 260.7L536.4 264.3L539.1 265.9L544.5 268.5L547.3 269.6L550 270.6L555.5 272L558.2 272.5L563.6 272.9L569.1 272.8L571.8 272.5L577.3 271.4L580 270.6L585.5 268.5L588.2 267.3L593.6 264.3L596.4 262.6L601.8 258.7L607.3 254.1L615.5 246.1L623.6 236.7L631.8 225.9L640 213.7L648.2 200.1L656.4 185.1L664.5 168.6L672.7 150.8L680.9 131.5L691.8 103.6L700 81.1"/>
+  <circle class="head" cx="452.5" cy="139.7" r="5"/>
+  <circle class="head" cx="508.8" cy="239.6" r="5"/>
+  <circle class="f1" cx="565" cy="272.9" r="5"/>
+  <circle class="head" cx="621.2" cy="239.6" r="5"/>
+  <circle class="head" cx="677.5" cy="139.7" r="5"/>
+  <text x="565" y="224" text-anchor="middle">true path: −32.1</text>
 </svg>
-<figcaption>Hamilton's principle compares the true path with every nearby path sharing the same endpoints. To first order in <i>δq</i>, the action does not change.</figcaption>
+<figcaption>A 1 kg ball thrown up and caught 2 s later. Each dashed path adds a detour ε sin(π<i>t</i>/2) to the true one. The action has zero slope at ε = 0: a small detour costs nothing to first order, and that is what the Euler-Lagrange equation expresses.</figcaption>
 </figure>
 
 ### The Euler-Lagrange Equations
@@ -90,9 +135,9 @@ $$
 \frac{d}{dt}\left(\frac{\partial L}{\partial \dot{q}_i}\right) - \frac{\partial L}{\partial q_i} = 0, \qquad i = 1, \ldots, n.
 $$
 
-Two quantities appear often enough to have names:
+Three terms appear often enough to have names:
 
-| Quantity | Definition | Notes |
+| Term | Definition | Notes |
 |----------|------------|-------|
 | Generalized (canonical) momentum | $p_i = \partial L / \partial \dot{q}_i$ | Equals $m\dot{x}$ only in Cartesian coordinates with velocity-independent $V$. For an angle it is an angular momentum. |
 | Generalized force | $\partial L / \partial q_i$ | With it, the Euler-Lagrange equation reads $\dot{p}_i = \partial L/\partial q_i$. |
@@ -114,7 +159,75 @@ $$
 \ddot{\theta} + \frac{g}{\ell}\sin\theta = 0.
 $$
 
-The rod tension never appears: choosing $\theta$ as the coordinate builds the constraint in. For small swings, $\sin\theta \approx \theta$ gives simple harmonic motion at $\omega_0 = \sqrt{g/\ell}$ (see [Oscillations &amp; Waves](waves.html)).
+The rod tension never appears: choosing $\theta$ as the coordinate builds the constraint in. For small swings, $\sin\theta \approx \theta$ gives simple harmonic motion at $\omega_0 = \sqrt{g/\ell}$ (see [Oscillations & Waves](waves.html)).
+
+### Worked Example: A Bead on a Spinning Hoop
+
+A bead of mass $m$ slides without friction on a vertical hoop of radius $R$ that a motor turns at a constant rate $\Omega$ about its vertical diameter. The bead's position is one angle $\theta$, measured from the bottom. Its velocity has a part along the hoop, $R\dot\theta$, and a part around the axis, $\Omega R\sin\theta$:
+
+$$
+L = \tfrac{1}{2}mR^2\left(\dot\theta^2 + \Omega^2\sin^2\theta\right) - mgR(1 - \cos\theta).
+$$
+
+The Euler-Lagrange equation is
+
+$$
+\ddot\theta = \sin\theta\left(\Omega^2\cos\theta - \frac{g}{R}\right),
+$$
+
+with no mention of the force the hoop exerts. Reading off the equilibria: $\theta = 0$ always, and $\cos\theta_0 = g/(R\Omega^2)$ once $\Omega^2 > g/R$. For $R = 10\ \text{cm}$ the critical rate is $9.9\ \text{rad/s}$, about 1.6 turns per second.
+
+<figure class="fig">
+<svg viewBox="0 0 720 350" role="img" aria-label="A bead on a spinning vertical hoop and its effective potential at three rotation rates">
+  <text x="140" y="30" class="th" text-anchor="middle">bead on a spinning hoop</text>
+  <path class="axis dash" d="M140 48L140 300"/>
+  <circle class="edge" cx="140" cy="170" r="95"/>
+  <path class="axis" d="M140 170L222.3 217.5"/>
+  <circle class="f1" cx="222.3" cy="217.5" r="8"/>
+  <circle class="head" cx="140" cy="170" r="2.5"/>
+  <text x="150" y="208" class="ti">θ</text>
+  <text x="182" y="184" class="ti">R</text>
+  <text x="236.3" y="223.5" class="ti">m</text>
+  <path class="edge" d="M123.8 55.7L119.8 57L117.6 57.9L116 59L114.8 60.1L114.1 61.2L114 62.4L114.5 63.5L115.5 64.7L117 65.7L119 66.7L121.4 67.6L127.5 69L132.7 69.7L138.3 70L145.8 69.8L152.9 69L157.5 67.9L160.1 67.1L162.3 66.1L164 65.1L165.2 64L165.9 62.8L166 61.7L165.6 60.5L165.1 60"/>
+  <text x="174" y="66" class="ti">Ω</text>
+  <path class="grid" d="M380.5 40L380.5 290"/>
+  <text x="380.5" y="308" class="t2" text-anchor="middle">−120°</text>
+  <path class="grid" d="M451.5 40L451.5 290"/>
+  <text x="451.5" y="308" class="t2" text-anchor="middle">−60°</text>
+  <path class="grid" d="M522.5 40L522.5 290"/>
+  <text x="522.5" y="308" class="t2" text-anchor="middle">0°</text>
+  <path class="grid" d="M593.5 40L593.5 290"/>
+  <text x="593.5" y="308" class="t2" text-anchor="middle">60°</text>
+  <path class="grid" d="M664.5 40L664.5 290"/>
+  <text x="664.5" y="308" class="t2" text-anchor="middle">120°</text>
+  <path class="grid" d="M345 230.5L700 230.5"/>
+  <text x="338" y="234.5" class="t2" text-anchor="end">0</text>
+  <path class="grid" d="M345 171L700 171"/>
+  <text x="338" y="175" class="t2" text-anchor="end">0.5</text>
+  <path class="grid" d="M345 111.4L700 111.4"/>
+  <text x="338" y="115.4" class="t2" text-anchor="end">1</text>
+  <path class="grid" d="M345 51.9L700 51.9"/>
+  <text x="338" y="55.9" class="t2" text-anchor="end">1.5</text>
+  <path class="axis" d="M345 290L700 290"/>
+  <path class="axis" d="M345 40L345 290"/>
+  <text x="522.5" y="327" class="t2" text-anchor="middle">angle θ</text>
+  <text x="341" y="31" class="t2">effective potential ÷ mgR</text>
+  <path class="edge dash" d="M372.6 40.3L382.4 54.8L393.9 73.4L404.6 91.5L430.4 136.5L443.8 158.8L450 168.6L456.2 178L462.4 186.7L467.8 193.8L474.9 202.3L482 209.9L489.1 216.4L495.4 221.1L498.9 223.4L502.5 225.3L508.7 228L512.3 229.1L515.8 229.9L519.4 230.4L522.1 230.5L524.7 230.4L528.3 230L531.8 229.3L535.4 228.3L541.6 225.8L545.2 223.9L548.7 221.7L555.9 216.4L563 209.9L570.1 202.3L577.2 193.8L582.6 186.7L588.8 178L595 168.6L601.2 158.8L614.6 136.5L640.4 91.5L651.1 73.4L662.6 54.8L672.4 40.3"/>
+  <path class="s3" d="M354.8 40.8L361 53.4L367.2 66.7L395.7 130.7L401.9 143.9L408.2 156.4L416.2 171.3L423.3 183.1L427.7 189.7L431.3 194.6L438.4 203.3L442 207.1L446.4 211.4L450 214.4L454.4 217.7L458 220L462.4 222.4L466.9 224.5L471.3 226.1L475.8 227.4L480.2 228.4L485.6 229.2L490.9 229.8L502.5 230.4L522.1 230.5L542.5 230.4L554.1 229.8L559.4 229.2L564.8 228.4L569.2 227.4L573.7 226.1L578.1 224.5L582.6 222.4L587 220L590.6 217.7L595 214.4L598.6 211.4L603 207.1L606.6 203.3L613.7 194.6L617.3 189.7L621.7 183.1L628.8 171.3L636.8 156.4L643.1 143.9L649.3 130.7L677.8 66.7L684 53.4L690.2 40.8"/>
+  <path class="s1" d="M345.9 40.2L352.1 56.3L359.2 76.4L383.3 149.5L392.2 175.3L396.6 187.4L401.1 198.7L405.5 209.3L409.9 218.9L415.3 229.2L420.6 238L425.1 244.2L427.7 247.5L430.4 250.3L433.1 252.8L435.8 254.8L438.4 256.6L441.1 258L443.8 259L446.4 259.7L449.1 260.1L451.8 260.2L455.3 260L459.8 259L463.3 257.8L467.8 255.9L475.8 251.4L494.5 239.7L499.8 236.7L504.3 234.6L508.7 232.9L512.3 231.8L516.7 230.9L520.3 230.5L524.7 230.5L530.1 231.2L535.4 232.6L540.7 234.6L545.2 236.7L550.5 239.7L568.3 250.9L574.5 254.5L580.8 257.5L584.3 258.7L587 259.5L590.6 260.1L594.1 260.2L597.7 259.9L600.4 259.3L603.9 258L606.6 256.6L610.1 254.2L612.8 252L617.3 247.5L620.8 243.1L624.4 238L627.9 232.3L631.5 225.9L635.9 217.1L639.5 209.3L643.9 198.7L650.2 182.7L656.4 165.2L663.5 144.2L685.8 76.4L692.9 56.3L699.1 40.2"/>
+  <circle class="f1" cx="451.5" cy="260.2" r="5"/>
+  <circle class="f1" cx="593.5" cy="260.2" r="5"/>
+  <circle class="s1" cx="522.5" cy="230.5" r="5"/>
+  <text x="522.5" y="73.3" class="t2" text-anchor="middle">Ω = 0</text>
+  <path class="grid" d="M498.8 69.8L404.2 90.8"/>
+  <text x="522.5" y="156.7" class="t2" text-anchor="middle">critical: flat at the bottom</text>
+  <path class="grid" d="M522.5 161.4L477.5 225.8"/>
+  <text x="522.5" y="278.1" text-anchor="middle">twice the critical Ω²: rests at ±60°</text>
+</svg>
+<figcaption>Left: a bead slides without friction on a hoop turned at a fixed rate Ω. Right: below the critical rate the bottom is the only stable point. Above it the bottom becomes a hilltop and two new minima appear at ±θ₀, where cos θ₀ = <i>g</i>/<i>R</i>Ω².</figcaption>
+</figure>
+
+The bead behaves like a particle in the effective potential $V_{\text{eff}} = mgR(1 - \cos\theta) - \tfrac{1}{2}mR^2\Omega^2\sin^2\theta$. The conserved quantity is $h = \tfrac{1}{2}mR^2\dot\theta^2 + V_{\text{eff}}$. It is *not* the energy $T + V$, because the motor does work on the bead. The sudden appearance of two new equilibria as $\Omega$ grows is a pitchfork [bifurcation](chaos-and-computational.html#bifurcations-and-routes-to-chaos).
 
 ### Constraints and Lagrange Multipliers
 
@@ -219,7 +332,7 @@ def rhs(_, y):
 sol = solve_ivp(rhs, (0, 20), [2.0, 2.5, 0.0, 0.0], rtol=1e-10, atol=1e-10)
 ```
 
-At large amplitudes the double pendulum is chaotic; see [Chaos &amp; Nonlinear Dynamics](chaos-and-computational.html). For long integrations, prefer a symplectic integrator over a general-purpose one (see [Computational Methods](computational-classical-mechanics.html)).
+At large amplitudes the double pendulum is chaotic; the [chaos page](chaos-and-computational.html#worked-example-the-double-pendulum) has one you can release. For long integrations, prefer a symplectic integrator over a general-purpose one (see [Computational Methods](computational-classical-mechanics.html)).
 
 ### Small Oscillations
 
@@ -229,7 +342,7 @@ Expanding $L$ to second order about a stable equilibrium $q_0$ gives $L \approx 
 
 ### The Legendre Transform
 
-Hamilton's formulation replaces the velocities $\dot{q}_i$ by the momenta $p_i = \partial L/\partial\dot{q}_i$ as independent variables. The function that accomplishes this change of variables is the **Legendre transform** of $L$ with respect to the velocities:
+Hamilton's formulation replaces the velocities $\dot{q}_i$ by the momenta $p_i = \partial L/\partial\dot{q}_i$ as independent variables. The gain is symmetry: $q$ and $p$ become equal partners, and the equations become first order. The function that accomplishes this change of variables is the **Legendre transform** of $L$ with respect to the velocities:
 
 $$
 H(q, p, t) = \sum_i p_i\,\dot{q}_i - L(q, \dot{q}, t), \qquad \text{with } \dot{q} \text{ expressed in terms of } (q, p).
@@ -255,42 +368,51 @@ For the pendulum, $p_\theta = m\ell^2\dot\theta$ and $H = p_\theta^2/(2m\ell^2) 
 
 The state of the system is a single point $(q, p)$ in the $2n$-dimensional **phase space**, and Hamilton's equations define a velocity field on it. Solutions are the flow lines of that field. Because the system is deterministic, flow lines of a time-independent Hamiltonian never cross, and each lies on a surface of constant $H$.
 
-<figure style="text-align:center;margin:1.5em 0">
-<svg viewBox="0 0 640 330" role="img" aria-label="Phase portrait of the simple pendulum showing closed libration orbits, the separatrix, and open rotation orbits" style="max-width:640px;width:100%;height:auto" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13">
-<defs><marker id="arr-pp" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="currentColor"/></marker></defs>
-<line x1="40" y1="160.0" x2="620" y2="160.0" stroke="currentColor" stroke-width="1.2" marker-end="url(#arr-pp)"/>
-<line x1="330.0" y1="300" x2="330.0" y2="12" stroke="currentColor" stroke-width="1.2" marker-end="url(#arr-pp)"/>
-<text x="616" y="152.0" text-anchor="end" fill="currentColor">θ</text>
-<text x="338.0" y="26" fill="currentColor">p_θ</text>
-<text x="136.7" y="176.0" text-anchor="middle" fill="currentColor" font-size="11">−π</text>
-<text x="523.3" y="176.0" text-anchor="middle" fill="currentColor" font-size="11">π</text>
-<path d="M285.5,160.0 L287.8,150.4 L290.1,146.6 L292.4,143.8 L294.6,141.5 L296.9,139.6 L299.2,137.9 L301.5,136.5 L303.8,135.2 L306.1,134.1 L308.3,133.1 L310.6,132.3 L312.9,131.5 L315.2,130.9 L317.5,130.4 L319.7,129.9 L322.0,129.6 L324.3,129.3 L326.6,129.2 L328.9,129.1 L331.1,129.1 L333.4,129.2 L335.7,129.3 L338.0,129.6 L340.3,129.9 L342.5,130.4 L344.8,130.9 L347.1,131.5 L349.4,132.3 L351.7,133.1 L353.9,134.1 L356.2,135.2 L358.5,136.5 L360.8,137.9 L363.1,139.6 L365.4,141.5 L367.6,143.8 L369.9,146.6 L372.2,150.4 L374.5,160.0 L374.5,160.0 L372.2,169.6 L369.9,173.4 L367.6,176.2 L365.4,178.5 L363.1,180.4 L360.8,182.1 L358.5,183.5 L356.2,184.8 L353.9,185.9 L351.7,186.9 L349.4,187.7 L347.1,188.5 L344.8,189.1 L342.5,189.6 L340.3,190.1 L338.0,190.4 L335.7,190.7 L333.4,190.8 L331.1,190.9 L328.9,190.9 L326.6,190.8 L324.3,190.7 L322.0,190.4 L319.7,190.1 L317.5,189.6 L315.2,189.1 L312.9,188.5 L310.6,187.7 L308.3,186.9 L306.1,185.9 L303.8,184.8 L301.5,183.5 L299.2,182.1 L296.9,180.4 L294.6,178.5 L292.4,176.2 L290.1,173.4 L287.8,169.6 L285.5,160.0 Z" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M245.7,160.0 L250.0,143.8 L254.4,137.3 L258.7,132.3 L263.0,128.2 L267.3,124.7 L271.7,121.7 L276.0,119.0 L280.3,116.6 L284.6,114.5 L288.9,112.7 L293.3,111.0 L297.6,109.6 L301.9,108.3 L306.2,107.3 L310.6,106.4 L314.9,105.7 L319.2,105.2 L323.5,104.9 L327.8,104.7 L332.2,104.7 L336.5,104.9 L340.8,105.2 L345.1,105.7 L349.4,106.4 L353.8,107.3 L358.1,108.3 L362.4,109.6 L366.7,111.0 L371.1,112.7 L375.4,114.5 L379.7,116.6 L384.0,119.0 L388.3,121.7 L392.7,124.7 L397.0,128.2 L401.3,132.3 L405.6,137.3 L410.0,143.8 L414.3,160.0 L414.3,160.0 L410.0,176.2 L405.6,182.7 L401.3,187.7 L397.0,191.8 L392.7,195.3 L388.3,198.3 L384.0,201.0 L379.7,203.4 L375.4,205.5 L371.1,207.3 L366.7,209.0 L362.4,210.4 L358.1,211.7 L353.8,212.7 L349.4,213.6 L345.1,214.3 L340.8,214.8 L336.5,215.1 L332.2,215.3 L327.8,215.3 L323.5,215.1 L319.2,214.8 L314.9,214.3 L310.6,213.6 L306.2,212.7 L301.9,211.7 L297.6,210.4 L293.3,209.0 L288.9,207.3 L284.6,205.5 L280.3,203.4 L276.0,201.0 L271.7,198.3 L267.3,195.3 L263.0,191.8 L258.7,187.7 L254.4,182.7 L250.0,176.2 L245.7,160.0 Z" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M40.3,121.1 L46.6,126.5 L52.8,132.8 L59.1,140.9 L65.3,160.0" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M40.3,198.9 L46.6,193.5 L52.8,187.2 L59.1,179.1 L65.3,160.0" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M208.0,160.0 L214.3,140.9 L220.5,132.8 L226.8,126.5 L233.0,121.1 L239.3,116.4 L245.5,112.2 L251.8,108.4 L258.1,105.0 L264.3,101.9 L270.6,99.1 L276.8,96.6 L283.1,94.4 L289.3,92.5 L295.6,90.9 L301.8,89.5 L308.1,88.4 L314.4,87.6 L320.6,87.1 L326.9,86.8 L333.1,86.8 L339.4,87.1 L345.6,87.6 L351.9,88.4 L358.2,89.5 L364.4,90.9 L370.7,92.5 L376.9,94.4 L383.2,96.6 L389.4,99.1 L395.7,101.9 L401.9,105.0 L408.2,108.4 L414.5,112.2 L420.7,116.4 L427.0,121.1 L433.2,126.5 L439.5,132.8 L445.7,140.9 L452.0,160.0 L452.0,160.0 L445.7,179.1 L439.5,187.2 L433.2,193.5 L427.0,198.9 L420.7,203.6 L414.5,207.8 L408.2,211.6 L401.9,215.0 L395.7,218.1 L389.4,220.9 L383.2,223.4 L376.9,225.6 L370.7,227.5 L364.4,229.1 L358.2,230.5 L351.9,231.6 L345.6,232.4 L339.4,232.9 L333.1,233.2 L326.9,233.2 L320.6,232.9 L314.4,232.4 L308.1,231.6 L301.8,230.5 L295.6,229.1 L289.3,227.5 L283.1,225.6 L276.8,223.4 L270.6,220.9 L264.3,218.1 L258.1,215.0 L251.8,211.6 L245.5,207.8 L239.3,203.6 L233.0,198.9 L226.8,193.5 L220.5,187.2 L214.3,179.1 L208.0,160.0 Z" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M594.7,160.0 L600.9,140.9 L607.2,132.8 L613.4,126.5 L619.7,121.1" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M594.7,160.0 L600.9,179.1 L607.2,187.2 L613.4,193.5 L619.7,198.9" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M45.4,106.0 L53.5,110.8 L61.7,116.1 L69.9,121.7 L78.0,127.8 L86.2,134.7 L94.4,142.8 L102.5,160.0" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M45.4,214.0 L53.5,209.2 L61.7,203.9 L69.9,198.3 L78.0,192.2 L86.2,185.3 L94.4,177.2 L102.5,160.0" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M170.8,160.0 L179.0,142.8 L187.1,134.7 L195.3,127.8 L203.5,121.7 L211.6,116.1 L219.8,110.8 L228.0,106.0 L236.1,101.5 L244.3,97.3 L252.4,93.5 L260.6,90.0 L268.8,86.9 L276.9,84.2 L285.1,81.8 L293.3,79.9 L301.4,78.3 L309.6,77.1 L317.8,76.3 L325.9,75.9 L334.1,75.9 L342.2,76.3 L350.4,77.1 L358.6,78.3 L366.7,79.9 L374.9,81.8 L383.1,84.2 L391.2,86.9 L399.4,90.0 L407.6,93.5 L415.7,97.3 L423.9,101.5 L432.0,106.0 L440.2,110.8 L448.4,116.1 L456.5,121.7 L464.7,127.8 L472.9,134.7 L481.0,142.8 L489.2,160.0 L489.2,160.0 L481.0,177.2 L472.9,185.3 L464.7,192.2 L456.5,198.3 L448.4,203.9 L440.2,209.2 L432.0,214.0 L423.9,218.5 L415.7,222.7 L407.6,226.5 L399.4,230.0 L391.2,233.1 L383.1,235.8 L374.9,238.2 L366.7,240.1 L358.6,241.7 L350.4,242.9 L342.2,243.7 L334.1,244.1 L325.9,244.1 L317.8,243.7 L309.6,242.9 L301.4,241.7 L293.3,240.1 L285.1,238.2 L276.9,235.8 L268.8,233.1 L260.6,230.0 L252.4,226.5 L244.3,222.7 L236.1,218.5 L228.0,214.0 L219.8,209.2 L211.6,203.9 L203.5,198.3 L195.3,192.2 L187.1,185.3 L179.0,177.2 L170.8,160.0 Z" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M557.5,160.0 L565.6,142.8 L573.8,134.7 L582.0,127.8 L590.1,121.7 L598.3,116.1 L606.5,110.8 L614.6,106.0" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M557.5,160.0 L565.6,177.2 L573.8,185.3 L582.0,192.2 L590.1,198.3 L598.3,203.9 L606.5,209.2 L614.6,214.0" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M40.0,81.7 L43.2,83.0 L46.4,84.3 L49.7,85.7 L52.9,87.0 L56.1,88.3 L59.3,89.7 L62.6,91.1 L65.8,92.4 L69.0,93.8 L72.2,95.1 L75.4,96.4 L78.7,97.8 L81.9,99.0 L85.1,100.3 L88.3,101.5 L91.6,102.7 L94.8,103.9 L98.0,105.0 L101.2,106.0 L104.4,107.0 L107.7,107.9 L110.9,108.7 L114.1,109.5 L117.3,110.2 L120.6,110.7 L123.8,111.2 L127.0,111.6 L130.2,111.9 L133.4,112.0 L136.7,112.1 L139.9,112.0 L143.1,111.9 L146.3,111.6 L149.6,111.2 L152.8,110.7 L156.0,110.2 L159.2,109.5 L162.4,108.7 L165.7,107.9 L168.9,107.0 L172.1,106.0 L175.3,105.0 L178.6,103.9 L181.8,102.7 L185.0,101.5 L188.2,100.3 L191.4,99.0 L194.7,97.8 L197.9,96.4 L201.1,95.1 L204.3,93.8 L207.6,92.4 L210.8,91.1 L214.0,89.7 L217.2,88.3 L220.4,87.0 L223.7,85.7 L226.9,84.3 L230.1,83.0 L233.3,81.7 L236.6,80.5 L239.8,79.2 L243.0,78.0 L246.2,76.8 L249.4,75.6 L252.7,74.5 L255.9,73.4 L259.1,72.4 L262.3,71.3 L265.6,70.3 L268.8,69.4 L272.0,68.5 L275.2,67.6 L278.4,66.8 L281.7,66.0 L284.9,65.3 L288.1,64.6 L291.3,64.0 L294.6,63.4 L297.8,62.8 L301.0,62.3 L304.2,61.9 L307.4,61.5 L310.7,61.2 L313.9,60.9 L317.1,60.7 L320.3,60.5 L323.6,60.3 L326.8,60.3 L330.0,60.2 L333.2,60.3 L336.4,60.3 L339.7,60.5 L342.9,60.7 L346.1,60.9 L349.3,61.2 L352.6,61.5 L355.8,61.9 L359.0,62.3 L362.2,62.8 L365.4,63.4 L368.7,64.0 L371.9,64.6 L375.1,65.3 L378.3,66.0 L381.6,66.8 L384.8,67.6 L388.0,68.5 L391.2,69.4 L394.4,70.3 L397.7,71.3 L400.9,72.4 L404.1,73.4 L407.3,74.5 L410.6,75.6 L413.8,76.8 L417.0,78.0 L420.2,79.2 L423.4,80.5 L426.7,81.7 L429.9,83.0 L433.1,84.3 L436.3,85.7 L439.6,87.0 L442.8,88.3 L446.0,89.7 L449.2,91.1 L452.4,92.4 L455.7,93.8 L458.9,95.1 L462.1,96.4 L465.3,97.8 L468.6,99.0 L471.8,100.3 L475.0,101.5 L478.2,102.7 L481.4,103.9 L484.7,105.0 L487.9,106.0 L491.1,107.0 L494.3,107.9 L497.6,108.7 L500.8,109.5 L504.0,110.2 L507.2,110.7 L510.4,111.2 L513.7,111.6 L516.9,111.9 L520.1,112.0 L523.3,112.1 L526.6,112.0 L529.8,111.9 L533.0,111.6 L536.2,111.2 L539.4,110.7 L542.7,110.2 L545.9,109.5 L549.1,108.7 L552.3,107.9 L555.6,107.0 L558.8,106.0 L562.0,105.0 L565.2,103.9 L568.4,102.7 L571.7,101.5 L574.9,100.3 L578.1,99.0 L581.3,97.8 L584.6,96.4 L587.8,95.1 L591.0,93.8 L594.2,92.4 L597.4,91.1 L600.7,89.7 L603.9,88.3 L607.1,87.0 L610.3,85.7 L613.6,84.3 L616.8,83.0 L620.0,81.7" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M40.0,238.3 L43.2,237.0 L46.4,235.7 L49.7,234.3 L52.9,233.0 L56.1,231.7 L59.3,230.3 L62.6,228.9 L65.8,227.6 L69.0,226.2 L72.2,224.9 L75.4,223.6 L78.7,222.2 L81.9,221.0 L85.1,219.7 L88.3,218.5 L91.6,217.3 L94.8,216.1 L98.0,215.0 L101.2,214.0 L104.4,213.0 L107.7,212.1 L110.9,211.3 L114.1,210.5 L117.3,209.8 L120.6,209.3 L123.8,208.8 L127.0,208.4 L130.2,208.1 L133.4,208.0 L136.7,207.9 L139.9,208.0 L143.1,208.1 L146.3,208.4 L149.6,208.8 L152.8,209.3 L156.0,209.8 L159.2,210.5 L162.4,211.3 L165.7,212.1 L168.9,213.0 L172.1,214.0 L175.3,215.0 L178.6,216.1 L181.8,217.3 L185.0,218.5 L188.2,219.7 L191.4,221.0 L194.7,222.2 L197.9,223.6 L201.1,224.9 L204.3,226.2 L207.6,227.6 L210.8,228.9 L214.0,230.3 L217.2,231.7 L220.4,233.0 L223.7,234.3 L226.9,235.7 L230.1,237.0 L233.3,238.3 L236.6,239.5 L239.8,240.8 L243.0,242.0 L246.2,243.2 L249.4,244.4 L252.7,245.5 L255.9,246.6 L259.1,247.6 L262.3,248.7 L265.6,249.7 L268.8,250.6 L272.0,251.5 L275.2,252.4 L278.4,253.2 L281.7,254.0 L284.9,254.7 L288.1,255.4 L291.3,256.0 L294.6,256.6 L297.8,257.2 L301.0,257.7 L304.2,258.1 L307.4,258.5 L310.7,258.8 L313.9,259.1 L317.1,259.3 L320.3,259.5 L323.6,259.7 L326.8,259.7 L330.0,259.8 L333.2,259.7 L336.4,259.7 L339.7,259.5 L342.9,259.3 L346.1,259.1 L349.3,258.8 L352.6,258.5 L355.8,258.1 L359.0,257.7 L362.2,257.2 L365.4,256.6 L368.7,256.0 L371.9,255.4 L375.1,254.7 L378.3,254.0 L381.6,253.2 L384.8,252.4 L388.0,251.5 L391.2,250.6 L394.4,249.7 L397.7,248.7 L400.9,247.6 L404.1,246.6 L407.3,245.5 L410.6,244.4 L413.8,243.2 L417.0,242.0 L420.2,240.8 L423.4,239.5 L426.7,238.3 L429.9,237.0 L433.1,235.7 L436.3,234.3 L439.6,233.0 L442.8,231.7 L446.0,230.3 L449.2,228.9 L452.4,227.6 L455.7,226.2 L458.9,224.9 L462.1,223.6 L465.3,222.2 L468.6,221.0 L471.8,219.7 L475.0,218.5 L478.2,217.3 L481.4,216.1 L484.7,215.0 L487.9,214.0 L491.1,213.0 L494.3,212.1 L497.6,211.3 L500.8,210.5 L504.0,209.8 L507.2,209.3 L510.4,208.8 L513.7,208.4 L516.9,208.1 L520.1,208.0 L523.3,207.9 L526.6,208.0 L529.8,208.1 L533.0,208.4 L536.2,208.8 L539.4,209.3 L542.7,209.8 L545.9,210.5 L549.1,211.3 L552.3,212.1 L555.6,213.0 L558.8,214.0 L562.0,215.0 L565.2,216.1 L568.4,217.3 L571.7,218.5 L574.9,219.7 L578.1,221.0 L581.3,222.2 L584.6,223.6 L587.8,224.9 L591.0,226.2 L594.2,227.6 L597.4,228.9 L600.7,230.3 L603.9,231.7 L607.1,233.0 L610.3,234.3 L613.6,235.7 L616.8,237.0 L620.0,238.3" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M40.0,60.2 L43.2,61.2 L46.4,62.3 L49.7,63.3 L52.9,64.3 L56.1,65.3 L59.3,66.4 L62.6,67.4 L65.8,68.4 L69.0,69.4 L72.2,70.3 L75.4,71.3 L78.7,72.2 L81.9,73.1 L85.1,74.0 L88.3,74.9 L91.6,75.7 L94.8,76.5 L98.0,77.2 L101.2,77.9 L104.4,78.5 L107.7,79.1 L110.9,79.7 L114.1,80.1 L117.3,80.5 L120.6,80.9 L123.8,81.2 L127.0,81.4 L130.2,81.6 L133.4,81.7 L136.7,81.7 L139.9,81.7 L143.1,81.6 L146.3,81.4 L149.6,81.2 L152.8,80.9 L156.0,80.5 L159.2,80.1 L162.4,79.7 L165.7,79.1 L168.9,78.5 L172.1,77.9 L175.3,77.2 L178.6,76.5 L181.8,75.7 L185.0,74.9 L188.2,74.0 L191.4,73.1 L194.7,72.2 L197.9,71.3 L201.1,70.3 L204.3,69.4 L207.6,68.4 L210.8,67.4 L214.0,66.4 L217.2,65.3 L220.4,64.3 L223.7,63.3 L226.9,62.3 L230.1,61.2 L233.3,60.2 L236.6,59.2 L239.8,58.2 L243.0,57.3 L246.2,56.3 L249.4,55.4 L252.7,54.5 L255.9,53.6 L259.1,52.7 L262.3,51.9 L265.6,51.1 L268.8,50.3 L272.0,49.5 L275.2,48.8 L278.4,48.1 L281.7,47.5 L284.9,46.9 L288.1,46.3 L291.3,45.8 L294.6,45.3 L297.8,44.8 L301.0,44.4 L304.2,44.0 L307.4,43.7 L310.7,43.4 L313.9,43.2 L317.1,43.0 L320.3,42.8 L323.6,42.7 L326.8,42.6 L330.0,42.6 L333.2,42.6 L336.4,42.7 L339.7,42.8 L342.9,43.0 L346.1,43.2 L349.3,43.4 L352.6,43.7 L355.8,44.0 L359.0,44.4 L362.2,44.8 L365.4,45.3 L368.7,45.8 L371.9,46.3 L375.1,46.9 L378.3,47.5 L381.6,48.1 L384.8,48.8 L388.0,49.5 L391.2,50.3 L394.4,51.1 L397.7,51.9 L400.9,52.7 L404.1,53.6 L407.3,54.5 L410.6,55.4 L413.8,56.3 L417.0,57.3 L420.2,58.2 L423.4,59.2 L426.7,60.2 L429.9,61.2 L433.1,62.3 L436.3,63.3 L439.6,64.3 L442.8,65.3 L446.0,66.4 L449.2,67.4 L452.4,68.4 L455.7,69.4 L458.9,70.3 L462.1,71.3 L465.3,72.2 L468.6,73.1 L471.8,74.0 L475.0,74.9 L478.2,75.7 L481.4,76.5 L484.7,77.2 L487.9,77.9 L491.1,78.5 L494.3,79.1 L497.6,79.7 L500.8,80.1 L504.0,80.5 L507.2,80.9 L510.4,81.2 L513.7,81.4 L516.9,81.6 L520.1,81.7 L523.3,81.7 L526.6,81.7 L529.8,81.6 L533.0,81.4 L536.2,81.2 L539.4,80.9 L542.7,80.5 L545.9,80.1 L549.1,79.7 L552.3,79.1 L555.6,78.5 L558.8,77.9 L562.0,77.2 L565.2,76.5 L568.4,75.7 L571.7,74.9 L574.9,74.0 L578.1,73.1 L581.3,72.2 L584.6,71.3 L587.8,70.3 L591.0,69.4 L594.2,68.4 L597.4,67.4 L600.7,66.4 L603.9,65.3 L607.1,64.3 L610.3,63.3 L613.6,62.3 L616.8,61.2 L620.0,60.2" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M40.0,259.8 L43.2,258.8 L46.4,257.7 L49.7,256.7 L52.9,255.7 L56.1,254.7 L59.3,253.6 L62.6,252.6 L65.8,251.6 L69.0,250.6 L72.2,249.7 L75.4,248.7 L78.7,247.8 L81.9,246.9 L85.1,246.0 L88.3,245.1 L91.6,244.3 L94.8,243.5 L98.0,242.8 L101.2,242.1 L104.4,241.5 L107.7,240.9 L110.9,240.3 L114.1,239.9 L117.3,239.5 L120.6,239.1 L123.8,238.8 L127.0,238.6 L130.2,238.4 L133.4,238.3 L136.7,238.3 L139.9,238.3 L143.1,238.4 L146.3,238.6 L149.6,238.8 L152.8,239.1 L156.0,239.5 L159.2,239.9 L162.4,240.3 L165.7,240.9 L168.9,241.5 L172.1,242.1 L175.3,242.8 L178.6,243.5 L181.8,244.3 L185.0,245.1 L188.2,246.0 L191.4,246.9 L194.7,247.8 L197.9,248.7 L201.1,249.7 L204.3,250.6 L207.6,251.6 L210.8,252.6 L214.0,253.6 L217.2,254.7 L220.4,255.7 L223.7,256.7 L226.9,257.7 L230.1,258.8 L233.3,259.8 L236.6,260.8 L239.8,261.8 L243.0,262.7 L246.2,263.7 L249.4,264.6 L252.7,265.5 L255.9,266.4 L259.1,267.3 L262.3,268.1 L265.6,268.9 L268.8,269.7 L272.0,270.5 L275.2,271.2 L278.4,271.9 L281.7,272.5 L284.9,273.1 L288.1,273.7 L291.3,274.2 L294.6,274.7 L297.8,275.2 L301.0,275.6 L304.2,276.0 L307.4,276.3 L310.7,276.6 L313.9,276.8 L317.1,277.0 L320.3,277.2 L323.6,277.3 L326.8,277.4 L330.0,277.4 L333.2,277.4 L336.4,277.3 L339.7,277.2 L342.9,277.0 L346.1,276.8 L349.3,276.6 L352.6,276.3 L355.8,276.0 L359.0,275.6 L362.2,275.2 L365.4,274.7 L368.7,274.2 L371.9,273.7 L375.1,273.1 L378.3,272.5 L381.6,271.9 L384.8,271.2 L388.0,270.5 L391.2,269.7 L394.4,268.9 L397.7,268.1 L400.9,267.3 L404.1,266.4 L407.3,265.5 L410.6,264.6 L413.8,263.7 L417.0,262.7 L420.2,261.8 L423.4,260.8 L426.7,259.8 L429.9,258.8 L433.1,257.7 L436.3,256.7 L439.6,255.7 L442.8,254.7 L446.0,253.6 L449.2,252.6 L452.4,251.6 L455.7,250.6 L458.9,249.7 L462.1,248.7 L465.3,247.8 L468.6,246.9 L471.8,246.0 L475.0,245.1 L478.2,244.3 L481.4,243.5 L484.7,242.8 L487.9,242.1 L491.1,241.5 L494.3,240.9 L497.6,240.3 L500.8,239.9 L504.0,239.5 L507.2,239.1 L510.4,238.8 L513.7,238.6 L516.9,238.4 L520.1,238.3 L523.3,238.3 L526.6,238.3 L529.8,238.4 L533.0,238.6 L536.2,238.8 L539.4,239.1 L542.7,239.5 L545.9,239.9 L549.1,240.3 L552.3,240.9 L555.6,241.5 L558.8,242.1 L562.0,242.8 L565.2,243.5 L568.4,244.3 L571.7,245.1 L574.9,246.0 L578.1,246.9 L581.3,247.8 L584.6,248.7 L587.8,249.7 L591.0,250.6 L594.2,251.6 L597.4,252.6 L600.7,253.6 L603.9,254.7 L607.1,255.7 L610.3,256.7 L613.6,257.7 L616.8,258.8 L620.0,259.8" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.85"/>
-<path d="M40.0,98.1 L43.2,99.8 L46.4,101.5 L49.7,103.2 L52.9,104.9 L56.1,106.7 L59.3,108.6 L62.6,110.4 L65.8,112.3 L69.0,114.3 L72.2,116.3 L75.4,118.2 L78.7,120.3 L81.9,122.3 L85.1,124.4 L88.3,126.5 L91.6,128.6 L94.8,130.8 L98.0,133.0 L101.2,135.1 L104.4,137.4 L107.7,139.6 L110.9,141.8 L114.1,144.1 L117.3,146.3 L120.6,148.6 L123.8,150.9 L127.0,153.1 L130.2,155.4 L133.4,157.7 L136.7,160.0 L139.9,157.7 L143.1,155.4 L146.3,153.1 L149.6,150.9 L152.8,148.6 L156.0,146.3 L159.2,144.1 L162.4,141.8 L165.7,139.6 L168.9,137.4 L172.1,135.1 L175.3,133.0 L178.6,130.8 L181.8,128.6 L185.0,126.5 L188.2,124.4 L191.4,122.3 L194.7,120.3 L197.9,118.2 L201.1,116.3 L204.3,114.3 L207.6,112.3 L210.8,110.4 L214.0,108.6 L217.2,106.7 L220.4,104.9 L223.7,103.2 L226.9,101.5 L230.1,99.8 L233.3,98.1 L236.6,96.5 L239.8,95.0 L243.0,93.5 L246.2,92.0 L249.4,90.6 L252.7,89.2 L255.9,87.9 L259.1,86.6 L262.3,85.4 L265.6,84.2 L268.8,83.1 L272.0,82.0 L275.2,81.0 L278.4,80.1 L281.7,79.2 L284.9,78.3 L288.1,77.5 L291.3,76.8 L294.6,76.1 L297.8,75.5 L301.0,74.9 L304.2,74.4 L307.4,74.0 L310.7,73.6 L313.9,73.2 L317.1,73.0 L320.3,72.8 L323.6,72.6 L326.8,72.5 L330.0,72.5 L333.2,72.5 L336.4,72.6 L339.7,72.8 L342.9,73.0 L346.1,73.2 L349.3,73.6 L352.6,74.0 L355.8,74.4 L359.0,74.9 L362.2,75.5 L365.4,76.1 L368.7,76.8 L371.9,77.5 L375.1,78.3 L378.3,79.2 L381.6,80.1 L384.8,81.0 L388.0,82.0 L391.2,83.1 L394.4,84.2 L397.7,85.4 L400.9,86.6 L404.1,87.9 L407.3,89.2 L410.6,90.6 L413.8,92.0 L417.0,93.5 L420.2,95.0 L423.4,96.5 L426.7,98.1 L429.9,99.8 L433.1,101.5 L436.3,103.2 L439.6,104.9 L442.8,106.7 L446.0,108.6 L449.2,110.4 L452.4,112.3 L455.7,114.3 L458.9,116.2 L462.1,118.2 L465.3,120.3 L468.6,122.3 L471.8,124.4 L475.0,126.5 L478.2,128.6 L481.4,130.8 L484.7,133.0 L487.9,135.1 L491.1,137.4 L494.3,139.6 L497.6,141.8 L500.8,144.1 L504.0,146.3 L507.2,148.6 L510.4,150.9 L513.7,153.1 L516.9,155.4 L520.1,157.7 L523.3,160.0 L526.6,157.7 L529.8,155.4 L533.0,153.1 L536.2,150.9 L539.4,148.6 L542.7,146.3 L545.9,144.1 L549.1,141.8 L552.3,139.6 L555.6,137.4 L558.8,135.1 L562.0,133.0 L565.2,130.8 L568.4,128.6 L571.7,126.5 L574.9,124.4 L578.1,122.3 L581.3,120.3 L584.6,118.2 L587.8,116.3 L591.0,114.3 L594.2,112.3 L597.4,110.4 L600.7,108.6 L603.9,106.7 L607.1,104.9 L610.3,103.2 L613.6,101.5 L616.8,99.8 L620.0,98.1" fill="none" stroke="#2f7fd8" stroke-width="2.6"/>
-<path d="M40.0,221.9 L43.2,220.2 L46.4,218.5 L49.7,216.8 L52.9,215.1 L56.1,213.3 L59.3,211.4 L62.6,209.6 L65.8,207.7 L69.0,205.7 L72.2,203.7 L75.4,201.8 L78.7,199.7 L81.9,197.7 L85.1,195.6 L88.3,193.5 L91.6,191.4 L94.8,189.2 L98.0,187.0 L101.2,184.9 L104.4,182.6 L107.7,180.4 L110.9,178.2 L114.1,175.9 L117.3,173.7 L120.6,171.4 L123.8,169.1 L127.0,166.9 L130.2,164.6 L133.4,162.3 L136.7,160.0 L139.9,162.3 L143.1,164.6 L146.3,166.9 L149.6,169.1 L152.8,171.4 L156.0,173.7 L159.2,175.9 L162.4,178.2 L165.7,180.4 L168.9,182.6 L172.1,184.9 L175.3,187.0 L178.6,189.2 L181.8,191.4 L185.0,193.5 L188.2,195.6 L191.4,197.7 L194.7,199.7 L197.9,201.8 L201.1,203.8 L204.3,205.7 L207.6,207.7 L210.8,209.6 L214.0,211.4 L217.2,213.3 L220.4,215.1 L223.7,216.8 L226.9,218.5 L230.1,220.2 L233.3,221.9 L236.6,223.5 L239.8,225.0 L243.0,226.5 L246.2,228.0 L249.4,229.4 L252.7,230.8 L255.9,232.1 L259.1,233.4 L262.3,234.6 L265.6,235.8 L268.8,236.9 L272.0,238.0 L275.2,239.0 L278.4,239.9 L281.7,240.8 L284.9,241.7 L288.1,242.5 L291.3,243.2 L294.6,243.9 L297.8,244.5 L301.0,245.1 L304.2,245.6 L307.4,246.0 L310.7,246.4 L313.9,246.8 L317.1,247.0 L320.3,247.2 L323.6,247.4 L326.8,247.5 L330.0,247.5 L333.2,247.5 L336.4,247.4 L339.7,247.2 L342.9,247.0 L346.1,246.8 L349.3,246.4 L352.6,246.0 L355.8,245.6 L359.0,245.1 L362.2,244.5 L365.4,243.9 L368.7,243.2 L371.9,242.5 L375.1,241.7 L378.3,240.8 L381.6,239.9 L384.8,239.0 L388.0,238.0 L391.2,236.9 L394.4,235.8 L397.7,234.6 L400.9,233.4 L404.1,232.1 L407.3,230.8 L410.6,229.4 L413.8,228.0 L417.0,226.5 L420.2,225.0 L423.4,223.5 L426.7,221.9 L429.9,220.2 L433.1,218.5 L436.3,216.8 L439.6,215.1 L442.8,213.3 L446.0,211.4 L449.2,209.6 L452.4,207.7 L455.7,205.7 L458.9,203.8 L462.1,201.8 L465.3,199.7 L468.6,197.7 L471.8,195.6 L475.0,193.5 L478.2,191.4 L481.4,189.2 L484.7,187.0 L487.9,184.9 L491.1,182.6 L494.3,180.4 L497.6,178.2 L500.8,175.9 L504.0,173.7 L507.2,171.4 L510.4,169.1 L513.7,166.9 L516.9,164.6 L520.1,162.3 L523.3,160.0 L526.6,162.3 L529.8,164.6 L533.0,166.9 L536.2,169.1 L539.4,171.4 L542.7,173.7 L545.9,175.9 L549.1,178.2 L552.3,180.4 L555.6,182.6 L558.8,184.9 L562.0,187.0 L565.2,189.2 L568.4,191.4 L571.7,193.5 L574.9,195.6 L578.1,197.7 L581.3,199.7 L584.6,201.8 L587.8,203.7 L591.0,205.7 L594.2,207.7 L597.4,209.6 L600.7,211.4 L603.9,213.3 L607.1,215.1 L610.3,216.8 L613.6,218.5 L616.8,220.2 L620.0,221.9" fill="none" stroke="#2f7fd8" stroke-width="2.6"/>
-<circle cx="330.0" cy="160.0" r="4" fill="#d9534f"/>
-<circle cx="136.7" cy="160.0" r="4" fill="none" stroke="#d9534f" stroke-width="2"/>
-<circle cx="523.3" cy="160.0" r="4" fill="none" stroke="#d9534f" stroke-width="2"/>
-<text x="337.4" y="140.3" fill="currentColor" font-size="12">libration (swinging)</text>
-<text x="274.6" y="30.9" fill="currentColor" font-size="12">rotation (going over the top)</text>
-<text x="533.0" y="135.9" fill="#2f7fd8" font-size="12">separatrix</text>
-<text x="529.3" y="190.0" fill="currentColor" font-size="11">unstable (inverted)</text>
+<figure class="fig">
+<svg viewBox="0 0 720 390" role="img" aria-label="Phase portrait of the pendulum with a disc of initial conditions carried by the flow and stretched into a filament of equal area">
+  <text x="100.6" y="348" class="t2" text-anchor="middle">−π</text>
+  <text x="318.9" y="348" class="t2" text-anchor="middle">0</text>
+  <text x="537.2" y="348" class="t2" text-anchor="middle">π</text>
+  <text x="39" y="284" class="t2" text-anchor="end">−2</text>
+  <text x="39" y="184" class="t2" text-anchor="end">0</text>
+  <text x="39" y="84" class="t2" text-anchor="end">2</text>
+  <path class="axis" d="M46 330L701 330"/>
+  <path class="axis" d="M46 30L46 330"/>
+  <text x="373.5" y="367" class="t2" text-anchor="middle">angle θ</text>
+  <text x="42" y="21" class="t2">momentum p  (units of mℓ²ω₀)</text>
+  <path class="grid" d="M46 180L701 180"/>
+  <path class="grid" d="M357.5 180L357.4 177.9L356.8 175.1L355.9 172.3L354.5 169.6L352.8 167L350.6 164.6L348.2 162.3L346.1 160.7L343.1 158.8L339.8 157.1L336.3 155.6L333.5 154.7L329.7 153.7L325.7 153.1L318.7 152.6L311.6 153.1L304.8 154.6L302 155.4L298.5 156.9L295.2 158.5L292.1 160.4L290 162L287.5 164.3L285.3 166.7L283.5 169.3L282.1 171.9L281.1 174.7L280.5 177.5L280.4 179.6L280.4 181.8L280.9 184.6L281.8 187.4L283.1 190.1L284.8 192.7L286.9 195.1L289.3 197.4L291.4 199L294.4 201L297.6 202.7L301.1 204.2L303.9 205.2L307.7 206.2L311.6 206.9L318.7 207.4L325.7 206.9L329.7 206.3L333.5 205.3L336.3 204.4L339.8 202.9L343.1 201.2L346.1 199.3L348.2 197.7L350.6 195.4L352.8 193L354.5 190.4L355.9 187.7L356.8 184.9L357.4 182.1L357.5 180Z"/>
+  <path class="grid" d="M399.5 180L399.2 175.9L398.1 170.5L396.1 165.2L393.3 160L389.6 155L385.2 150.1L380 145.5L374.2 141.3L367.7 137.4L360.7 133.9L353.3 131L347.4 129.2L339.3 127.2L333.1 126.2L324.7 125.4L318.4 125.2L312 125.5L303.7 126.3L297.5 127.4L289.4 129.4L283.6 131.3L276.2 134.3L269.3 137.8L262.9 141.8L258.5 145L253.2 149.5L248.7 154.3L244.9 159.4L242 164.6L239.9 169.9L238.7 175.3L238.4 179.3L238.5 183.4L239.5 188.8L241.4 194.1L244.1 199.3L247.7 204.4L252 209.3L257.1 213.9L262.9 218.2L269.3 222.2L276.2 225.7L283.6 228.7L289.4 230.6L297.5 232.6L303.7 233.7L312 234.5L318.4 234.8L324.7 234.6L333.1 233.8L339.3 232.8L347.4 230.8L353.3 229L360.7 226.1L367.7 222.6L374.2 218.7L380 214.5L385.2 209.9L389.6 205L393.3 200L396.1 194.8L398.1 189.5L399.2 184.1L399.5 180Z"/>
+  <path class="grid" d="M699.6 141.8L695.2 145L689.9 149.5L685.4 154.3L681.6 159.4L678.7 164.6L676.6 169.9L675.4 175.3L675 179.3L675.2 183.4L676.2 188.8L678.1 194.1L680.8 199.3L684.4 204.4L688.7 209.3L693.8 213.9L699.6 218.2"/>
+  <path class="grid" d="M442.1 180L441.9 176.5L441.4 173.1L440.5 169.6L439.4 166.1L437.8 162.7L436 159.2L433.8 155.8L431.3 152.3L428.5 148.9L425.4 145.5L418.4 138.8L410.2 132.3L401 126.2L390.9 120.4L380 115.3L368.5 110.8L359.4 108.1L353.3 106.5L347 105.2L337.5 103.7L327.8 102.8L318.1 102.5L308.4 102.9L298.8 103.9L289.3 105.5L283 106.9L276.9 108.5L267.9 111.4L256.4 115.9L245.6 121.1L235.6 126.9L226.6 133.1L218.5 139.6L211.6 146.4L208.6 149.8L205.8 153.2L203.4 156.6L201.3 160.1L199.6 163.5L198.1 167L197 170.5L196.3 173.9L195.8 179.1L195.9 182.6L196.3 186.1L197 189.5L198.1 193L199.6 196.5L201.3 199.9L203.4 203.4L205.8 206.8L208.6 210.2L211.6 213.6L218.5 220.4L226.6 226.9L235.6 233.1L245.6 238.9L256.4 244.1L267.9 248.6L276.9 251.5L283 253.1L289.3 254.5L298.8 256.1L308.4 257.1L318.1 257.5L327.8 257.2L337.5 256.3L347 254.8L353.3 253.5L359.4 251.9L368.5 249.2L380 244.7L390.9 239.6L401 233.8L410.2 227.7L418.4 221.2L425.4 214.5L428.5 211.1L431.3 207.7L433.8 204.2L436 200.8L437.8 197.3L439.4 193.9L440.5 190.4L441.4 186.9L441.9 183.5L442.1 180Z"/>
+  <path class="grid" d="M698.7 113.5L693.1 115.9L684.9 119.8L679.7 122.5L672.3 126.9L667.6 130L661.1 134.7L657.1 138L651.6 143L646.7 148.1L642.5 153.2L639 158.4L637.1 161.8L634.8 167L633.7 170.5L632.7 175.7L632.4 179.1L632.5 182.6L633.3 187.8L634.2 191.3L636.2 196.5L638 199.9L641.3 205.1L645.2 210.2L649.9 215.3L655.2 220.4L661.1 225.3L667.6 230L672.3 233.1L679.7 237.5L684.9 240.2L693.1 244.1L698.7 246.5"/>
+  <path class="grid" d="M487 180L486.8 176.7L486.1 173.3L484.9 170L483.3 166.5L481.2 163L478.7 159.5L475.8 155.9L470.5 150.3L466.5 146.4L459.7 140.6L449.3 132.6L440.5 126.5L434.2 122.5L420.7 114.6L413.6 110.8L406.1 107.2L394.5 102.1L382.5 97.5L370 93.6L357.2 90.5L344.2 88.2L331.1 86.9L317.8 86.5L304.6 87L291.4 88.5L278.4 91L265.7 94.2L253.3 98.3L241.3 102.9L229.8 108.1L222.4 111.7L215.3 115.6L202 123.5L190 131.6L179.4 139.6L172.4 145.5L168.3 149.3L162.9 154.9L159.8 158.6L157.2 162.2L155 165.7L153.3 169.1L152 172.5L151.2 175.8L150.8 179.2L150.9 182.5L151.5 185.8L152.6 189.2L154.1 192.6L156 196.1L158.4 199.6L161.3 203.2L166.4 208.8L170.3 212.6L177 218.4L187.2 226.4L195.8 232.5L202 236.5L215.3 244.4L222.4 248.3L229.8 251.9L241.3 257.1L253.3 261.7L265.7 265.8L278.4 269L291.4 271.5L304.6 273L317.8 273.5L331.1 273.1L344.2 271.8L357.2 269.5L370 266.4L382.5 262.5L394.5 257.9L406.1 252.8L413.6 249.2L420.7 245.4L434.2 237.5L440.5 233.5L449.3 227.4L459.7 219.4L466.5 213.6L470.5 209.7L475.8 204.1L478.7 200.5L481.2 197L483.3 193.5L484.9 190L486.1 186.7L486.8 183.3L487 180Z"/>
+  <path class="grid" d="M698.2 95.5L690 98.3L678 102.9L670.3 106.3L659.1 111.7L648.6 117.5L638.7 123.5L629.5 129.5L621.2 135.6L613.6 141.6L607 147.4L601.2 153.1L596.5 158.6L592.7 163.9L589.9 169.1L588.2 174.2L587.5 179.2L587.8 184.2L589.2 189.2L591.7 194.3L595.1 199.6L599.5 205.1L605 210.7L611.3 216.5L618.6 222.4L626.6 228.4L635.5 234.5L645.2 240.5L655.5 246.4L666.5 251.9L678 257.1L690 261.7L698.2 264.5"/>
+  <path class="grid" d="M46 113.2L57 117.1L67.9 120.5L76.7 122.6L85.4 124.2L94.2 125L100.8 125.2L109.5 124.9L118.3 123.8L124.9 122.5L133.6 120.4L140.2 118.4L149 115.5L164.3 109.6L201.5 93.9L219.1 86.9L236.6 80.6L251.9 75.8L262.9 72.9L271.6 71L280.4 69.3L289.2 68L297.9 67L306.7 66.3L315.4 66L324.2 66L337.4 66.8L343.9 67.4L352.7 68.5L365.8 70.9L381.2 74.5L389.9 77L398.7 79.7L416.2 85.9L433.7 92.9L475.4 110.3L486.3 114.6L497.3 118.3L503.8 120.3L510.4 122L521.4 124.1L527.9 124.8L532.3 125.1L536.7 125.2L543.3 125.1L552 124.2L560.8 122.7L569.6 120.6L580.5 117.2L589.3 114.1L600.2 109.9L641.9 92.4L661.6 84.7L672.5 80.8L681.3 78L692.2 74.8L701 72.6"/>
+  <path class="grid" d="M46 246.8L57 242.9L67.9 239.5L76.7 237.4L85.4 235.8L94.2 235L100.8 234.8L109.5 235.1L118.3 236.2L124.9 237.5L133.6 239.6L140.2 241.6L149 244.5L164.3 250.4L201.5 266.1L219.1 273.1L236.6 279.4L251.9 284.2L262.9 287.1L271.6 289L280.4 290.7L289.2 292L297.9 293L306.7 293.7L315.4 294L324.2 294L337.4 293.2L343.9 292.6L352.7 291.5L365.8 289.1L381.2 285.5L389.9 283L398.7 280.3L416.2 274.1L433.7 267.1L475.4 249.7L486.3 245.4L497.3 241.7L503.8 239.7L510.4 238L521.4 235.9L527.9 235.2L532.3 234.9L536.7 234.8L543.3 234.9L552 235.8L560.8 237.3L569.6 239.4L580.5 242.8L589.3 245.9L600.2 250.1L641.9 267.6L661.6 275.3L672.5 279.2L681.3 282L692.2 285.2L701 287.4"/>
+  <path class="grid" d="M46 88L57 90.8L67.9 93.2L78.9 94.9L87.6 95.8L96.4 96.3L105.1 96.3L113.9 95.8L124.9 94.5L131.4 93.5L140.2 91.7L149 89.6L157.7 87.3L175.2 81.9L210.3 70.3L225.6 65.4L241 61L256.3 57.1L265.1 55.2L273.8 53.6L289.2 51.4L297.9 50.5L306.7 49.9L322 49.6L337.4 50.3L352.7 51.9L368 54.3L385.5 58L398.7 61.5L414 66L429.4 70.9L460 81.1L475.4 85.9L488.5 89.6L499.5 92.1L512.6 94.5L523.6 95.8L534.5 96.3L545.5 96.1L554.2 95.5L565.2 94L576.1 91.9L587.1 89.3L598 86.2L609 82.9L648.4 69.8L665.9 64.3L683.5 59.4L701 55.4"/>
+  <path class="grid" d="M46 272L57 269.2L67.9 266.8L78.9 265.1L87.6 264.2L96.4 263.7L105.1 263.7L113.9 264.2L124.9 265.5L131.4 266.5L140.2 268.3L149 270.4L157.7 272.7L175.2 278.1L210.3 289.7L225.6 294.6L241 299L256.3 302.9L265.1 304.8L273.8 306.4L289.2 308.6L297.9 309.5L306.7 310.1L322 310.4L337.4 309.7L352.7 308.1L368 305.7L385.5 302L398.7 298.5L414 294L429.4 289.1L460 278.9L475.4 274.1L488.5 270.4L499.5 267.9L512.6 265.5L523.6 264.2L534.5 263.7L545.5 263.9L554.2 264.5L565.2 266L576.1 268.1L587.1 270.7L598 273.8L609 277.1L648.4 290.2L665.9 295.7L683.5 300.6L701 304.6"/>
+  <path class="grid" d="M46 66.1L57 68.4L67.9 70.3L78.9 71.6L87.6 72.4L98.6 72.8L107.3 72.7L116.1 72.2L127.1 71.1L135.8 69.9L144.6 68.3L162.1 64.5L179.6 60L227.8 46.6L243.2 42.8L258.5 39.5L276 36.6L291.4 34.7L306.7 33.6L322 33.4L337.4 34L352.7 35.4L368 37.5L383.4 40.4L396.5 43.3L411.8 47.1L455.6 59.3L471 63.4L484.1 66.5L497.3 69.1L510.4 71.1L521.4 72.2L534.5 72.7L545.5 72.6L556.4 71.9L567.4 70.6L578.3 68.9L591.5 66.2L602.4 63.6L613.4 60.8L652.8 49.8L668.1 45.7L685.7 41.5L701 38.5"/>
+  <path class="grid" d="M46 293.9L57 291.6L67.9 289.7L78.9 288.4L87.6 287.6L98.6 287.2L107.3 287.3L116.1 287.8L127.1 288.9L135.8 290.1L144.6 291.7L162.1 295.5L179.6 300L227.8 313.4L243.2 317.2L258.5 320.5L276 323.4L291.4 325.3L306.7 326.4L322 326.6L337.4 326L352.7 324.6L368 322.5L383.4 319.6L396.5 316.7L411.8 312.9L455.6 300.7L471 296.6L484.1 293.5L497.3 290.9L510.4 288.9L521.4 287.8L534.5 287.3L545.5 287.4L556.4 288.1L567.4 289.4L578.3 291.1L591.5 293.8L602.4 296.4L613.4 299.2L652.8 310.2L668.1 314.3L685.7 318.5L701 321.5"/>
+  <path class="edge dash" d="M46 141.7L65.7 155.2L98.6 178.6L100.8 179.9L127.1 161.1L144.6 148.9L159.9 138.6L175.2 128.8L190.6 119.7L203.7 112.4L216.9 105.8L230 99.8L243.2 94.5L256.3 90L269.4 86.3L282.6 83.4L295.7 81.4L308.9 80.3L319.8 80L333 80.5L343.9 81.6L354.9 83.3L365.8 85.6L376.8 88.5L387.7 92L398.7 96L409.6 100.6L422.8 106.6L433.7 112.2L446.9 119.5L457.8 125.9L471 134.1L484.1 142.7L499.5 153.1L536.7 179.6L538.9 178.8L571.8 155.4L595.8 139.1L613.4 127.9L630.9 117.6L641.9 111.6L650.6 107.2L659.4 103L668.1 99.1L676.9 95.6L685.7 92.4L694.4 89.5L701 87.6"/>
+  <path class="edge dash" d="M46 218.3L65.7 204.8L98.6 181.4L100.8 180.1L127.1 198.9L144.6 211.1L159.9 221.4L175.2 231.2L190.6 240.3L203.7 247.6L216.9 254.2L230 260.2L243.2 265.5L256.3 270L269.4 273.7L282.6 276.6L295.7 278.6L308.9 279.7L319.8 280L333 279.5L343.9 278.4L354.9 276.7L365.8 274.4L376.8 271.5L387.7 268L398.7 264L409.6 259.4L422.8 253.4L433.7 247.8L446.9 240.5L457.8 234.1L471 225.9L484.1 217.3L499.5 206.9L536.7 180.4L538.9 181.2L571.8 204.6L595.8 220.9L613.4 232.1L630.9 242.4L641.9 248.4L650.6 252.8L659.4 257L668.1 260.9L676.9 264.4L685.7 267.6L694.4 270.5L701 272.4"/>
+  <path class="w1" d="M254.3 130L253.7 125.9L252 121.9L249.4 118.4L245.8 115.2L241.3 112.5L236.3 110.6L230.8 109.4L225.1 109L219.4 109.4L214 110.6L208.9 112.5L204.5 115.1L200.8 118.3L198.1 122L196.5 125.8L195.9 130L196.5 134.1L198.1 138L200.8 141.7L204.5 144.9L208.8 147.4L213.9 149.4L219.4 150.6L225.1 151L230.8 150.6L236.3 149.4L241.2 147.5L245.7 144.9L249.3 141.7L252 138.1L253.7 134.1L254.3 130Z"/>
+  <path class="w1" d="M382.1 129.2L389.3 127.6L395.7 124.9L401.1 121.2L403.2 119L404.9 116.7L406.1 114.4L406.7 112.2L406.9 109.9L406.6 107.7L405.7 105.5L404.4 103.5L400.3 99.8L394.1 96.6L386.3 94.1L377.3 92.6L367.8 92.3L358.9 93L351.1 94.8L347.8 96.1L345.1 97.6L342.9 99.2L341.3 101.1L340.2 103.2L339.8 105.5L340.1 108L341.1 110.6L342.7 113.3L345.1 116.1L347.9 118.8L351.3 121.4L358.4 125.4L366.2 128.2L374.2 129.4L382.1 129.2Z"/>
+  <path class="w1" d="M407.8 210.8L411.7 211.1L416.3 210.9L421.6 210.1L427.4 208.8L440.3 204.4L454.2 198.2L471 189L487.1 178.5L493.9 173.4L498.8 169.2L501.4 166.1L501.9 165L501.9 164.2L501.2 163.6L499.6 163.4L493.9 164L479.7 166.9L462.4 171L453.4 173.5L445.5 176.1L437.9 179.1L430.4 182.5L422 187.1L414.6 191.8L408.7 196.3L404.6 200.5L402.4 204.1L402.1 205.7L402.3 207.1L402.9 208.4L404.1 209.4L407.8 210.8Z"/>
+  <path class="w1" d="M250.9 228L250.3 229.4L250.1 231.1L250.8 235L252.9 239.2L256.4 243.7L261.1 248L266.5 252L273.1 255.9L280.3 259.3L287.7 262.3L295.1 264.6L302.8 266.5L311.2 268L319.6 269L327.9 269.6L336.6 269.6L345.8 269.2L361.7 267.2L378.3 263.6L395.1 258.4L411.7 252L429.3 243.9L448.2 233.9L468.8 221.6L487.4 209.2L465.7 222.3L449.3 231.6L433.4 239.7L418.3 246.4L403.2 252.1L389 256.3L375 259.3L361.2 261.1L349.5 261.5L338.2 260.9L327.2 259.3L316.3 256.6L304.8 252.5L293.8 247.2L284.2 241.3L267.9 229.9L262.1 226.7L258.4 225.5L255.2 225.3L252.7 226.1L250.9 228Z"/>
+  <text x="225.1" y="135" class="th" text-anchor="middle">1</text>
+  <text x="372.8" y="115.2" class="th" text-anchor="middle">2</text>
+  <text x="450.3" y="190" class="th" text-anchor="middle">3</text>
+  <text x="338.6" y="246.8" class="th" text-anchor="middle">4</text>
+  <circle class="f2" cx="318.9" cy="180" r="4"/>
+  <circle class="s2" cx="100.6" cy="180" r="4"/>
+  <circle class="s2" cx="537.2" cy="180" r="4"/>
+  <text x="537.2" y="227.5" class="t2" text-anchor="middle">balanced upright</text>
+  <text x="318.9" y="200" class="t2" text-anchor="middle">at rest</text>
+  <text x="56.9" y="45" class="t2">going over the top</text>
+  <text x="631.7" y="215" class="t2">separatrix</text>
 </svg>
-<figcaption>Phase portrait of the pendulum, drawn as level curves of <i>H</i>. Closed orbits around the stable equilibrium are oscillations (libration); open curves are continuous rotation; the separatrix through the inverted position divides them and has an infinite period.</figcaption>
+<figcaption>Phase portrait of the pendulum. Closed curves are swinging, open curves are full rotation, and the dashed separatrix between them takes infinitely long to traverse. The shaded disc is a set of starting states carried along by the flow, shown at four times. It shears into a thin filament, yet its area never changes.</figcaption>
 </figure>
 
 The Hamiltonian flow has zero divergence in phase space:
@@ -299,7 +421,7 @@ $$
 \sum_i\left(\frac{\partial \dot{q}_i}{\partial q_i} + \frac{\partial \dot{p}_i}{\partial p_i}\right) = \sum_i\left(\frac{\partial^2 H}{\partial q_i\,\partial p_i} - \frac{\partial^2 H}{\partial p_i\,\partial q_i}\right) = 0.
 $$
 
-This is **Liouville's theorem**: phase-space volume is preserved by the flow. A region of initial conditions may stretch and fold, but its volume never changes. Equivalently, a phase-space density $\rho(q, p, t)$ is constant along trajectories:
+This is **Liouville's theorem**: phase-space volume is preserved by the flow. A region of initial conditions may stretch and fold, but its volume never changes. A cloud of uncertainty can therefore be squeezed in one direction only by growing in another. Equivalently, a phase-space density $\rho(q, p, t)$ is constant along trajectories:
 
 $$
 \frac{d\rho}{dt} = \frac{\partial \rho}{\partial t} + \{\rho, H\} = 0.
@@ -365,9 +487,71 @@ $$
 
 Each $\theta_i$ increases uniformly with $2\pi$ period, and the frequencies of the motion follow from $H(I)$ without solving for the trajectory. For the harmonic oscillator the phase-space orbit is an ellipse of area $2\pi E/\omega$, so $I = E/\omega$ and $H = \omega I$.
 
-Actions are **adiabatic invariants**: if a parameter of the system (a pendulum's length, a magnetic field strength) changes slowly compared with the orbital period, $I$ stays nearly constant even though the energy does not. For a slowly shortened pendulum, $E/\omega$ is preserved. Adiabatic invariance underlies magnetic-mirror confinement of plasmas and the Bohr-Sommerfeld rule $I = n\hbar$ of the old quantum theory.
+Actions are **adiabatic invariants**: if a parameter of the system (a pendulum's length, a magnetic field strength) changes slowly compared with the orbital period, $I$ stays nearly constant even though the energy does not. For a slowly shortened pendulum, $E/\omega$ is preserved. For small swings the amplitude then grows as $\theta_{\max} \propto \ell^{-3/4}$, so halving the length slowly raises the swing by a factor of 1.68.
 
-What happens to the invariant tori under a small non-integrable perturbation is the subject of KAM theory; see the KAM theory section of [Chaos &amp; Nonlinear Dynamics](chaos-and-computational.html).
+<figure class="fig">
+<svg viewBox="0 0 720 335" role="img" aria-label="Energy, frequency and action of an oscillator whose frequency doubles slowly on the left and abruptly on the right">
+  <text x="50" y="20" class="th">spring stiffened over 20 periods</text>
+  <path class="grid" d="M50 40L50 270"/>
+  <text x="50" y="288" class="t2" text-anchor="middle">0</text>
+  <path class="grid" d="M143.1 40L143.1 270"/>
+  <text x="143.1" y="288" class="t2" text-anchor="middle">10</text>
+  <path class="grid" d="M236.2 40L236.2 270"/>
+  <text x="236.2" y="288" class="t2" text-anchor="middle">20</text>
+  <path class="grid" d="M329.4 40L329.4 270"/>
+  <text x="329.4" y="288" class="t2" text-anchor="middle">30</text>
+  <path class="grid" d="M50 270L348 270"/>
+  <text x="43" y="274" class="t2" text-anchor="end">0</text>
+  <path class="grid" d="M50 217.7L348 217.7"/>
+  <text x="43" y="221.7" class="t2" text-anchor="end">1</text>
+  <path class="grid" d="M50 165.5L348 165.5"/>
+  <text x="43" y="169.5" class="t2" text-anchor="end">2</text>
+  <path class="grid" d="M50 113.2L348 113.2"/>
+  <text x="43" y="117.2" class="t2" text-anchor="end">3</text>
+  <path class="grid" d="M50 60.9L348 60.9"/>
+  <text x="43" y="64.9" class="t2" text-anchor="end">4</text>
+  <path class="axis" d="M50 270L348 270"/>
+  <path class="axis" d="M50 40L50 270"/>
+  <text x="199" y="307" class="t2" text-anchor="middle">time  (initial periods)</text>
+  <path class="edge dash" d="M50 217.7L105.9 217.7L292.1 165.5L348 165.5"/>
+  <path class="s1" d="M50 217.7L105.9 217.7L107.2 217.1L109.3 217L111.7 215.9L113.9 215.7L116.2 214.6L118.2 214.5L120.4 213.4L122.5 213.2L124.7 212.2L126.8 212L128.8 211.1L130.9 210.9L132.9 210L135 209.7L137 208.8L139.1 208.6L140.9 207.7L143 207.5L144.9 206.6L146.7 206.4L148.8 205.5L150.6 205.3L152.5 204.5L154.4 204.3L156 203.5L157.9 203.3L159.8 202.4L161.6 202.2L163.3 201.4L165.2 201.2L166.9 200.5L168.7 200.2L170.4 199.5L172.1 199.3L173.7 198.5L175.4 198.4L177.3 197.5L179 197.4L180.5 196.6L182.1 196.5L183.8 195.7L185.5 195.5L187.2 194.8L188.7 194.6L190.3 193.9L192 193.7L193.5 193L195.2 192.8L196.7 192.1L198.2 192L199.8 191.2L201.3 191.1L202.8 190.4L204.3 190.2L206 189.5L207.5 189.3L209 188.7L210.5 188.5L212 187.8L213.4 187.7L214.9 187L216.2 186.9L217.7 186.2L219.2 186L220.7 185.4L222 185.3L223.5 184.6L225 184.4L226.3 183.8L227.8 183.6L229.1 183L230.6 182.8L231.9 182.2L233.4 182.1L234.7 181.4L236.2 181.3L237.5 180.7L238.8 180.5L240.3 179.9L241.6 179.8L242.9 179.1L244.2 179L245.5 178.4L246.8 178.3L248.3 177.6L249.6 177.5L250.9 176.9L252.2 176.8L253.5 176.2L254.8 176L256.1 175.4L257.2 175.4L258.5 174.8L259.8 174.6L261.2 174L262.5 173.9L263.8 173.3L264.9 173.2L266.2 172.6L267.5 172.5L268.6 171.9L269.9 171.8L271.2 171.2L272.3 171.1L273.6 170.5L274.8 170.4L276.1 169.8L277.2 169.7L278.5 169.2L279.6 169.1L280.9 168.5L282 168.4L283.3 167.8L284.4 167.7L285.6 167.2L286.9 167L288 166.5L289.1 166.4L290.4 165.8L291.5 165.7L292.1 165.5L348 165.5"/>
+  <path class="s2" d="M50 217.7L105.7 217.7L107 217.5L109.3 217.9L111.7 217.5L113.9 217.9L116.2 217.5L118.2 217.9L120.4 217.5L122.5 217.9L124.7 217.6L126.8 217.9L128.8 217.6L130.9 217.9L132.9 217.6L135 217.9L137 217.6L139.1 217.9L140.9 217.6L143 217.9L144.9 217.6L146.7 217.9L148.8 217.6L150.6 217.9L152.5 217.6L154.4 217.9L156 217.6L157.9 217.9L159.8 217.6L161.6 217.8L163.3 217.6L165.2 217.8L166.9 217.6L168.7 217.8L170.4 217.6L172.1 217.8L173.7 217.6L175.4 217.8L177.3 217.6L179 217.8L180.5 217.6L182.1 217.8L183.8 217.6L185.5 217.8L187.2 217.6L188.7 217.8L190.3 217.6L192 217.8L193.5 217.6L195.2 217.8L196.7 217.6L198.2 217.8L199.8 217.6L201.3 217.8L202.8 217.6L204.3 217.8L206 217.6L207.5 217.8L209 217.6L210.5 217.8L212 217.6L213.4 217.8L214.9 217.6L216.2 217.8L217.7 217.6L219.2 217.8L220.7 217.6L222 217.8L223.5 217.6L225 217.8L226.3 217.6L227.8 217.8L229.1 217.7L230.6 217.8L231.9 217.7L233.4 217.8L234.7 217.7L236.2 217.8L237.5 217.7L238.8 217.8L240.3 217.7L241.6 217.8L242.9 217.7L244.2 217.8L245.5 217.7L246.8 217.8L248.3 217.7L249.6 217.8L250.9 217.7L252.2 217.8L253.5 217.7L254.8 217.8L256.1 217.7L257.2 217.8L258.5 217.7L259.8 217.8L261.2 217.7L262.5 217.8L263.8 217.7L264.9 217.8L266.2 217.7L267.5 217.8L268.6 217.7L269.9 217.8L271.2 217.7L272.3 217.8L273.6 217.7L274.8 217.8L276.1 217.7L277.4 217.8L278.5 217.7L279.6 217.8L280.9 217.7L282 217.8L283.3 217.7L284.4 217.8L285.8 217.7L286.9 217.8L288 217.7L289.3 217.8L290.4 217.7L291.5 217.8L348 217.7"/>
+  <text x="161.8" y="147.2">energy E, ω (dashed)</text>
+  <text x="217.6" y="235.7">action E/ω</text>
+  <text x="406" y="20" class="th">stiffened almost at once</text>
+  <path class="grid" d="M406 40L406 270"/>
+  <text x="406" y="288" class="t2" text-anchor="middle">0</text>
+  <path class="grid" d="M499.1 40L499.1 270"/>
+  <text x="499.1" y="288" class="t2" text-anchor="middle">10</text>
+  <path class="grid" d="M592.2 40L592.2 270"/>
+  <text x="592.2" y="288" class="t2" text-anchor="middle">20</text>
+  <path class="grid" d="M685.4 40L685.4 270"/>
+  <text x="685.4" y="288" class="t2" text-anchor="middle">30</text>
+  <path class="grid" d="M406 270L704 270"/>
+  <text x="399" y="274" class="t2" text-anchor="end">0</text>
+  <path class="grid" d="M406 217.7L704 217.7"/>
+  <text x="399" y="221.7" class="t2" text-anchor="end">1</text>
+  <path class="grid" d="M406 165.5L704 165.5"/>
+  <text x="399" y="169.5" class="t2" text-anchor="end">2</text>
+  <path class="grid" d="M406 113.2L704 113.2"/>
+  <text x="399" y="117.2" class="t2" text-anchor="end">3</text>
+  <path class="grid" d="M406 60.9L704 60.9"/>
+  <text x="399" y="64.9" class="t2" text-anchor="end">4</text>
+  <path class="axis" d="M406 270L704 270"/>
+  <path class="axis" d="M406 40L406 270"/>
+  <text x="555" y="307" class="t2" text-anchor="middle">time  (initial periods)</text>
+  <path class="edge dash" d="M406 217.7L461.7 217.7L461.9 213.8L462.5 165.5L704 165.5"/>
+  <path class="s1" d="M406 217.7L461.7 217.7L461.9 209.6L462.5 70.3L704 70.3"/>
+  <path class="s2" d="M406 217.7L461.7 217.7L461.9 213.8L462.3 175L462.5 170.1L704 170.1"/>
+  <text x="517.8" y="62.3">E × 3.8</text>
+  <text x="517.8" y="188.1">E/ω</text>
+</svg>
+<figcaption>An oscillator whose natural frequency doubles. Done slowly, the energy (blue) follows the frequency (dashed) so closely that the lines overlap, and the action <i>E</i>/ω (orange) stays put. Done abruptly, both jump, by amounts that depend on where in its swing the oscillator was caught; here it was at full stretch, the worst case.</figcaption>
+</figure>
+
+Adiabatic invariance underlies magnetic-mirror confinement of plasmas. It also explains why the old quantum theory quantized the action, $I = n\hbar$, and not the energy: a quantum number cannot drift, so it had to be attached to something that stays fixed under slow changes.
+
+What happens to the invariant tori under a small non-integrable perturbation is the subject of KAM theory; see [KAM theory](chaos-and-computational.html#hamiltonian-chaos-and-kam-theory).
 
 ## Hamilton-Jacobi Theory
 
@@ -401,25 +585,48 @@ where $W$ is **Hamilton's characteristic function**. If $W$ further splits into 
 
 ### The Route to Quantum Mechanics
 
-Surfaces of constant $S$ in configuration space move like wavefronts, and particle trajectories are their normals ($\vec{p} = \nabla S$), just as light rays are normals to wavefronts in geometrical optics. Hamilton developed this optical-mechanical analogy in the 1830s; Schrödinger used it in 1926 to guess a wave equation whose short-wavelength limit is classical mechanics.
+Surfaces of constant $S$ in configuration space move like wavefronts, and particle trajectories are their normals ($\vec{p} = \nabla S$), just as light rays are normals to wavefronts in geometrical optics. 
+
+<figure class="fig">
+<svg viewBox="0 0 720 300" role="img" aria-label="Projectile paths leaving one point at equal speed, crossed at right angles by curves of constant action">
+  <path class="edge" d="M360 188.7L376.4 189.2L389.5 190.3L402.6 192.1L415.8 194.5L428.9 197.5L445.3 202.1L458.4 206.6L471.5 211.6L484.7 217.3L497.8 223.7L510.9 230.6L527.3 240.2L540.4 248.6L556.8 260L573.2 272.4L586.3 283"/>
+  <path class="edge" d="M360 188.7L369.5 186.4L379 184.4L388.5 182.7L398 181.4L407.5 180.5L417 179.9L426.5 179.6L436 179.8L451.9 180.8L461.4 181.8L470.9 183.3L480.4 185L489.9 187.2L499.4 189.7L508.9 192.5L518.4 195.7L527.9 199.3L537.4 203.2L546.9 207.5L556.5 212.2L566 217.1L575.5 222.5L585 228.2L594.5 234.3L604 240.7L613.5 247.5L623 254.6L638.8 267.3L648.3 275.3L657.9 283.8"/>
+  <path class="edge" d="M360 188.7L371.4 182.5L382.7 176.9L391.3 173.1L402.6 168.6L414 164.7L425.3 161.5L436.7 158.9L445.2 157.3L453.8 156.1L465.1 155.1L476.5 154.7L487.8 155L499.2 155.8L510.6 157.4L519.1 158.9L530.5 161.5L541.8 164.8L550.3 167.6L561.7 172L573.1 177L581.6 181.2L593 187.3L604.3 194L615.7 201.4L624.2 207.3L635.6 215.8L646.9 224.9L658.3 234.6L666.8 242.4L678.2 253.2L686.7 261.8L698.1 273.7"/>
+  <path class="edge" d="M360 188.7L369.3 179.8L376.2 173.5L385.5 165.6L394.8 158.4L404.1 151.8L411 147.3L418 143.1L427.3 138.1L436.5 133.7L445.8 130L455.1 126.9L462.1 124.9L471.3 122.9L478.3 121.9L487.6 121L494.5 120.7L501.5 120.8L510.8 121.5L520.1 122.8L529.3 124.8L536.3 126.7L545.6 129.7L554.8 133.4L564.1 137.8L571.1 141.4L580.4 146.9L589.6 153L598.9 159.7L605.9 165.1L615.2 172.9L622.1 179.2L631.4 188.1"/>
+  <path class="edge" d="M360 188.7L369.8 172.4L379.7 157.5L389.5 144L399.4 131.9L407.6 123L412.5 118L417.4 113.5L422.3 109.3L427.2 105.5L432.2 102L437.1 98.9L442 96.1L446.9 93.7L451.9 91.6L456.8 89.9L461.7 88.6L466.6 87.6L471.5 87L476.5 86.7L481.4 86.8L486.3 87.2L491.2 88L496.1 89.2L501.1 90.7L506 92.5L510.9 94.8L515.8 97.3"/>
+  <path class="edge" d="M360 188.7L364.2 173.4L368.5 159L373.6 143.1L377.8 130.9L382.1 119.7L386.3 109.5L391.4 98.5L395.7 90.5L399.9 83.5L404.1 77.4L409.2 71.4L413.5 67.6L417.7 64.7L420.3 63.4L422.8 62.5L425.4 62L427.9 61.8L432.2 62.3"/>
+  <path class="edge" d="M360 188.7L360 52.7"/>
+  <path class="edge" d="M360 188.7L355.8 173.4L351.5 159L346.4 143.1L342.2 130.9L337.9 119.7L332.8 107.6L328.6 98.5L324.3 90.5L319.2 82.2L315 76.3L310.8 71.4L308.2 69L305.7 66.9L301.4 64.2L297.2 62.5L294.6 62L292.1 61.8L287.8 62.3"/>
+  <path class="edge" d="M360 188.7L350.2 172.4L340.3 157.5L330.5 144L320.6 131.9L312.4 123L307.5 118L302.6 113.5L297.7 109.3L292.8 105.5L287.8 102L282.9 98.9L278 96.1L273.1 93.7L268.1 91.6L263.2 89.9L258.3 88.6L253.4 87.6L248.5 87L243.5 86.7L238.6 86.8L233.7 87.2L228.8 88L223.9 89.2L218.9 90.7L214 92.5L209.1 94.8L204.2 97.3"/>
+  <path class="edge" d="M360 188.7L350.7 179.8L341.4 171.4L334.5 165.6L325.2 158.4L318.2 153.4L309 147.3L302 143.1L292.7 138.1L283.5 133.7L276.5 130.8L267.2 127.6L260.3 125.5L253.3 123.9L244 122.2L234.7 121.1L225.5 120.7L218.5 120.8L209.2 121.5L199.9 122.8L190.7 124.8L183.7 126.7L174.4 129.7L165.2 133.4L155.9 137.8L146.6 142.7L139.6 146.9L130.4 153L123.4 157.9L114.1 165.1L104.8 172.9L95.6 181.4L88.6 188.1"/>
+  <path class="edge" d="M360 188.7L348.6 182.5L337.3 176.9L328.7 173.1L317.4 168.6L306 164.7L294.7 161.5L283.3 158.9L274.8 157.3L266.2 156.1L254.9 155.1L243.5 154.7L232.2 155L220.8 155.8L209.4 157.4L200.9 158.9L189.5 161.5L178.2 164.8L169.7 167.6L158.3 172L146.9 177L135.6 182.6L127 187.3L118.5 192.2L107.2 199.5L95.8 207.3L87.3 213.6L75.9 222.6L64.5 232.1L53.2 242.4L44.7 250.4L33.3 261.8L21.9 273.7"/>
+  <path class="edge" d="M360 188.7L350.5 186.4L341 184.4L331.5 182.7L322 181.4L312.5 180.5L303 179.9L287.1 179.7L277.6 180L268.1 180.8L258.6 181.8L249.1 183.3L239.6 185L230.1 187.2L220.6 189.7L211.1 192.5L201.6 195.7L192.1 199.3L182.6 203.2L173.1 207.5L163.5 212.2L154 217.1L144.5 222.5L135 228.2L125.5 234.3L116 240.7L100.2 252.2L90.7 259.5L81.2 267.3L71.7 275.3L62.1 283.8"/>
+  <path class="edge" d="M360 188.7L343.6 189.2L330.5 190.3L317.4 192.1L304.2 194.5L291.1 197.5L274.7 202.1L258.3 207.8L245.2 213L232.1 218.8L218.9 225.3L202.5 234.3L189.4 242.3L176.3 250.8L159.9 262.4L146.8 272.4L133.7 283"/>
+  <path class="axis dash" d="M20 265.3L31.4 251.2L42.9 237.7L54.3 224.6L65.7 212L77.1 199.8L88.6 188.2L105.7 171.6L122.9 156.1L134.3 146.4L145.7 137.1L162.9 124.1L174.3 116.1L185.7 108.5L197.1 101.4L208.6 94.8L220 88.7L231.4 83.1L248.6 75.5L260 71.1L271.4 67.1L282.9 63.6L294.3 60.6L305.7 58.1L317.1 56L334.3 53.9L345.7 53L357.1 52.7L368.6 52.8L380 53.4L397.1 55.2L408.6 57L420 59.3L431.4 62L442.9 65.3L460 71.1L471.4 75.5L482.9 80.4L494.3 85.8L505.7 91.7L517.1 98.1L528.6 104.9L540 112.3L551.4 120.1L568.6 132.7L580 141.7L591.4 151.2L602.9 161.1L614.3 171.6L631.4 188.2L642.9 199.8L654.3 212L665.7 224.6L677.1 237.7L688.6 251.2L700 265.3"/>
+  <path class="s1" d="M387.1 205.3L388.4 203.1L389.4 201.2L391 197.2L392.1 192.9L392.7 188.5L392.6 184L392 179.8L391.4 177.6L390.7 175.3L389 171.4L386.7 167.7L383.9 164.2L380.7 161.1L376.9 158.5L374.7 157.3L372.9 156.4L369 155L366.5 154.4L364.4 154L360.3 153.7L356.1 154L354.1 154.3L351.5 154.9L347.6 156.2L345.7 157L343.5 158.2L339.7 160.8L336.4 163.9L333.6 167.3L331.3 171L329.5 174.9L328.7 177.1L328.1 179.4L327.7 181.7L327.4 184L327.3 188.5L327.9 192.9L329 197.2L330.6 201.2L331.6 203.1L332.9 205.3"/>
+  <path class="s1" d="M411.2 223L414.1 219.1L416.7 215L419 210.7L421 206.1L422.7 201.3L423.9 197.2L424.9 192.1L425.6 187.7L425.9 182.4L425.9 177.8L425.6 173.2L425 168.5L424 163.7L422.7 159L421.1 154.2L419.5 150.5L417.1 145.8L414.9 142.1L411.8 137.7L409.1 134.2L406 130.8L402.7 127.6L399.1 124.6L395.2 121.8L391.1 119.2L386.7 116.9L382.1 115L378.5 113.7L373.5 112.4L369.7 111.7L364.6 111.1L360.7 110.9L356.7 111L351.6 111.5L347.7 112.1L342.8 113.4L339.1 114.5L334.4 116.4L330 118.6L325.8 121.1L321.8 123.9L318.2 126.9L314.8 130L310.9 134.2L308.2 137.7L305.1 142.1L302.9 145.8L300.5 150.5L298.9 154.2L297.3 159L296 163.7L295 168.5L294.4 173.2L294.1 177.8L294.1 182.4L294.4 187.7L295.1 192.1L296.1 197.2L297.3 201.3L299 206.1L301 210.7L303.3 215L305.9 219.1L308.8 223"/>
+  <path class="s1" d="M433 241.3L436.6 237L440 232.5L443.3 227.7L445.7 223.7L448.5 218.5L450.5 214.2L452.9 208.6L454.5 204L456.3 198L457.6 193.1L458.6 188.1L459.4 182.9L460.1 176.3L460.4 170.8L460.5 165.3L460.3 159.7L459.9 153.9L459.4 149.5L458.4 143.6L457.6 139.1L456.1 132.9L454.8 128.3L452.8 122L451.1 117.2L449.1 112.4L447 107.5L444.7 102.6L442.1 97.5L437.4 89L427.8 72.9L424.7 67.2L423.1 63.6L422.6 61.9L422.4 60.5L422.4 59.8"/>
+  <path class="s1" d="M297.6 59.8L297.6 60.5L297.4 61.9L296.9 63.6L295.3 67.2L292.2 72.9L282.6 89L277.9 97.5L275.3 102.6L273 107.5L270.9 112.4L268.9 117.2L267.2 122L265.2 128.3L263.9 132.9L262.4 139.1L261.6 143.6L260.6 149.5L260.1 153.9L259.7 159.7L259.5 165.3L259.6 170.8L259.9 176.3L260.6 182.9L261.4 188.1L262.4 193.1L263.7 198L265.5 204L267.1 208.6L269.5 214.2L271.5 218.5L274.3 223.7L276.7 227.7L280 232.5L283.4 237L287 241.3"/>
+  <path class="s1" d="M452.7 259.9L456.6 255.8L459.4 252.6L464.8 245.9L468.2 241.2L470.7 237.6L475.3 229.9L478.2 224.7L480.3 220.6L484.1 212.1L487.5 203.3L490.4 194.1L492.6 186.1L494.4 177.9L495.9 169.5L497.1 160.8L497.9 151.9L498.6 142.8L499 133.5L499.5 112.9L500 103.9L500.6 99L501 96L501.8 92.5L502.7 90.2"/>
+  <path class="s1" d="M217.3 90.2L218.2 92.5L219 96L219.4 99L220 103.9L220.5 112.9L221 133.5L221.4 142.8L222.1 151.9L222.9 160.8L224.1 169.5L225.6 177.9L227.4 186.1L229.6 194.1L232.5 203.3L235.9 212.1L239.7 220.6L241.8 224.7L244.7 229.9L249.3 237.6L251.8 241.2L255.2 245.9L260.6 252.6L263.4 255.8L267.3 259.9"/>
+  <path class="s1" d="M470.7 278.5L477.8 271.5L483.5 265.3L489 258.7L494.2 251.9L499.2 244.7L503.9 237.2L508.4 229.4L513.4 219.7L516.5 213L519.5 206.2L522.2 199.2L525.5 190.2L528.5 181L531.3 171.7L539 143.7L542.1 133.4L543.6 128.7L545.2 124.6L547 120.4L548.4 118"/>
+  <path class="s1" d="M171.6 118L173 120.4L174.8 124.6L176.4 128.7L177.9 133.4L181 143.7L188.7 171.7L191.5 181L194.5 190.2L197.8 199.2L200.5 206.2L203.5 213L206.6 219.7L211.6 229.4L216.1 237.2L220.8 244.7L225.8 251.9L231 258.7L236.5 265.3L242.2 271.5L249.3 278.5"/>
+  <circle class="f2" cx="360" cy="188.7" r="5"/>
+  <text x="372" y="44.5" class="t2">envelope: no path goes beyond it</text>
+</svg>
+<figcaption>Projectiles thrown from one point at the same speed in every direction (grey) and the curves on which the characteristic function <i>W</i> is constant (blue). The curves behave like wavefronts and the paths like rays: they meet at right angles everywhere. The dashed envelope is a caustic, where the wavefronts develop cusps.</figcaption>
+</figure>
+
+Hamilton developed this optical-mechanical analogy in the 1830s; Schrödinger used it in 1926 to guess a wave equation whose short-wavelength limit is classical mechanics.
 
 The connection is precise. Writing the wavefunction in polar form, $\psi = A\,e^{iS/\hbar}$, and substituting into the Schrödinger equation gives, at leading order in $\hbar$, exactly the Hamilton-Jacobi equation for $S$, plus a continuity equation for the probability density $A^2$. The first correction is the WKB approximation; the exact equation adds a "quantum potential" term proportional to $\hbar^2$.
 
 Feynman's path-integral formulation (1948) closes the loop with Hamilton's principle. The quantum amplitude to go from $q_1$ to $q_2$ is a sum over *all* paths, each weighted by $e^{iS[q]/\hbar}$. When $S \gg \hbar$, contributions from neighboring paths cancel by rapid phase oscillation except near paths where $S$ is stationary. The classical path is selected because $\delta S = 0$ there: the principle of stationary action is the classical limit of quantum interference.
 
----
+## See also
 
-## Continue
-
-| Previous | Next |
-|----------|------|
-| [&larr; Oscillations &amp; Waves](waves.html) | [Geometric Formalism &rarr;](geometric-mechanics.html) |
-
-## See Also
-
-- [Newtonian Mechanics &amp; Conservation Laws](newtonian.html): the force-based foundation these formulations reorganize.
 - [Geometric Formalism](geometric-mechanics.html): symplectic forms, Hamiltonian vector fields, and geometric phases.
 - [Rigid Body Dynamics](rigid-body-dynamics.html): Euler angles and cyclic coordinates applied to the heavy symmetric top.
-- [Chaos &amp; Nonlinear Dynamics](chaos-and-computational.html): phase-space geometry, KAM theory, and the breakdown of integrability.
-- [Computational Methods](computational-classical-mechanics.html): symplectic and variational integrators built on the Hamiltonian and Lagrangian structures.
+- [Computational Methods](computational-classical-mechanics.html): symplectic and variational integrators built on these structures.
+- [Path Integrals](../qft-methods.html): stationary action as the classical limit of a sum over histories.
 - [Quantum Mechanics](../quantum-mechanics/): where Poisson brackets become commutators.

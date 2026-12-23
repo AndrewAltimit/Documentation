@@ -1,253 +1,288 @@
 ---
 layout: docs
 title: "Optimization: GPU Optimization"
+description: "Find which unit limits a frame or a kernel, keep enough work in flight, move fewer bytes, and stop the CPU and GPU from waiting on each other."
 permalink: /docs/optimization/gpu-optimization.html
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "microchip"
-hide_title: true
 ---
 
-# GPU Optimization
-
-[Performance Optimization](./) &raquo; GPU Optimization
-
-A GPU is a throughput machine, not a faster CPU: it runs tens of thousands of threads at once and hides memory latency by switching among them rather than by avoiding it. Optimizing GPU work means finding which hardware unit limits the frame or kernel, keeping enough work in flight to hide latency, moving as few bytes as possible through the memory hierarchy, and never letting the CPU and GPU wait on each other. This page covers the execution model, profiling tools, bottleneck classification and the roofline model, occupancy, memory access (coalescing, shared memory, bank conflicts), draw-call submission and GPU-driven rendering, shader optimization, compute-specific techniques, and CPU-GPU synchronization. It applies to both graphics (Vulkan, Direct3D 12, Metal) and compute (CUDA, HIP, compute shaders).
+A GPU is a throughput machine. It runs thousands of threads and hides the latency of memory by switching between them, where a CPU tries to avoid the latency in the first place. Optimizing for it means four things: find the unit that is saturated, keep enough independent work in flight, move as few bytes as possible, and never let the CPU and GPU take turns. The same reasoning serves graphics (Vulkan, Direct3D 12, Metal) and compute (CUDA, HIP, compute shaders).
 
 ## The GPU Execution Model
 
-GPUs execute threads in groups that share one instruction stream, a model NVIDIA calls **SIMT** (single instruction, multiple threads).
+Threads execute in groups that share one instruction stream. NVIDIA calls the model **SIMT** and the group a **warp**; this page uses its words.
 
-| Vendor | Group name | Width | Multiprocessor |
+| Vendor | Group | Width | Grouped into |
 |--------|-----------|-------|----------------|
 | NVIDIA | Warp | 32 | Streaming multiprocessor (SM) |
-| AMD RDNA (Radeon) | Wavefront | 32 or 64 (wave32 / wave64) | Compute unit (CU), paired as a WGP |
+| AMD RDNA (Radeon) | Wavefront | 32 or 64 | Compute unit |
 | AMD CDNA (Instinct) | Wavefront | 64 | Compute unit |
 | Apple | SIMD-group | 32 | GPU core |
-| Intel Xe | Sub-group (SIMD) | 8, 16, or 32 | Xe core |
+| Intel Xe | Sub-group | 8, 16 or 32 | Xe core |
 
-This page uses "warp" for the generic concept. A kernel launch or draw call becomes a grid of **thread blocks** (workgroups in Vulkan and compute shaders); each block is assigned to one multiprocessor, split into warps, and the multiprocessor's schedulers interleave all resident warps cycle by cycle.
+A launch or draw becomes a grid of **blocks** (workgroups). Each block is assigned to one SM, split into warps, and stays there until it finishes. In every cycle the SM's schedulers pick a warp that is ready. When one warp waits for memory, another runs, at no cost.
 
-```mermaid
-flowchart TD
-    A["Kernel launch or draw call"] --> B["Grid of thread blocks<br/>(workgroups)"]
-    B --> C["Each block assigned to one SM / CU"]
-    C --> D["Block split into warps<br/>(32 threads in lock-step)"]
-    D --> E["Warp schedulers pick a ready warp<br/>every cycle"]
-    E --> F{"Warp stalls on memory?"}
-    F -->|"yes"| G["Switch to another resident warp<br/>at no cost"]
-    F -->|"no"| E
-    G --> E
-```
+Two consequences drive most of what follows:
 
-Two consequences drive nearly every GPU optimization:
+1. **Latency is hidden by parallelism.** A load from DRAM takes hundreds of cycles. The SM stays busy only if other warps have something to do in the meantime.
+2. **Divergence wastes lanes.** If threads of one warp take different branches, the hardware runs both paths one after the other with some lanes switched off. A branch that is the same for the whole warp costs almost nothing.
 
-1. **Latency is hidden by parallelism, not avoided.** A global-memory load takes hundreds of cycles. The multiprocessor stays busy only if other warps are ready to issue while one waits. How many warps are resident is the **occupancy**; how many are *ready* also depends on how much independent work each warp has.
-2. **Divergence wastes lanes.** When threads in one warp take different branches, the hardware runs each path in turn with the non-participating lanes masked off. A fully divergent `if/else` costs the sum of both paths. (Since Volta, NVIDIA GPUs track a program counter per thread, which avoids some deadlocks in divergent code, but divergent paths still execute serially.)
-
-Pixel shaders, vertex shaders, and compute threads all run on this same machinery. Pixel shaders are additionally launched in 2x2 **quads** so that screen-space derivatives (for mip selection) can be computed, which is why tiny triangles waste shading work.
+Pixel shaders run on the same machinery, in 2 x 2 **quads** so that derivatives can be computed. A triangle that covers one pixel still shades four, which is why very small triangles are expensive.
 
 ## GPU Profiling
 
-GPU intuition is unreliable: work is asynchronous, deeply pipelined, and spread across units that overlap in time. Start with a capture.
+Work on a GPU is asynchronous and overlapping, so timing it from the CPU misleads. Start with a capture.
 
-| Tool | Scope | Use it for |
-|------|-------|-----------|
-| **NVIDIA Nsight Systems** | System timeline (CPU threads, API calls, GPU queues, transfers) | Finding CPU-GPU stalls, idle gaps, launch overhead; the first tool for CUDA and ML workloads |
-| **NVIDIA Nsight Compute** | Single CUDA kernel | Occupancy, warp stall reasons, memory throughput, roofline, source-level hot spots |
-| **NVIDIA Nsight Graphics** | Graphics frame | Per-draw GPU timing, GPU Trace unit throughputs, shader profiler |
-| **RenderDoc** | Graphics frame, cross-vendor | Frame debugging: every draw, resource, and pipeline state; inputs and outputs of each stage |
-| **AMD Radeon GPU Profiler (RGP)** | Frame or dispatch on AMD | Wavefront occupancy, barriers, instruction timing |
-| **AMD rocprof / Omniperf (ROCm Compute Profiler)** | HIP kernels on AMD | Counter collection and roofline for Instinct GPUs |
-| **PIX** | Direct3D 12 on Windows and Xbox | GPU captures, timing, and CPU-side timelines |
-| **Xcode Metal debugger / Metal System Trace** | Apple GPUs | Shader cost, limiter counters, CPU-GPU timeline |
-| **PyTorch Profiler, `torch.cuda` events** | ML frameworks | Operator-level GPU time, exported to trace viewers |
+| Question | Tool |
+|------|-----------|
+| Is the GPU idle, and why? | Nsight Systems (NVIDIA), PIX timing captures, Metal System Trace |
+| Which pass or draw is expensive, and which unit limits it? | Nsight Graphics GPU Trace, Radeon GPU Profiler, PIX, Xcode Metal debugger, Android Performance Analyzer |
+| Why is this compute kernel slow? | Nsight Compute; ROCm Compute Profiler (`rocprof-compute`, formerly Omniperf) for AMD Instinct |
+| What exactly did this draw do? | RenderDoc, for inspection and not for timing |
+| Which operator of my model takes the time? | PyTorch Profiler |
 
-Metrics to read:
-
-- GPU time per pass and per draw or kernel, from the **timeline** rather than by summing per-draw numbers (overlapping work makes the sum exceed frame time)
-- Unit throughputs as a percentage of peak (shader ALU, texture, memory, raster), which directly identify the limiter
-- Achieved versus theoretical occupancy, and **warp stall reasons** (memory dependency, barrier, execution dependency, instruction fetch)
-- DRAM bandwidth, L1 and L2 hit rates
-- Overdraw and primitive counts before and after culling
-
-### Workflow
-
-```mermaid
-flowchart TD
-    A["Capture a release build<br/>at a worst-case viewpoint or input"] --> B["Rank passes / kernels by GPU time"]
-    B --> C["Inspect the most expensive one"]
-    C --> D{"Which unit is at peak?"}
-    D -->|"pixels, ROP"| E["Fill rate / overdraw"]
-    D -->|"vertices, primitives"| F["Geometry"]
-    D -->|"DRAM, L2"| G["Bandwidth"]
-    D -->|"ALU"| H["Shader math"]
-    D -->|"nothing near peak"| I["Latency / occupancy<br/>or CPU / sync bound"]
-    E --> J["Targeted fix, re-capture"]
-    F --> J
-    G --> J
-    H --> J
-    I --> J
-    J --> B
-```
-
-When **no unit is near its peak**, the GPU is usually starved: too little parallelism, stalls on dependent memory accesses, or waiting on the CPU. Check the system timeline for gaps before optimizing shaders.
+Always check the timeline first. If it shows gaps, the problem is [synchronization](#cpu-gpu-synchronization) or submission, and no shader change will help.
 
 ## Identifying the Bottleneck
 
-A GPU frame or kernel is limited by whichever unit saturates first, and the fix for one bound does nothing for another.
+Units work in parallel, so the one that is busiest sets the time. Relieving any other changes nothing.
 
 | Bound | Symptoms | Typical fixes |
 |-------|----------|---------------|
-| **Fill rate / pixel** | Time scales with resolution; high overdraw; heavy pixel shaders | Depth prepass or front-to-back sorting, cheaper pixel shaders, lower internal resolution with upscaling (DLSS, FSR, XeSS), variable-rate shading |
-| **Geometry** | Time scales with triangle count, not resolution; many sub-pixel triangles | LOD, culling (frustum, occlusion, backface, cluster), mesh simplification, meshlets and mesh shaders |
-| **Bandwidth** | DRAM throughput near peak | Block-compressed textures (BC, ASTC), mipmaps, smaller render-target formats, fewer passes (merge or fuse them), better cache reuse |
-| **ALU (shader math)** | ALU throughput near peak | Simplify math, move work to vertex or earlier stages, precompute, lower precision |
-| **Latency / occupancy** | Nothing at peak; stalls on memory dependency | Raise occupancy, add independent work per thread, prefetch into shared memory |
-| **CPU / submission** | GPU idle between bursts; CPU thread saturated | Batching, instancing, indirect and GPU-driven rendering, multithreaded command recording |
+| **Pixels, fill rate** | Time scales with resolution; high overdraw | Depth prepass, front-to-back order, cheaper pixel shaders, [upscaling](platform-tuning.html#dynamic-resolution), variable-rate shading |
+| **Geometry** | Time scales with triangles and not with resolution | LOD, culling, meshlets |
+| **Bandwidth** | DRAM traffic near peak | Compressed textures, mipmaps, smaller render targets, fused passes |
+| **Shader math** | ALU use near peak | Simpler math, earlier stages, lower precision |
+| **Latency** | Nothing near peak, warps stalled on memory | More warps or more independent work per thread |
+| **CPU, submission** | GPU idle between bursts | Batching, indirect draws, multithreaded recording |
 
-Quick diagnostics when a profiler is not available:
-
-- **Change the resolution.** If frame time scales with pixel count, the bound is fill rate or bandwidth on screen-space work. If it barely moves, look at geometry or the CPU.
-- **Replace a pixel shader with a flat color.** A large speedup points at that shader.
-- **Disable a pass** (shadows, post-processing) and measure the difference.
-- **Check CPU and GPU frame times separately.** If the CPU frame time exceeds the GPU's, GPU optimization will not help.
+Without a profiler, three experiments separate most cases. Halve the resolution: if the time barely moves, look at geometry or the CPU. Replace a suspect pixel shader by a flat color. Switch off one pass at a time.
 
 ### The Roofline Model
 
-For compute kernels (and full-screen passes), the **roofline model** answers "am I limited by math or by memory?" **Arithmetic intensity** is the useful work per byte moved from DRAM:
+For compute kernels, one number decides between "limited by math" and "limited by memory". The **arithmetic intensity** $I$ is the useful work per byte moved to or from DRAM. Performance is bounded by two roofs:
 
 $$
-I = \frac{\text{FLOPs executed}}{\text{bytes moved to and from memory}}
+P \le \min\left(P_{\text{peak}},\; I \times B_{\text{peak}}\right)
 $$
 
-Attainable performance is bounded by both the compute peak and the memory system:
+They meet at the ridge $I^{\ast} = P_{\text{peak}} / B_{\text{peak}}$. Kernels to its left are memory-bound and those to its right compute-bound.
 
-$$
-P_{\text{attainable}} = \min\left(P_{\text{peak}},\; I \times B_{\text{peak}}\right)
-$$
-
-The **ridge point** $I^{*} = P_{\text{peak}} / B_{\text{peak}}$ is the machine balance. Kernels to its left are memory-bound; to its right, compute-bound.
-
-<figure style="margin:1.5rem auto; max-width:640px;">
-<svg viewBox="0 0 640 300" width="100%" role="img" aria-labelledby="gpu-roofline-title" style="color:currentColor; background:transparent;">
-<title id="gpu-roofline-title">Roofline model: attainable performance rises with arithmetic intensity along the memory-bandwidth roof until the ridge point, then flattens at the compute peak</title>
-<line x1="70" y1="250" x2="610" y2="250" stroke="currentColor" stroke-width="1.5"/>
-<line x1="70" y1="250" x2="70" y2="20" stroke="currentColor" stroke-width="1.5"/>
-<text x="340" y="285" text-anchor="middle" font-size="14" fill="currentColor">Arithmetic intensity (FLOP per byte, log scale)</text>
-<text x="25" y="135" text-anchor="middle" font-size="14" fill="currentColor" transform="rotate(-90 25 135)">Attainable FLOP/s (log scale)</text>
-<polyline points="80,240 330,60 600,60" fill="none" stroke="currentColor" stroke-width="3"/>
-<line x1="330" y1="60" x2="330" y2="250" stroke="currentColor" stroke-width="1" stroke-dasharray="5 5" opacity="0.6"/>
-<text x="465" y="50" text-anchor="middle" font-size="13" fill="currentColor">Compute roof: peak FLOP/s</text>
-<text x="175" y="130" text-anchor="middle" font-size="13" fill="currentColor" transform="rotate(-36 175 130)">Memory roof: slope = bandwidth</text>
-<text x="336" y="80" font-size="12" fill="currentColor">ridge point I*</text>
-<text x="200" y="242" text-anchor="middle" font-size="13" fill="currentColor" opacity="0.8">memory-bound</text>
-<text x="470" y="242" text-anchor="middle" font-size="13" fill="currentColor" opacity="0.8">compute-bound</text>
-<circle cx="150" cy="200" r="6" fill="none" stroke="currentColor" stroke-width="2"/>
-<text x="162" y="212" font-size="12" fill="currentColor">elementwise add</text>
-<circle cx="500" cy="85" r="6" fill="none" stroke="currentColor" stroke-width="2"/>
-<text x="500" y="110" text-anchor="middle" font-size="12" fill="currentColor">large matrix multiply</text>
+<figure class="fig">
+<svg viewBox="0 0 720 350" role="img" aria-label="Roofline of an NVIDIA H100: attainable FP32 performance against arithmetic intensity, log-log">
+  <path class="grid" d="M74 267.8L700 267.8"/>
+  <text class="t2" x="66" y="271.8" text-anchor="end">0.1</text>
+  <path class="grid" d="M74 194.2L700 194.2"/>
+  <text class="t2" x="66" y="198.2" text-anchor="end">1</text>
+  <path class="grid" d="M74 120.6L700 120.6"/>
+  <text class="t2" x="66" y="124.6" text-anchor="end">10</text>
+  <path class="grid" d="M74 47L700 47"/>
+  <text class="t2" x="66" y="51" text-anchor="end">100</text>
+  <path class="axis" d="M161.5 290L161.5 295"/>
+  <text class="t2" x="161.5" y="310" text-anchor="middle">0.1</text>
+  <path class="axis" d="M286.7 290L286.7 295"/>
+  <text class="t2" x="286.7" y="310" text-anchor="middle">1</text>
+  <path class="axis" d="M411.9 290L411.9 295"/>
+  <text class="t2" x="411.9" y="310" text-anchor="middle">10</text>
+  <path class="axis" d="M537.1 290L537.1 295"/>
+  <text class="t2" x="537.1" y="310" text-anchor="middle">100</text>
+  <path class="axis" d="M662.3 290L662.3 295"/>
+  <text class="t2" x="662.3" y="310" text-anchor="middle">1,000</text>
+  <path class="axis" d="M74 34V290H700"/>
+  <text class="t2" x="387" y="330" text-anchor="middle">arithmetic intensity: floating-point operations per byte moved (log scale)</text>
+  <text class="t2" x="28" y="22">TFLOP/s (log scale)</text>
+  <path class="s1" d="M74 280.6L449.6 59.8L700 59.8"/>
+  <path class="edge dash" d="M449.6 59.8L449.6 290"/>
+  <text class="t2" x="456.6" y="282">ridge: 20 FLOP/byte</text>
+  <text class="th" x="509.3" y="50.8">compute roof, 67 TFLOP/s</text>
+  <text class="th" x="271.1" y="133.9" text-anchor="end">memory roof, 3.35 TB/s</text>
+  <circle class="f2" cx="151.6" cy="235" r="5.5"/>
+  <text class="t2" x="163.6" y="240">c = a + b: 1 FLOP per 12 bytes: 0.28 TFLOP/s</text>
+  <circle class="f2" cx="641.6" cy="59.8" r="5.5"/>
+  <text class="t2" x="641.6" y="81.8" text-anchor="middle">4096 x 4096 matrix product</text>
 </svg>
-<figcaption style="text-align:center; font-size:0.9em;">A kernel's point sits below the roof; the gap to the roof is headroom, and which roof is above it says what to optimize.</figcaption>
+<figcaption>Roofline for an H100 SXM using ordinary FP32 units. The elementwise add can reach 0.28 TFLOP/s, 0.4% of the peak, however well it is written. A square matrix product of side <em>n</em> does 2<em>n</em>³ operations on 12<em>n</em>² bytes, an ideal intensity of <em>n</em>/6, and lies far to the right of the ridge. Real kernels fall below the roof; the roof above them says which resource to work on.</figcaption>
 </figure>
 
-As a concrete scale, an NVIDIA H100 SXM has about 67 TFLOP/s of non-tensor FP32 throughput and about 3.35 TB/s of HBM3 bandwidth, a ridge point near 20 FLOP per byte. An elementwise FP32 add (`c = a + b`) does 1 FLOP per 12 bytes moved, about 0.08 FLOP per byte, so it runs at under 1% of peak compute no matter how its math is written; the only way to speed it up is to move fewer bytes, for example by **fusing** it into the kernel that produced `a` or the one that consumes `c`. Large matrix multiplications reuse each loaded element many times and sit far to the right, which is why they, and the tensor cores that accelerate them, reach near-peak throughput.
+A memory-bound kernel improves only by moving fewer bytes for the same work. The main tool is **fusion**: compute `c = a + b` inside the kernel that produced `a`, and neither `a` nor its reload touches DRAM. The model works for CPUs too, with their own two numbers.
 
 ## Occupancy
 
-**Occupancy** is the ratio of resident warps on a multiprocessor to the hardware maximum:
+**Occupancy** is the number of warps resident on an SM as a share of the maximum. Whichever per-SM resource runs out first sets it: registers, shared memory, or the block limit.
 
-$$
-\text{Occupancy} = \frac{\text{active warps per SM}}{\text{maximum warps per SM}}
-$$
+| Compute capability | Examples | Max warps | Max threads | 32-bit registers per SM |
+|--------------------|----------|---:|---:|---:|
+| 8.0 | A100 | 64 | 2,048 | 65,536 |
+| 8.6, 8.9 | RTX 30 and 40 series | 48 | 1,536 | 65,536 |
+| 9.0 | H100, H200 | 64 | 2,048 | 65,536 |
+| 10.0 | B200 | 64 | 2,048 | 65,536 |
+| 12.0 | RTX 50 series | 48 | 1,536 | 65,536 |
 
-It is capped by whichever per-SM resource runs out first:
+Registers are the usual limit. A warp needs $32 \times$ (registers per thread), and whole blocks are allocated at once.
 
-- **Registers.** The register file is shared by all resident threads. More registers per thread means fewer warps.
-- **Shared memory** (LDS on AMD, threadgroup memory in Metal, `groupshared` in HLSL) per block.
-- **Block size and the per-SM block limit.** Warps are allocated in whole blocks, so a block size that does not divide the warp budget evenly leaves slots unused.
+<figure class="fig">
+<svg viewBox="0 0 720 320" role="img" aria-label="Resident warps against registers per thread, a staircase falling from 64">
+  <path class="grid" d="M64 260L560 260"/>
+  <text class="t2" x="56" y="264" text-anchor="end">0</text>
+  <path class="grid" d="M64 208.3L560 208.3"/>
+  <text class="t2" x="56" y="212.3" text-anchor="end">16</text>
+  <path class="grid" d="M64 156.7L560 156.7"/>
+  <text class="t2" x="56" y="160.7" text-anchor="end">32</text>
+  <path class="grid" d="M64 105L560 105"/>
+  <text class="t2" x="56" y="109" text-anchor="end">48</text>
+  <path class="grid" d="M64 53.4L560 53.4"/>
+  <text class="t2" x="56" y="57.4" text-anchor="end">64</text>
+  <path class="axis" d="M112.2 260L112.2 265"/>
+  <text class="t2" x="112.2" y="280" text-anchor="middle">32</text>
+  <path class="axis" d="M176.5 260L176.5 265"/>
+  <text class="t2" x="176.5" y="280" text-anchor="middle">64</text>
+  <path class="axis" d="M240.7 260L240.7 265"/>
+  <text class="t2" x="240.7" y="280" text-anchor="middle">96</text>
+  <path class="axis" d="M305 260L305 265"/>
+  <text class="t2" x="305" y="280" text-anchor="middle">128</text>
+  <path class="axis" d="M433.5 260L433.5 265"/>
+  <text class="t2" x="433.5" y="280" text-anchor="middle">192</text>
+  <path class="axis" d="M560 260L560 265"/>
+  <text class="t2" x="560" y="280" text-anchor="middle">255</text>
+  <path class="axis" d="M64 34V260H560"/>
+  <text class="t2" x="312" y="300" text-anchor="middle">registers per thread</text>
+  <text class="t2" x="18" y="22">resident warps per SM</text>
+  <path class="s1" d="M64 53.4L80.1 53.4L80.1 53.4L96.1 53.4L96.1 53.4L112.2 53.4L112.2 53.4L128.3 53.4L128.3 105L144.3 105L144.3 130.9L160.4 130.9L160.4 156.7L176.5 156.7L176.5 156.7L192.5 156.7L192.5 182.5L208.6 182.5L208.6 182.5L224.6 182.5L224.6 208.3L240.7 208.3L240.7 208.3L256.8 208.3L256.8 208.3L272.8 208.3L272.8 208.3L288.9 208.3L288.9 208.3L305 208.3L305 208.3L321 208.3L321 234.2L337.1 234.2L337.1 234.2L353.2 234.2L353.2 234.2L369.2 234.2L369.2 234.2L385.3 234.2L385.3 234.2L401.4 234.2L401.4 234.2L417.4 234.2L417.4 234.2L433.5 234.2L433.5 234.2L449.6 234.2L449.6 234.2L465.6 234.2L465.6 234.2L481.7 234.2L481.7 234.2L497.7 234.2L497.7 234.2L513.8 234.2L513.8 234.2L529.9 234.2L529.9 234.2L545.9 234.2L545.9 234.2L560 234.2"/>
+  <circle class="f2" cx="112.2" cy="53.4" r="4.5"/>
+  <text class="t2" x="122.2" y="44.4">32 registers: 64 warps</text>
+  <circle class="f2" cx="128.3" cy="105" r="4.5"/>
+  <text class="t2" x="138.3" y="97">40 registers: 48 warps</text>
+  <circle class="f2" cx="305" cy="208.3" r="4.5"/>
+  <text class="t2" x="315" y="200.3">128 registers: 16 warps</text>
+  <text class="th" x="568" y="238.2">blocks of 256 threads</text>
+</svg>
+<figcaption>Warps that fit in one Hopper SM (65,536 registers) when threads come in blocks of 256, that is 8 warps at a time, and registers are allocated in groups of 8. Only whole blocks fit, so the curve is a staircase: eight more registers per thread can evict a quarter of the resident work.</figcaption>
+</figure>
 
-Per-SM limits for recent NVIDIA architectures (from the CUDA programming guide):
+**Worked example** (Hopper, blocks of 256 threads). At 32 registers per thread a block takes $256 \times 32 = 8{,}192$ registers, so 8 blocks fit: 64 warps, the maximum. A small code change raises usage to 40. A block now takes 10,240, only 6 fit, and occupancy drops to 48 warps, or 75%.
 
-| Compute capability | Examples | Max resident warps | Max threads | 32-bit registers | Max registers per thread | Max shared memory |
-|--------------------|----------|--------------------|-------------|------------------|--------------------------|-------------------|
-| 8.0 | A100 | 64 | 2048 | 65,536 | 255 | 164 KB |
-| 8.6 / 8.9 | RTX 30 / RTX 40 series, L40 | 48 | 1536 | 65,536 | 255 | 100 KB |
-| 9.0 | H100, H200 | 64 | 2048 | 65,536 | 255 | 228 KB |
-| 12.0 | RTX 50 series | 48 | 1536 | 65,536 | 255 | 100 KB |
+**Higher is not always better.** Occupancy is a means of covering latency. Once enough warps are resident, more add nothing, and forcing register use down can cause spills to memory that cost more. Tuned matrix-multiply kernels run at *low* occupancy on purpose: each thread keeps many registers and several independent operations in flight. Judge by the stall reasons, not by the percentage.
 
-Ignoring allocation granularity, the register-limited warp count is
-
-$$
-W_{\text{reg}} = \left\lfloor \frac{R_{\text{SM}}}{R_{\text{thread}} \times T_{\text{warp}}} \right\rfloor
-$$
-
-where $R_{\text{SM}}$ is the register file size, $R_{\text{thread}}$ the registers per thread, and $T_{\text{warp}}$ the warp width. Achieved occupancy is the minimum of this, the shared-memory limit, the block limit, and the hardware maximum.
-
-**Worked example (compute capability 9.0).** At 32 registers per thread, $65536 / (32 \times 32) = 64$ warps, the hardware maximum, so 100% theoretical occupancy. A change that raises usage to 40 registers gives $\lfloor 65536 / 1280 \rfloor = 51$ warps; with 256-thread (8-warp) blocks only 6 whole blocks fit, so 48 warps, 75% occupancy. At 128 registers, 16 warps remain (25%). If the compiler must **spill** registers to local memory to stay under a limit, it adds memory traffic on top.
-
-**More occupancy is not always better.** Once enough warps are resident to cover memory latency, more add nothing, and forcing register usage down (with `__launch_bounds__` or `-maxrregcount`) can cause spills that make the kernel slower. Many of the fastest kernels, including tuned matrix multiplies and attention kernels, deliberately run at low occupancy and hide latency with **instruction-level parallelism** instead: each thread keeps several independent loads and math operations in flight. Aim for enough latency hiding, measured by stall reasons, not for a 100% occupancy number.
-
-Levers when occupancy is the limiter:
-
-- Reduce live registers: shorten long-lived values, split very large kernels, avoid large per-thread arrays (which can end up in local memory).
-- Reduce shared memory per block, or choose a tile size that lets another block fit.
-- Choose block sizes that are multiples of the warp width and divide the per-SM warp budget; the CUDA occupancy API (`cudaOccupancyMaxPotentialBlockSize`) or the Nsight Compute occupancy calculator shows the options.
+If stalls say that latency is the problem: shorten the lives of values, split very large kernels, use block sizes that are multiples of 32 and divide the limit evenly, and issue independent loads before the first use.
 
 ## Memory Access
 
-```mermaid
-flowchart LR
-    R["Registers<br/>per thread"] --> S["L1 / shared memory<br/>per SM, on-chip<br/>~tens of cycles"]
-    S --> L2["L2 cache<br/>shared by all SMs"]
-    L2 --> D["DRAM: HBM or GDDR<br/>hundreds of cycles"]
-    D -.->|"PCIe / NVLink / C2C"| H["Host memory"]
-```
-
-Every level down is slower and shared by more threads. The largest wins come from moving data across the lower links less often.
-
 ### Coalescing
 
-Global memory is served in aligned chunks: on NVIDIA GPUs, 32-byte **sectors** grouped into 128-byte cache lines. When the 32 threads of a warp access 32 consecutive 4-byte words, the request is served by four sectors in one line: **coalesced**. When they access addresses far apart, each thread needs its own sector and most of each transfer is wasted.
+On NVIDIA GPUs, memory moves in 32-byte **sectors**, four to a 128-byte line. The requests of one warp are merged, so what counts is how many different sectors its 32 threads touch.
 
-```
-Coalesced: thread t reads element t
-thread:  0     1     2     3    ...   31
-address: 0     4     8     12   ...   124      -> 4 sectors, 128 bytes, all used
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 300" role="img" aria-label="Sectors fetched by a warp of threads for contiguous and for strided access">
+  <text class="th" x="20" y="20">Contiguous: thread t reads element t</text>
+  <rect class="w1" x="20" y="56" width="41" height="30"/>
+  <rect class="w1" x="61" y="56" width="41" height="30"/>
+  <rect class="w1" x="102" y="56" width="41" height="30"/>
+  <rect class="w1" x="143" y="56" width="41" height="30"/>
+  <path class="axis" d="M20 56h164v30h-164Z"/>
+  <rect class="box" x="192" y="56" width="41" height="30"/>
+  <rect class="box" x="233" y="56" width="41" height="30"/>
+  <rect class="box" x="274" y="56" width="41" height="30"/>
+  <rect class="box" x="315" y="56" width="41" height="30"/>
+  <path class="axis" d="M192 56h164v30h-164Z"/>
+  <rect class="box" x="364" y="56" width="41" height="30"/>
+  <rect class="box" x="405" y="56" width="41" height="30"/>
+  <rect class="box" x="446" y="56" width="41" height="30"/>
+  <rect class="box" x="487" y="56" width="41" height="30"/>
+  <path class="axis" d="M364 56h164v30h-164Z"/>
+  <rect class="box" x="536" y="56" width="41" height="30"/>
+  <rect class="box" x="577" y="56" width="41" height="30"/>
+  <rect class="box" x="618" y="56" width="41" height="30"/>
+  <rect class="box" x="659" y="56" width="41" height="30"/>
+  <path class="axis" d="M536 56h164v30h-164Z"/>
+  <text class="t2" x="20" y="108">32 threads, 4 sectors, 128 bytes moved, 128 used</text>
+  <path class="edge" d="M30.2 40L30.2 48"/>
+  <path class="head" d="M30.2 54L33.7 45.7L26.7 45.7Z"/>
+  <path class="edge" d="M50.7 40L50.7 48"/>
+  <path class="head" d="M50.7 54L54.2 45.7L47.2 45.7Z"/>
+  <path class="edge" d="M71.2 40L71.2 48"/>
+  <path class="head" d="M71.2 54L74.7 45.7L67.7 45.7Z"/>
+  <path class="edge" d="M91.7 40L91.7 48"/>
+  <path class="head" d="M91.7 54L95.2 45.7L88.2 45.7Z"/>
+  <path class="edge" d="M112.2 40L112.2 48"/>
+  <path class="head" d="M112.2 54L115.7 45.7L108.7 45.7Z"/>
+  <path class="edge" d="M132.7 40L132.7 48"/>
+  <path class="head" d="M132.7 54L136.2 45.7L129.2 45.7Z"/>
+  <path class="edge" d="M153.2 40L153.2 48"/>
+  <path class="head" d="M153.2 54L156.7 45.7L149.7 45.7Z"/>
+  <path class="edge" d="M173.7 40L173.7 48"/>
+  <path class="head" d="M173.7 54L177.2 45.7L170.2 45.7Z"/>
+  <text class="th" x="20" y="140">Strided: thread t reads element 16 t (first 8 of 32 threads shown)</text>
+  <rect class="w2" x="20" y="176" width="41" height="30"/>
+  <rect class="f1" x="20" y="176" width="5.1" height="30"/>
+  <rect class="box" x="61" y="176" width="41" height="30"/>
+  <rect class="w2" x="102" y="176" width="41" height="30"/>
+  <rect class="f1" x="102" y="176" width="5.1" height="30"/>
+  <rect class="box" x="143" y="176" width="41" height="30"/>
+  <path class="axis" d="M20 176h164v30h-164Z"/>
+  <rect class="w2" x="192" y="176" width="41" height="30"/>
+  <rect class="f1" x="192" y="176" width="5.1" height="30"/>
+  <rect class="box" x="233" y="176" width="41" height="30"/>
+  <rect class="w2" x="274" y="176" width="41" height="30"/>
+  <rect class="f1" x="274" y="176" width="5.1" height="30"/>
+  <rect class="box" x="315" y="176" width="41" height="30"/>
+  <path class="axis" d="M192 176h164v30h-164Z"/>
+  <rect class="w2" x="364" y="176" width="41" height="30"/>
+  <rect class="f1" x="364" y="176" width="5.1" height="30"/>
+  <rect class="box" x="405" y="176" width="41" height="30"/>
+  <rect class="w2" x="446" y="176" width="41" height="30"/>
+  <rect class="f1" x="446" y="176" width="5.1" height="30"/>
+  <rect class="box" x="487" y="176" width="41" height="30"/>
+  <path class="axis" d="M364 176h164v30h-164Z"/>
+  <rect class="w2" x="536" y="176" width="41" height="30"/>
+  <rect class="f1" x="536" y="176" width="5.1" height="30"/>
+  <rect class="box" x="577" y="176" width="41" height="30"/>
+  <rect class="w2" x="618" y="176" width="41" height="30"/>
+  <rect class="f1" x="618" y="176" width="5.1" height="30"/>
+  <rect class="box" x="659" y="176" width="41" height="30"/>
+  <path class="axis" d="M536 176h164v30h-164Z"/>
+  <text class="t2" x="20" y="228">32 threads, 32 sectors, 1,024 bytes moved, 128 used</text>
+  <path class="edge" d="M23 160L23 168"/>
+  <path class="head" d="M23 174L26.5 165.7L19.5 165.7Z"/>
+  <path class="edge" d="M105 160L105 168"/>
+  <path class="head" d="M105 174L108.5 165.7L101.5 165.7Z"/>
+  <path class="edge" d="M195 160L195 168"/>
+  <path class="head" d="M195 174L198.5 165.7L191.5 165.7Z"/>
+  <path class="edge" d="M277 160L277 168"/>
+  <path class="head" d="M277 174L280.5 165.7L273.5 165.7Z"/>
+  <path class="edge" d="M367 160L367 168"/>
+  <path class="head" d="M367 174L370.5 165.7L363.5 165.7Z"/>
+  <path class="edge" d="M449 160L449 168"/>
+  <path class="head" d="M449 174L452.5 165.7L445.5 165.7Z"/>
+  <path class="edge" d="M539 160L539 168"/>
+  <path class="head" d="M539 174L542.5 165.7L535.5 165.7Z"/>
+  <path class="edge" d="M621 160L621 168"/>
+  <path class="head" d="M621 174L624.5 165.7L617.5 165.7Z"/>
+  <rect class="w1" x="20" y="262" width="18" height="16"/>
+  <text class="t2" x="44" y="275">fetched and used</text>
+  <rect class="w2" x="180" y="262" width="18" height="16"/>
+  <text class="t2" x="204" y="275">fetched and thrown away</text>
+  <text class="t2" x="390" y="275">outlined groups: 128-byte lines of four 32-byte sectors</text>
+</svg>
+<figcaption>GPU memory moves in 32-byte sectors. A warp whose threads read neighboring words shares four of them. With a stride of 64 bytes every thread drags in a sector of its own and uses an eighth of it, so the kernel gets one eighth of the bandwidth.</figcaption>
+</figure>
 
-Strided: thread t reads element 64*t
-thread:  0     1     2    ...
-address: 0     256   512  ...                  -> 32 sectors, 1024 bytes moved for 128 used
-```
-
-This is why **structure of arrays** beats array of structures on the GPU. With AoS, consecutive threads reading one field are separated by the whole struct size; with SoA, the field is contiguous.
+So **structure of arrays** matters even more here than [on the CPU](memory-optimization.html#aos-vs-soa). With an array of structures, neighboring threads read one field at a stride of the whole struct.
 
 ```cpp
 // AoS: thread t reads particles[t].position, strided by sizeof(Particle)
 struct Particle { float3 position; float3 velocity; float4 color; float mass; };
 
-// SoA: thread t reads positions[t], contiguous and coalesced
-struct Particles {
-    float3* positions;
-    float3* velocities;
-    float4* colors;
-    float*  masses;
-};
+// SoA: thread t reads positions[t], contiguous
+struct Particles { float3* positions; float3* velocities; float4* colors; float* masses; };
 ```
 
-Guidelines:
-
-- Map the fastest-varying thread index (`threadIdx.x`, `gl_LocalInvocationID.x`) to the contiguous dimension of the data. For a row-major 2D array, adjacent threads should walk along a row.
-- Align base addresses and row pitches to the transaction size; APIs provide pitched allocations (`cudaMallocPitch`) for this.
-- Prefer 16-byte vector loads (`float4`) where the data allows; fewer, wider instructions reach peak bandwidth more easily.
-- For textures, nearby pixels should sample nearby texels. Mipmaps and the GPU's tiled (swizzled) texture layouts exist to keep those accesses cache-friendly; sampling a high-resolution texture far away without mips thrashes the cache.
+- Let the fastest-varying thread index walk the contiguous dimension: along rows for a row-major array.
+- Sample textures with mipmaps. Reading a large texture from far away without them touches a new line for every pixel.
 
 ### Shared Memory and Bank Conflicts
 
-**Shared memory** is a fast, software-managed on-chip scratchpad visible to all threads of a block. The standard pattern is to load a tile from global memory with coalesced reads, synchronize, then read it many times in whatever pattern the algorithm needs.
+**Shared memory** (`groupshared`, threadgroup memory, LDS) is a fast scratchpad for one block. The standard pattern: load a tile with coalesced reads, synchronize, then read it in any order.
 
-Shared memory is divided into 32 **banks** of 4 bytes. Threads of a warp that access different addresses in the same bank are serialized (a **bank conflict**). A matrix transpose shows both problems and their fixes:
+It has 32 banks of 4 bytes, and two threads of a warp that want different words in the same bank must take turns. A transpose shows both problems and their cure:
 
 ```cpp
 constexpr int TILE = 32;
@@ -255,8 +290,8 @@ constexpr int TILE = 32;
 // in: rows x cols, row-major; out: cols x rows. Launch with blockDim = (32, 8).
 __global__ void transpose(float* __restrict__ out, const float* __restrict__ in,
                           int rows, int cols) {
-    // +1 column of padding shifts each row by one bank, so reading a column
-    // touches 32 different banks instead of the same bank 32 times.
+    // One extra column shifts each row by a bank, so reading a column
+    // touches 32 different banks and not the same one 32 times.
     __shared__ float tile[TILE][TILE + 1];
 
     int x = blockIdx.x * TILE + threadIdx.x;       // column in `in`
@@ -275,146 +310,145 @@ __global__ void transpose(float* __restrict__ out, const float* __restrict__ in,
 }
 ```
 
-A naive transpose reads rows and writes columns, so one of the two global accesses is strided. Staging through the tile makes both global accesses coalesced; the transposition happens in shared memory, where the padding keeps column reads conflict-free.
-
-On Hopper and later NVIDIA GPUs, the **Tensor Memory Accelerator** (TMA) copies whole tiles between global and shared memory asynchronously, and libraries such as CUTLASS and cuDNN use it to overlap loading the next tile with computing on the current one.
+A naive transpose reads along rows and writes down columns, so one of its two memory streams is always strided. Here both are contiguous and the turning happens on the chip. The padding column is the same trick as the padded rows in the [cache lab](memory-optimization.html#the-memory-hierarchy).
 
 ## Draw Calls and GPU-Driven Rendering
 
-Every draw call has CPU-side cost: state validation, descriptor binding, and command encoding. Thousands of small draws make a frame **CPU-bound on submission** while the GPU sits partly idle. Explicit APIs (Vulkan, Direct3D 12, Metal) cut per-draw driver overhead substantially and allow recording command buffers on many threads, but reducing the number of CPU-issued draws still pays.
+Each draw costs CPU time for state, bindings and encoding. Explicit APIs made draws much cheaper and allow recording on several threads, but tens of thousands of small draws still leave the GPU waiting.
 
 | Technique | What it does | Best for |
 |-----------|-------------|----------|
-| Static batching | Merge static meshes that share a material at build time | Static level geometry |
-| Instancing | One draw, many copies with per-instance data | Repeated objects: foliage, crowds, debris |
-| Bindless resources | Index textures and buffers from large descriptor arrays instead of binding per draw | Removing material state changes so more draws merge |
-| Multi-draw indirect | GPU reads an array of draw arguments from a buffer | Many different meshes in one call |
-| GPU-driven culling | Compute pass culls objects or meshlets and writes indirect arguments | Large scenes; removes CPU-GPU round trips |
-| Mesh shaders | Replace the vertex and primitive pipeline with compute-like task and mesh stages over meshlets | Fine-grained culling and LOD on the GPU |
-| Device-generated commands, D3D12 Work Graphs | GPU generates new work (including state changes or dispatches) without the CPU | Fully GPU-driven pipelines |
+| Static batching | Merge meshes that share a material | Level geometry |
+| Instancing | One draw, many copies with per-instance data | Foliage, crowds, debris |
+| Bindless resources | Index textures from one large table | Removing state changes between draws |
+| Multi-draw indirect | The GPU reads draw arguments from a buffer | Many different meshes in one call |
+| GPU culling | A compute pass writes those arguments | Large scenes |
+| Mesh shaders | Compute-like stages emit small clusters of triangles | Fine-grained culling and LOD |
 
-**Instancing** submits one mesh and a per-instance buffer of transforms; a forest of 10,000 trees becomes one draw.
-
-```glsl
-#version 460
-// OpenGL 4.6 vertex shader: one draw, N instances.
-// (In Vulkan GLSL, use gl_InstanceIndex, which includes the base instance.)
-layout(location = 0) in vec3 inPosition;
-
-layout(std430, binding = 0) readonly buffer InstanceData {
-    mat4 modelMatrix[];            // one entry per instance
-};
-
-layout(std140, binding = 1) uniform Camera {
-    mat4 viewProj;
-};
-
-void main() {
-    mat4 model = modelMatrix[gl_InstanceID];
-    gl_Position = viewProj * model * vec4(inPosition, 1.0);
-}
-```
-
-**GPU-driven rendering** moves the per-object decisions to the GPU. A compute pass tests every object (or meshlet) against the view frustum and last frame's depth pyramid (Hi-Z occlusion), compacts the survivors, and writes draw arguments that a single `vkCmdDrawIndexedIndirectCount` or `ExecuteIndirect` call consumes. The CPU submits a constant handful of calls regardless of scene size. Virtualized-geometry systems such as Unreal Engine 5's Nanite take this further with cluster-level culling and LOD selected entirely on the GPU.
+The end of this road is **GPU-driven rendering**: the scene lives in GPU buffers, a compute pass culls it and writes one indirect draw, and the CPU's work no longer depends on the number of objects.
 
 ```mermaid
 flowchart LR
-    A["Scene buffer<br/>all objects / meshlets"] --> B["Compute: frustum +<br/>Hi-Z occlusion cull"]
-    B --> C["Compacted list +<br/>indirect draw arguments"]
-    C --> D["One indirect draw<br/>(or mesh-shader dispatch)"]
+    A["Scene buffer"] --> B["Compute:<br/>frustum + occlusion cull"]
+    B --> C["Draw arguments"]
+    C --> D["One indirect draw"]
     D --> E["Depth buffer"]
-    E -->|"build Hi-Z for next frame"| B
+    E -->|"depth pyramid for the next frame"| B
 ```
 
-**State sorting.** When draws remain CPU-issued, sort them so the most expensive state changes happen least often: render target first, then pipeline (shader) state, then material resources, then per-draw constants and buffers. With bindless resources, material changes become index changes and nearly disappear from the cost. Combine sorting with a **depth prepass** or rough front-to-back order so early depth testing rejects hidden pixels before they are shaded.
+Where the CPU still issues draws, sort them by the cost of the state change: render target, then pipeline, then material. Details of culling, LOD and Nanite are in [Performance Techniques](../graphics/3d-rendering.html#performance-techniques).
 
 ## Shader Optimization
 
-When a shader is the bound, the win comes from doing less work per invocation, keeping warps coherent, and using the cheapest correct precision. A pixel shader runs once per covered pixel, often millions of times per frame, so small savings multiply.
+A pixel shader runs millions of times per frame, so small savings multiply.
 
-**Divergence.**
+- **Keep warps coherent.** Branches on constants are cheap, and so are branches where whole screen regions agree. For long divergent branches, sort or bin the work so that each warp sees one case. Ray tracers do this by material.
+- **Move work earlier.** Per draw on the CPU, slowly varying terms in the vertex shader, and per pixel only what must be.
+- **Use 16-bit floats** for colors, normals and modest ranges. They can double the arithmetic rate and halve register use, which raises occupancy. Keep positions and depth in 32 bits. Desktop OpenGL ignores `mediump`; use explicit 16-bit types.
+- **Avoid chains of dependent fetches**, where one texture provides the coordinates for the next. Their latencies add.
+- **Read the generated code** (Radeon GPU Analyzer, Nsight, Xcode) before rewriting math. The compiler has already folded constants and turned `pow(x, 2.0)` into a multiply.
 
-- Branches that are **uniform** across a draw or dispatch (based on constants) are cheap; only thread-varying branches diverge.
-- Branches that are coherent across screen regions (most pixels in a tile take the same side) diverge only at region edges, so they are usually fine.
-- For short, genuinely divergent branches, compute both sides and select (`mix`, `step`, `select`); the compiler often does this itself. For long divergent branches, consider sorting or binning work so each warp sees similar cases (for example, material sorting in deferred and ray-traced renderers).
-
-**Math.**
-
-- Compilers already turn `pow(x, 2.0)` into `x * x` and fold constants; write clear code and check the generated ISA (via Nsight, RGA, or the Metal shader profiler) before hand-optimizing.
-- Move work to the earliest stage where it is still correct: per-draw constants on the CPU, slowly varying terms in the vertex shader (interpolated to pixels), per-pixel only what must be.
-- Transcendentals (`sin`, `exp`, `rsqrt`) run on special-function units at a fraction of the regular ALU rate; they are fast but not free.
-
-**Precision.**
-
-- 16-bit floats (`half` in Metal, `min16float` or `float16_t` with Shader Model 6.2+ in HLSL, `mediump` in GLSL ES) can double ALU throughput on hardware with packed FP16 math and halve register use, which in turn raises occupancy.
-- `mediump` and `lowp` are hints: desktop OpenGL ignores them, and mobile implementations map them to FP16 or wider. Use 16-bit types for colors, normals, and UVs within a modest range; keep positions and depth in 32-bit float.
-
-**Registers and memory.**
-
-- Long shaders with many simultaneously live values consume registers and cap occupancy. Shorten live ranges and avoid dynamically indexed local arrays.
-- Dependent texture fetches (a coordinate computed from another fetch) serialize latency; keep such chains short.
-- Simple arithmetic is often cheaper than a texture lookup; precomputed lookup textures still win for expensive functions. The balance shifts by GPU generation, so measure both.
+The [cost model for shaders](../graphics/shaders.html#performance) goes further into permutations and platform differences.
 
 ## Compute and ML Workloads
 
-GPU compute, and machine learning in particular, adds a few concerns that graphics rarely hits:
+- **Use the matrix units.** Tensor cores multiply in FP16, BF16 or FP8 (FP4 on Blackwell) many times faster than the ordinary units do in FP32. An H100 does about 67 TFLOP/s in FP32 and close to 1,000 in FP16.
+- **Fuse.** Chains of elementwise operations are memory-bound. `torch.compile`, XLA and Triton fuse them. FlashAttention is the famous case done by hand: it computes attention in tiles and never writes the full attention matrix to DRAM.
+- **Cut launch overhead.** A launch costs several microseconds. Thousands of tiny kernels are launch-bound; CUDA Graphs record a sequence once and replay it with one call.
+- **Overlap transfers.** Pinned host memory and asynchronous copies let the next batch arrive while the current one computes.
+- **Batch.** Small batches leave lanes empty. Throughput rises almost in proportion until a roof is reached.
 
-- **Use the tensor cores.** Matrix math in FP16, BF16, TF32, or FP8 (Hopper and later; FP4 on Blackwell) runs an order of magnitude faster than FP32 on the regular ALUs. Mixed-precision training and inference (`torch.autocast`) is the default for a reason.
-- **Fuse kernels.** Chains of elementwise operations are memory-bound, so each separate kernel re-reads and re-writes the whole tensor. Fusion keeps intermediates in registers or shared memory. Compilers (`torch.compile`, XLA, Triton) fuse automatically; FlashAttention is the landmark hand-fused example, computing attention tile by tile in shared memory so the full attention matrix is never written to DRAM.
-- **Cut launch overhead.** Each kernel launch costs several microseconds of CPU and driver time. Workloads made of many tiny kernels (small-batch inference) are launch-bound; **CUDA Graphs** record a sequence of launches once and replay it with a single call.
-- **Overlap transfers with compute.** Use pinned (page-locked) host memory, asynchronous copies on separate streams, and double-buffered batches so PCIe or NVLink transfers hide behind computation. Better still, keep data resident on the GPU between steps.
-- **Batch.** A batch that is too small cannot fill tens of thousands of lanes; throughput often scales nearly linearly with batch size until a compute or memory roof is reached.
-
-For model-level techniques (quantization, pruning, distillation, serving), see [Model Compression](../ai-ml/model-compression.html) and [AI/ML Optimization](../ai-ml/optimization-guide.html).
+Quantization, pruning and distillation are in [Model Compression](../ai-ml/model-compression.html); batching for language models is in [Inference & Serving](../llm/inference.html).
 
 ## CPU-GPU Synchronization
 
-The CPU and GPU are independent processors connected by command queues. The CPU records command buffers that the GPU executes later, usually one or two frames behind. Both run at full speed only while neither waits for the other; the classic performance bug is an accidental **sync point**.
+The CPU records commands that the GPU executes later, normally one or two frames behind. Both run at full speed only while neither waits. The classic mistake is a **readback**: asking for a result and needing it immediately.
 
-```mermaid
-sequenceDiagram
-    participant CPU
-    participant GPU
-    CPU->>GPU: submit frame N
-    CPU->>CPU: record frame N+1
-    GPU->>GPU: execute frame N
-    CPU->>GPU: submit frame N+1
-    CPU->>CPU: record frame N+2
-    Note over CPU: wait on fence for frame N<br/>before reusing its buffers
-    GPU-->>CPU: fence N signaled
-    GPU->>GPU: execute frame N+1
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 300" role="img" aria-label="Timelines of CPU and GPU with immediate readback and with two frames in flight">
+  <text class="th" x="20" y="20">Readback every frame: 20 ms per frame</text>
+  <text class="t2" x="20" y="52">CPU</text>
+  <path class="grid" d="M62 62L700 62"/>
+  <rect class="w1" x="62" y="32" width="79.4" height="28" rx="2"/>
+  <text class="t2" x="101.7" y="51" text-anchor="middle">frame 1</text>
+  <rect class="box" x="141.4" y="32" width="119" height="28" rx="2"/>
+  <text class="t2" x="200.9" y="51" text-anchor="middle">wait</text>
+  <rect class="w2" x="260.4" y="32" width="79.4" height="28" rx="2"/>
+  <text class="t2" x="300.1" y="51" text-anchor="middle">frame 2</text>
+  <rect class="box" x="339.8" y="32" width="119" height="28" rx="2"/>
+  <text class="t2" x="399.3" y="51" text-anchor="middle">wait</text>
+  <rect class="w3" x="458.8" y="32" width="79.4" height="28" rx="2"/>
+  <text class="t2" x="498.5" y="51" text-anchor="middle">frame 3</text>
+  <rect class="box" x="538.2" y="32" width="119" height="28" rx="2"/>
+  <text class="t2" x="597.7" y="51" text-anchor="middle">wait</text>
+  <text class="t2" x="20" y="88">GPU</text>
+  <path class="grid" d="M62 98L700 98"/>
+  <rect class="w1" x="141.4" y="68" width="119" height="28" rx="2"/>
+  <text class="t2" x="200.9" y="87" text-anchor="middle">frame 1</text>
+  <rect class="w2" x="339.8" y="68" width="119" height="28" rx="2"/>
+  <text class="t2" x="399.3" y="87" text-anchor="middle">frame 2</text>
+  <rect class="w3" x="538.2" y="68" width="119" height="28" rx="2"/>
+  <text class="t2" x="597.7" y="87" text-anchor="middle">frame 3</text>
+  <text class="t2" x="62" y="118">The CPU reads the result at once, so it waits for the GPU, and then the GPU waits for the CPU.</text>
+  <text class="th" x="20" y="164">Results read later, frames overlap: 12 ms per frame</text>
+  <text class="t2" x="20" y="196">CPU</text>
+  <path class="grid" d="M62 206L700 206"/>
+  <rect class="w1" x="62" y="176" width="79.4" height="28" rx="2"/>
+  <text class="t2" x="101.7" y="195" text-anchor="middle">frame 1</text>
+  <rect class="w2" x="141.4" y="176" width="79.4" height="28" rx="2"/>
+  <text class="t2" x="181" y="195" text-anchor="middle">frame 2</text>
+  <rect class="box" x="220.7" y="176" width="39.7" height="28" rx="2"/>
+  <text class="t2" x="240.6" y="195" text-anchor="middle">wait</text>
+  <rect class="w3" x="260.4" y="176" width="79.4" height="28" rx="2"/>
+  <text class="t2" x="300.1" y="195" text-anchor="middle">frame 3</text>
+  <rect class="box" x="339.8" y="176" width="39.7" height="28" rx="2"/>
+  <text class="t2" x="359.6" y="195" text-anchor="middle">wait</text>
+  <rect class="w4" x="379.4" y="176" width="79.4" height="28" rx="2"/>
+  <text class="t2" x="419.1" y="195" text-anchor="middle">frame 4</text>
+  <rect class="box" x="458.8" y="176" width="39.7" height="28" rx="2"/>
+  <text class="t2" x="478.6" y="195" text-anchor="middle">wait</text>
+  <rect class="w1" x="498.5" y="176" width="79.4" height="28" rx="2"/>
+  <text class="t2" x="538.2" y="195" text-anchor="middle">frame 5</text>
+  <rect class="box" x="577.8" y="176" width="39.7" height="28" rx="2"/>
+  <text class="t2" x="597.7" y="195" text-anchor="middle">wait</text>
+  <rect class="w2" x="617.5" y="176" width="79.4" height="28" rx="2"/>
+  <text class="t2" x="657.2" y="195" text-anchor="middle">frame 6</text>
+  <text class="t2" x="20" y="232">GPU</text>
+  <path class="grid" d="M62 242L700 242"/>
+  <rect class="w1" x="141.4" y="212" width="119" height="28" rx="2"/>
+  <text class="t2" x="200.9" y="231" text-anchor="middle">frame 1</text>
+  <rect class="w2" x="260.4" y="212" width="119" height="28" rx="2"/>
+  <text class="t2" x="319.9" y="231" text-anchor="middle">frame 2</text>
+  <rect class="w3" x="379.4" y="212" width="119" height="28" rx="2"/>
+  <text class="t2" x="439" y="231" text-anchor="middle">frame 3</text>
+  <rect class="w4" x="498.5" y="212" width="119" height="28" rx="2"/>
+  <text class="t2" x="558" y="231" text-anchor="middle">frame 4</text>
+  <rect class="w1" x="617.5" y="212" width="79.4" height="28" rx="2"/>
+  <text class="t2" x="657.2" y="231" text-anchor="middle">frame 5</text>
+  <text class="t2" x="62" y="262">The GPU never idles after the first frame. The fence makes the CPU wait only when it is a frame ahead.</text>
+</svg>
+<figcaption>The same work, 8 ms of CPU and 12 ms of GPU per frame, drawn to scale over 64 ms. An immediate readback turns the larger of the two costs into their sum.</figcaption>
+</figure>
 
-**Readback stalls.** Reading a GPU result on the CPU immediately after requesting it (a query result, a computed buffer, a screenshot) blocks the CPU until the GPU drains all earlier work, serializing the two processors and potentially costing a whole frame. Avoid it by:
+Ways to avoid it:
 
-- **Deferring the read.** Copy results into a ring of staging buffers and read each one two or three frames later, when its fence has already signaled.
-- **Keeping results on the GPU.** With indirect drawing and compute, values such as visible-object counts never need to reach the CPU.
+- **Read late.** Copy results into a ring of staging buffers and read each one two or three frames later, when its fence has signaled.
+- **Keep results on the GPU.** With indirect draws, the count of visible objects never needs to reach the CPU.
+- **Never write what the GPU may still read.** Keep one copy of each dynamic buffer per frame in flight.
 
-**Buffer update hazards.** Writing a buffer the GPU may still be reading forces the driver (in older APIs) to stall or silently copy, and in explicit APIs is simply a bug. Use:
-
-- **Per-frame copies** (double or triple buffering) so the CPU never writes a resource that is in flight.
-- **Persistently mapped ring buffers** carved into per-frame regions, each reused only after the fence for its frame has signaled.
-
-**Synchronization primitives.**
-
-| Primitive | Synchronizes | Notes |
+| Primitive | Orders | Notes |
 |-----------|-------------|-------|
-| Fence (D3D12 `ID3D12Fence`, Vulkan fence or timeline semaphore, Metal shared event) | GPU to CPU | Know when a frame's resources can be reused. Poll or wait only when about to reuse, not every frame. |
-| Semaphore (Vulkan binary or timeline semaphores, core since Vulkan 1.2) | Queue to queue | Order work across graphics, async compute, and transfer queues without CPU involvement |
-| Pipeline barrier / resource transition | Work within a queue | Order dependent passes and change resource layouts. Over-broad barriers (all stages, all resources) serialize the GPU; scope them to the actual dependency and batch them. |
+| Fence | GPU before CPU | Wait only when about to reuse a resource |
+| Semaphore | Queue before queue | No CPU involvement; timeline semaphores are core since Vulkan 1.2 |
+| Barrier | Pass before pass in one queue | An over-broad barrier drains the GPU. Name the exact stages and batch them |
 
-**Async compute.** Independent compute work (light culling, particle simulation, post-processing) can run on a separate queue and overlap graphics passes that leave ALUs idle, such as shadow-map rendering, which is mostly raster- and depth-bound. The gain depends on the two workloads stressing different units; profile before and after.
+**Async compute** runs compute work on a second queue, on top of graphics passes that leave the arithmetic units idle. Shadow maps are the usual partner because they are limited by rasterization. It gains nothing when both want the same unit.
 
-**Frames in flight.** Letting the CPU run two to three frames ahead of the GPU, bounded by fences, keeps both saturated at the cost of input latency. Latency-reduction features (NVIDIA Reflex, AMD Anti-Lag, and similar) shorten this queue dynamically when the GPU is the bottleneck.
+**Frames in flight** trade latency for throughput. Each queued frame adds a frame of input lag. NVIDIA Reflex, AMD Anti-Lag and Intel XeLL shorten the queue when the GPU is the bottleneck.
 
-## See Also
+## See also
 
-- [Performance Optimization](./): the hub, process, and learning paths
-- [CPU Optimization](./cpu-optimization.html): profiling, cache-aware layout, and SIMD on the CPU side
-- [Memory Optimization](./memory-optimization.html): texture compression, streaming, and memory budgets
-- [3D Graphics and Rendering](../graphics/3d-rendering.html): the rendering pipeline and GPU architecture this builds on
-- [Shader Programming](../graphics/shaders.html): shader stages, languages, and debugging
-- [AI/ML Optimization](../ai-ml/optimization-guide.html): inference and training performance for diffusion and other models
-- [Game Development](../gamedev/): frame budgets and engine-level performance
-- [Unreal Engine](../technology/unreal.html): Unreal's GPU profiling tools and Nanite
-- [VR/AR Development](../vr-ar/): tight GPU budgets for stereo rendering at high refresh rates
+- [3D Graphics & Rendering](../graphics/3d-rendering.html): the pipeline these techniques act on
+- [Memory Optimization](memory-optimization.html): texture formats, streaming and budgets
+- [Platform-Specific Tuning](platform-tuning.html): tile-based GPUs, consoles and upscalers
+- [Model optimization for generative AI](../ai-ml/optimization-guide.html): the same principles in inference

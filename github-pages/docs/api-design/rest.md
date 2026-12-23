@@ -1,25 +1,13 @@
 ---
 layout: docs
 title: "API Design: REST"
+description: "Resource modeling, HTTP methods and status codes, pagination, idempotency keys, caching, rate limiting and OpenAPI contracts."
 permalink: /docs/api-design/rest.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[API Design](./) &raquo; REST
 
 **REST** (Representational State Transfer) is an *architectural style*, not a protocol or framework. It is a set of constraints that, when an API follows them, give it the same scalability, evolvability, and cacheability as the web. In everyday use "REST API" usually just means "JSON over HTTP". The benefits, though, come from applying the underlying ideas: model the domain as **resources** with stable identifiers, operate on them through the **uniform interface** of HTTP methods, status codes, and headers, keep each request **stateless**, and have responses declare their own cacheability.
 
-This page covers the REST constraints, resource and URI design, HTTP method and status-code semantics (per RFC 9110), error bodies (RFC 9457), versioning and deprecation, pagination and filtering, idempotency keys, concurrency control and caching, rate limiting, authentication, hypermedia, and OpenAPI contracts.
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
+After this page you should be able to design an HTTP API whose requests can be retried, cached, paged and rate-limited by generic infrastructure, and say what each of those properties costs.
 
 ## Constraints
 
@@ -95,7 +83,7 @@ Represent relationships as links between resources, not as copied blobs. An orde
 
 ## HTTP methods
 
-RFC 9110 (*HTTP Semantics*, 2022) is the current definition of methods and status codes. It consolidates and replaces RFC 7230–7235. Following these semantics lets caches, proxies, retry middleware, and client libraries handle your API correctly without knowing anything about your domain.
+[RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) (*HTTP Semantics*, 2022) is the current definition of methods and status codes. It replaces RFC 7231 and most of its siblings, and applies to HTTP/1.1, HTTP/2 and HTTP/3 alike. Following these semantics lets caches, proxies, retry middleware, and client libraries handle your API correctly without knowing anything about your domain.
 
 | Method | Purpose | Safe | Idempotent | Body | Cacheable | Typical success |
 |--------|---------|:----:|:----------:|:----:|:---------:|-----------------|
@@ -117,12 +105,12 @@ RFC 9110 (*HTTP Semantics*, 2022) is the current definition of methods and statu
 - **POST** creates a resource at a URI the *server* chooses. `POST /orders` returns `201 Created` and a `Location: /orders/42` header. Two identical POSTs create two orders, which is why POST needs [idempotency keys](#idempotency-keys) to be retried safely.
 - **PUT** creates or completely replaces the resource at a URI the *client* already knows. Sending the same `PUT /users/7` twice results in the same state. Fields left out of a PUT body are removed or reset, not left unchanged.
 - **PATCH** applies a partial modification. The two standard patch formats are:
-  - **JSON Merge Patch** (RFC 7396, `application/merge-patch+json`): send an object shaped like the resource. Fields present are set, and `null` deletes a field. It is simple, but it cannot set a field to `null` or edit individual array elements.
-  - **JSON Patch** (RFC 6902, `application/json-patch+json`): an ordered list of `add`/`remove`/`replace`/`move`/`copy`/`test` operations addressed by JSON Pointer. It is more expressive, and `test` operations can act as preconditions.
+  - **JSON Merge Patch** ([RFC 7396](https://www.rfc-editor.org/rfc/rfc7396), `application/merge-patch+json`): send an object shaped like the resource. Fields present are set, and `null` deletes a field. It is simple, but it cannot set a field to `null` or edit individual array elements.
+  - **JSON Patch** ([RFC 6902](https://www.rfc-editor.org/rfc/rfc6902), `application/json-patch+json`): an ordered list of `add`/`remove`/`replace`/`move`/`copy`/`test` operations addressed by JSON Pointer. It is more expressive, and `test` operations can act as preconditions.
 
 ### QUERY: safe requests with a body
 
-Complex searches have long been awkward in REST. A `GET` query string has practical length limits and cannot carry structured filters, and `POST /orders/search` works but gives up safety, idempotency, and caching. **RFC 10008** (June 2026) standardizes the `QUERY` method for this case. It sends its query in the request body, like POST, but is defined as safe, idempotent, and cacheable, with the request body included in the cache key. Resources advertise support and accepted formats with the `Accept-Query` response header:
+Complex searches have long been awkward in REST. A `GET` query string has practical length limits and cannot carry structured filters, and `POST /orders/search` works but gives up safety, idempotency, and caching. **[RFC 10008](https://www.rfc-editor.org/rfc/rfc10008)** (June 2026) standardizes the `QUERY` method for this case. It sends its query in the request body, like POST, but is defined as safe, idempotent, and cacheable, with the request body included in the cache key. Resources advertise support and accepted formats with the `Accept-Query` response header:
 
 ```http
 QUERY /orders HTTP/1.1
@@ -165,10 +153,11 @@ Return the most specific accurate code. The status line tells generic infrastruc
 The split between `4xx` and `5xx` tells the client what to do next. A `4xx` means the request is at fault and sending it again unchanged will not help (except `408`, `425`, and `429`, which invite a later retry). A `5xx` means the server is at fault, and retrying later, ideally with exponential backoff and jitter, may succeed.
 
 > **The most common mistake** is returning `200 OK` with `{"error": "..."}` in the body. Every client, monitoring dashboard, proxy, and retry policy that looks at the status line will treat the failure as a success, and every caller has to parse the body to find out what actually happened.
+{: .warning }
 
 ### Error bodies: problem details (RFC 9457)
 
-Ad-hoc error bodies (`{"error":"bad"}` in one place and `{"message":"...","code":7}` in another) force clients to special-case every endpoint. **RFC 9457, *Problem Details for HTTP APIs*** (2023, which replaces RFC 7807) defines a standard JSON shape served as `application/problem+json`:
+Ad-hoc error bodies (`{"error":"bad"}` in one place and `{"message":"...","code":7}` in another) force clients to special-case every endpoint. **[RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), *Problem Details for HTTP APIs*** (2023, which replaces RFC 7807) defines a standard JSON shape served as `application/problem+json`:
 
 ```http
 HTTP/1.1 422 Unprocessable Content
@@ -241,13 +230,13 @@ Retire old versions through a published lifecycle, and announce it in the protoc
 
 ```http
 HTTP/1.1 200 OK
-Deprecation: @1767225600
-Sunset: Sun, 01 Nov 2026 00:00:00 GMT
+Deprecation: @1798761600
+Sunset: Wed, 30 Jun 2027 00:00:00 GMT
 Link: <https://developer.example.com/migrate-v2>; rel="deprecation"; type="text/html"
 ```
 
-- **`Deprecation`** (RFC 9745, March 2025) says the resource is or will be deprecated. Its value is a structured-field date (`@` followed by Unix seconds). The resource keeps working unchanged.
-- **`Sunset`** (RFC 8594) gives the date after which the resource may stop responding.
+- **`Deprecation`** ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745), March 2025) says the resource is or will be deprecated. Its value is a structured-field date (`@` followed by Unix seconds; the one above is 1 January 2027). The resource keeps working unchanged.
+- **`Sunset`** ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594)) gives the date after which the resource may stop responding.
 - A `Link` with `rel="deprecation"` points to migration documentation.
 
 ```mermaid
@@ -267,6 +256,76 @@ A collection endpoint must never return an unbounded list. Always paginate, appl
 |---|---|---|---|
 | **Offset / limit** | `?limit=20&offset=40` | Jump to any page; easy to show total pages | Slow at depth; rows shift under concurrent inserts and deletes, causing skipped or duplicated items |
 | **Cursor / keyset** | `?limit=20&after=eyJpZCI6NDJ9` | Stable under writes; constant cost at any depth | No random access; the sort key must be unique (use a tiebreaker such as `id`) |
+
+<figure class="fig">
+<svg viewBox="0 0 720 262" role="img" aria-label="A row inserted between two page requests makes offset pagination repeat an item while keyset pagination does not">
+  <text x="0" y="32" class="th">Page 1 request</text>
+  <rect class="w1" x="190" y="10" width="52" height="34" rx="4"/>
+  <text x="216" y="32" class="tm" text-anchor="middle">109</text>
+  <rect class="w1" x="248" y="10" width="52" height="34" rx="4"/>
+  <text x="274" y="32" class="tm" text-anchor="middle">108</text>
+  <rect class="w1" x="306" y="10" width="52" height="34" rx="4"/>
+  <text x="332" y="32" class="tm" text-anchor="middle">107</text>
+  <rect class="w1" x="364" y="10" width="52" height="34" rx="4"/>
+  <text x="390" y="32" class="tm" text-anchor="middle">106</text>
+  <rect class="box" x="422" y="10" width="52" height="34" rx="4"/>
+  <text x="448" y="32" class="tm" text-anchor="middle">105</text>
+  <rect class="box" x="480" y="10" width="52" height="34" rx="4"/>
+  <text x="506" y="32" class="tm" text-anchor="middle">104</text>
+  <rect class="box" x="538" y="10" width="52" height="34" rx="4"/>
+  <text x="564" y="32" class="tm" text-anchor="middle">103</text>
+  <rect class="box" x="596" y="10" width="52" height="34" rx="4"/>
+  <text x="622" y="32" class="tm" text-anchor="middle">102</text>
+  <text x="664" y="32" class="t2">109-106</text>
+  <text x="0" y="114" class="th">offset=4</text>
+  <rect class="w4" x="190" y="92" width="52" height="34" rx="4"/>
+  <text x="216" y="114" class="tm" text-anchor="middle">110</text>
+  <rect class="box" x="248" y="92" width="52" height="34" rx="4"/>
+  <text x="274" y="114" class="tm" text-anchor="middle">109</text>
+  <rect class="box" x="306" y="92" width="52" height="34" rx="4"/>
+  <text x="332" y="114" class="tm" text-anchor="middle">108</text>
+  <rect class="box" x="364" y="92" width="52" height="34" rx="4"/>
+  <text x="390" y="114" class="tm" text-anchor="middle">107</text>
+  <rect class="w2" x="422" y="92" width="52" height="34" rx="4"/>
+  <text x="448" y="114" class="tm" text-anchor="middle">106</text>
+  <rect class="w1" x="480" y="92" width="52" height="34" rx="4"/>
+  <text x="506" y="114" class="tm" text-anchor="middle">105</text>
+  <rect class="w1" x="538" y="92" width="52" height="34" rx="4"/>
+  <text x="564" y="114" class="tm" text-anchor="middle">104</text>
+  <rect class="w1" x="596" y="92" width="52" height="34" rx="4"/>
+  <text x="622" y="114" class="tm" text-anchor="middle">103</text>
+  <rect class="box" x="654" y="92" width="52" height="34" rx="4"/>
+  <text x="680" y="114" class="tm" text-anchor="middle">102</text>
+  <path class="edge" d="M190 134v6H416v-6"/>
+  <text x="303" y="157" class="t2" text-anchor="middle">skip 4 rows</text>
+  <path class="edge" d="M422 134v6H648v-6"/>
+  <text x="535" y="157" class="t2" text-anchor="middle">page 2: 106 is a repeat</text>
+  <text x="0" y="200" class="th">after=106</text>
+  <rect class="w4" x="190" y="178" width="52" height="34" rx="4"/>
+  <text x="216" y="200" class="tm" text-anchor="middle">110</text>
+  <rect class="box" x="248" y="178" width="52" height="34" rx="4"/>
+  <text x="274" y="200" class="tm" text-anchor="middle">109</text>
+  <rect class="box" x="306" y="178" width="52" height="34" rx="4"/>
+  <text x="332" y="200" class="tm" text-anchor="middle">108</text>
+  <rect class="box" x="364" y="178" width="52" height="34" rx="4"/>
+  <text x="390" y="200" class="tm" text-anchor="middle">107</text>
+  <rect class="box" x="422" y="178" width="52" height="34" rx="4"/>
+  <text x="448" y="200" class="tm" text-anchor="middle">106</text>
+  <rect class="w1" x="480" y="178" width="52" height="34" rx="4"/>
+  <text x="506" y="200" class="tm" text-anchor="middle">105</text>
+  <rect class="w1" x="538" y="178" width="52" height="34" rx="4"/>
+  <text x="564" y="200" class="tm" text-anchor="middle">104</text>
+  <rect class="w1" x="596" y="178" width="52" height="34" rx="4"/>
+  <text x="622" y="200" class="tm" text-anchor="middle">103</text>
+  <rect class="w1" x="654" y="178" width="52" height="34" rx="4"/>
+  <text x="680" y="200" class="tm" text-anchor="middle">102</text>
+  <path class="edge" d="M480 220v6H706v-6"/>
+  <text x="593" y="243" class="t2" text-anchor="middle">page 2: starts below 106</text>
+  <text x="216" y="84" class="t2" text-anchor="middle">inserted</text>
+  <path class="grid" d="M0 62H720"/>
+</svg>
+<figcaption>Page size 4, newest first. Order 110 arrives after the client has read page 1. Counting from the top (offset) now lands one row early and returns 106 twice; a deletion would skip a row instead. Seeking from the last value seen (keyset) is unaffected.</figcaption>
+</figure>
 
 Cursor pagination is the right default for large, frequently changing, or infinite-scroll collections. The cursor should be **opaque** to clients (for example, base64-encoded `(created_at, id)` of the last row), so the server can change its encoding later.
 
@@ -292,7 +351,7 @@ $$
 O(\log N + n)
 $$
 
-for a B-tree of $N$ rows, however deep into the collection the page is.
+for a B-tree of $N$ rows, however deep into the collection the page is. Reading page 5,000 at 20 rows per page makes the offset query step over 99,980 rows to return 20; the keyset query descends the index once and reads 20. The [B-tree page](../technology/database-design/indexing-and-queries.html) shows why.
 
 ### Filtering, sorting, and field selection
 
@@ -304,7 +363,7 @@ for a B-tree of $N$ rows, however deep into the collection the page is.
 
 Networks lose responses. A client sends `POST /payments`, the server charges the card, and the `201` is lost on the way back. The client sees a timeout and retries. Without protection, the card is charged twice.
 
-GET, PUT, and DELETE are idempotent by definition, but POST (and many PATCHes) are not. The standard fix, popularized by Stripe and being standardized as the IETF `Idempotency-Key` header (draft-ietf-httpapi-idempotency-key-header, not yet an RFC), works like this. The client generates a unique key (a UUID) for each *logical* operation and sends it with every attempt. The server records the key together with the first result and replays that result for any retry.
+GET, PUT, and DELETE are idempotent by definition, but POST (and many PATCHes) are not. The standard fix, popularized by Stripe and being standardized as the IETF `Idempotency-Key` header ([draft 09](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/), November 2026, not yet an RFC), works like this. The client generates a unique key (a UUID) for each *logical* operation and sends it with every attempt. The server records the key together with the first result and replays that result for any retry.
 
 ```mermaid
 sequenceDiagram
@@ -348,7 +407,9 @@ def create_payment(request):
         store.complete(key, response=response)
         return response
     except TransientError:
-        store.delete(key)                           # nothing happened; allow a clean retry
+        # The charge may or may not have gone through. Releasing the key is safe only
+        # because the processor received the same key and will deduplicate the retry.
+        store.delete(key)
         raise
 ```
 
@@ -356,13 +417,13 @@ Design points:
 
 - **Claim the key atomically.** Use a unique constraint or `SET NX` so two concurrent retries cannot both run the side effect.
 - **Fingerprint the request.** Reusing a key with a different payload is a client bug. The draft recommends `422` for it, `409` for a concurrent duplicate, and `400` for a missing key.
-- **Store the key in the same transaction as the side effect** where possible. Otherwise, a crash between the charge and the `complete` call leaves an `in_progress` record that needs reconciliation.
+- **Store the key in the same transaction as the side effect** where possible. A card charge is not in your database, so a crash between the charge and the `complete` call leaves an `in_progress` record. Give such records a lease: after it expires, ask the processor what happened to that key, then complete or release it.
 - **Propagate the key downstream.** Pass it (or a key derived from it) to payment processors and other services so the whole chain is idempotent, not just your edge.
-- **Expire keys** after a documented window. Stripe keeps them for 24 hours.
+- **Expire keys** after a documented window. Stripe may prune them once they are 24 hours old, after which the same key starts a new request.
 
 ## Concurrency control and caching
 
-HTTP's validators, `ETag` and `Last-Modified`, solve two problems: avoiding repeat downloads of unchanged data, and preventing lost updates. Caching behavior is defined in RFC 9111 (*HTTP Caching*).
+HTTP's validators, `ETag` and `Last-Modified`, solve two problems: avoiding repeat downloads of unchanged data, and preventing lost updates. Caching behavior is defined in [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111) (*HTTP Caching*).
 
 ### Freshness
 
@@ -372,7 +433,65 @@ The server tells caches how long a response stays fresh:
 Cache-Control: public, max-age=300, stale-while-revalidate=60
 ```
 
-For 300 seconds, any cache (browser, proxy, or CDN) may serve the stored copy without contacting the origin. `stale-while-revalidate` (RFC 5861) lets a cache serve a slightly stale copy while it refreshes in the background. Use `private` for per-user responses (only the end client may store them) and `no-store` for sensitive data. If a response varies by request header (such as `Accept` or `Authorization`), declare it with `Vary`.
+For 300 seconds, any cache (browser, proxy, or CDN) may serve the stored copy without contacting the origin. `stale-while-revalidate` (RFC 5861) lets a cache serve a slightly stale copy while it refreshes in the background. Use `private` for per-user responses (only the end client may store them) and `no-store` for sensitive data. If a response varies by a request header such as `Accept` or `Accept-Language`, declare it with `Vary`, or a shared cache will hand one client's variant to another.
+
+<figure class="fig">
+<svg viewBox="0 0 720 268" role="img" aria-label="Timeline of a cached response with max-age 300 and stale-while-revalidate 60 for two request patterns">
+  <defs><marker id="ar-rest-cache" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0 10 5 0 10z"/></marker></defs>
+  <path class="grid" d="M20 20V226"/>
+  <text x="20" y="244" class="t2" text-anchor="middle">0</text>
+  <path class="grid" d="M88 20V226"/>
+  <text x="88" y="244" class="t2" text-anchor="middle">60</text>
+  <path class="grid" d="M156 20V226"/>
+  <text x="156" y="244" class="t2" text-anchor="middle">120</text>
+  <path class="grid" d="M224 20V226"/>
+  <text x="224" y="244" class="t2" text-anchor="middle">180</text>
+  <path class="grid" d="M292 20V226"/>
+  <text x="292" y="244" class="t2" text-anchor="middle">240</text>
+  <path class="grid" d="M360 20V226"/>
+  <text x="360" y="244" class="t2" text-anchor="middle">300</text>
+  <path class="grid" d="M428 20V226"/>
+  <text x="428" y="244" class="t2" text-anchor="middle">360</text>
+  <path class="grid" d="M496 20V226"/>
+  <text x="496" y="244" class="t2" text-anchor="middle">420</text>
+  <path class="grid" d="M564 20V226"/>
+  <text x="564" y="244" class="t2" text-anchor="middle">480</text>
+  <path class="grid" d="M632 20V226"/>
+  <text x="632" y="244" class="t2" text-anchor="middle">540</text>
+  <path class="grid" d="M700 20V226"/>
+  <text x="700" y="244" class="t2" text-anchor="middle">600</text>
+  <text x="360" y="264" class="t2" text-anchor="middle">seconds since the first response was stored</text>
+  <rect class="w3" x="20" y="50" width="340" height="30"/>
+  <text x="190" y="70" class="t2" text-anchor="middle">fresh</text>
+  <rect class="w4" x="360" y="50" width="22.6667" height="30"/>
+  <text x="371.333" y="70" class="t2" text-anchor="middle"></text>
+  <rect class="w3" x="382.667" y="50" width="317.333" height="30"/>
+  <text x="541.333" y="70" class="t2" text-anchor="middle">fresh again (new copy stored at 320 s)</text>
+  <rect class="w3" x="20" y="162" width="340" height="30"/>
+  <text x="190" y="182" class="t2" text-anchor="middle">fresh</text>
+  <rect class="w4" x="360" y="162" width="68" height="30"/>
+  <text x="394" y="182" class="t2" text-anchor="middle">stale, ok</text>
+  <rect class="w2" x="428" y="162" width="68" height="30"/>
+  <text x="462" y="182" class="t2" text-anchor="middle">expired</text>
+  <rect class="w3" x="496" y="162" width="204" height="30"/>
+  <text x="598" y="182" class="t2" text-anchor="middle">fresh again</text>
+  <path class="edge" d="M65.3333 36V48" marker-end="url(#ar-rest-cache)"/>
+  <text x="65.3333" y="31" text-anchor="middle">hit</text>
+  <path class="edge" d="M224 36V48" marker-end="url(#ar-rest-cache)"/>
+  <text x="224" y="31" text-anchor="middle">hit</text>
+  <path class="edge" d="M382.667 36V48" marker-end="url(#ar-rest-cache)"/>
+  <text x="382.667" y="31" text-anchor="middle">stale hit, refresh behind it</text>
+  <path class="edge" d="M564 36V48" marker-end="url(#ar-rest-cache)"/>
+  <text x="564" y="31" text-anchor="middle">hit</text>
+  <path class="edge" d="M65.3333 148V160" marker-end="url(#ar-rest-cache)"/>
+  <text x="65.3333" y="143" text-anchor="middle">hit</text>
+  <path class="edge" d="M224 148V160" marker-end="url(#ar-rest-cache)"/>
+  <text x="224" y="143" text-anchor="middle">hit</text>
+  <path class="edge" d="M496 148V160" marker-end="url(#ar-rest-cache)"/>
+  <text x="496" y="143" text-anchor="middle">miss: revalidate and wait</text>
+</svg>
+<figcaption><code>Cache-Control: max-age=300, stale-while-revalidate=60</code>. Above, a request at 320 s falls in the revalidation window: it gets the old copy at once and triggers a background refresh, so the next user sees a fresh one. Below, nobody asks during that window, and the request at 420 s has to wait for the origin.</figcaption>
+</figure>
 
 ### Validation and conditional requests
 
@@ -417,29 +536,34 @@ To make conditional writes mandatory, reject unconditional updates with `428 Pre
 
 Public APIs need to protect themselves from runaway or abusive clients and share capacity fairly. A rate limiter caps requests per client over a time window and returns **`429 Too Many Requests`** when a client exceeds it. Limits are usually keyed by API key, user, or tenant (and by IP address for unauthenticated traffic), and often vary by plan.
 
-| Algorithm | How it works | Trade-off |
-|---|---|---|
-| **Fixed window** | Count requests per calendar window (1000/min) | Cheap, but allows up to 2x bursts at window boundaries |
-| **Sliding window** | Weight the previous window's count to approximate a rolling limit | Smooth and cheap; approximate |
-| **Token bucket** | A bucket holds up to $B$ tokens and refills at $r$ per second; each request spends one | Allows bursts up to $B$ while enforcing an average of $r$; the most common production choice |
-| **Leaky bucket** | Requests queue and drain at a constant rate | Smooths output completely; adds queueing latency |
+| Algorithm | How it works | Most admitted in any window $W$ | Trade-off |
+|---|---|---|---|
+| **Fixed window** | Count requests per calendar window | $2N$ | One counter per client; bursts straddle the window edge |
+| **Sliding window counter** | Add the previous window's count, weighted by how much of it still overlaps | slightly over $N$ | Two counters; assumes the previous window was evenly spread |
+| **Sliding window log** | Keep a timestamp per request | $N$ | Exact; memory grows with the limit |
+| **Token bucket** | A bucket of capacity $B$ refills at $r$ per second; each request spends a token | $B + rW$ | Burst size and average rate are set separately; the usual production choice |
+| **Leaky bucket** (as a queue) | Requests queue and drain at a constant rate | $rW$ leave | Smooth output, paid for in queueing latency |
 
-For a token bucket, the long-run sustainable rate is $r$ requests per second and the largest instantaneous burst is $B$. An empty bucket refills in
+{% include lab.html id="rate-limiter" title="Three limiters, one traffic trace" caption="Every limiter here is nominally set to N requests per 10 seconds. The dashed line is N and the curve is what was actually admitted in the last 10 seconds. With bursts across a window edge, the fixed window admits twice its limit. Then vary the bucket capacity: it sets how large a burst passes at once without changing the long-run rate." %}
+
+For a token bucket, take $B = 100$ and $r = 10$ per second. A client that has been idle can send 100 requests at once, then 10 per second. An empty bucket is full again after
 
 $$
-t_{\text{refill}} = \frac{B}{r}
+t_{\text{refill}} = \frac{B}{r} = 10\ \text{s}
 $$
 
-so a 100-token bucket refilling at 10 tokens per second is full again after 10 seconds. A larger $B$ tolerates bursts better but lets a client hit the backend harder.
+and in any 60-second window at most $100 + 10 \times 60 = 700$ requests get through. If the backend can only take 600 per minute, $r$ must come down; lowering $B$ alone does not change the average.
+
+The counters usually live in a shared store, because each API instance sees only part of a client's traffic. Do the read, the comparison and the increment in one atomic step (a Lua script in Redis, for example). Separate calls let concurrent requests all see the last remaining token. Decide in advance what happens when the store is down: most public APIs fail open, since a missing limiter hurts less than a refused API.
 
 ### Communicating limits
 
-Tell clients their quota so they can throttle themselves. Many APIs still send the informal `X-RateLimit-Limit` / `-Remaining` / `-Reset` headers. The IETF **RateLimit header fields** draft (draft-ietf-httpapi-ratelimit-headers-11, May 2026, still an Internet-Draft) replaces them with two structured fields: `RateLimit-Policy` describes the quota, and `RateLimit` reports what is left:
+Tell clients their quota so they can throttle themselves. Many APIs still send the informal `X-RateLimit-Limit` / `-Remaining` / `-Reset` headers. The IETF [RateLimit header fields draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/) (revision 12, November 2026, still an Internet-Draft) replaces them with two structured fields: `RateLimit-Policy` describes the quota, and `RateLimit` reports what is left:
 
 ```http
 HTTP/1.1 429 Too Many Requests
 RateLimit-Policy: "default";q=1000;w=60
-RateLimit: "default";r=0;t=30
+RateLimit: "default";a=0;w=30
 Retry-After: 30
 Content-Type: application/problem+json
 
@@ -448,7 +572,7 @@ Content-Type: application/problem+json
   "detail": "Quota of 1000 requests per 60 s exhausted; retry in 30 s." }
 ```
 
-Here `q` is the quota, `w` the window in seconds, `r` the remaining quota, and `t` the seconds until the quota resets. Because the draft syntax may still change, `Retry-After` (RFC 9110) remains the one header every client should honor. Clients should wait at least that long and add jitter so throttled clients do not all retry at the same moment.
+In the policy, `q` is the quota and `w` its window in seconds. In `RateLimit`, `a` is the quota still available and `w` the window it applies to. Revision 11 called these `r` and `t`, which shows how far from settled the syntax is, so `Retry-After` (RFC 9110) remains the one header every client should honor. Clients should wait at least that long and add jitter so throttled clients do not all retry at the same moment.
 
 ## Authentication and security
 
@@ -461,7 +585,7 @@ Because REST is stateless, credentials travel with **every request**, almost alw
 | **Client credentials grant** | Machine-to-machine | The service authenticates as itself to get a token |
 | **mTLS / sender-constrained tokens** (RFC 8705, DPoP RFC 9449) | High-assurance APIs (finance, internal zero-trust) | Binds a token to a key, so a stolen token cannot be replayed |
 
-Current OAuth guidance is summarized in the **OAuth 2.0 Security Best Current Practice (RFC 9700, January 2025)**: use PKCE for every authorization-code flow, do not use the implicit or password grants, and prefer sender-constrained tokens. The **OAuth 2.1** draft folds these rules into a single specification but was still an Internet-Draft as of 2026.
+Current OAuth guidance is summarized in the **OAuth 2.0 Security Best Current Practice ([RFC 9700](https://www.rfc-editor.org/rfc/rfc9700), January 2025)**: use PKCE for every authorization-code flow, do not use the implicit or password grants, and prefer sender-constrained tokens. The **OAuth 2.1** draft folds these rules into a single specification; as of December 2026 it is still an Internet-Draft.
 
 The [OWASP API Security Top 10 (2023)](https://owasp.org/API-Security/editions/2023/en/0x11-t10/) lists the most common API vulnerabilities. Most of them come from authorization logic, not cryptography:
 
@@ -509,13 +633,13 @@ Common hypermedia formats are **HAL** (`_links`, `_embedded`), **JSON:API** (`li
 
 ## OpenAPI
 
-A contract that exists only as prose drifts away from the implementation. The **OpenAPI Specification** (formerly Swagger) is a machine-readable YAML or JSON description of every operation, parameter, schema, status code, and security scheme. From one document you can generate reference documentation, typed client SDKs, server stubs, mock servers, request/response validation middleware, and contract tests.
+A contract that exists only as prose drifts away from the implementation. The **[OpenAPI Specification](https://spec.openapis.org/oas/latest.html)** (formerly Swagger) is a machine-readable YAML or JSON description of every operation, parameter, schema, status code, and security scheme. From one document you can generate reference documentation, typed client SDKs, server stubs, mock servers, request/response validation middleware, and contract tests.
 
 | Version | Released | Notable changes |
 |---|---|---|
 | 3.0 | 2017 | Components, `requestBody`, links, callbacks |
 | 3.1 | 2021 | Full JSON Schema 2020-12 alignment (`type: [string, "null"]` replaces `nullable`), webhooks, `pathItems` in components |
-| 3.2 | September 2025 | Hierarchical tags (`parent`, `kind`), streaming media types (SSE, JSON Lines), the `QUERY` method and arbitrary HTTP methods, OAuth 2 device flow, `$self` base URI |
+| 3.2 | September 2025 | Hierarchical tags (`parent`, `kind`), streaming media types (SSE, JSON Lines), the `QUERY` method and arbitrary HTTP methods, OAuth 2 device flow, `$self` base URI. Patch release 3.2.1 followed in September 2026 |
 
 ```yaml
 openapi: 3.1.0
@@ -569,38 +693,10 @@ The example sends money as a decimal string rather than a JSON number. JSON numb
 
 Treat the OpenAPI document as the **source of truth**. Ideally write it before or alongside the implementation (*design-first*) instead of generating it afterwards. In CI, lint it with a style guide (Spectral, Redocly CLI, or Vacuum), diff it against the previous release to catch breaking changes (oasdiff), and check the running server against it with contract tests. Generating client SDKs from the same document keeps documentation, server, and clients in agreement. [AsyncAPI](https://www.asyncapi.com/) does the same job for event-driven interfaces (see [Async & Event-Driven](async-and-events.html)).
 
-## Design checklist
-
-| Area | Check |
-|---|---|
-| Resources | Plural nouns, shallow nesting, opaque IDs, no verbs in paths except deliberate actions |
-| Methods | GET is safe; PUT/DELETE are idempotent; POST accepts `Idempotency-Key` |
-| Status codes | Specific codes; never `200` with an error body; `401` includes `WWW-Authenticate` |
-| Errors | `application/problem+json` everywhere, with a stable `type` URI |
-| Collections | Paginated by default with a maximum page size; cursor-based for large sets |
-| Concurrency | ETags on reads, `If-Match` on writes |
-| Evolution | Additive changes by default; tolerant readers; `Deprecation`/`Sunset` headers before removal |
-| Limits | 429 with `Retry-After`; payload and page-size caps |
-| Security | Object-level authorization on every request; allow-listed writable fields; TLS only |
-| Contract | OpenAPI 3.1+/3.2, linted and diffed in CI |
-
 ## See also
 
-- [API Design hub](./): overview and comparison of all API styles.
-- [GraphQL](graphql.html) and [gRPC & Protocol Buffers](grpc-and-protobuf.html): the alternatives when REST's fixed resource shapes or text encoding become the bottleneck.
-- [Async & Event-Driven](async-and-events.html): webhooks, queues, and the outbox pattern for work that should not block a request.
-- [Microservices & Event-Driven Architecture](../distributed-systems/microservices-and-event-driven.html): API gateways and where REST fits between services.
-- [Resilience Patterns](../distributed-systems/resilience-patterns.html): retries, backoff, timeouts, and circuit breakers on the client side of a REST call.
-- [Networking](../technology/networking/): HTTP, TLS, and the transport underneath every call.
-- [Database Design](../technology/database-design/): the data stores behind your resources, and how keyset pagination maps to indexes.
-- [Application Security](../technology/cybersecurity/application-and-cloud-security.html): injection, XSS, CSRF, and the wider OWASP picture.
-
-### Specifications
-
-- [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) HTTP Semantics, [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111) HTTP Caching
-- [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details for HTTP APIs
-- [RFC 10008](https://www.rfc-editor.org/rfc/rfc10008) The HTTP QUERY Method
-- [RFC 9745](https://www.rfc-editor.org/rfc/rfc9745) Deprecation header, [RFC 8594](https://www.rfc-editor.org/rfc/rfc8594) Sunset header
-- [RFC 7396](https://www.rfc-editor.org/rfc/rfc7396) JSON Merge Patch, [RFC 6902](https://www.rfc-editor.org/rfc/rfc6902) JSON Patch
-- [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700) OAuth 2.0 Security Best Current Practice
-- [OpenAPI Specification](https://spec.openapis.org/oas/latest.html)
+- [API Design overview](./): how REST compares with the other styles.
+- [GraphQL](graphql.html) and [gRPC and Protocol Buffers](grpc-and-protobuf.html): the alternatives when fixed resource shapes or text encoding become the bottleneck.
+- [Async and event APIs](async-and-events.html): webhooks, streams and long-running work in more depth.
+- [Resilience Patterns](../distributed-systems/resilience-patterns.html): retries, backoff, timeouts and circuit breakers on the client side of a REST call.
+- [Application Security](../technology/cybersecurity/application-and-cloud-security.html): injection, XSS, CSRF and the wider OWASP picture.

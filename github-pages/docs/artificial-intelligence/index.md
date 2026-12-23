@@ -1,164 +1,129 @@
 ---
 layout: docs
 title: Artificial Intelligence
-description: "Hub for the site's AI material: theory at four depths, the major subfields, how modern foundation models are built, and hands-on generative-AI guides."
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "brain"
-hide_title: true
+description: "Where to start with AI on this site: the learning theory and algorithms, language models and agents, and image and video generation."
 ---
 
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Artificial Intelligence</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">From fundamentals to frontier models</p>
-</div>
+Artificial intelligence is the engineering of systems that perceive, predict, plan, generate language and images, and act toward goals. Nearly all of it today is **machine learning**: behaviour fitted to data instead of written as rules. Most of that is **deep learning**, which uses many-layered neural networks, and the systems in the news are **foundation models**, single large networks pretrained on broad data and then adapted to many tasks.
 
-**Artificial intelligence** is the study and engineering of systems that perform tasks associated with intelligence: perceiving, predicting, reasoning, generating language and images, and acting toward goals. Almost all practical AI today is **machine learning**, where behavior is learned from data instead of written as rules. Most of that is **deep learning**, and the systems in the headlines are large **foundation models** trained on broad data and then adapted to many tasks.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 760 400" role="img" aria-label="Timeline from 1950 to 2026 in four lanes: symbolic AI, statistical machine learning, deep learning, and foundation models, with landmark systems">
+<path class="grid" d="M150 26V366"/>
+<text x="150" y="384" class="t2" text-anchor="middle">1950</text>
+<path class="grid" d="M227 26V366"/>
+<text x="226.6" y="384" class="t2" text-anchor="middle">1960</text>
+<path class="grid" d="M303 26V366"/>
+<text x="303.2" y="384" class="t2" text-anchor="middle">1970</text>
+<path class="grid" d="M380 26V366"/>
+<text x="379.9" y="384" class="t2" text-anchor="middle">1980</text>
+<path class="grid" d="M456 26V366"/>
+<text x="456.5" y="384" class="t2" text-anchor="middle">1990</text>
+<path class="grid" d="M533 26V366"/>
+<text x="533.1" y="384" class="t2" text-anchor="middle">2000</text>
+<path class="grid" d="M610 26V366"/>
+<text x="609.7" y="384" class="t2" text-anchor="middle">2010</text>
+<path class="grid" d="M686 26V366"/>
+<text x="686.4" y="384" class="t2" text-anchor="middle">2020</text>
+<text x="8" y="64" class="th">Symbolic AI</text>
+<text x="8" y="82" class="t2">rules and search</text>
+<rect class="w4" x="195.97" y="64" width="544.03" height="14" rx="3"/>
+<circle class="f4" cx="196" cy="71" r="5"/>
+<text x="196" y="56" text-anchor="middle">Dartmouth</text>
+<circle class="f4" cx="379.9" cy="71" r="5"/>
+<text x="379.9" y="56" text-anchor="middle">expert systems</text>
+<circle class="f4" cx="510.1" cy="71" r="5"/>
+<text x="510.1" y="56" text-anchor="middle">Deep Blue</text>
+<text x="8" y="148" class="th">Statistical ML</text>
+<text x="8" y="166" class="t2">learn from examples</text>
+<rect class="w2" x="211.3" y="148" width="528.7" height="14" rx="3"/>
+<circle class="f2" cx="211.3" cy="155" r="5"/>
+<text x="211.3" y="140" text-anchor="middle">perceptron</text>
+<circle class="f2" cx="494.8" cy="155" r="5"/>
+<text x="494.8" y="140" text-anchor="middle">SVM</text>
+<circle class="f2" cx="540.8" cy="155" r="5"/>
+<text x="540.8" y="180" text-anchor="middle">random forest</text>
+<circle class="f2" cx="655.7" cy="155" r="5"/>
+<text x="655.7" y="140" text-anchor="middle">XGBoost</text>
+<text x="8" y="232" class="th">Deep learning</text>
+<text x="8" y="250" class="t2">learned features</text>
+<rect class="w1" x="425.84" y="232" width="314.16" height="14" rx="3"/>
+<circle class="f1" cx="425.8" cy="239" r="5"/>
+<text x="425.8" y="224" text-anchor="middle">backprop</text>
+<circle class="f1" cx="517.8" cy="239" r="5"/>
+<text x="517.8" y="224" text-anchor="middle">LeNet</text>
+<circle class="f1" cx="625.1" cy="239" r="5"/>
+<text x="625.1" y="224" text-anchor="middle">AlexNet</text>
+<circle class="f1" cx="655.7" cy="239" r="5"/>
+<text x="655.7" y="264" text-anchor="middle">AlphaGo</text>
+<circle class="f1" cx="686.4" cy="239" r="5"/>
+<text x="686.4" y="224" text-anchor="middle">AlphaFold 2</text>
+<text x="8" y="316" class="th">Foundation models</text>
+<text x="8" y="334" class="t2">one model, many tasks</text>
+<rect class="w3" x="663.38" y="316" width="76.623" height="14" rx="3"/>
+<circle class="f3" cx="663.4" cy="323" r="5"/>
+<text x="654.4" y="346" text-anchor="end">Transformer</text>
+<path class="edge" d="M663 323V342h-5"/>
+<circle class="f3" cx="686.4" cy="323" r="5"/>
+<text x="677.4" y="310" text-anchor="end">GPT-3</text>
+<path class="edge" d="M686 323V306h-5"/>
+<circle class="f3" cx="701.7" cy="323" r="5"/>
+<text x="692.7" y="294" text-anchor="end">ChatGPT, Stable Diffusion</text>
+<path class="edge" d="M702 323V290h-5"/>
+<circle class="f3" cx="717" cy="323" r="5"/>
+<text x="708" y="362" text-anchor="end">reasoning models</text>
+<path class="edge" d="M717 323V358h-5"/>
+</svg>
+<figcaption>Bars show how long each approach has been in active use, to scale. New approaches were added on top of old ones, and the old ones are still running: search inside chess engines and route planners, boosted trees on tables of business data.</figcaption>
+</figure>
 
-This hub is the entry point to the site's AI material. It covers the theory at four levels of depth, from a no-math introduction to graduate-level learning theory, the individual subfields, and the hands-on generative-AI guides. It also gives a short account of how modern models are built and where the field stands in late 2026.
+The names are nested. Deep learning is one kind of machine learning, and a foundation model is one kind of deep network. Each addition moved work from people to data. In an expert system, people write the rules. In classical machine learning, people choose the features and the rules are fitted. In deep learning the features are fitted too. In a foundation model, even the task is supplied at run time, as a prompt.
 
-## How the field nests
+## Where to start
 
-The terms AI, machine learning, deep learning, and generative AI are often used interchangeably, but they name nested sets. Each inner set is a specific approach within the one around it:
-
-```mermaid
-flowchart TB
-    subgraph AI["Artificial intelligence: search, logic, planning, learning"]
-        subgraph ML["Machine learning: behaviour learned from data"]
-            subgraph DL["Deep learning: multi-layer neural networks"]
-                FM["Foundation models<br/>LLMs, vision-language models,<br/>image and video generators"]
-            end
-        end
-    end
-```
-
-Symbolic AI (search, logic, knowledge representation, planning) is the part of AI outside machine learning. It still underpins route planning, game-tree search, constraint solvers, and formal verification, and it increasingly shows up *inside* learned systems as tools an LLM calls.
-
-## Reading levels
-
-The core theory is written at four depths. Each builds on the one before it, but you can stop at whichever level fits your goal.
-
-| Level | Page | Audience | Covers |
-|---|---|---|---|
-| 1 | [AI Fundamentals: Simplified](../technology/ai-fundamentals-simple.html) | Anyone; no math | What learning from data means, neural networks by analogy, what LLMs and image generators do |
-| 2 | [AI & Machine Learning](../technology/ai/) | Engineers; some calculus and linear algebra | The full technical reference, split into focused sub-pages (listed below) |
-| 3 | [AI Deep Dive](../technology/ai-lecture-2023.html) | Practitioners | Transformers, large language models, and research directions |
-| 4 | [Advanced AI Mathematics](../advanced/ai-mathematics/) | Graduate level | Statistical learning theory, optimization, generalization bounds, and proofs |
-
-The hands-on material lives in the [AI/ML guides](../ai-ml/), which focus on image generation with diffusion models (Stable Diffusion, SDXL, SD3, FLUX, ComfyUI, LoRA training, ControlNet) along with MLOps and model compression.
-
-```mermaid
-flowchart LR
-    Hub["AI hub<br/>(this page)"] --> L1["1. Simplified"]
-    L1 --> L2["2. AI & ML reference"]
-    L2 --> L3["3. Deep Dive"]
-    L2 --> L4["4. Mathematics"]
-    L2 --> Sub["Sub-pages: foundations,<br/>architectures, generative,<br/>RL, fine-tuning, ethics"]
-    Hub --> Guides["AI/ML guides"]
-    Guides --> Img["Diffusion: SD, SDXL,<br/>SD3, FLUX, ComfyUI"]
-    Guides --> Train["LoRA, ControlNet,<br/>fine-tunes"]
-    Guides --> Prod["MLOps, compression,<br/>pipelines"]
-    L3 --> QML["Quantum ML<br/>(Quantum Computing hub)"]
-```
-
-## Subfields
-
-AI is several overlapping fields, distinguished mostly by the kind of data they work with and the structure they exploit. Since the late 2010s the transformer architecture has pulled most of them together: the same basic model family now handles text, images, audio, video, and actions.
-
-| Subfield | Problem | Characteristic methods | On this site |
-|---|---|---|---|
-| **Machine learning** | Learn a function from examples to predict or decide | Linear models, decision trees and gradient boosting, SVMs, clustering, dimensionality reduction | [ML Foundations](../technology/ai/ml-foundations.html), [Core ML Algorithms](../technology/ai/core-ml-algorithms.html), [Loss Functions](../technology/ai/loss-functions.html) |
-| **Deep learning** | Learn hierarchical representations from raw input | Backpropagation, CNNs, RNNs, transformers, normalization, residual connections | [Deep Learning Architectures](../technology/ai/deep-learning-architectures.html), [Deep Learning Theory](../technology/ai/deep-learning-theory.html) |
-| **Natural language processing** | Understand and generate human language | Tokenization, pretrained transformers, LLMs, retrieval-augmented generation | [AI Deep Dive](../technology/ai-lecture-2023.html) |
-| **Computer vision** | Interpret images and video | CNNs, vision transformers, detection and segmentation models, vision-language models | [ControlNet](../ai-ml/controlnet.html), [Inpainting & Editing](../ai-ml/inpainting-editing.html) |
-| **Generative modeling** | Sample new data from a learned distribution | Autoregressive models, diffusion and flow matching, VAEs, GANs | [Generative Models](../technology/ai/generative-models.html), [Stable Diffusion](../ai-ml/stable-diffusion-fundamentals.html), [FLUX](../ai-ml/flux-guide.html) |
-| **Reinforcement learning** | Learn to act by trial, error, and reward | MDPs, Q-learning, policy gradients, PPO, RL from human or verifiable feedback | [Reinforcement Learning](../technology/ai/reinforcement-learning.html), [Game AI](../ai-ml/game-ai.html) |
-| **Adaptation & deployment** | Specialize and serve pretrained models efficiently | Fine-tuning, LoRA/PEFT, quantization, distillation, MLOps | [Fine-Tuning](../technology/ai/fine-tuning.html), [LoRA Training](../ai-ml/lora-training.html), [Model Compression](../ai-ml/model-compression.html), [MLOps](../ai-ml/mlops-production.html) |
-
-The main learning paradigms cut across all of these subfields:
-
-| Paradigm | Training signal | Examples |
+| You want to | Start with | Then |
 |---|---|---|
-| Supervised | Labeled input/output pairs | Image classification, spam filtering, regression |
-| Unsupervised | Structure in unlabeled data | Clustering, PCA, density estimation |
-| Self-supervised | Labels derived from the data itself (predict the next token, the masked patch, the added noise) | LLM and diffusion pretraining |
-| Reinforcement | Scalar reward from an environment or evaluator | Game playing, robotics, RLHF, reasoning-model training |
+| Understand AI without mathematics | [AI Fundamentals](../technology/ai-fundamentals-simple.html) | [Language Models Explained](../technology/ai-lecture-2023.html) |
+| Build an application on a language model | [LLMs & Agents](../llm/) | [Prompting & Context](../llm/context-engineering.html), [Retrieval](../llm/retrieval.html), [Evaluation](../llm/evaluation.html) |
+| Predict something from a table of data | [Core ML Algorithms](../technology/ai/core-ml-algorithms.html) | [ML Foundations](../technology/ai/ml-foundations.html) for why a good training score can mislead |
+| Know how neural networks work | [Architectures](../technology/ai/deep-learning-architectures.html) | [Inside the Transformer](../llm/transformer-internals.html), [Deep Learning Theory](../technology/ai/deep-learning-theory.html) |
+| Generate or edit images | [Diffusion Fundamentals](../ai-ml/stable-diffusion-fundamentals.html) | [ComfyUI](../ai-ml/comfyui-guide.html), [LoRA Training](../ai-ml/lora-training.html) |
+| Run models in production | [Inference & Serving](../llm/inference.html) | [Production ML](../ai-ml/mlops-production.html), [Model Compression](../ai-ml/model-compression.html) |
+| Follow the proofs | [Mathematics of AI](../advanced/ai-mathematics/) | [Deep Learning Theory](../technology/ai/deep-learning-theory.html) |
 
-## How a modern foundation model is built
+## Everything in this section
 
-Most of the models discussed on this site, whether language models or image generators, go through the same broad stages. Understanding them explains much of their behavior, including their strengths, failure modes, and cost profile.
+{% include section-map.html id="ai" %}
+
+## How a foundation model is made
+
+Language models and image generators go through the same stages, and most of their habits can be traced to one of them.
 
 ```mermaid
 flowchart LR
-    Data["Web-scale data<br/>(text, code, images,<br/>audio, video)"] --> Pre["Pretraining<br/>self-supervised,<br/>next-token or denoising"]
-    Pre --> Base["Base model"]
-    Base --> Post["Post-training<br/>SFT, preference tuning<br/>(RLHF, DPO), RL with<br/>verifiable rewards"]
-    Post --> Model["Assistant / reasoning<br/>model"]
-    Model --> Inf["Inference<br/>sampling, test-time<br/>reasoning, quantized serving"]
-    Inf --> Sys["System<br/>RAG, tools, agents,<br/>guardrails, evals"]
+    Data["Broad data"] --> Pre["Pretraining:<br/>predict what is missing"]
+    Pre --> Post["Post-training:<br/>shape the behaviour"]
+    Post --> Inf["Inference:<br/>sample and serve"]
+    Inf --> Sys["System:<br/>retrieval, tools, checks"]
+    Sys -. "failures become<br/>tests and data" .-> Post
 ```
 
-1. **Pretraining.** A large network, usually a transformer and often a sparse **mixture-of-experts**, is trained with a self-supervised objective on a very large corpus: predict the next token for language models, or predict the noise or velocity for diffusion and flow-matching image models. **Scaling laws** (Kaplan et al., 2020; the "Chinchilla" results of Hoffmann et al., 2022) showed that loss falls predictably as parameters, data, and compute grow together. Much of the compute and almost all of the model's knowledge comes from this stage.
-2. **Post-training.** Supervised fine-tuning on curated demonstrations teaches the model to follow instructions. Preference optimization (reinforcement learning from human feedback, or direct preference optimization) steers it toward responses people prefer. Since 2024, large-scale **reinforcement learning on verifiable tasks** such as mathematics with checkable answers and code with tests has produced *reasoning models* that generate long chains of intermediate steps before answering.
-3. **Inference.** Output quality now also depends on **test-time compute**: letting a model think longer, sample several candidates, or check its own work can improve accuracy on hard problems, trading latency and cost for quality. Serving costs are reduced with quantization, distillation into smaller models, speculative decoding, and caching.
-4. **Systems around the model.** Production applications seldom call a bare model. They add **retrieval-augmented generation** (RAG) to ground answers in current or private data, **tool use** to act on external systems, **agent loops** that plan and execute multi-step tasks, and evaluation and guardrail layers to measure and constrain behavior.
+1. **Pretraining** fits a large network to a self-supervised objective: predict the next token of text, or the noise added to an image. Almost all of the model's knowledge comes from here, which is why it has a cutoff date and why rare facts are shaky. See [Pretraining & Scaling](../llm/pretraining-and-scaling.html).
+2. **Post-training** turns a predictor into something usable, first with example conversations, then by rewarding preferred or verifiably correct answers. Reinforcement learning on checkable problems is what produced reasoning models. See [Post-Training & Reasoning](../llm/post-training.html).
+3. **Inference** runs the fixed weights. Spending more computation per answer can improve it; quantization, distillation, and caching make it cheaper.
+4. **The system around the model** supplies what the weights lack: current documents through [retrieval](../llm/retrieval.html), the ability to act through [tools and agents](../llm/agents.html), and [evaluation](../llm/evaluation.html) to show whether any of it works.
 
-The same stages apply to image models. A diffusion model is pretrained to denoise, fine-tuned for aesthetics or instruction following, adapted with LoRA or ControlNet, and served with fewer sampling steps through distillation. The [AI/ML guides](../ai-ml/) cover these steps in practice.
+## The field in December 2026
 
-## State of the field (late 2026)
+- **Reasoning at inference time is standard.** OpenAI's o1 (September 2024) and the open-weight DeepSeek-R1 (January 2025), which published its training recipe, established models that work through a problem at length before answering. Many APIs let the caller set how much.
+- **Models operate software.** They call APIs, write and run code, and work through multi-step tasks. The Model Context Protocol, released by Anthropic in November 2024 and given to the Linux Foundation's Agentic AI Foundation in December 2025, is a widely used interface between models and tools. Reliability over long tasks and [prompt injection](../llm/agents.html#permissions-and-prompt-injection) remain unsolved.
+- **One architecture covers most media.** Transformers handle text, images, audio, and video. In image generation, diffusion transformers trained with flow matching (SD3, FLUX) have displaced the U-Nets of earlier Stable Diffusion versions.
+- **Classical methods have not gone away.** On tables of business data, gradient-boosted trees are still the baseline to beat, although pretrained [tabular models](../technology/ai/core-ml-algorithms.html#tabular-foundation-models) now compete.
+- **Regulation is phasing in.** The EU AI Act has applied to general-purpose models since August 2025, and its transparency rules since August 2026. An amending regulation in force since 27 July 2026 moved the high-risk obligations to 2 December 2027 for stand-alone systems and 2 August 2028 for AI built into regulated products. See [Frontier Research & Ethics](../technology/ai/frontier-and-ethics.html).
 
-### Milestones
-
-```mermaid
-timeline
-    title Selected milestones in modern AI
-    2012 : AlexNet wins ImageNet, starting the deep-learning era
-    2016 : AlphaGo defeats Lee Sedol
-    2017 : Attention Is All You Need introduces the transformer
-    2020 : GPT-3 shows in-context learning at scale : DDPM revives diffusion models : AlphaFold 2 at CASP14
-    2022 : Stable Diffusion released with open weights : ChatGPT launches (November)
-    2023 : GPT-4 and multimodal LLMs : open-weight LLMs become competitive
-    2024 : Nobel prizes for Hopfield and Hinton (Physics) and for Hassabis, Jumper and Baker (Chemistry) : OpenAI o1 introduces RL-trained reasoning models : EU AI Act enters into force : Model Context Protocol released
-    2025 : DeepSeek-R1 open-weight reasoning model : EU AI Act obligations for general-purpose models apply : MCP moves to the Linux Foundation's Agentic AI Foundation
-    2026 : EU Digital Omnibus defers high-risk AI Act obligations to 2027-2028
-```
-
-### Current directions
-
-- **Reasoning models and test-time compute.** Following OpenAI's o1 (September 2024) and the open-weight DeepSeek-R1 (January 2025), which published its reinforcement-learning recipe, every major lab now ships models that reason at length before answering. Many let the caller set a thinking budget. Progress on mathematics, science, and coding benchmarks has been rapid enough that many older benchmarks are saturated, and evaluation has shifted toward harder expert-written sets and long, realistic tasks.
-- **Agents and tool use.** Models increasingly operate software instead of only producing text: calling APIs, writing and running code, browsing, and working over multi-hour tasks. The **Model Context Protocol** (released by Anthropic in November 2024 and donated to the Linux Foundation's Agentic AI Foundation in December 2025) has become the common interface between models and tools. The main open problems are reliability over long horizons, security (especially prompt injection through untrusted content), and evaluation.
-- **Multimodality.** Frontier models take text, images, audio, and video as input. Generation of images, speech, and increasingly video with synchronized audio has become routine. In image generation, diffusion transformers trained with flow matching (such as SD3 and FLUX) have largely replaced U-Net latent diffusion.
-- **Open-weight models.** Open-weight language and image models trail the closed frontier by a relatively short margin, which makes local deployment, fine-tuning, and research on model internals practical.
-- **Efficiency.** Mixture-of-experts architectures, low-bit quantization, distillation, and better inference kernels have steadily lowered the cost of a given capability level, and capable models now run on laptops and phones.
-- **Safety, alignment, and interpretability.** Work covers training models to follow specified behavior, evaluating dangerous capabilities before release, and *mechanistic interpretability*, which tries to identify the internal features and circuits a network uses. See [Frontier Research & Ethics](../technology/ai/frontier-and-ethics.html).
-- **Regulation.** The EU AI Act entered into force in August 2024, with obligations for general-purpose AI models applying from August 2025. The Digital Omnibus on AI (in force July 2026) deferred the high-risk system obligations to December 2027 for stand-alone systems and August 2028 for AI embedded in regulated products, while the Article 50 transparency obligations still applied from August 2026.
-- **AI for science.** Following AlphaFold's impact on protein-structure prediction, learned models are widely used in materials discovery, weather forecasting, mathematics, and as research assistants.
-
-Specific model names and benchmark leaders change every few months, so this hub deliberately leaves them out. The sub-pages describe architectures and techniques, which age more slowly.
-
-## Learning paths
-
-| Goal | Path |
-|---|---|
-| **Understand how AI works** | [Simplified](../technology/ai-fundamentals-simple.html) → [AI & ML reference](../technology/ai/) → [ML Foundations](../technology/ai/ml-foundations.html) → [Deep Learning Architectures](../technology/ai/deep-learning-architectures.html) → [AI Deep Dive](../technology/ai-lecture-2023.html) |
-| **Generate images and train models** | [Stable Diffusion Fundamentals](../ai-ml/stable-diffusion-fundamentals.html) → [ComfyUI](../ai-ml/comfyui-guide.html) → [Model Types](../ai-ml/model-types.html) → [Base Models Comparison](../ai-ml/base-models-comparison.html) → [LoRA Training](../ai-ml/lora-training.html) → [Advanced Techniques](../ai-ml/advanced-techniques.html) |
-| **Ship ML to production** | [Fine-Tuning](../technology/ai/fine-tuning.html) → [Model Compression](../ai-ml/model-compression.html) → [Optimization & Performance](../ai-ml/optimization-guide.html) → [MLOps & Production](../ai-ml/mlops-production.html) → [Production Pipelines](../ai-ml/production-pipelines.html) |
-| **Research and theory** | [AI & ML reference](../technology/ai/) → [Deep Learning Theory](../technology/ai/deep-learning-theory.html) → [Advanced AI Mathematics](../advanced/ai-mathematics/) → [Quantum Computing](../quantum-computing/) (quantum ML) |
-
-## Related topics
-
-| Area | Pages |
-|---|---|
-| Infrastructure | [Docker](../technology/docker/), [Kubernetes](../technology/kubernetes/), [AWS](../technology/aws/), [CI/CD](../technology/ci-cd/) |
-| Serving models behind APIs | [API Design](../api-design/), [Distributed Systems](../distributed-systems/), [Observability](../observability/) |
-| Theoretical connections | [Statistical Mechanics](../physics/statistical-mechanics/) (energy-based models, the physics behind diffusion), [Quantum Computing](../technology/quantumcomputing.html) |
+Leading models and benchmark scores change every few months, so these pages describe mechanisms and name products only as dated examples.
 
 ## See also
 
-- [AI Fundamentals: Simplified](../technology/ai-fundamentals-simple.html): no-math starting point.
-- [AI & Machine Learning](../technology/ai/): technical reference with equations.
-- [AI Deep Dive](../technology/ai-lecture-2023.html): transformers, LLMs, and research directions.
-- [Frontier Research & Ethics](../technology/ai/frontier-and-ethics.html): alignment, interpretability, and societal impact.
-- [AI/ML guides](../ai-ml/): hands-on generative AI.
-- [Quantum Computing hub](../quantum-computing/): where quantum computing meets machine learning.
+- [Statistical Mechanics](../physics/statistical-mechanics/): the physics behind energy-based and diffusion models.
+- [Probability & Statistics](../math/probability-and-statistics.html) and [Optimization](../math/optimization.html): the mathematics these pages assume.
+- [Game AI](../ai-ml/game-ai.html): search, planning, and behaviour trees, the symbolic side of the field in daily use.

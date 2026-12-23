@@ -1,0 +1,35 @@
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections">
+    {%- for s in site.data.nav -%}<a href="{{ s.url | relative_url }}"{% if page.nav_section.id == s.id %} aria-current="true"{% endif %}>{{ s.title }}</a>{%- endfor -%}
+    <a href="{{ '/docs/labs.html' | relative_url }}">Labs</a>
+    <a href="{{ '/docs/reference/' | relative_url }}">Quick Reference</a>
+    <a href="{{ '/docs/index.html' | relative_url }}">All Pages</a>
+  </div>
+  {%- if page.nav_section -%}
+  <nav>
+    <a class="sidebar__section" href="{{ page.nav_section.url | relative_url }}"{% if page.url == page.nav_section.url %} aria-current="page"{% endif %}>{% include icon.html name=page.nav_section.icon px=18 %}{{ page.nav_section.title }}</a>
+    {%- for g in page.nav_section.groups -%}
+    <p class="sidebar__group">{{ g.title }}</p>
+    {%- for t in g.topics -%}
+    <details{% if page.nav_topic.url == t.url %} open{% endif %}>
+      <summary>{{ t.title }}</summary>
+      <ul>
+        <li><a href="{{ t.url | relative_url }}"{% if page.url == t.url %} aria-current="page"{% endif %}>Overview</a></li>
+        {%- for p in t.pages -%}
+        <li><a href="{{ p.url | relative_url }}"{% if page.url == p.url %} aria-current="page"{% endif %}>{{ p.title | escape }}</a></li>
+        {%- endfor -%}
+      </ul>
+    </details>
+    {%- endfor -%}
+    {%- endfor -%}
+  </nav>
+  {%- else -%}
+  <nav>
+    {%- for s in site.data.nav -%}
+    <p class="sidebar__group">{{ s.title }}</p>
+    <ul class="sidebar__flat">{%- for g in s.groups -%}{%- for t in g.topics -%}<li><a href="{{ t.url | relative_url }}">{{ t.title }}</a></li>{%- endfor -%}{%- endfor -%}</ul>
+    {%- endfor -%}
+  </nav>
+  {%- endif -%}
+</aside>
+<div class="scrim" data-action="close-menu"></div>

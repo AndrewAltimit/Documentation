@@ -1,302 +1,177 @@
 """
-Advanced Quantum Algorithms
-
-This module implements key quantum algorithms including:
-- Quantum Phase Estimation (QPE)
-- HHL Algorithm for Linear Systems
-- Quantum Walks
+Grover search, phase estimation, order finding (the quantum part of Shor), HHL and
+quantum walks, simulated exactly. Requires NumPy, SciPy and quantum_gates.py.
 """
 
-from typing import Any, Dict, List, Optional
+from fractions import Fraction
+from math import gcd
+from typing import List, Tuple
 
 import numpy as np
 import scipy.linalg as la
-from quantum_gates import QuantumCircuit, QuantumGates
+from quantum_gates import SWAP, H, QuantumCircuit, controlled, phase
 
 
-class QuantumPhaseEstimation:
-    """Quantum Phase Estimation (QPE) algorithm"""
-
-    @staticmethod
-    def qpe_circuit(
-        unitary: np.ndarray, eigenvector: np.ndarray, precision_qubits: int
-    ) -> QuantumCircuit:
-        """
-        Estimate eigenvalue e^(2πiφ) of unitary U
-
-        Given: U|ψ⟩ = e^(2πiφ)|ψ⟩
-        Output: n-bit approximation of φ
-        """
-        n_qubits = int(np.log2(unitary.shape[0]))
-        circuit = QuantumCircuit(precision_qubits + n_qubits)
-
-        # Initialize eigenstate (simplified - would use state preparation)
-        # circuit.initialize_state(eigenvector, list(range(precision_qubits, precision_qubits + n_qubits)))
-
-        # Create superposition in precision register
-        for i in range(precision_qubits):
-            circuit.add_gate(QuantumGates.hadamard(), i)
-
-        # Controlled unitary operations
-        for i in range(precision_qubits):
-            # Apply U^(2^i)
-            power = 2 ** (precision_qubits - i - 1)
-            controlled_U = QuantumGates.controlled_gate(
-                la.fractional_matrix_power(unitary, power)
-            )
-            # Simplified - would properly handle multi-qubit controlled gates
-            # circuit.add_controlled_unitary(controlled_U, i, list(range(precision_qubits, precision_qubits + n_qubits)))
-
-        # Inverse QFT on precision register (simplified)
-        # circuit.add_inverse_qft(list(range(precision_qubits)))
-
-        return circuit
-
-    @staticmethod
-    def extract_phase(measurement: List[int], precision: int) -> float:
-        """Extract phase from QPE measurement"""
-        # Convert binary measurement to phase
-        value = 0
-        for i, bit in enumerate(measurement):
-            value += bit * 2 ** (-(i + 1))
-        return value
+def grover(n_items: int, marked: List[int], iterations: int) -> float:
+    """Probability of measuring a marked item after the given number of iterations"""
+    state = np.full(n_items, 1 / np.sqrt(n_items))
+    for _ in range(iterations):
+        state[marked] *= -1  # oracle
+        state = 2 * state.mean() - state  # reflection about the average
+    return float(np.sum(state[marked] ** 2))
 
 
-class HHLAlgorithm:
-    """Harrow-Hassidim-Lloyd algorithm for solving Ax = b"""
-
-    def __init__(
-        self,
-        A: np.ndarray,
-        b: np.ndarray,
-        precision: int = 4,
-        evolution_time: float = 2 * np.pi,
-    ):
-        """
-        Solve linear system Ax = b on quantum computer
-
-        Assumptions:
-        - A is Hermitian (can be relaxed)
-        - A is sparse
-        - Condition number κ is small
-        """
-        self.A = A
-        self.b = b / np.linalg.norm(b)  # Normalize
-        self.precision = precision
-        self.evolution_time = evolution_time
-
-        # Compute eigendecomposition for analysis
-        self.eigenvalues, self.eigenvectors = np.linalg.eigh(A)
-
-    def build_circuit(self) -> QuantumCircuit:
-        """Build HHL quantum circuit"""
-        n_qubits = int(np.log2(self.A.shape[0]))
-        circuit = QuantumCircuit(n_qubits + self.precision + 1)  # +1 for ancilla
-
-        # Step 1: Prepare |b⟩ (simplified - would use state preparation)
-        # circuit.initialize_state(self.b, list(range(n_qubits)))
-
-        # Step 2: Phase estimation on e^(iAt)
-        hamiltonian_simulation = self._hamiltonian_evolution()
-        # qpe_circuit = QuantumPhaseEstimation.qpe_circuit(
-        #     hamiltonian_simulation,
-        #     self.b,
-        #     self.precision
-        # )
-
-        # Step 3: Controlled rotation on ancilla
-        # circuit.add_eigenvalue_inversion(
-        #     list(range(n_qubits, n_qubits + self.precision)),
-        #     n_qubits + self.precision
-        # )
-
-        # Step 4: Uncompute phase estimation
-        # circuit.add_inverse_qpe()
-
-        # Step 5: Measure ancilla
-        # Post-select on |1⟩
-
-        return circuit
-
-    def _hamiltonian_evolution(self) -> np.ndarray:
-        """Implement e^(iAt) using Hamiltonian simulation"""
-        return la.expm(1j * self.A * self.evolution_time)
-
-    def classical_comparison(self) -> Dict[str, Any]:
-        """Compare with classical solution"""
-        x_classical = np.linalg.solve(self.A, self.b)
-
-        # Quantum solution (simplified simulation)
-        x_quantum = self._simulate_hhl()
-
-        return {
-            "classical_solution": x_classical,
-            "quantum_solution": x_quantum,
-            "speedup": self._estimate_speedup(),
-            "condition_number": np.linalg.cond(self.A),
-        }
-
-    def _simulate_hhl(self) -> np.ndarray:
-        """Simplified HHL simulation"""
-        # This is a classical simulation of the quantum algorithm
-        # In practice, would run on quantum hardware
-
-        # Decompose b in eigenbasis of A
-        coefficients = self.eigenvectors.T @ self.b
-
-        # Apply inverse eigenvalues (with regularization)
-        epsilon = 0.01  # Regularization parameter
-        result_coeffs = np.zeros_like(coefficients)
-
-        for i, (coeff, eigenval) in enumerate(zip(coefficients, self.eigenvalues)):
-            if abs(eigenval) > epsilon:
-                result_coeffs[i] = coeff / eigenval
-
-        # Transform back
-        x_quantum = self.eigenvectors @ result_coeffs
-
-        # Normalize
-        return x_quantum / np.linalg.norm(x_quantum)
-
-    def _estimate_speedup(self) -> float:
-        """Estimate quantum speedup"""
-        n = self.A.shape[0]
-        sparsity = np.count_nonzero(self.A) / n**2
-        kappa = np.linalg.cond(self.A)
-
-        # Classical: O(n√κ) for sparse systems
-        # Quantum: O(log(n)κ²/ε)
-        classical_complexity = n * np.sqrt(kappa)
-        quantum_complexity = np.log2(n) * kappa**2
-
-        return classical_complexity / quantum_complexity
+def qft(n: int) -> QuantumCircuit:
+    """|x⟩ -> 2^{-n/2} Σ_y e^{2πi xy/2^n} |y⟩ with O(n²) gates"""
+    circuit = QuantumCircuit(n)
+    for i in range(n):
+        circuit.add_gate(H, i)
+        for j in range(i + 1, n):
+            circuit.add_gate(controlled(phase(np.pi / 2 ** (j - i))), [j, i])
+    for i in range(n // 2):
+        circuit.add_gate(SWAP, [i, n - 1 - i])
+    return circuit
 
 
-class QuantumWalk:
-    """Quantum walk algorithms for graph problems"""
+def phase_estimation(U: np.ndarray, t: int) -> QuantumCircuit:
+    """
+    Phase estimation: qubits 0..t-1 count, the rest hold the input state
 
-    def __init__(self, adjacency_matrix: np.ndarray):
-        self.adjacency = adjacency_matrix
-        self.n_vertices = adjacency_matrix.shape[0]
+    If U|u⟩ = e^{2πiφ}|u⟩ and the input is |u⟩, the counting register reads
+    approximately 2^t φ.
+    """
+    n = int(np.log2(U.shape[0]))
+    system = list(range(t, t + n))
+    circuit = QuantumCircuit(t + n)
 
-        # Compute graph Laplacian
-        degree_matrix = np.diag(np.sum(adjacency_matrix, axis=1))
-        self.laplacian = degree_matrix - adjacency_matrix
+    for i in range(t):
+        circuit.add_gate(H, i)
+    power = U
+    for i in reversed(range(t)):  # qubit t-1 controls U, t-2 controls U², ...
+        circuit.add_gate(controlled(power), [i] + system)
+        power = power @ power
+    return circuit.append(qft(t).inverse())
 
-    def continuous_time_walk(self, initial_vertex: int, time: float) -> np.ndarray:
-        """
-        Continuous-time quantum walk
-        |ψ(t)⟩ = e^(-iHt)|ψ(0)⟩ where H is the adjacency matrix
-        """
-        initial_state = np.zeros(self.n_vertices)
-        initial_state[initial_vertex] = 1
 
-        # Evolution operator
-        U = la.expm(-1j * self.adjacency * time)
+def phase_distribution(U: np.ndarray, state: np.ndarray, t: int) -> np.ndarray:
+    """Probability of each counting-register value 0..2^t - 1"""
+    initial = np.kron(np.eye(2**t)[0], state)
+    final = phase_estimation(U, t).run(initial)
+    return np.sum(np.abs(final.reshape(2**t, -1)) ** 2, axis=1)
 
-        return U @ initial_state
 
-    def discrete_time_walk(self, steps: int) -> np.ndarray:
-        """
-        Discrete-time quantum walk with coin operator
-        """
-        # Hilbert space: position ⊗ coin
-        coin_dim = 2  # For regular graphs
-        total_dim = self.n_vertices * coin_dim
+def order_finding(a: int, N: int, t: int) -> np.ndarray:
+    """
+    Measurement probabilities for the order of a modulo N
 
-        # Coin operator (Hadamard)
-        C = np.kron(np.eye(self.n_vertices), QuantumGates.hadamard())
+    Phase estimation on U|y⟩ = |ay mod N⟩, started in |1⟩, which is an equal
+    superposition of the eigenstates with phases s/r. Builds U as a matrix, which
+    real hardware cannot do: there, the modular arithmetic is most of the cost.
+    """
+    if gcd(a, N) != 1:
+        raise ValueError("a and N must be coprime")
+    dim = 2 ** int(np.ceil(np.log2(N)))
+    U = np.zeros((dim, dim))
+    for y in range(dim):
+        U[a * y % N if y < N else y, y] = 1
+    return phase_distribution(U, np.eye(dim)[1], t)
 
-        # Shift operator
-        S = self._build_shift_operator()
 
-        # Walk operator W = S·C
-        W = S @ C
+def order_from_measurement(value: int, t: int, N: int) -> int:
+    """
+    Denominator of the best fraction for value / 2^t with denominator below N
 
-        # Initial state: |vertex⟩ ⊗ |coin⟩
-        initial_state = np.zeros(total_dim)
-        initial_state[0] = 1  # Start at vertex 0, coin state |0⟩
+    This is the order r, or a divisor of it when s and r share a factor.
+    """
+    return Fraction(value, 2**t).limit_denominator(N - 1).denominator
 
-        # Evolve
-        state = initial_state
-        for _ in range(steps):
-            state = W @ state
 
-        return state
+def hhl(A: np.ndarray, b: np.ndarray, t: int) -> Tuple[np.ndarray, float]:
+    """
+    Harrow-Hassidim-Lloyd: the normalized solution of Ax = b, and its probability
 
-    def _build_shift_operator(self) -> np.ndarray:
-        """Build shift operator for discrete quantum walk"""
-        coin_dim = 2
-        total_dim = self.n_vertices * coin_dim
-        S = np.zeros((total_dim, total_dim), dtype=complex)
+    A must be Hermitian with positive eigenvalues and a power-of-two size. Registers:
+    one ancilla, t counting qubits, then the system. The answer is exact when every
+    eigenvalue is a multiple of λ_max/(2^t - 1) and approximate otherwise. This
+    simulation reads λ_max from A; a real run needs only an upper bound on it.
+    """
+    n = int(np.log2(A.shape[0]))
+    eigenvalues = np.linalg.eigvalsh(A)
+    if eigenvalues[0] <= 0:
+        raise ValueError("A must be positive definite")
 
-        # Shift based on coin state and adjacency
-        for v in range(self.n_vertices):
-            neighbors = np.where(self.adjacency[v] > 0)[0]
-            if len(neighbors) >= 2:
-                # Map coin |0⟩ to first neighbor, |1⟩ to second
-                n0, n1 = neighbors[0], neighbors[1]
-                S[2 * n0, 2 * v] = 1  # |n0,0⟩ ← |v,0⟩
-                S[2 * n1 + 1, 2 * v + 1] = 1  # |n1,1⟩ ← |v,1⟩
+    # λ_max maps to the largest counting value, 2^t - 1
+    unit = eigenvalues[-1] / (2**t - 1)
+    U = la.expm(2j * np.pi * A / (unit * 2**t))
 
-        return S
+    # Rotate the ancilla by an angle whose sine is C/λ, for each counting value k
+    rotation = np.eye(2 ** (t + 1), dtype=complex)
+    for k in range(1, 2**t):
+        sin = 1 / k
+        cos = np.sqrt(1 - sin**2)
+        block = [k, 2**t + k]  # ancilla 0 and 1 with counting value k
+        rotation[np.ix_(block, block)] = [[cos, -sin], [sin, cos]]
 
-    def hitting_time(self, start: int, target: int, max_time: float = 100) -> float:
-        """
-        Estimate quantum hitting time from start to target vertex
-        """
-        times = np.linspace(0, max_time, 1000)
-        probabilities = []
+    qpe = phase_estimation(U, t)
+    circuit = QuantumCircuit(1 + t + n).append(qpe, offset=1)
+    circuit.add_gate(rotation, list(range(t + 1)))
+    circuit.append(qpe.inverse(), offset=1)
 
-        for t in times:
-            state = self.continuous_time_walk(start, t)
-            prob = np.abs(state[target]) ** 2
-            probabilities.append(prob)
+    initial = np.kron(np.eye(2 ** (t + 1))[0], b / np.linalg.norm(b))
+    final = circuit.run(initial).reshape(2, 2**t, -1)
 
-        # Find first peak
-        peaks = self._find_peaks(probabilities)
-        if peaks:
-            return times[peaks[0]]
-        return max_time
+    # Keep runs with the ancilla at 1 and the counting register back at 0
+    solution = final[1, 0]
+    probability = float(np.sum(np.abs(solution) ** 2))
+    return solution / np.sqrt(probability), probability
 
-    def _find_peaks(self, data: List[float], threshold: float = 0.1) -> List[int]:
-        """Find peaks in probability distribution"""
-        peaks = []
-        for i in range(1, len(data) - 1):
-            if data[i] > threshold and data[i] > data[i - 1] and data[i] > data[i + 1]:
-                peaks.append(i)
-        return peaks
 
-    def spatial_search(self, marked_vertices: List[int]) -> Dict[str, Any]:
-        """
-        Quantum spatial search for marked vertices
-        Returns analysis of search performance
-        """
-        # Oracle Hamiltonian
-        H_oracle = np.zeros((self.n_vertices, self.n_vertices))
-        for v in marked_vertices:
-            H_oracle[v, v] = 1
+def continuous_walk(adjacency: np.ndarray, start: int, time: float) -> np.ndarray:
+    """Amplitudes of e^{-iAt}|start⟩ on a graph with adjacency matrix A"""
+    return la.expm(-1j * adjacency * time)[:, start]
 
-        # Search Hamiltonian: H = -γL + H_oracle
-        gamma = 1 / np.sqrt(self.n_vertices)  # Optimal for complete graph
-        H_search = -gamma * self.laplacian + H_oracle
 
-        # Initial state: uniform superposition
-        initial_state = np.ones(self.n_vertices) / np.sqrt(self.n_vertices)
+def hadamard_walk(steps: int) -> np.ndarray:
+    """
+    Position probabilities of a coined walk on a line, for x = -steps..steps
 
-        # Optimal search time
-        spectral_gap = np.sort(np.linalg.eigvalsh(H_search))[1]
-        optimal_time = np.pi / (2 * spectral_gap)
+    The coin starts in (|0⟩ + i|1⟩)/√2, which makes the walk symmetric. Its spread
+    grows in proportion to the number of steps, not to its square root.
+    """
+    psi = np.zeros((2, 2 * steps + 1), dtype=complex)
+    psi[:, steps] = np.array([1, 1j]) / np.sqrt(2)
+    for _ in range(steps):
+        psi = H @ psi
+        psi[0] = np.roll(psi[0], -1)
+        psi[1] = np.roll(psi[1], 1)
+    return np.sum(np.abs(psi) ** 2, axis=0)
 
-        # Evolution
-        final_state = la.expm(-1j * H_search * optimal_time) @ initial_state
 
-        # Success probability
-        success_prob = sum(np.abs(final_state[v]) ** 2 for v in marked_vertices)
+def walk_search(n_vertices: int, marked: int, time: float) -> float:
+    """
+    Search by continuous-time walk on the complete graph (Childs and Goldstone)
 
-        return {
-            "optimal_time": optimal_time,
-            "success_probability": success_prob,
-            "final_state": final_state,
-            "speedup": np.sqrt(self.n_vertices),  # Grover-like speedup
-        }
+    H = γL - |w⟩⟨w| with L the graph Laplacian and γ = 1/N. The success probability
+    reaches 1 at time (π/2)√N.
+    """
+    laplacian = n_vertices * np.eye(n_vertices) - np.ones((n_vertices, n_vertices))
+    hamiltonian = laplacian / n_vertices
+    hamiltonian[marked, marked] -= 1
+    start = np.full(n_vertices, 1 / np.sqrt(n_vertices))
+    return float(np.abs((la.expm(-1j * hamiltonian * time) @ start)[marked]) ** 2)
+
+
+if __name__ == "__main__":
+    print(f"Grover, N = 1024, 25 iterations: {grover(1024, [7], 25):.4f}")
+
+    p = order_finding(2, 21, 9)
+    peaks = sorted(int(k) for k in np.argsort(p)[-6:])
+    print("Order of 2 mod 21, likeliest readings:", peaks)
+    print("Orders they give:", [order_from_measurement(k, 9, 21) for k in peaks])
+
+    A = np.array([[2, 1], [1, 2]])
+    x, probability = hhl(A, np.array([1, 0]), t=2)
+    print(f"HHL solution {x.real.round(4)}, success probability {probability:.3f}")
+
+    exact = np.linalg.solve(A, [1, 0])
+    print(f"Classical    {(exact / np.linalg.norm(exact)).round(4)}")

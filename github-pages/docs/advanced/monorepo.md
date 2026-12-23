@@ -1,29 +1,61 @@
 ---
 layout: docs
-title: "Monorepo Strategies and Management"
+title: "Monorepos & Builds"
 permalink: /docs/advanced/monorepo/
-parent: "Advanced Topics"
-description: "What a monorepo is and is not, the properties that make one worthwhile (single source of truth, atomic changes, unified toolchain), the trade-off against polyrepos, when to adopt one, and how to migrate"
-hide_title: true
-toc: true
-toc_sticky: true
+description: "What a monorepo is, what atomic changes and a single source of truth cost, how it compares with many repositories, and how to migrate into one."
 ---
 
-# Monorepo Strategies and Management
+A **monorepo** is one version-controlled repository holding many projects that build and deploy independently. It does not remove complexity. It moves it out of the coordination *between* repositories and into tooling *within* one. This page helps you decide whether that trade suits you and how to migrate if it does. [Tooling & Build Systems](../monorepo-tooling/) compares the tools, and [Scaling & Engineering](../monorepo-scaling/) covers what to do when the repository gets big.
 
-[Advanced Topics](../) &raquo; Monorepo Strategies and Management
-
-<div class="advanced-note" markdown="1">
-**Advanced engineering deep-dive.** This is the hub page for monorepos. It covers what a monorepo is, how it differs from a polyrepo, what it gives you, whether to adopt one, and how to migrate into one. Two companion pages go deeper. [Tooling &amp; Build Systems](../monorepo-tooling/) compares Nx, Turborepo, moon, Lerna, Rush, Bazel, Buck2, and Pants. [Scaling &amp; Engineering](../monorepo-scaling/) covers affected-target analysis, caching, remote execution, ownership, CI, and VCS scaling. **Helpful background:** dependency graphs, CI/CD pipelines, and Git internals. See also the [Git Reference](../../technology/git-reference.html) and [CI/CD Pipelines](../../technology/ci-cd/).
-</div>
-
-A **monorepo** is a single version-controlled repository that holds many distinct projects, such as applications, services, and libraries, that can each be built and deployed independently. Google, Meta, and Microsoft each run very large monorepos. The approach is also common in small teams, because modern build tools make it practical at any size. A monorepo doesn't remove complexity. It moves complexity out of coordination *between* repositories and into tooling *within* one repository.
+<figure class="fig">
+<svg viewBox="0 0 720 354" role="img" aria-label="Commit timelines: a polyrepo needs five coordinated commits across four repositories, a monorepo needs one commit">
+  <defs><marker id="at-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="20" y="22">Polyrepo: change a shared function's signature</text>
+  <text class="tm" x="20" y="61">lib</text>
+  <path class="grid" d="M80 56H700"/>
+  <text class="tm" x="20" y="105">app A</text>
+  <path class="grid" d="M80 100H700"/>
+  <text class="tm" x="20" y="149">app B</text>
+  <path class="grid" d="M80 144H700"/>
+  <text class="tm" x="20" y="193">app C</text>
+  <path class="grid" d="M80 188H700"/>
+  <rect class="w4" x="130" y="44" width="440" height="166" rx="4"/>
+  <circle class="f1" cx="130" cy="56" r="7"/>
+  <text class="t2" x="130" y="39" text-anchor="middle">v2: add new, keep old</text>
+  <circle class="f1" cx="210" cy="100" r="7"/>
+  <text class="t2" x="198" y="116" text-anchor="end">bump</text>
+  <circle class="f1" cx="330" cy="144" r="7"/>
+  <text class="t2" x="318" y="160" text-anchor="end">bump</text>
+  <circle class="f1" cx="550" cy="188" r="7"/>
+  <text class="t2" x="538" y="204" text-anchor="end">bump</text>
+  <circle class="f1" cx="620" cy="56" r="7"/>
+  <text class="t2" x="620" y="42" text-anchor="middle">v3: remove old</text>
+  <path class="edge" d="M135 61L204 95" marker-end="url(#at-a)"/>
+  <path class="edge" d="M136 60L323 139" marker-end="url(#at-a)"/>
+  <path class="edge" d="M137 58L543 183" marker-end="url(#at-a)"/>
+  <path class="edge" d="M555 182L614 62" marker-end="url(#at-a)"/>
+  <text class="t2" x="350" y="226" text-anchor="middle">weeks in which two versions are in use</text>
+  <text class="th" x="20" y="258">Monorepo: the same change</text>
+  <text class="tm" x="20" y="315">main</text>
+  <path class="grid" d="M80 310H700"/>
+  <circle class="box" cx="100" cy="310" r="7"/>
+  <circle class="box" cx="190" cy="310" r="7"/>
+  <circle class="box" cx="460" cy="310" r="7"/>
+  <circle class="box" cx="550" cy="310" r="7"/>
+  <circle class="box" cx="640" cy="310" r="7"/>
+  <rect class="hot" x="262" y="276" width="126" height="68" rx="6"/>
+  <text class="th" x="325" y="297" text-anchor="middle">one commit</text>
+  <text class="t2" x="325" y="316" text-anchor="middle">lib + A + B + C</text>
+  <text class="t2" x="325" y="333" text-anchor="middle">tested together</text>
+</svg>
+<figcaption>Five commits in four repositories against one commit. The shaded window is where the coordination cost lives: the old API must be kept alive until the slowest consumer has moved. Deploying the apps is still a separate step in both cases.</figcaption>
+</figure>
 
 ## Definition
 
 ### Monorepo, Monolith, and Polyrepo
 
-These three terms are often confused. A monorepo describes how **source code is organized**. It says nothing about how the software runs.
+A monorepo describes how **source code is organized**. It says nothing about how the software runs.
 
 | Term | What it describes | Deployment unit |
 |------|-------------------|-----------------|
@@ -33,7 +65,7 @@ These three terms are often confused. A monorepo describes how **source code is 
 
 You can ship one monolith out of several repositories, or hundreds of microservices out of one monorepo. A monorepo is defined by one thing: separately deployable projects share one tree. As a result they share one commit history and one toolchain, and a single commit can change many of them together.
 
-A folder of unrelated projects with no shared tooling is not really a monorepo. It is *co-location*. The benefits below come from treating the repository as one **dependency graph**.
+A folder of unrelated projects with no shared tooling is only *co-location*. The benefits below come from treating the repository as one **dependency graph**.
 
 ### The Project Graph
 
@@ -56,11 +88,11 @@ flowchart BT
     api --> svc
 ```
 
-Arrows point from a dependency to its consumers. A change to `apps/web` affects only `web`. A change to `libs/api-client` affects `api`, `web`, `admin`, and `svc`. A change to `libs/utils` affects every node. "Affected" commands (`nx affected`, `turbo run --affected`, `bazel query 'rdeps(...)'`) compute these sets, which keeps CI time proportional to the change rather than to the repository. How the affected set is computed is covered in [Affected-Target Analysis](../monorepo-scaling/#affected-target-analysis).
+Arrows point from a dependency to its consumers. A change to `apps/web` affects only `web`. A change to `libs/api-client` affects `api`, `web`, `admin`, and `svc`. A change to `libs/utils` affects every node. "Affected" commands (`nx affected`, `turbo run --affected`, `bazel query 'rdeps(...)'`) compute these sets, which keeps CI time proportional to the change rather than to the repository. How the affected set is computed is covered in [Affected-Target Analysis](../monorepo-scaling/#affected-target-analysis), where you can also try it on an interactive graph.
 
 ## Core Properties
 
-Three properties explain why teams adopt monorepos. The tooling, caching, and CI strategy all exist to deliver or protect them.
+Three properties explain why teams adopt monorepos.
 
 ### Single Source of Truth
 
@@ -78,34 +110,18 @@ In JS/TS workspaces, an internal dependency is a reference to source in the tree
 
 Many monorepos extend this to **third-party** dependencies with a *single-version policy*: the whole repository uses one version of `react` or `protobuf`. Google enforces this rule. JS repositories can get the same effect with pnpm or Bun catalogs (see [Tooling](../monorepo-tooling/#language-native-workspaces)).
 
-The cost is that the source of truth is now large. Conceptually, every checkout contains the whole organization's code. The VCS-scaling techniques on [Scaling &amp; Engineering](../monorepo-scaling/#vcs-scaling-keeping-the-working-tree-tractable) keep that manageable.
+The cost is that the source of truth is now large. Conceptually, every checkout contains the whole organization's code. The VCS-scaling techniques on [Scaling & Engineering](../monorepo-scaling/#vcs-scaling-keeping-the-working-tree-tractable) keep that manageable.
 
 ### Atomic Cross-Project Changes
 
-All projects share one history, so a single commit can change a shared library and every consumer of it. The change lands completely or not at all. Of the three properties, this one most clearly separates a monorepo from a polyrepo:
+All projects share one history, so a single commit can change a shared library and every consumer of it. The change lands completely or not at all. This is the property that a polyrepo cannot imitate: there, the same change is a sequence of publish, bump and clean-up commits, with the old and new API both alive until the last consumer has moved.
 
-```mermaid
-flowchart LR
-    subgraph Polyrepo["Polyrepo: rename an API"]
-        direction TB
-        p1["PR 1: change lib,<br/>keep old API as shim"] --> p2["Publish lib v2.0"]
-        p2 --> p3["PR 2..N: bump + adapt<br/>each consumer repo"]
-        p3 --> p4["Wait for all consumers"]
-        p4 --> p5["PR N+1: remove shim,<br/>publish v3.0"]
-    end
-    subgraph Monorepo["Monorepo: rename an API"]
-        direction TB
-        m1["One PR: change lib<br/>+ every caller"] --> m2["CI tests the<br/>affected set"]
-        m2 --> m3["Merge"]
-    end
-```
-
-This has two benefits that build on each other:
+Two benefits follow:
 
 - **Refactoring is cheap.** IDEs, codemods, and tools like Google's Rosie can find and update every usage in the tree, so large cross-cutting refactors become routine.
-- **History stays coherent.** Every commit on the main branch is a buildable, consistent state of the whole codebase. That makes `git bisect`, reverts, and rollbacks meaningful across project boundaries.
+- **History stays coherent.** Every commit on the main branch describes one consistent state of the whole codebase. That makes `git bisect`, reverts, and rollbacks meaningful across project boundaries.
 
-Atomic commits are not atomic *deployments*. Services built from one commit still roll out independently, so wire protocols and database schemas still need backward compatibility during a rollout. A monorepo makes code changes atomic. Runtime compatibility is still your job.
+Atomic commits are not atomic *deployments*. Services built from one commit still roll out independently, so wire protocols and database schemas still need backward compatibility during a rollout. The convenience can even mislead: a change to both sides of an API passes every test in one commit and still fails in production for the minutes when the new client talks to the old server. Use the [expand/contract](../../technology/ci-cd/deployment.html#database-migrations) sequence for anything that crosses a network or a database.
 
 ### Unified Toolchain and Versioning
 
@@ -121,8 +137,6 @@ Internal dependencies don't need version numbers at all. Versioning matters only
 
 ## Monorepo vs Polyrepo
 
-Choosing a monorepo means accepting one set of trade-offs in place of another. It is not automatically an upgrade.
-
 | Aspect | Monorepo | Polyrepo |
 |--------|----------|----------|
 | Code sharing | Direct source imports | Published, versioned packages |
@@ -136,12 +150,12 @@ Choosing a monorepo means accepting one set of trade-offs in place of another. I
 | CI | Must be affected-aware to stay fast | Naturally scoped per repo |
 | Blast radius of a bad commit | Can break many projects at once (needs merge queues) | Contained to one repo |
 
-The table shows where the difficult problems end up. Polyrepos keep each repository simple and push the complexity into the gaps between them: publishing, version negotiation, and change coordination. Monorepos remove those gaps, but they need graph-aware build tools, affected-aware CI, a merge queue, and VCS scaling to stay fast.
+Polyrepos keep each repository simple and push the complexity into the gaps between them: publishing, version negotiation, change coordination. Monorepos remove the gaps, and need graph-aware builds, affected-aware CI, a merge queue and version-control tuning to stay fast.
 
 ### Common Misconceptions
 
 - **"A monorepo means a monolith."** No. Deployment granularity is independent of repository layout.
-- **"Monorepos don't scale."** They do, but only with investment. The largest known monorepos run on custom version-control systems.
+- **"Monorepos don't scale."** They do, with investment. The largest known ones run on custom version-control systems.
 - **"Everyone can change everything."** Write access is usually controlled per path through required reviews (CODEOWNERS). Build-level visibility rules then restrict which projects may depend on which.
 - **"Git can't handle it."** Stock Git now includes partial clone, sparse checkout, the commit-graph, a filesystem monitor, and Scalar (bundled since Git 2.38), which cover most organizations short of the very largest.
 
@@ -214,40 +228,13 @@ The largest monorepos show that the core properties hold at extreme scale. They 
 | **Microsoft (Windows)** | ~3.5 million files, ~300 GB (2017) | Git + GVFS / VFS for Git, later **Scalar** (merged into Git 2.38) | Internal | Showed stock Git could be extended to extreme scale |
 | **Uber** | Large Go monorepo (plus separate mobile monorepos) | Git | Bazel | Built **SubmitQueue** to keep main green under high commit rates (EuroSys 2019) |
 
-Sources: Potvin &amp; Levenberg, "Why Google Stores Billions of Lines of Code in a Single Repository," *CACM* 59(7), 2016; Microsoft DevOps blog posts on GVFS (2017); Meta Engineering blog announcements of Sapling (2022) and Buck2 (2023); Ananthanarayanan et al., "Keeping Master Green at Scale," EuroSys 2019.
+Sources: Potvin & Levenberg, "Why Google Stores Billions of Lines of Code in a Single Repository," *CACM* 59(7), 2016; Microsoft DevOps blog posts on GVFS (2017); Meta Engineering blog announcements of Sapling (2022) and Buck2 (2023); Ananthanarayanan et al., "Keeping Master Green at Scale," EuroSys 2019.
 
-## Further Reading on This Site
+## See also
 
-| Page | Covers | Read it when |
-|------|--------|--------------|
-| [Tooling &amp; Build Systems](../monorepo-tooling/) | The three tool tiers; Nx, Turborepo, moon, Lerna, Rush, Bazel, Buck2, Pants; workspaces and catalogs; remote-cache security; selection guide | Choosing or configuring a tool |
-| [Scaling &amp; Engineering](../monorepo-scaling/) | Affected analysis, content-addressed caching, distributed and remote execution, visibility rules, CODEOWNERS, CI matrices, merge queues, partial clone, sparse checkout, Scalar | Operating a monorepo as it grows |
-
-## Key Takeaways
-
-- **A monorepo is about source layout, not runtime architecture.** It is one repository of many independently deployable projects.
-- **The graph is the point.** Without a dependency graph and graph-aware tooling, a monorepo is just co-location.
-- **Single source of truth removes internal version skew.** Atomic commits make cross-cutting refactors routine. Deployments are still not atomic.
-- **It moves complexity rather than removing it.** Coordination between repositories is replaced by the cost of build tooling, CI, and VCS scaling.
-- **Coupling decides.** Adopt a monorepo when projects share code and change together, migrate incrementally, and leave independent projects out.
-
-## See Also
-
-<div class="see-also-card" markdown="1">
-#### See Also
-
-**Monorepo Companion Pages**
-- [Monorepos: Tooling &amp; Build Systems](../monorepo-tooling/): tools compared, with current configuration and caching security
-- [Monorepos: Scaling &amp; Engineering](../monorepo-scaling/): build graphs, remote execution, ownership, CI, and VCS scaling
-
-**Related Topics**
-- [Distributed Systems Theory](../distributed-systems-theory/): background for distributed and remote build execution
-- [Git Reference](../../technology/git-reference.html): sparse checkout, worktrees, LFS, and large-repo workflows
-- [CI/CD Pipelines](../../technology/ci-cd/): affected-only builds in continuous integration
-- [Docker](../../technology/docker/): containerizing monorepo builds
-- [Performance Optimization](../../optimization/): build-time and caching optimization
-
-**External**
-- [monorepo.tools](https://monorepo.tools): vendor-neutral feature comparison
-- Potvin &amp; Levenberg, [Why Google Stores Billions of Lines of Code in a Single Repository](https://cacm.acm.org/research/why-google-stores-billions-of-lines-of-code-in-a-single-repository/) (CACM, 2016)
-</div>
+- [Tooling & Build Systems](../monorepo-tooling/): Nx, Turborepo, Bazel and others compared, with a selection guide
+- [Scaling & Engineering](../monorepo-scaling/): affected analysis, caching, remote execution, merge queues and Git at scale
+- [Please Build](../../technology/please-build.html): one graph-based build system in depth
+- [CI/CD](../../technology/ci-cd/): the pipelines a monorepo has to feed
+- [monorepo.tools](https://monorepo.tools): feature comparison maintained by the Nx team
+- Potvin & Levenberg, [Why Google Stores Billions of Lines of Code in a Single Repository](https://cacm.acm.org/research/why-google-stores-billions-of-lines-of-code-in-a-single-repository/) (CACM, 2016)

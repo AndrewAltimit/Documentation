@@ -2,47 +2,61 @@
 layout: docs
 title: "Software Testing & QA"
 permalink: /docs/testing/
-hide_title: true
-toc: false  # Index pages typically don't need TOC
+description: "What a healthy test suite looks like, which kind of test catches which kind of bug, and the words used to talk about both."
 ---
 
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Software Testing &amp; QA</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Build confidence in software through disciplined testing — from unit assertions to chaos engineering</p>
-</div>
+**Software testing** builds justified confidence that software behaves as intended and keeps doing so as it changes. It cannot prove the absence of bugs. It can make them rarer, and it makes change safe, because a team that trusts its suite can refactor and ship continuously.
 
-**Software testing** is the practice of building justified confidence that software behaves as intended and keeps doing so as it changes. Testing cannot prove the absence of bugs; it reduces their probability and blast radius, and — just as importantly — makes change safe, because a trustworthy suite lets a team refactor and ship continuously. This hub introduces the vocabulary and the shape of a healthy test suite, then routes to focused pages on everyday unit and integration testing and on advanced techniques.
-
-## Section Pages
-
-| Page | Covers |
-|------|--------|
-| [Unit & Integration Testing](unit-and-integration.html) | Anatomy of a unit test, test doubles (stubs, fakes, spies, mocks), TDD, fixtures and test data, integration tests against real dependencies (Testcontainers), coverage and its misuse, running tests in CI, flaky tests |
-| [Advanced Testing](advanced-testing.html) | Contract testing, property-based testing, fuzzing, mutation testing, end-to-end and snapshot/visual testing, load and performance testing, chaos engineering, testing in production, AI-assisted test generation |
-
-Related material elsewhere: [CI/CD Pipelines](../technology/ci-cd/) for where tests run and gate releases, and [Testing Distributed Systems](../distributed-systems/testing-distributed-systems.html) for deterministic simulation, Jepsen-style consistency checking, and fault injection across many nodes.
+Start with [Unit & Integration Testing](unit-and-integration.html) for the everyday work: test doubles, fixtures, real databases in containers, coverage and flaky tests. [Advanced Testing](advanced-testing.html) covers the techniques that find bugs nobody thought to write an example for. This page is about the shape of the whole suite.
 
 ## The Shape of a Test Suite
 
 ### The Testing Pyramid
 
-The **testing pyramid** (Mike Cohn, *Succeeding with Agile*, 2009) sorts tests by scope. The lower a layer, the smaller the unit under test and the faster, more deterministic, and more numerous its tests; the higher a layer, the more of the real system each test exercises and the slower and flakier it becomes.
+The **testing pyramid** (Mike Cohn, *Succeeding with Agile*, 2009) sorts tests by scope. A test low in the pyramid covers a small unit and is fast and deterministic, so there can be thousands. A test near the top exercises more of the real system and is slower and more likely to fail for unrelated reasons, so there should be few.
 
-```mermaid
-flowchart TD
-    E2E["End-to-end / UI<br/>few · seconds to minutes<br/>whole system through real interfaces"]
-    INT["Integration<br/>some · milliseconds to seconds<br/>modules with real DBs, queues, services"]
-    UNIT["Unit<br/>many · milliseconds<br/>one function or class, no I/O"]
-    UNIT --> INT --> E2E
-```
+<figure class="fig">
+<svg viewBox="0 0 720 282" role="img" aria-label="Relative amount of testing at each level in four suite shapes: pyramid, trophy, honeycomb and ice-cream cone">
+<rect class="w1" x="101" y="148" width="138" height="36" rx="3"/>
+<rect class="w2" x="126" y="106" width="88" height="36" rx="3"/>
+<rect class="w3" x="150" y="64" width="40" height="36" rx="3"/>
+<text class="th" x="170" y="252" text-anchor="middle">Pyramid</text>
+<text class="t2" x="170" y="270" text-anchor="middle">logic-heavy code</text>
+<rect class="w4" x="270" y="190" width="104" height="36" rx="3"/>
+<rect class="w1" x="287" y="148" width="70" height="36" rx="3"/>
+<rect class="w2" x="253" y="106" width="138" height="36" rx="3"/>
+<rect class="w3" x="296" y="64" width="52" height="36" rx="3"/>
+<text class="th" x="322" y="252" text-anchor="middle">Trophy</text>
+<text class="t2" x="322" y="270" text-anchor="middle">front ends</text>
+<rect class="w1" x="443" y="148" width="62" height="36" rx="3"/>
+<rect class="w2" x="405" y="106" width="138" height="36" rx="3"/>
+<rect class="w3" x="443" y="64" width="62" height="36" rx="3"/>
+<text class="th" x="474" y="252" text-anchor="middle">Honeycomb</text>
+<text class="t2" x="474" y="270" text-anchor="middle">thin microservices</text>
+<rect class="w1" x="606" y="148" width="40" height="36" rx="3"/>
+<rect class="w2" x="584" y="106" width="84" height="36" rx="3"/>
+<rect class="w3" x="557" y="64" width="138" height="36" rx="3"/>
+<text class="th" x="626" y="252" text-anchor="middle">Ice-cream cone</text>
+<text class="t2" x="626" y="270" text-anchor="middle">failure shape</text>
+<text class="t2" x="8" y="213">Static</text>
+<text class="t2" x="8" y="171">Unit</text>
+<text class="t2" x="8" y="129">Integration</text>
+<text class="t2" x="8" y="87">End-to-end</text>
+<text class="t2" x="8" y="36">slow, broad</text>
+<path class="grid" d="M92 232L712 232"/>
+<rect class="box" x="564" y="26" width="124" height="32" rx="3"/>
+<text class="t2" x="626" y="46" text-anchor="middle">manual checks</text>
+</svg>
+<figcaption>Width is relative effort at each level; the proportions are schematic, as in the original drawings. The three on the left disagree about where the bulk goes and agree that end-to-end stays small. The cone is what remains when nobody decides.</figcaption>
+</figure>
 
 | Level | Scope | Typical speed | Flakiness | Failure points to… |
 |-------|-------|---------------|-----------|--------------------|
-| Unit | One function or class, collaborators replaced | Milliseconds | Very low | A specific function |
+| Unit | One function or class, no I/O | Milliseconds | Very low | A specific function |
 | Integration | Several components, or one component plus a real database/queue/HTTP server | Milliseconds to seconds | Moderate | A seam between components |
 | End-to-end | The deployed system via its UI or public API | Seconds to minutes | High | "Somewhere in the system" |
 
-The argument is economic: catch each bug at the cheapest level that *can* catch it. Pricing arithmetic belongs in a unit test; "the order endpoint persists an order" belongs in an integration test; "a customer can check out" deserves one of a handful of end-to-end tests.
+The argument is economic: catch each bug at the cheapest level that can catch it. Pricing arithmetic belongs in a unit test; "the order endpoint persists an order" belongs in an integration test; "a customer can check out" deserves one of a handful of end-to-end tests.
 
 ### Alternative Shapes
 
@@ -54,7 +68,7 @@ The pyramid predates cheap containers and component-level frameworks, and two wi
 | Testing trophy | Kent C. Dodds (2018) | Static analysis at the base, then mostly integration tests | Front-end applications, where most bugs are in how components combine |
 | Testing honeycomb | Spotify engineering (2018) | Mostly integration tests of each service through its API, few implementation-detail unit tests | Microservices whose own logic is thin compared with their I/O |
 
-All three agree on the fundamentals: keep end-to-end tests few, avoid tests coupled to implementation details, and make the bulk of the suite fast and deterministic. Two failure shapes are worth naming: the **ice-cream cone** (mostly manual and end-to-end tests over a thin base — slow and unreliable) and the **hourglass** (many unit and end-to-end tests but a starved integration layer, so wiring bugs slip through).
+Much of the disagreement is about words, since one team's "sociable unit test" is another's "integration test". All three agree on the fundamentals: keep end-to-end tests few, avoid tests coupled to implementation details, and make the bulk of the suite fast and deterministic. Two failure shapes are worth naming. The **ice-cream cone** has mostly manual and end-to-end tests over a thin base. The **hourglass** has many unit and end-to-end tests but a starved integration layer, so wiring bugs slip through.
 
 ### Matching Techniques to Bug Classes
 
@@ -94,9 +108,9 @@ Whatever the level, trustworthy tests share the properties abbreviated **F.I.R.S
 | **Self-validating** | Pass or fail via assertions, never by a human reading output |
 | **Timely** | Written with (or before, in TDD) the code, while intent is fresh |
 
-A **flaky** test — one that passes and fails nondeterministically on the same code — is worse than a missing test: it teaches the team that red builds can be ignored. Treat flakiness as a defect with an owner, not background noise ([details](unit-and-integration.html#flaky-tests)).
+A **flaky** test passes and fails on the same code. It is worse than a missing test, because it teaches the team that red builds can be ignored. Treat flakiness as a defect with an owner ([details](unit-and-integration.html#flaky-tests)).
 
-**Coverage** tells you what code the suite *executed*, not what it *verified*. Use it to find untested code and as a ratchet that must not fall, not as a target to maximize; the direct measure of assertion strength is [mutation testing](advanced-testing.html#mutation-testing).
+**Coverage** tells you what code the suite *executed*, not what it *verified*. Use it to find untested code, not as a target to maximize. The direct measure of assertion strength is [mutation testing](advanced-testing.html#mutation-testing).
 
 ## Glossary
 
@@ -111,18 +125,16 @@ A **flaky** test — one that passes and fails nondeterministically on the same 
 | Hermetic test | A test with no dependencies outside what it starts itself, so it cannot be affected by other runs or external services |
 | Shift-left / shift-right | Moving verification earlier (static analysis, unit tests) or into production (canaries, observability) |
 
-## Further Reading
+## See also
+
+- [Testing Distributed Systems](../distributed-systems/testing-distributed-systems.html): simulation, Jepsen-style checking and fault injection for multi-node systems
+- [CI/CD Pipelines](../technology/ci-cd/): running tests automatically as a merge and release gate
+- [Observability](../observability/): the other half of confidence, once the code is in production
+
+### Further reading
 
 - Kent Beck, *Test-Driven Development: By Example* (2002)
 - Gerard Meszaros, *xUnit Test Patterns* (2007)
 - Steve Freeman and Nat Pryce, *Growing Object-Oriented Software, Guided by Tests* (2009)
 - Michael Feathers, *Working Effectively with Legacy Code* (2004)
-- Titus Winters, Tom Manshreck, and Hyrum Wright (eds.), *Software Engineering at Google* (2020), chapters 11–14 on testing
-- Casey Rosenthal and Nora Jones, *Chaos Engineering* (2020)
-
-## See Also
-
-- [CI/CD Pipelines](../technology/ci-cd/) — running tests automatically as a merge and release gate
-- [Testing Distributed Systems](../distributed-systems/testing-distributed-systems.html) — simulation, Jepsen-style checking, and fault injection for multi-node systems
-- [Git](../technology/git/) — the version-control workflow that tests guard
-- [Cybersecurity](../technology/cybersecurity/) — security testing, including fuzzing for exploitable defects
+- Titus Winters, Tom Manshreck and Hyrum Wright (eds.), *Software Engineering at Google* (2020), chapters 11 to 14

@@ -1,39 +1,65 @@
 ---
 layout: docs
-title: Docker Essentials
+title: "Docker: Command Essentials"
 permalink: /docs/technology/docker-essentials.html
-description: Task-organized reference for everyday Docker CLI and Compose commands — containers, images, Compose, networks, volumes, debugging and cleanup.
-toc: true
-toc_sticky: true
-hide_title: true
+description: "Everyday Docker and Compose commands, organized by task: containers, images, networks, volumes, debugging and cleanup."
 ---
 
-# Docker Essentials
-
-This page is a task-organized reference for the Docker commands used in day-to-day development: running and managing containers, building and publishing images, multi-service applications with Compose, networking, storage, debugging and disk cleanup. It assumes you know what a container is. For the concepts behind the commands, see [Docker Fundamentals](docker/fundamentals.html); for writing and optimizing images, see [Dockerfiles](docker/dockerfiles.html) and [Advanced Docker](docker/advanced.html).
-
-Commands reflect **Docker Engine 29** (current release line as of September 2026) with the Compose v2 plugin and the BuildKit builder, both of which are the defaults on current installations.
+A working reference for the Docker commands used day to day, grouped by what you are trying to do. For the ideas behind them, start with [Fundamentals](docker/fundamentals.html). Commands are for Docker Engine 29 and Compose v5, current as of December 2026.
 
 ## Core concepts
 
-```mermaid
-flowchart LR
-    DF["Dockerfile<br/>+ build context"] -->|docker build| IMG["Image<br/>(read-only layers)"]
-    REG[("Registry<br/>Docker Hub, GHCR, ECR")] -->|docker pull| IMG
-    IMG -->|docker push| REG
-    IMG -->|docker run| CON["Container<br/>(image + writable layer)"]
-    VOL[("Volume")] <-->|mounted into| CON
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 780 348" role="img" aria-label="Map of Docker commands. build turns a Dockerfile into an image; push and pull move images to and from a registry; run turns an image into a running container; stop and start move it between running and exited; rm deletes it. Volumes and networks attach at run time.">
+<defs><marker id="cm-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="box" x="10" y="140" width="120" height="60" rx="6"/>
+  <text class="th" x="70" y="167" text-anchor="middle">Dockerfile</text>
+  <text class="t2" x="70" y="185" text-anchor="middle">+ context</text>
+  <rect class="w1" x="250" y="140" width="130" height="60" rx="6"/>
+  <text class="th" x="315" y="167" text-anchor="middle">Image</text>
+  <text class="t2" x="315" y="185" text-anchor="middle">read-only layers</text>
+  <rect class="hot" x="510" y="140" width="150" height="60" rx="6"/>
+  <text class="th" x="585" y="167" text-anchor="middle">Container</text>
+  <text class="t2" x="585" y="185" text-anchor="middle">running process</text>
+  <rect class="box" x="250" y="12" width="130" height="52" rx="6"/>
+  <text class="th" x="315" y="35" text-anchor="middle">Registry</text>
+  <text class="t2" x="315" y="53" text-anchor="middle">Docker Hub, GHCR</text>
+  <rect class="box" x="510" y="290" width="150" height="48" rx="6"/>
+  <text class="th" x="585" y="319" text-anchor="middle">Container, exited</text>
+  <rect class="w3" x="510" y="12" width="150" height="52" rx="6"/>
+  <text class="th" x="585" y="43" text-anchor="middle">Volume, network</text>
+  <path class="edge" d="M130 170H246" marker-end="url(#cm-a)"/>
+  <text class="tm" x="188" y="160" text-anchor="middle">build -t</text>
+  <path class="edge" d="M298 140V68" marker-end="url(#cm-a)"/>
+  <text class="tm" x="290" y="106" text-anchor="end">push</text>
+  <path class="edge" d="M332 64V136" marker-end="url(#cm-a)"/>
+  <text class="tm" x="340" y="106">pull</text>
+  <path class="edge" d="M380 170H506" marker-end="url(#cm-a)"/>
+  <text class="tm" x="443" y="160" text-anchor="middle">run</text>
+  <path class="edge" d="M585 136V68" marker-end="url(#cm-a)"/>
+  <text class="tm" x="594" y="106">-v, --network</text>
+  <path class="edge" d="M550 200V286" marker-end="url(#cm-a)"/>
+  <text class="tm" x="542" y="240" text-anchor="end">stop</text>
+  <text class="t2" x="542" y="258" text-anchor="end">or it exits</text>
+  <path class="edge" d="M620 290V204" marker-end="url(#cm-a)"/>
+  <text class="tm" x="628" y="248">start</text>
+  <text class="tm" x="668" y="166">exec  logs  cp</text>
+  <text class="tm" x="668" y="184">stats  inspect</text>
+  <text class="tm" x="668" y="318">rm</text>
+  <text class="tm" x="315" y="222" text-anchor="middle">history</text>
+  <text class="tm" x="315" y="240" text-anchor="middle">tag  rmi</text>
+</svg>
+<figcaption>Most commands are an arrow between two objects or a question asked of one. <code>docker run</code> does up to three things: pull if the image is missing, create the container, start it.</figcaption>
+</figure>
 
 | Object | What it is | Lifetime |
 |--------|------------|----------|
-| **Image** | An immutable stack of filesystem layers plus metadata (entrypoint, env, ports), identified by a content digest and referenced by `name:tag` | Until deleted; shared between containers |
-| **Container** | A running (or stopped) instance of an image: isolated processes with a thin writable layer on top | Writable layer is lost when the container is removed |
+| **Image** | Read-only filesystem layers plus settings, referenced by `name:tag` or digest | Until deleted; shared between containers |
+| **Container** | A process started from an image, with a thin writable layer | The writable layer is lost on `docker rm` |
 | **Volume** | Storage managed by Docker, mounted into containers | Independent of any container |
-| **Network** | A virtual network that containers attach to | Independent of any container |
-| **Registry** | A server that stores and distributes images | External |
+| **Network** | A virtual network containers attach to | Independent of any container |
 
-Anything a container writes outside a mounted volume disappears with `docker rm`. Treat containers as disposable and put state in volumes or external services.
+Treat containers as disposable and keep state in volumes or external services.
 
 ### Command forms
 
@@ -72,28 +98,13 @@ docker run -d --restart unless-stopped <image>
 | `--restart <policy>` | `no`, `on-failure[:N]`, `always`, `unless-stopped` | Services that should survive crashes and reboots |
 | `-u uid:gid` | Run as a specific user | Avoiding root; matching host file ownership |
 | `--memory 512m`, `--cpus 1.5` | Resource limits (cgroups) | Preventing one container from starving the host |
-| `--init` | Run a minimal init as PID 1 | Correct signal handling and zombie reaping |
+| `--init` | Run a minimal init as PID 1 | Reaping zombie processes, prompt stops |
 | `--read-only` | Make the root filesystem read-only | Hardening |
 | `--platform linux/amd64` | Choose an image architecture | Running amd64 images on arm64 hosts (emulated) |
 
 Arguments after the image name replace the image's default `CMD`; use `--entrypoint` to replace the `ENTRYPOINT`.
 
 ### Lifecycle
-
-A container moves through a small set of states, and most management commands are transitions between them:
-
-```mermaid
-stateDiagram-v2
-    [*] --> Created: docker create
-    Created --> Running: docker start
-    [*] --> Running: docker run
-    Running --> Paused: docker pause
-    Paused --> Running: docker unpause
-    Running --> Exited: docker stop / process exits
-    Exited --> Running: docker start / restart policy
-    Exited --> [*]: docker rm
-    Running --> [*]: docker rm -f
-```
 
 ```bash
 docker ps                     # running containers
@@ -103,11 +114,11 @@ docker start <container>
 docker restart <container>
 docker kill <container>       # SIGKILL immediately (or -s <signal>)
 docker rm <container>         # remove an exited container
-docker rm -f <container>      # stop and remove
+docker rm -f <container>      # SIGKILL, then remove
 docker container prune        # remove all exited containers
 ```
 
-`docker stop` sends `SIGTERM` to PID 1 in the container. If the application runs under a shell wrapper (`CMD npm start` in shell form) the signal may never reach it, and every stop waits the full timeout; use the exec form of `CMD` or `--init`.
+If every `docker stop` takes the full ten seconds, the application is not receiving or not handling `SIGTERM`. The usual cause is a shell-form `CMD`; see [stopping, signals and PID 1](docker/fundamentals.html#stopping-signals-and-pid-1).
 
 ### Working inside a container
 
@@ -143,12 +154,12 @@ docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/me/myapp:1.4 -
 
 The final `.` is the **build context**: the directory sent to the builder. Keep it small with a `.dockerignore` (exclude `.git`, `node_modules`, build output and secrets); it speeds builds and prevents files from leaking into images. Build secrets passed with `--secret` are mounted with `RUN --mount=type=secret,id=npmrc` and never stored in a layer, unlike `ARG` or `ENV`.
 
-Docker Desktop's `docker init` generates a starter `Dockerfile`, `.dockerignore` and `compose.yaml` for common languages.
+`docker init` (included with Docker Desktop) generates a starter `Dockerfile`, `.dockerignore` and `compose.yaml` for common languages. See [Dockerfiles](docker/dockerfiles.html) for writing your own.
 
 ### Pulling, tagging and publishing
 
 ```bash
-docker pull postgres:18                      # tag
+docker pull postgres:19                      # tag
 docker pull nginx@sha256:<digest>            # exact, immutable content
 docker images                                # list local images
 docker tag myapp:1.4 ghcr.io/me/myapp:1.4    # add a registry-qualified name
@@ -157,7 +168,7 @@ docker push ghcr.io/me/myapp:1.4
 docker rmi myapp:1.4                         # remove a tag (and the image if unreferenced)
 ```
 
-A tag such as `postgres:18` is a mutable pointer that the publisher can move; a digest (`@sha256:...`) always refers to the same bytes. Pin digests, or at least specific version tags, in production and CI; avoid `latest`.
+A tag such as `postgres:19` is a mutable pointer that the publisher can move; a digest (`@sha256:...`) always refers to the same bytes. Pin digests, or at least specific version tags, in production and CI; avoid `latest`.
 
 ### Inspecting
 
@@ -170,7 +181,7 @@ docker scout cves <image>                    # vulnerability scan (Docker Scout)
 
 ## Compose
 
-**Compose** runs multi-container applications described in a YAML file (`compose.yaml` by convention; `docker-compose.yml` is still recognised). Compose v2 is a CLI plugin invoked as `docker compose`; the standalone Python `docker-compose` v1 reached end of life in 2023. The top-level `version:` key is obsolete and only produces a warning; omit it.
+**Compose** runs multi-container applications described in a YAML file (`compose.yaml` by convention; `docker-compose.yml` is still recognised). It is a CLI plugin, invoked as `docker compose`; the hyphenated `docker-compose` v1 reached end of life in 2023. Omit the top-level `version:` key, which is obsolete and only produces a warning.
 
 ```yaml
 # compose.yaml
@@ -193,11 +204,11 @@ services:
           path: requirements.txt
 
   db:
-    image: postgres:18
+    image: postgres:19
     environment:
       POSTGRES_PASSWORD: dev
     volumes:
-      - pgdata:/var/lib/postgresql     # PostgreSQL 18+ volume path
+      - pgdata:/var/lib/postgresql     # path for PostgreSQL 18 and later
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -256,12 +267,12 @@ docker volume ls
 docker volume inspect pgdata
 docker volume rm pgdata
 docker volume prune              # unused anonymous volumes
-docker volume prune -a           # unused named volumes too
+docker volume prune -a           # unused named volumes too (destroys data)
 
 # Named volume (Docker-managed) vs bind mount (host path)
-docker run -v pgdata:/var/lib/postgresql postgres:18
-docker run -v "$PWD":/app -w /app node:24 npm test
-docker run --mount type=bind,src="$PWD",dst=/app,readonly node:24 ls /app
+docker run -e POSTGRES_PASSWORD=dev -v pgdata:/var/lib/postgresql postgres:19
+docker run -v "$PWD":/app -w /app node:26 npm test
+docker run --mount type=bind,src="$PWD",dst=/app,readonly node:26 ls /app
 docker run --mount type=tmpfs,dst=/tmp <image>
 ```
 
@@ -295,8 +306,10 @@ docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
 
 | Symptom | First checks |
 |---------|--------------|
-| Container exits immediately | `docker logs <c>`; `docker ps -a` for the exit code. A detached container needs a foreground process. |
-| Exit code 137 | Killed by `SIGKILL`: check `OOMKilled` in `docker inspect`, then raise `--memory` or fix the leak |
+| Container exits immediately | `docker logs <c>`; `docker ps -a` for the exit code. The container lives only as long as its main process stays in the foreground |
+| Exit code 137 | Killed by `SIGKILL`. If `docker inspect` shows `OOMKilled: true`, raise `--memory` or fix the leak; if not, a `docker stop` timed out |
+| Exit code 125, 126, 127 | `docker run` failed; command not executable; command not found |
+| Port reachable that should not be | Published ports bypass `ufw`: bind to `127.0.0.1`, or see [firewall integration](docker/docker-networking.html#firewall-integration) |
 | Port not reachable | `docker port <c>`; confirm the app listens on `0.0.0.0`, not `127.0.0.1`, inside the container |
 | Containers cannot reach each other | Same user-defined network? Use the container or service name, not `localhost` |
 | Permission denied on a bind mount | UID mismatch between container user and host files; run with `-u "$(id -u):$(id -g)"` |
@@ -318,7 +331,7 @@ Images, stopped containers and build cache accumulate quickly. `docker system df
 
 ```bash
 docker system df -v                          # detailed usage
-docker container prune --filter "until=24h"  # only containers stopped over a day ago
+docker container prune --filter "until=24h"  # only stopped containers created over a day ago
 docker image prune -a --filter "until=168h"  # unused images older than a week
 ```
 
@@ -329,12 +342,12 @@ Volume pruning deletes data permanently. Check `docker volume ls` before adding 
 ```bash
 # Throwaway shells and runtimes
 docker run --rm -it alpine sh
-docker run --rm -it -v "$PWD":/work -w /work python:3.14 python
-docker run --rm -v "$PWD":/app -w /app node:24 npm run build
+docker run --rm -it -v "$PWD":/work -w /work python:3.15 python
+docker run --rm -v "$PWD":/app -w /app node:26 npm run build
 
 # Local PostgreSQL for development
 docker run -d --name pg -e POSTGRES_PASSWORD=dev \
-  -p 127.0.0.1:5432:5432 -v pgdata:/var/lib/postgresql postgres:18
+  -p 127.0.0.1:5432:5432 -v pgdata:/var/lib/postgresql postgres:19
 
 # Network checks from inside the Docker network
 docker run --rm --network appnet nicolaka/netshoot dig api
@@ -344,47 +357,10 @@ docker run --rm curlimages/curl -sI https://example.com
 docker inspect -f '{% raw %}{{.Config.Image}} {{.Config.Cmd}}{% endraw %}' <container>
 ```
 
-## Recent changes to be aware of
-
-| Change | Since | Effect |
-|--------|-------|--------|
-| BuildKit is the default builder; `docker build` runs via Buildx | Engine 23.0 | Parallel stages, cache mounts, build secrets |
-| `docker volume prune` skips named volumes unless `-a` is given | Engine 23.0 | Safer default cleanup |
-| Compose v1 (`docker-compose`) end of life | 2023 | Use `docker compose` |
-| containerd image store is the default for new installations | Engine 29.0 | Native multi-platform images and attestations in the local store |
-| Docker Content Trust (`DOCKER_CONTENT_TRUST`) removed from the CLI | Engine 29.0 | Use Sigstore/cosign or Notation for image signing |
-| cgroup v1 deprecated | Engine 29.0 | Hosts should run cgroup v2 (default on current Linux distributions) |
-
-## Quick reference
-
-| Task | Command |
-|------|---------|
-| Run a service in the background | `docker run -d --name web -p 8080:80 nginx` |
-| Interactive throwaway shell | `docker run --rm -it alpine sh` |
-| List containers | `docker ps -a` |
-| Shell into a running container | `docker exec -it <c> sh` |
-| Follow logs | `docker logs -f <c>` |
-| Stop and remove | `docker rm -f <c>` |
-| Build and tag | `docker build -t <name>:<tag> .` |
-| Push | `docker push <registry>/<name>:<tag>` |
-| Start a Compose app | `docker compose up -d` |
-| Tear down a Compose app | `docker compose down` |
-| Disk usage | `docker system df` |
-| Reclaim space | `docker system prune` |
-
 ## See also
 
-- [Docker Fundamentals](docker/fundamentals.html) — images, layers, namespaces and the container runtime
-- [Dockerfiles](docker/dockerfiles.html) — writing and optimizing images
-- [Advanced Docker](docker/advanced.html) — multi-stage builds, BuildKit and orchestration
-- [Docker Networking](docker/docker-networking.html) — bridge, overlay and DNS in depth
-- [Docker Storage & Security](docker/storage-security.html) — volumes and container hardening
-- [Kubernetes](kubernetes/) — orchestrating containers at scale
-- [CI/CD](ci-cd/) — building and shipping images in pipelines
-
-## References
-
-- [Docker CLI reference](https://docs.docker.com/reference/cli/docker/)
-- [Compose file reference](https://docs.docker.com/reference/compose-file/)
-- [Docker Engine release notes](https://docs.docker.com/engine/release-notes/)
-- [Docker build documentation](https://docs.docker.com/build/)
+- [Docker: Fundamentals](docker/fundamentals.html): images, layers, namespaces, signals, and [what changed in recent releases](docker/fundamentals.html#docker-engine-in-2026)
+- [Dockerfiles &amp; CI/CD](docker/dockerfiles.html): caching, multi-stage builds and secrets
+- [Networking](docker/docker-networking.html): published ports, name lookup and firewalls
+- [Storage &amp; Security](docker/storage-security.html): volumes, backups and hardening
+- [Docker CLI reference](https://docs.docker.com/reference/cli/docker/) and [Compose file reference](https://docs.docker.com/reference/compose-file/) (Docker documentation)

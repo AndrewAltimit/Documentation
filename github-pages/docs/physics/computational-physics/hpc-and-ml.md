@@ -1,18 +1,11 @@
 ---
 layout: docs
 title: "Computational Physics: Parallel & High-Performance Computing"
-description: "Scaling physics simulations across cores, nodes, and GPUs: scaling laws, MPI domain decomposition and halo exchange, GPU kernels, the roofline model, Krylov solvers, multigrid, and Lanczos."
+description: "How large simulations map onto nodes and GPUs: what limits speedup, how to estimate a kernel's ceiling before tuning it, and why the solver matters more than the hardware."
 permalink: /docs/physics/computational-physics/hpc-and-ml.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-<p><a href="./">Computational Physics</a> › Parallel &amp; High-Performance Computing</p>
-
-**High-performance computing (HPC)** maps large simulations onto parallel hardware: many cores in a node, many nodes connected by a fast network, and thousands of GPU threads per device. A 3D fluid solver on a $1024^3$ grid has billions of unknowns; exact diagonalization of a spin chain faces a Hilbert space that doubles with every spin; a cosmological $N$-body run tracks trillions of particles. This page covers the limits on parallel speedup, distributed-memory programming with MPI, GPU programming, performance modelling with the roofline model, and the sparse linear-algebra methods — Krylov solvers, multigrid, and Lanczos — that dominate the run time of most large physics codes.
-
-Machine-learning methods for physics (physics-informed networks, neural operators, learned interatomic potentials) are covered separately in [Machine Learning for Physics](ml-for-physics.html).
+**High-performance computing (HPC)** maps large simulations onto parallel hardware: many cores in a node, many nodes connected by a fast network, and thousands of GPU threads per device. A 3D fluid solver on a $1024^3$ grid has billions of unknowns; exact diagonalization of a spin chain faces a Hilbert space that doubles with every spin; a cosmological $N$-body run tracks trillions of particles. This page covers the limits on speedup, message passing, GPU kernels, the roofline model, and the sparse solvers that take most of the run time in large physics codes. Learned methods are in [Machine Learning for Physics](ml-for-physics.html).
 
 ## The parallel machine
 
@@ -22,7 +15,7 @@ A modern supercomputer is a hierarchy, and each level has its own programming mo
 flowchart TD
     SYS["System: thousands of nodes<br/>high-speed interconnect (Slingshot, InfiniBand)"]
     SYS --> NODE["Node: CPU sockets + 4-8 GPUs<br/>shared memory within the node"]
-    NODE --> CPU["CPU: tens of cores<br/>SIMD vector units, caches, DDR"]
+    NODE --> CPU["CPU: tens to hundreds of cores<br/>SIMD vector units, caches, DDR"]
     NODE --> GPU["GPU: ~100+ multiprocessors<br/>HBM at several TB/s"]
     GPU --> SM["Multiprocessor: warps of 32 threads<br/>registers, shared memory / L1"]
     SYS -. "MPI between nodes" .-> NODE
@@ -30,7 +23,7 @@ flowchart TD
     GPU -. "CUDA / HIP / SYCL kernels" .-> SM
 ```
 
-Data movement, not arithmetic, is the limiting cost at every level. A double-precision fused multiply-add takes a fraction of a nanosecond; fetching its operand from another node takes microseconds. On the June 2026 TOP500 list, all five leading systems (LineShine, El Capitan, Frontier, Aurora, and JUPITER Booster) exceed one exaflop/s on the HPL benchmark, and nearly all of that performance comes from GPUs. Codes that do not run on accelerators can use only a small fraction of such machines.
+Data movement, not arithmetic, is the limiting cost at every level. A double-precision fused multiply-add takes a fraction of a nanosecond; fetching its operand from another node takes microseconds. On the November 2026 TOP500 list five systems exceed one exaflop/s on the HPL benchmark. Four of them (El Capitan, Frontier, Aurora and JUPITER Booster) get nearly all of that from GPUs or combined CPU-GPU chips. The leader, LineShine in China, reaches 2.198 exaflop/s with 304-core CPUs and no GPUs. Both designs are wide, vectorized and short of memory bandwidth, so the advice below applies to either.
 
 ### Programming models
 
@@ -50,21 +43,13 @@ The standard pattern at scale is **MPI + X**: MPI between nodes (often one rank 
 
 ## Limits on speedup: Amdahl and Gustafson
 
-If a fraction $p$ of a program's run time can be parallelized and the rest is serial, **Amdahl's law** bounds the speedup on $N$ processors:
+If a fraction $p$ of a program's run time can be parallelized, **Amdahl's law** bounds the speedup on $N$ processors at fixed problem size (**strong scaling**), while **Gustafson's law** describes the usual reason for buying a larger machine, solving a larger problem in the same time (**weak scaling**):
 
 $$
-S(N) = \frac{1}{(1-p) + p/N} \;\longrightarrow\; \frac{1}{1-p} \quad \text{as } N \to \infty
+S_{\text{Amdahl}}(N) = \frac{1}{(1-p) + p/N} \le \frac{1}{1-p}, \qquad S_{\text{Gustafson}}(N) = (1-p) + pN
 $$
 
-A code that is 95% parallel can never run more than 20 times faster, however many processors are used. This is **strong scaling**: fixed problem size, more processors.
-
-**Gustafson's law** describes the more common use of a larger machine, which is to solve a larger problem in the same time. If the serial fraction of the run time on $N$ processors is $1-p$, the scaled speedup is
-
-$$
-S(N) = (1-p) + pN
-$$
-
-which grows linearly with $N$. This is **weak scaling**: fixed work per processor. Both are measured in practice:
+A code that is 95% parallel never runs more than 20 times faster, however many processors are used. The laws are compared interactively in [CPU Optimization](../../optimization/cpu-optimization.html). In both tests, measure:
 
 | Test | Held fixed | Ideal result | What degrades it |
 |---|---|---|---|
@@ -75,7 +60,7 @@ Parallel efficiency $E = S(N)/N$ below about 50–70% usually signals that more 
 
 ## MPI for distributed memory
 
-The **Message Passing Interface (MPI)** runs one process (a **rank**) per core or per GPU. Each rank has private memory and exchanges data only through explicit messages, which is why MPI scales from a laptop to hundreds of thousands of nodes. The core operations fall into two groups:
+The **Message Passing Interface (MPI)** runs one process (a **rank**) per core or per GPU. Each rank has private memory and exchanges data only through explicit messages, which is why the same program runs on a laptop and on a whole exascale machine. The core operations fall into two groups:
 
 - **Point-to-point**: `Send`/`Recv`, the combined `Sendrecv`, and their non-blocking forms `Isend`/`Irecv`. These dominate halo exchanges in grid codes.
 - **Collectives**: `Bcast`, `Scatter`, `Gather`, `Reduce`, `Allreduce`, `Alltoall`. A reduction over $P$ ranks completes in $O(\log P)$ communication steps using a tree.
@@ -116,19 +101,89 @@ if rank == 0:
 
 Grid-based PDE solvers use **domain decomposition**: the global grid is split into subdomains, one per rank. A stencil update near a subdomain edge needs values owned by the neighbouring rank, so each subdomain is padded with **ghost cells** (a **halo**) that hold copies of the neighbours' boundary values. Every iteration begins with a **halo exchange** that refreshes them.
 
-```mermaid
-flowchart LR
-    subgraph R0["Rank 0 (west)"]
-        I0["interior cells"] --- B0["east boundary column"]
-        G0["ghost column<br/>(copy of rank 1's west column)"]
-    end
-    subgraph R1["Rank 1 (east)"]
-        G1["ghost column<br/>(copy of rank 0's east column)"]
-        B1["west boundary column"] --- I1["interior cells"]
-    end
-    B0 -- "Sendrecv" --> G1
-    B1 -- "Sendrecv" --> G0
-```
+<figure class="fig">
+<svg viewBox="0 0 720 296" role="img" aria-label="Two ranks with their own grid cells and a ghost column each; edge columns are copied across into the neighbour's ghost column">
+  <defs><marker id="hl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="box" x="60" y="60" width="27" height="27"/>
+  <rect class="box" x="90" y="60" width="27" height="27"/>
+  <rect class="box" x="120" y="60" width="27" height="27"/>
+  <rect class="box" x="150" y="60" width="27" height="27"/>
+  <rect class="box" x="180" y="60" width="27" height="27"/>
+  <rect class="w1" x="210" y="60" width="27" height="27"/>
+  <rect class="w2 dash" x="240" y="60" width="27" height="27"/>
+  <rect class="box" x="60" y="90" width="27" height="27"/>
+  <rect class="box" x="90" y="90" width="27" height="27"/>
+  <rect class="box" x="120" y="90" width="27" height="27"/>
+  <rect class="box" x="150" y="90" width="27" height="27"/>
+  <rect class="box" x="180" y="90" width="27" height="27"/>
+  <rect class="w1" x="210" y="90" width="27" height="27"/>
+  <rect class="w2 dash" x="240" y="90" width="27" height="27"/>
+  <rect class="box" x="60" y="120" width="27" height="27"/>
+  <rect class="box" x="90" y="120" width="27" height="27"/>
+  <rect class="box" x="120" y="120" width="27" height="27"/>
+  <rect class="box" x="150" y="120" width="27" height="27"/>
+  <rect class="box" x="180" y="120" width="27" height="27"/>
+  <rect class="w1" x="210" y="120" width="27" height="27"/>
+  <rect class="w2 dash" x="240" y="120" width="27" height="27"/>
+  <rect class="box" x="60" y="150" width="27" height="27"/>
+  <rect class="box" x="90" y="150" width="27" height="27"/>
+  <rect class="box" x="120" y="150" width="27" height="27"/>
+  <rect class="box" x="150" y="150" width="27" height="27"/>
+  <rect class="box" x="180" y="150" width="27" height="27"/>
+  <rect class="w1" x="210" y="150" width="27" height="27"/>
+  <rect class="w2 dash" x="240" y="150" width="27" height="27"/>
+  <rect class="box" x="60" y="180" width="27" height="27"/>
+  <rect class="box" x="90" y="180" width="27" height="27"/>
+  <rect class="box" x="120" y="180" width="27" height="27"/>
+  <rect class="box" x="150" y="180" width="27" height="27"/>
+  <rect class="box" x="180" y="180" width="27" height="27"/>
+  <rect class="w1" x="210" y="180" width="27" height="27"/>
+  <rect class="w2 dash" x="240" y="180" width="27" height="27"/>
+  <text class="th" x="164.0" y="26" text-anchor="middle">Rank 0</text>
+  <rect class="w1 dash" x="450" y="60" width="27" height="27"/>
+  <rect class="w2" x="480" y="60" width="27" height="27"/>
+  <rect class="box" x="510" y="60" width="27" height="27"/>
+  <rect class="box" x="540" y="60" width="27" height="27"/>
+  <rect class="box" x="570" y="60" width="27" height="27"/>
+  <rect class="box" x="600" y="60" width="27" height="27"/>
+  <rect class="box" x="630" y="60" width="27" height="27"/>
+  <rect class="w1 dash" x="450" y="90" width="27" height="27"/>
+  <rect class="w2" x="480" y="90" width="27" height="27"/>
+  <rect class="box" x="510" y="90" width="27" height="27"/>
+  <rect class="box" x="540" y="90" width="27" height="27"/>
+  <rect class="box" x="570" y="90" width="27" height="27"/>
+  <rect class="box" x="600" y="90" width="27" height="27"/>
+  <rect class="box" x="630" y="90" width="27" height="27"/>
+  <rect class="w1 dash" x="450" y="120" width="27" height="27"/>
+  <rect class="w2" x="480" y="120" width="27" height="27"/>
+  <rect class="box" x="510" y="120" width="27" height="27"/>
+  <rect class="box" x="540" y="120" width="27" height="27"/>
+  <rect class="box" x="570" y="120" width="27" height="27"/>
+  <rect class="box" x="600" y="120" width="27" height="27"/>
+  <rect class="box" x="630" y="120" width="27" height="27"/>
+  <rect class="w1 dash" x="450" y="150" width="27" height="27"/>
+  <rect class="w2" x="480" y="150" width="27" height="27"/>
+  <rect class="box" x="510" y="150" width="27" height="27"/>
+  <rect class="box" x="540" y="150" width="27" height="27"/>
+  <rect class="box" x="570" y="150" width="27" height="27"/>
+  <rect class="box" x="600" y="150" width="27" height="27"/>
+  <rect class="box" x="630" y="150" width="27" height="27"/>
+  <rect class="w1 dash" x="450" y="180" width="27" height="27"/>
+  <rect class="w2" x="480" y="180" width="27" height="27"/>
+  <rect class="box" x="510" y="180" width="27" height="27"/>
+  <rect class="box" x="540" y="180" width="27" height="27"/>
+  <rect class="box" x="570" y="180" width="27" height="27"/>
+  <rect class="box" x="600" y="180" width="27" height="27"/>
+  <rect class="box" x="630" y="180" width="27" height="27"/>
+  <text class="th" x="554.0" y="26" text-anchor="middle">Rank 1</text>
+  <path class="edge" d="M223.5 214V240H463.5V214" marker-end="url(#hl)"/>
+  <path class="edge" d="M493.5 56V42H253.5V56" marker-end="url(#hl)"/>
+  <text class="t2" x="360" y="258" text-anchor="middle">send my last column, receive it as your ghost column</text>
+  <text class="t2" x="360" y="100" text-anchor="middle">private memory:</text><text class="t2" x="360" y="118" text-anchor="middle">no rank can read</text><text class="t2" x="360" y="136" text-anchor="middle">another directly</text>
+  <text class="t2" x="60" y="284">Solid: cells the rank owns and updates.  Dashed: ghost copies, read by the stencil and refreshed every step.</text>
+</svg>
+<figcaption>One halo exchange between two ranks. Matching colours hold the same values: the blue edge of rank 0 is copied into the blue ghost column of rank 1, and the orange edge of rank 1 into rank 0. After the exchange every owned cell can be updated without further communication.</figcaption>
+</figure>
 
 MPI's **Cartesian topology** routines build the process grid and return neighbour ranks. At a physical boundary the neighbour is `MPI.PROC_NULL`, which turns the corresponding send and receive into no-ops, so edge ranks need no special code. The following program solves Laplace's equation by Jacobi iteration on a 2D process grid:
 
@@ -188,7 +243,37 @@ $$
 \frac{T_{\mathrm{comm}}}{T_{\mathrm{comp}}} \sim \frac{6n^2}{n^3} = \frac{6}{n}
 $$
 
-Larger subdomains amortize communication better, which is why weak scaling (fixed $n$) holds up far better than strong scaling (shrinking $n$). The time for a single message of $m$ bytes follows the **latency-bandwidth ($\alpha$-$\beta$) model**:
+Larger subdomains amortize communication better, which is why weak scaling (fixed $n$) holds up far better than strong scaling (shrinking $n$). The shape of the subdomains matters as much as their number:
+
+<figure class="fig">
+<svg viewBox="0 0 720 372" role="img" aria-label="Halo to interior ratio against rank count for slab, pencil and block decompositions">
+  <path class="grid" d="M60 314.0H700"/><text class="t2" x="52" y="318.0" text-anchor="end">10⁻³</text>
+  <path class="grid" d="M60 233.5H700"/><text class="t2" x="52" y="237.5" text-anchor="end">10⁻²</text>
+  <path class="grid" d="M60 152.9H700"/><text class="t2" x="52" y="156.9" text-anchor="end">10⁻¹</text>
+  <path class="grid" d="M60 72.4H700"/><text class="t2" x="52" y="76.4" text-anchor="end">10⁰</text>
+  <path class="grid" d="M60.0 34V314"/><text class="t2" x="60.0" y="332" text-anchor="middle">10⁰</text>
+  <path class="grid" d="M166.7 34V314"/><text class="t2" x="166.7" y="332" text-anchor="middle">10¹</text>
+  <path class="grid" d="M273.3 34V314"/><text class="t2" x="273.3" y="332" text-anchor="middle">10²</text>
+  <path class="grid" d="M380.0 34V314"/><text class="t2" x="380.0" y="332" text-anchor="middle">10³</text>
+  <path class="grid" d="M486.7 34V314"/><text class="t2" x="486.7" y="332" text-anchor="middle">10⁴</text>
+  <path class="grid" d="M593.3 34V314"/><text class="t2" x="593.3" y="332" text-anchor="middle">10⁵</text>
+  <path class="grid" d="M700.0 34V314"/><text class="t2" x="700.0" y="332" text-anchor="middle">10⁶</text>
+  <path class="axis" d="M60 34V314H700"/>
+  <text class="t2" x="380" y="352" text-anchor="middle">number of ranks</text>
+  <text class="t2" x="20" y="20">halo cells per interior cell</text>
+  <path class="s1" d="M92.1 266.3L381.1 48.2"/>
+  <path class="s2" d="M124.2 242.1L700.0 24.8"/>
+  <path class="s3" d="M156.3 227.9L700.0 91.1"/>
+  <text class="th" x="292.6" y="109.1" text-anchor="end">slabs</text>
+  <text class="th" x="508.8" y="87.3" text-anchor="end">pencils</text>
+  <text class="th" x="593.3" y="144.0" text-anchor="start">blocks</text>
+  <circle class="f1" cx="381.1" cy="48.2" r="5"/>
+  <text class="t2" x="391.1" y="52.2" text-anchor="start">1,024 slabs: one cell thick</text>
+</svg>
+<figcaption>Halo cells received per cell updated, for a 1024³ grid and a one-cell halo. Slabs run out at 1,024 ranks, where each owns a single layer and receives two. Blocks keep the ratio below 0.1 up to about 5,000 ranks and reach 0.59 at a million.</figcaption>
+</figure>
+
+The time for a single message of $m$ bytes follows the **latency-bandwidth ($\alpha$-$\beta$) model**:
 
 $$
 T_{\mathrm{msg}}(m) = \alpha + \beta m
@@ -281,39 +366,41 @@ $$
 P = \min\left( P_{\mathrm{peak}},\; B \cdot I \right)
 $$
 
-<figure style="margin: 1.5rem auto; max-width: 560px;">
-<svg viewBox="0 0 540 320" width="100%" role="img" aria-label="Roofline model on log-log axes: attainable performance rises linearly with arithmetic intensity under the memory-bandwidth roof, then flattens at the peak-compute roof beyond the ridge point. SpMV and stencils sit on the sloped part; FFT near the ridge; dense matrix multiply and direct N-body on the flat part.">
-  <g stroke="currentColor" fill="none" stroke-width="1.2">
-    <line x1="60" y1="270" x2="520" y2="270"/>
-    <line x1="60" y1="270" x2="60" y2="20"/>
-  </g>
-  <g stroke="currentColor" fill="none" stroke-width="2.5">
-    <polyline points="60,256 324,40 510,40"/>
-  </g>
-  <line x1="324" y1="40" x2="324" y2="270" stroke="currentColor" stroke-dasharray="4 4" stroke-opacity="0.5"/>
-  <g fill="currentColor" font-family="sans-serif" font-size="12">
-    <text x="290" y="300" text-anchor="middle">Arithmetic intensity I (FLOP/byte, log scale)</text>
-    <text x="20" y="150" text-anchor="middle" transform="rotate(-90 20 150)">Attainable FLOP/s (log scale)</text>
-    <text x="150" y="150" transform="rotate(-39 150 150)">memory-bound: P = B · I</text>
-    <text x="400" y="32">compute-bound: P = P_peak</text>
-    <text x="330" y="262">ridge point I* = P_peak / B</text>
-  </g>
-  <g fill="currentColor" font-family="sans-serif" font-size="11">
-    <circle cx="104" cy="232" r="5"/><text x="112" y="248">SpMV</text>
-    <circle cx="192" cy="160" r="5"/><text x="200" y="176">3D stencil</text>
-    <circle cx="258" cy="104" r="5"/><text x="238" y="124">FFT</text>
-    <circle cx="440" cy="52" r="5"/><text x="410" y="72">dense GEMM</text>
-    <circle cx="492" cy="52" r="5"/><text x="470" y="92">direct N-body</text>
-  </g>
+<figure class="fig">
+<svg viewBox="0 0 720 392" role="img" aria-label="Roofline of an H100 GPU in double precision with four kernels marked">
+  <path class="grid" d="M66 334.0H700"/><text class="t2" x="58" y="338.0" text-anchor="end">10¹¹</text>
+  <path class="grid" d="M66 234.0H700"/><text class="t2" x="58" y="238.0" text-anchor="end">10¹²</text>
+  <path class="grid" d="M66 134.0H700"/><text class="t2" x="58" y="138.0" text-anchor="end">10¹³</text>
+  <path class="grid" d="M66 34.0H700"/><text class="t2" x="58" y="38.0" text-anchor="end">10¹⁴</text>
+  <path class="grid" d="M119.0 34V334"/><text class="t2" x="119.0" y="352" text-anchor="middle">0.1</text>
+  <path class="grid" d="M295.0 34V334"/><text class="t2" x="295.0" y="352" text-anchor="middle">1</text>
+  <path class="grid" d="M471.0 34V334"/><text class="t2" x="471.0" y="352" text-anchor="middle">10</text>
+  <path class="grid" d="M647.0 34V334"/><text class="t2" x="647.0" y="352" text-anchor="middle">100</text>
+  <path class="axis" d="M66 34V334H700"/>
+  <text class="t2" x="383" y="372" text-anchor="middle">arithmetic intensity (floating-point operations per byte)</text>
+  <text class="t2" x="26" y="20">attainable FP64 rate (FLOP/s)</text>
+  <path class="s1" d="M66.0 311.6L472.1 80.9L700.0 80.9"/>
+  <path class="edge dash" d="M472.1 334.0L472.1 80.9"/>
+  <circle class="f2" cx="158.0" cy="259.3" r="5"/>
+  <text class="th" x="170.0" y="273.3" text-anchor="start">SpMV (CSR)</text>
+  <circle class="f2" cx="242.0" cy="211.6" r="5"/>
+  <text class="th" x="254.0" y="225.6" text-anchor="start">7-point stencil</text>
+  <circle class="f2" cx="321.1" cy="166.7" r="5"/>
+  <text class="th" x="333.1" y="180.7" text-anchor="start">3D FFT, 512³</text>
+  <circle class="f2" cx="647.0" cy="80.9" r="5"/>
+  <text class="th" x="617.0" y="104.9" text-anchor="middle">N-body, matrix multiply</text>
+  <text class="t2" x="243.3" y="151.8" text-anchor="end">memory-bound: P = B · I</text>
+  <text class="t2" x="586.0" y="70.9" text-anchor="middle">compute-bound: P = 34 TFLOP/s</text>
+  <text class="t2" x="480.1" y="322.6" text-anchor="start">ridge: 10.1 FLOP/byte</text>
 </svg>
-<figcaption>Schematic roofline. Kernels left of the ridge point are limited by memory bandwidth, those to the right by arithmetic throughput. Positions are illustrative.</figcaption>
+<figcaption>The roof is an NVIDIA H100 SXM from its data sheet: 34 TFLOP/s in FP64 and 3.35 TB/s. Kernel positions are counted by hand: 2 operations per 12 bytes for a sparse matrix, 8 per 16 bytes for the stencil, and 5N log₂N operations over three read-and-write passes for the FFT. A perfectly tuned sparse matrix-vector product reaches 0.56 TFLOP/s, 1.6% of peak, and that is the hardware limit, not a programming error.</figcaption>
 </figure>
 
-A sparse matrix-vector product performs about 2 flops per nonzero while reading a value and an index (12 bytes in double precision with 32-bit indices), so $I \approx 0.17$ and it sits far down the bandwidth slope; a stencil sweep is similar. Dense matrix multiplication performs $O(n^3)$ work on $O(n^2)$ data and the direct $N$-body kernel $O(N^2)$ work on $O(N)$ data, so both are compute-bound. The ridge point of current data-centre GPUs lies at an intensity of several to tens of FLOP/byte in FP64, which means that most physics kernels are memory-bound. The model identifies which optimization matters: better data reuse and layout for kernels under the slope, fewer or cheaper instructions and higher occupancy for kernels under the flat roof.
+A sparse matrix-vector product performs about 2 flops per nonzero while reading a value and an index (12 bytes in double precision with 32-bit indices), so $I \approx 0.17$ and it sits far down the bandwidth slope; a stencil sweep is a few times higher but still on it. Dense matrix multiplication performs $O(n^3)$ work on $O(n^2)$ data and the direct $N$-body kernel $O(N^2)$ work on $O(N)$ data, so both are compute-bound. The ridge moves with the hardware. AMD's MI300A (61.3 TFLOP/s, 5.3 TB/s) has it at 11.6 FLOP/byte, close to the H100. NVIDIA's Rubin GPU lists about the same FP64 rate as the H100, 33 TFLOP/s, but 22 TB/s of bandwidth, which puts its ridge at 1.5: sparse solvers and stencils gain almost the full factor of 6.6 in bandwidth, while matrix multiplication gains nothing. The model identifies which optimization matters: better data reuse and layout for kernels under the slope, fewer or cheaper instructions and higher occupancy for kernels under the flat roof.
 
 ### Precision
 
-GPU peak performance depends strongly on precision. Tensor cores deliver much higher throughput in FP16, BF16, and FP8 than in FP64, and recent AI-oriented GPUs have increased FP64 throughput far less than low-precision throughput. Physics codes exploit this in several ways:
+GPU peak performance depends strongly on precision. Tensor cores deliver much higher throughput in FP16, BF16, and FP8 than in FP64, and FP64 has stood still on AI-oriented parts since 2022, as the Rubin figures show. Vendors have announced FP64-heavy parts for simulation (AMD's MI430X for 2027, NVIDIA's Rubin HPC for 2028). Until then, physics codes work around it:
 
 - **Mixed-precision iterative refinement**: factor or precondition in low precision, compute residuals and corrections in FP64, and recover full double-precision accuracy. The HPL-MxP benchmark measures this approach.
 - **Single precision where it suffices**, as in the $N$-body example above, molecular dynamics force kernels, and lattice QCD solvers with double-precision correction steps.
@@ -358,9 +445,9 @@ $$
 \frac{\lVert e_k \rVert_A}{\lVert e_0 \rVert_A} \le 2 \left( \frac{\sqrt{\kappa} - 1}{\sqrt{\kappa} + 1} \right)^{k}
 $$
 
-so the iteration count grows as $\sqrt{\kappa}$. For a discretized Laplacian $\kappa \sim h^{-2}$, and CG needs $O(h^{-1})$ iterations — better than Jacobi's $O(h^{-2})$, but still growing with resolution. A **preconditioner** $M \approx A$ that is cheap to apply transforms the system into one with a much smaller effective condition number. For nonsymmetric systems, **GMRES** and **BiCGSTAB** play the same role.
+so the iteration count grows as $\sqrt{\kappa}$. For a discretized Laplacian $\kappa \sim h^{-2}$, and CG needs $O(h^{-1})$ iterations: better than Jacobi's $O(h^{-2})$, but still growing with resolution. A **preconditioner** $M \approx A$ that is cheap to apply transforms the system into one with a much smaller effective condition number. For nonsymmetric systems, **GMRES** and **BiCGSTAB** play the same role.
 
-The effect is easy to measure. The following compares plain CG with CG preconditioned by one algebraic-multigrid V-cycle (PyAMG) on the 2D Poisson problem:
+The following compares plain CG with CG preconditioned by one algebraic-multigrid V-cycle (PyAMG) on the 2D Poisson problem:
 
 ```python
 import numpy as np
@@ -399,17 +486,11 @@ Plain CG doubles its iteration count each time the grid spacing is halved, as th
 
 ### Multigrid
 
-**Multigrid** attacks the weakness of simple smoothers directly. Error that is smooth on a fine grid is oscillatory, and therefore easy to smooth, on a coarser grid. A **V-cycle** smooths, transfers the residual to a coarser grid, solves the coarse problem recursively, interpolates the correction back, and smooths again:
+**Multigrid** attacks the weakness of simple smoothers directly. Error that is smooth on a fine grid is oscillatory, and therefore easy to smooth, on a coarser grid. A **V-cycle** smooths, transfers the residual to a coarser grid, solves the coarse problem recursively, interpolates the correction back, and smooths again.
 
-```mermaid
-flowchart LR
-    F1["Fine grid<br/>pre-smooth"] -- "restrict residual" --> M1["Coarser grid<br/>pre-smooth"]
-    M1 -- "restrict" --> C["Coarsest grid<br/>direct solve"]
-    C -- "interpolate correction" --> M2["Coarser grid<br/>post-smooth"]
-    M2 -- "interpolate" --> F2["Fine grid<br/>post-smooth"]
-```
+{% include lab.html id="multigrid" title="Three solvers, one error" caption="The map shows what is left of the error. Jacobi wipes out the speckle in ten sweeps and then stalls on the broad hills, which is exactly what makes it a good smoother and a bad solver. Slide the work along, then switch the map to multigrid. Change the grid: each refinement doubles the conjugate-gradient count, while multigrid needs 13 V-cycles every time." %}
 
-Each level costs a fixed fraction of the one above it, and the convergence rate per cycle is independent of the grid size, so multigrid solves elliptic problems in $O(n)$ operations — asymptotically optimal. **Geometric multigrid** uses a hierarchy of meshes; **algebraic multigrid (AMG)** builds the hierarchy from the matrix entries alone and works on unstructured problems. Production AMG is provided by hypre (BoomerAMG), PETSc (GAMG), Trilinos (MueLu), and NVIDIA AmgX, all with GPU support.
+Each level costs a fixed fraction of the one above it, and the convergence rate per cycle is independent of the grid size, so multigrid solves elliptic problems in $O(n)$ operations, which is asymptotically optimal. **Geometric multigrid** uses a hierarchy of meshes; **algebraic multigrid (AMG)** builds the hierarchy from the matrix entries alone and works on unstructured problems. Production AMG is provided by hypre (BoomerAMG), PETSc (GAMG), Trilinos (MueLu), and NVIDIA AmgX, all with GPU support.
 
 ### Lanczos for extremal eigenvalues
 
@@ -474,7 +555,7 @@ The finite-chain energy per site approaches the exact Bethe-ansatz value $\tfrac
 The optimizations that matter most, in rough order of impact:
 
 1. **Choose the right algorithm.** A tree code turns the $O(N^2)$ $N$-body sum into $O(N \log N)$; multigrid turns an $O(n^{3/2})$ CG solve of a 2D Poisson problem into $O(n)$. No low-level tuning recovers a worse complexity.
-2. **Measure before optimizing.** Profilers — Nsight Systems and Nsight Compute (NVIDIA), rocprof (AMD), VTune (Intel), `perf`, LIKWID, Score-P with Vampir, TAU, HPCToolkit — show where time goes and whether a kernel is limited by compute, bandwidth, latency, communication, or load imbalance.
+2. **Measure before optimizing.** Profilers (Nsight Systems and Nsight Compute for NVIDIA, rocprof for AMD, VTune for Intel, `perf`, LIKWID, Score-P with Vampir, HPCToolkit) show where time goes and whether a kernel is limited by compute, bandwidth, latency, communication, or load imbalance.
 3. **Respect the memory hierarchy.** Cache blocking (tiling loops so the working set fits in cache), structure-of-arrays layouts, and kernel fusion (one pass over the data instead of several) raise effective arithmetic intensity.
 4. **Vectorize.** CPU SIMD units (AVX-512, Arm SVE) process 8 double-precision values per instruction on 512-bit vectors; unit-stride, branch-free inner loops let the compiler vectorize automatically.
 5. **Overlap and aggregate communication.** Non-blocking MPI hides network latency behind interior computation; fewer, larger messages reduce latency costs.
@@ -491,14 +572,10 @@ At scale, input/output and job management become part of the algorithm:
 - **Schedulers and containers.** Jobs are submitted to batch schedulers such as Slurm or PBS; containers built with Apptainer (formerly Singularity) or Podman package software stacks reproducibly while still using the host's MPI and GPU drivers.
 - **Libraries over hand-written code.** PETSc, Trilinos, hypre, SLEPc, and vendor libraries (cuBLAS, cuSPARSE, cuFFT, rocBLAS, oneMKL) provide tuned, parallel implementations of nearly everything on this page.
 
----
-
-*Previous: [Electronic Structure Beyond DFT](electronic-structure-beyond-dft.html) · Next: [Machine Learning for Physics](ml-for-physics.html)*
-
 ## See also
 
-- [Machine Learning for Physics](ml-for-physics.html) — physics-informed neural networks, neural operators, and learned potentials.
-- [Finite Elements &amp; Fluid Dynamics](fem-and-cfd.html) — the sparse systems and stencil solvers these methods accelerate.
-- [Monte Carlo &amp; Molecular Dynamics](monte-carlo-and-md.html) — embarrassingly parallel sampling and GPU-accelerated molecular dynamics.
-- [Visualization, Libraries &amp; Best Practices](tools-and-practices.html) — profiling, visualization, and the scientific Python stack.
-- [Classical Mechanics](../classical-mechanics/) — the $N$-body dynamics behind gravitational simulations.
+- [Machine Learning for Physics](ml-for-physics.html): physics-informed neural networks, neural operators, and learned potentials.
+- [Finite Elements &amp; Fluid Dynamics](fem-and-cfd.html): the sparse systems and stencil solvers these methods accelerate.
+- [Monte Carlo &amp; Molecular Dynamics](monte-carlo-and-md.html): embarrassingly parallel sampling and GPU-accelerated molecular dynamics.
+- [Visualization, Libraries &amp; Best Practices](tools-and-practices.html): profiling, visualization, and the scientific Python stack.
+- [Classical Mechanics](../classical-mechanics/): the $N$-body dynamics behind gravitational simulations.

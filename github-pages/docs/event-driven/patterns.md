@@ -1,24 +1,11 @@
 ---
 layout: docs
 title: "Event-Driven: Patterns"
-description: "Event sourcing, CQRS, projections, sagas, the transactional outbox and inbox, idempotent consumers, schema evolution, and eventual consistency, with the trade-offs that decide when each is worth it."
+description: "Event sourcing, CQRS, sagas, the transactional outbox, idempotent consumers and schema evolution, with the cost of each."
 permalink: /docs/event-driven/patterns.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
-
-[Event-Driven](./) &raquo; Patterns
 
 When services communicate by publishing facts instead of calling each other, the same problems keep coming up. You need a way to store state as events, answer queries quickly, coordinate a business transaction across services without a distributed lock, publish an event reliably together with a database write, change an event's schema without breaking old consumers, and cope with the duplicate deliveries that every real broker produces. This page describes the standard patterns for each problem and the trade-offs that decide when a pattern is worth its cost. The broker side (Kafka, RabbitMQ, cloud queues, delivery semantics) is covered in [Message Brokers](message-brokers.html).
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
 
 ## The Patterns at a Glance
 
@@ -37,15 +24,9 @@ Most of these patterns address a failure mode introduced by one of the others, a
 
 ## What Goes in an Event
 
-Before choosing patterns, decide what your events carry. Martin Fowler's often-cited taxonomy separates several distinct uses of "event":
+An event can be a bare notification, carry the changed state, or be the record of truth itself; the [overview](./#what-an-event-carries) compares these. Two further decisions apply to all of them.
 
-| Style | Payload | Consumer behavior | Trade-off |
-|-------|---------|-------------------|-----------|
-| **Event notification** | Minimal: `OrderPlaced{orderId}` | Calls back to the producer for details if it needs them | Small events and loose schema coupling, but callbacks add runtime coupling and load |
-| **Event-carried state transfer** | The full relevant state: `OrderPlaced{orderId, items, total, customer}` | Keeps its own local copy and never calls back | Consumers keep working when the producer is down, but events are larger and data is duplicated |
-| **Event sourcing** | A fine-grained domain change that is stored as the record of truth | Replays events to rebuild state | Complete history, at the cost of the complexity described below |
-
-A related distinction is between **domain events** and **integration events**. Domain events are internal to a service or bounded context and fine-grained, and they can change freely along with the code. Integration events are the published contract with other teams: coarser, versioned, and changed carefully. Exposing an event-sourced service's internal events directly to other teams ties every consumer to that service's internal model. Translate them into integration events at the boundary.
+**Domain events or integration events.** Domain events are internal to a service or bounded context and fine-grained, and they can change freely along with the code. Integration events are the published contract with other teams: coarser, versioned, and changed carefully. Exposing an event-sourced service's internal events directly to other teams ties every consumer to that service's internal model. Translate them into integration events at the boundary.
 
 Every event should also carry a standard **envelope**: a unique ID (used for deduplication), type, source, time, schema version, and a correlation or causation ID for tracing. The CNCF **CloudEvents** specification standardizes these attributes (`id`, `source`, `type`, `specversion`, `time`, `datacontenttype`, `dataschema`, `subject`) and defines bindings for HTTP, Kafka, AMQP, and MQTT. It is a good default instead of a home-grown envelope.
 
@@ -53,15 +34,62 @@ Every event should also carry a standard **envelope**: a unique ID (used for ded
 
 A conventional system stores *current state* and overwrites it on every change, so the history of how it got there is lost. **Event sourcing** instead persists the full, append-only sequence of **events** that changed an entity. Current state is not stored at all. It is *derived* by replaying the events from the beginning.
 
-For a bank account, you do not store `balance = 80`. You store:
+For a bank account, you do not store `balance = 80`. You store what happened, and compute the balance from it:
 
-```
-AccountOpened(balance=0)
-Deposited(amount=100)
-Withdrawn(amount=20)
-```
+<figure class="fig">
+<svg viewBox="0 0 720 336" role="img" aria-label="Events, the balance folded from them and a snapshot">
+  <text x="0" y="18" class="th">Event stream (append-only)</text>
+  <text x="0" y="110" class="th">Balance after each event</text>
+  <path class="grid" d="M50 290H710"/>
+  <text x="42" y="294" class="t2" text-anchor="end">0</text>
+  <path class="grid" d="M50 236.429H710"/>
+  <text x="42" y="240.429" class="t2" text-anchor="end">50</text>
+  <path class="grid" d="M50 182.857H710"/>
+  <text x="42" y="186.857" class="t2" text-anchor="end">100</text>
+  <rect class="w1" x="52" y="30" width="88" height="44" rx="4"/>
+  <text x="96" y="49" class="t2" text-anchor="middle">Opened</text>
+  <text x="96" y="66" class="tm" text-anchor="middle">0</text>
+  <text x="96" y="283" class="th" text-anchor="middle">0</text>
+  <text x="96" y="310" class="t2" text-anchor="middle">v1</text>
+  <rect class="w3" x="146" y="30" width="88" height="44" rx="4"/>
+  <text x="190" y="49" class="t2" text-anchor="middle">Deposited</text>
+  <text x="190" y="66" class="tm" text-anchor="middle">+100</text>
+  <text x="190" y="175.857" class="th" text-anchor="middle">100</text>
+  <text x="190" y="310" class="t2" text-anchor="middle">v2</text>
+  <rect class="w2" x="240" y="30" width="88" height="44" rx="4"/>
+  <text x="284" y="49" class="t2" text-anchor="middle">Withdrawn</text>
+  <text x="284" y="66" class="tm" text-anchor="middle">&#8722;20</text>
+  <text x="284" y="197.286" class="th" text-anchor="middle">80</text>
+  <text x="284" y="310" class="t2" text-anchor="middle">v3</text>
+  <rect class="w3" x="334" y="30" width="88" height="44" rx="4"/>
+  <text x="378" y="49" class="t2" text-anchor="middle">Deposited</text>
+  <text x="378" y="66" class="tm" text-anchor="middle">+50</text>
+  <text x="378" y="143.714" class="th" text-anchor="middle">130</text>
+  <text x="378" y="310" class="t2" text-anchor="middle">v4</text>
+  <rect class="w2" x="428" y="30" width="88" height="44" rx="4"/>
+  <text x="472" y="49" class="t2" text-anchor="middle">Withdrawn</text>
+  <text x="472" y="66" class="tm" text-anchor="middle">&#8722;70</text>
+  <text x="472" y="218.714" class="th" text-anchor="middle">60</text>
+  <text x="472" y="310" class="t2" text-anchor="middle">v5</text>
+  <rect class="hot" x="432" y="235.714" width="80" height="24" rx="4"/>
+  <text x="472" y="252.714" class="t2" text-anchor="middle">snapshot</text>
+  <rect class="w3" x="522" y="30" width="88" height="44" rx="4"/>
+  <text x="566" y="49" class="t2" text-anchor="middle">Deposited</text>
+  <text x="566" y="66" class="tm" text-anchor="middle">+30</text>
+  <text x="566" y="186.571" class="th" text-anchor="middle">90</text>
+  <text x="566" y="310" class="t2" text-anchor="middle">v6</text>
+  <rect class="w2" x="616" y="30" width="88" height="44" rx="4"/>
+  <text x="660" y="49" class="t2" text-anchor="middle">Withdrawn</text>
+  <text x="660" y="66" class="tm" text-anchor="middle">&#8722;10</text>
+  <text x="660" y="197.286" class="th" text-anchor="middle">80</text>
+  <text x="660" y="310" class="t2" text-anchor="middle">v7</text>
+  <path class="s1" d="M52 290H146V182.857H240V204.286H334V150.714H428V225.714H522V193.571H616V204.286H710"/>
+  <text x="380" y="328" class="t2" text-anchor="middle">version</text>
+</svg>
+<figcaption>The stored facts are the seven events in the top row. The balance is computed by folding them in order. With a snapshot of version 5, loading the account means reading one row and two events instead of seven; any earlier balance is still available by folding a shorter prefix.</figcaption>
+</figure>
 
-and compute `balance = 80` from them. Formally, current state is a left fold of a pure `apply` function over the ordered history:
+Formally, current state is a left fold of a pure `apply` function over the ordered history:
 
 $$ s_n = \mathrm{apply}(s_{n-1}, e_n), \qquad s_0 = \mathrm{init} $$
 
@@ -89,7 +117,7 @@ class Account:
     version: int = 0          # number of events applied; used for concurrency checks
 
     def apply(self, event: dict) -> None:
-        """Fold one event into state. Pure: no validation, no I/O."""
+        """Fold one event into state. Deterministic: no validation, no I/O, no clock."""
         match event["type"]:
             case "AccountOpened": self.balance = event["balance"]
             case "Deposited":     self.balance += event["amount"]
@@ -300,8 +328,8 @@ async def retry_forever(fn: Step, ctx: dict, delay: float = 1.0):
 
 order_saga = [
     SagaStep("create order",  create_order,   cancel_order),       # ctx["order_id"]
-    SagaStep("charge card",   charge_payment, refund_payment),     # ctx["payment_id"]
     SagaStep("reserve stock", reserve_stock,  release_stock),      # ctx["reservation_id"]
+    SagaStep("charge card",   charge_payment, refund_payment),     # ctx["payment_id"]
 ]
 
 # inside an async handler:
@@ -312,8 +340,51 @@ order_saga = [
 
 - **Compensations must be idempotent and must eventually succeed.** A compensation that fails leaves the system inconsistent, so retry it (as above) and alert on repeated failures.
 - **Guard against the lack of isolation.** Other transactions can see intermediate states. Use **semantic locks**, such as an order status of `PENDING`, so that readers know the data isn't final. Use **commutative updates** or **re-reading values** where two sagas can interleave.
-- **Order steps around the pivot.** Some actions can't be compensated: an email can't be unsent and a shipped parcel can't be un-shipped. Put *compensatable* steps first, then the **pivot** step (the point of no return), then only *retriable* steps that are guaranteed to succeed eventually.
-- **Give every step a timeout.** A participant that never replies must eventually be treated as failed, which triggers compensation.
+- **Order steps around the pivot.** Some actions can't be compensated: an email can't be unsent and a shipped parcel can't be un-shipped. Put *compensatable* steps first, then the **pivot** step (the point of no return), then only *retriable* steps that are guaranteed to succeed eventually. The diagrams above charge before reserving to show a compensation at work; the order in the next figure is better.
+- **Give every step a timeout.** A participant that never replies must eventually be treated as failed, which triggers compensation. Its step may still have happened, so compensate that step too; the sketch above undoes only the steps that returned.
+
+<figure class="fig">
+<svg viewBox="0 0 720 276" role="img" aria-label="Saga steps before the pivot have compensations and steps after it are retried until they succeed">
+  <defs><marker id="ar-pat-saga" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0 10 5 0 10z"/></marker></defs>
+  <rect class="w1" x="6" y="60" width="126" height="48" rx="5"/>
+  <text x="69" y="81" text-anchor="middle">Create order</text>
+  <text x="69" y="98" class="t2" text-anchor="middle">PENDING</text>
+  <path class="edge" d="M133 84H148" marker-end="url(#ar-pat-saga)"/>
+  <rect class="w1" x="150" y="60" width="126" height="48" rx="5"/>
+  <text x="213" y="81" text-anchor="middle">Reserve stock</text>
+  <text x="213" y="98" class="t2" text-anchor="middle">for 15 min</text>
+  <path class="edge" d="M277 84H292" marker-end="url(#ar-pat-saga)"/>
+  <rect class="hot" x="294" y="60" width="126" height="48" rx="5"/>
+  <text x="357" y="81" text-anchor="middle">Charge card</text>
+  <text x="357" y="98" class="t2" text-anchor="middle">pivot</text>
+  <path class="edge" d="M421 84H436" marker-end="url(#ar-pat-saga)"/>
+  <rect class="w3" x="438" y="60" width="126" height="48" rx="5"/>
+  <text x="501" y="81" text-anchor="middle">Book shipment</text>
+  <text x="501" y="98" class="t2" text-anchor="middle">retry</text>
+  <path class="edge" d="M565 84H580" marker-end="url(#ar-pat-saga)"/>
+  <rect class="w3" x="582" y="60" width="126" height="48" rx="5"/>
+  <text x="645" y="81" text-anchor="middle">Send receipt</text>
+  <text x="645" y="98" class="t2" text-anchor="middle">retry</text>
+  <path class="axis" d="M6 48v-8H276v8"/>
+  <text x="141" y="30" class="th" text-anchor="middle">compensatable</text>
+  <path class="axis" d="M294 48v-8H420v8"/>
+  <text x="357" y="30" class="th" text-anchor="middle">point of no return</text>
+  <path class="axis" d="M438 48v-8H708v8"/>
+  <text x="573" y="30" class="th" text-anchor="middle">retriable</text>
+  <rect class="w2" x="6" y="186" width="126" height="40" rx="5"/>
+  <text x="69" y="211" text-anchor="middle">Cancel order</text>
+  <rect class="w2" x="150" y="186" width="126" height="40" rx="5"/>
+  <text x="213" y="211" text-anchor="middle">Release stock</text>
+  <path class="s2" d="M357 110V206H278" marker-end="url(#ar-pat-saga)"/>
+  <path class="s2" d="M149 206H134" marker-end="url(#ar-pat-saga)"/>
+  <path class="edge dash" d="M213 184V110" marker-end="url(#ar-pat-saga)"/>
+  <path class="edge dash" d="M69 184V110" marker-end="url(#ar-pat-saga)"/>
+  <text x="366" y="150">declined</text>
+  <text x="366" y="206" class="t2">compensations run in reverse order</text>
+  <text x="6" y="256" class="t2">Each compensation is a new recorded action. It does not erase the step it answers.</text>
+</svg>
+<figcaption>Reserving stock before charging the card puts the likely failure before the irreversible step, and no customer sees a charge followed by a refund. If the charge is declined, the compensations run right to left. Once it succeeds the saga only goes forward.</figcaption>
+</figure>
 
 ## The Outbox & Inbox Patterns
 
@@ -343,7 +414,7 @@ COMMIT;
 
 A separate **relay** moves outbox rows to the broker. It works in one of two ways:
 
-- **Polling publisher.** A loop claims unsent rows, publishes them, and marks them sent. In PostgreSQL, `SELECT ... ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED` lets several relay workers share the table without blocking each other. This approach is simple and portable, but adds query load and latency equal to the polling interval.
+- **Polling publisher.** A loop claims unsent rows, publishes them, and marks them sent. In PostgreSQL, `SELECT ... WHERE sent_at IS NULL ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED` lets several relay workers share the table without blocking each other. This approach is simple and portable, but adds query load and latency equal to the polling interval.
 - **Change data capture (CDC).** A tool such as **Debezium** tails the database's replication log (the PostgreSQL WAL through logical decoding, or the MySQL binlog) and streams new outbox rows to Kafka with low latency and no polling. Debezium's *Outbox Event Router* transform routes each row to a topic based on `aggregate_type` and uses `aggregate_id` as the message key, which preserves per-entity order. PostgreSQL users can also skip the table and write the event straight into the WAL with `pg_logical_emit_message`, which CDC then picks up.
 
 ```mermaid
@@ -361,7 +432,7 @@ sequenceDiagram
     C->>C: INSERT inbox(message_id), dedupe, apply effect
 ```
 
-The relay guarantees **at-least-once** delivery. It republishes anything it isn't sure it sent, so the same event can reach the broker more than once. The outbox ensures events are not *lost*. It does **not** prevent *duplicates*; the inbox and idempotent consumers handle that. Two operational details: publish in `id` order per aggregate so that consumers see events in order, and delete or partition old outbox rows so the table doesn't grow without limit.
+The relay guarantees **at-least-once** delivery. It republishes anything it isn't sure it sent, so the same event can reach the broker more than once. The outbox ensures events are not *lost*. It does **not** prevent *duplicates*; the inbox and idempotent consumers handle that. Two operational details. First, if order matters, keep each aggregate's events in sequence: a random UUID `id` carries no order, so store the aggregate's version number, and give each aggregate to one polling worker, because `SKIP LOCKED` can hand two of its events to two workers. Second, delete or partition old outbox rows so the table doesn't grow without limit.
 
 ### The inbox
 
@@ -433,10 +504,10 @@ A **schema registry** (Confluent Schema Registry, Apicurio Registry, AWS Glue Sc
 
 For event-sourced or long-retention topics, use **backward transitive** (or full transitive) compatibility, because a replay can reach events written under any earlier version. The rules that keep backward compatibility are mechanical:
 
-- Add only fields that have defaults.
-- Don't remove a field unless it had a default.
-- Don't change a field's type or rename it; use an alias where the format supports one.
-- Never reuse a field number or tag, especially in Protobuf.
+- **Add only fields that have defaults.** A new reader meeting an old record needs a value to fill in.
+- **Removing a field is safe in this direction**, because the new reader ignores it. It breaks the other one: an old consumer still expects the field, so forward and full compatibility allow removal only if it had a default.
+- **Don't rename a field or change its type.** Use an alias where the format supports one.
+- **Never reuse a field number or tag**, especially in [Protobuf](../api-design/grpc-and-protobuf.html#schema-evolution-rules).
 
 ### Evolution tactics
 
@@ -507,16 +578,12 @@ flowchart TD
     Kafka -.->|"poison messages"| DLQ["Dead-letter queue"]
 ```
 
-Event sourcing makes the log the source of truth. The **outbox** links a state change to its publication without the dual-write problem. The **CDC relay** delivers at-least-once, which **idempotent consumers** and the **inbox** make safe. **Projections** turn the log into the **read models** that CQRS queries. The **schema registry** keeps the immutable log readable as schemas change. **Sagas** coordinate multi-service transactions through compensation. **Eventual consistency** is the explicit contract that the other patterns uphold.
-
 None of these patterns is free. A well-structured monolith or plain CRUD service is the right place to start. Add each pattern when the problem it solves actually appears: scale, audit requirements, or the need to decouple teams.
 
-## See Also
+## See also
 
-- **[Event-Driven Hub](./)**: overview of events versus commands, choreography versus orchestration, and temporal decoupling
-- **[Message Brokers](message-brokers.html)**: Kafka, RabbitMQ, and cloud brokers, plus delivery semantics, ordering, backpressure, and DLQs
-- **[Microservices & Event-Driven Architecture](../distributed-systems/microservices-and-event-driven.html)**: service decomposition, sync versus async, and where these patterns sit in a microservice system
-- **[Distributed Systems Hub](../distributed-systems/)**: CAP/FLP, consistency models, and resilience patterns
-- **[Distributed Systems Theory](../advanced/distributed-systems-theory/)**: consensus, happens-before, and formal consistency-model definitions
-- **[Database Design](../technology/database-design/)**: the event stores, outbox tables, and read-model databases these patterns write to
-- **[API Design](../api-design/)**: the synchronous contracts at the edge of an event-driven system
+- [Event-Driven Architecture](./): events and commands, choreography and orchestration, temporal decoupling.
+- [Message Brokers and Streaming](message-brokers.html): delivery semantics, ordering, backpressure and dead-letter queues.
+- [Distributed Transactions](../technology/database-design/distributed-transactions.html): two-phase commit, the alternative that sagas replace.
+- [Client-Side Consistency](../distributed-systems/client-side-consistency.html): read-your-writes and monotonic reads in depth.
+- [Microservices](../distributed-systems/microservices-and-event-driven.html): service boundaries and durable execution engines.

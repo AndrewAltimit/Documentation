@@ -1,171 +1,167 @@
 ---
 layout: docs
-title: Distributed Systems Hub
-hide_title: true
-toc: false  # Index pages typically don't need TOC
+title: Distributed Systems
+description: "Why computers that cooperate over a network behave so differently from one computer, and which page covers each part of the problem."
 ---
 
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Distributed Systems Hub</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Architecture patterns, consensus algorithms, and implementation strategies for scalable systems</p>
-</div>
-
-A **distributed system** is a set of independent computers that cooperate over a network and present themselves to users as one coherent service. Every replicated database, message broker, container orchestrator, and microservice architecture is one. This hub explains why they are hard, summarizes the few results that constrain every design, and routes you to the focused pages in this section and to the related sections on event-driven architecture, observability, and API design.
-
-**Assumed background:** networking basics, concurrency, and at least one programming language. No prior distributed-systems experience is needed; the pages build from first principles.
+A **distributed system** is a set of independent computers that cooperate over a network and present themselves as one service. Every replicated database, message broker, container orchestrator and microservice architecture is one. This page explains the single difficulty from which the others follow, summarises the results that limit every design, and points to the page that treats each subject properly. It assumes networking basics and some programming, nothing more.
 
 ## Why Distributed Systems Are Hard
 
-The difficulty is not incidental complexity. It follows from three physical facts that no amount of engineering removes:
+Call a function and it returns, throws, or takes the whole process down with it. Send a request to another machine and there is a fourth outcome: nothing comes back, and you do not know why.
 
-1. **The network is unreliable and asynchronous.** Messages can be delayed, reordered, duplicated, or lost, and there is no upper bound on delay. A node that has not replied may be slow, crashed, or cut off, and waiting longer cannot tell you which.
-2. **Failures are partial.** Some components fail while others keep running, and the survivors have an incomplete, possibly contradictory view of who is alive.
-3. **There is no global clock.** Each node's clock drifts independently, so wall-clock timestamps cannot reliably order events across nodes. Ordering needs explicit machinery: logical clocks, a leader, or consensus.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 760 372" role="img" aria-label="Four space-time diagrams between a client and a server. The request is lost; the server crashes; the reply is lost; the server is slow. In all four the client sees only a timeout.">
+  <text class="th" x="101" y="20" text-anchor="middle">Request lost</text>
+  <text class="t2" x="46" y="44" text-anchor="middle">client</text>
+  <text class="t2" x="156" y="44" text-anchor="middle">server</text>
+  <path class="edge" d="M46 52L46 290"/>
+  <path class="edge" d="M156 52L156 290"/>
+  <rect class="w4" x="40" y="70" width="12" height="180" rx="2"/>
+  <path class="s1" d="M46 70L104 98"/>
+  <path class="s2" d="M104 95L116 107M104 107L116 95"/>
+  <text class="t2" x="56" y="247">timeout</text>
+  <text class="th" x="101" y="322" text-anchor="middle">no</text>
+  <text class="th" x="287" y="20" text-anchor="middle">Server crashed</text>
+  <text class="t2" x="232" y="44" text-anchor="middle">client</text>
+  <text class="t2" x="342" y="44" text-anchor="middle">server</text>
+  <path class="edge" d="M232 52L232 290"/>
+  <path class="edge" d="M342 52L342 136"/>
+  <rect class="w4" x="226" y="70" width="12" height="180" rx="2"/>
+  <path class="s1" d="M232 70L336.817 112.88"/>
+  <path class="f1" d="M342.0 115.0L336.5 109.2L334.0 115.3Z"/>
+  <rect class="w3" x="335" y="115" width="14" height="20" rx="2"/>
+  <path class="s2" d="M336 138L348 150M336 150L348 138"/>
+  <path class="edge dash" d="M342 154L342 290"/>
+  <text class="t2" x="242" y="247">timeout</text>
+  <text class="th" x="287" y="322" text-anchor="middle">partly, perhaps</text>
+  <text class="th" x="473" y="20" text-anchor="middle">Reply lost</text>
+  <text class="t2" x="418" y="44" text-anchor="middle">client</text>
+  <text class="t2" x="528" y="44" text-anchor="middle">server</text>
+  <path class="edge" d="M418 52L418 290"/>
+  <path class="edge" d="M528 52L528 290"/>
+  <rect class="w4" x="412" y="70" width="12" height="180" rx="2"/>
+  <path class="s1" d="M418 70L522.817 112.88"/>
+  <path class="f1" d="M528.0 115.0L522.5 109.2L520.0 115.3Z"/>
+  <rect class="w3" x="521" y="115" width="14" height="40" rx="2"/>
+  <path class="s3" d="M528 155L480 182"/>
+  <path class="s2" d="M468 179L480 191M468 191L480 179"/>
+  <text class="t2" x="428" y="247">timeout</text>
+  <text class="th" x="473" y="322" text-anchor="middle">yes</text>
+  <text class="th" x="659" y="20" text-anchor="middle">Server slow</text>
+  <text class="t2" x="604" y="44" text-anchor="middle">client</text>
+  <text class="t2" x="714" y="44" text-anchor="middle">server</text>
+  <path class="edge" d="M604 52L604 290"/>
+  <path class="edge" d="M714 52L714 290"/>
+  <rect class="w4" x="598" y="70" width="12" height="180" rx="2"/>
+  <path class="s1" d="M604 70L708.817 112.88"/>
+  <path class="f1" d="M714.0 115.0L708.5 109.2L706.0 115.3Z"/>
+  <path class="edge dash" d="M714 115L714 200"/>
+  <rect class="w3" x="707" y="205" width="14" height="40" rx="2"/>
+  <path class="s3" d="M714 245L609.308 280.215"/>
+  <path class="f3" d="M604.0 282.0L612.0 282.8L609.9 276.6Z"/>
+  <text class="t2" x="614" y="247">timeout</text>
+  <text class="th" x="659" y="322" text-anchor="middle">not yet, but it will be</text>
+  <path class="grid" d="M16 300L744 300"/>
+  <text class="t2" x="380" y="348" text-anchor="middle">Was the work done?</text>
+</svg>
+<figcaption>Time runs downwards. The yellow bar is the client waiting; the green box is the server doing the work. The client sees the same thing each time, silence until its timeout, yet the right next step differs. That is why retries need idempotent operations.</figcaption>
+</figure>
 
-Some systems must also tolerate **Byzantine** faults, where a component behaves arbitrarily (corrupted state, buggy or malicious messages) rather than simply stopping. Most datacenter systems assume crash faults only. Byzantine tolerance appears mainly in blockchains and safety-critical avionics.
+Three physical facts produce this, and no amount of engineering removes them:
 
-These facts are why the **fallacies of distributed computing** (Deutsch and others at Sun, 1994–97) still cause outages. Each is an assumption that feels true on one machine and is false across a network:
+1. **The network is asynchronous and unreliable.** Messages can be delayed, reordered, duplicated or lost, with no upper bound on the delay. Waiting longer never settles whether a silent node is slow, crashed or cut off.
+2. **Failures are partial.** Some components fail while others keep running, and the survivors hold incomplete and possibly contradictory views of who is alive.
+3. **There is no global clock.** Each node's clock drifts, so wall-clock timestamps cannot reliably order events on different machines. Order has to be constructed, with logical clocks, a leader, or consensus.
 
-| Fallacy | Reality | Where it bites |
+Most datacentre systems assume **crash faults**: a node stops, but never lies. Tolerating **Byzantine** faults, where a node may do anything at all, costs more replicas and more messages, and is used mainly by blockchains and some safety-critical avionics.
+
+### The eight fallacies
+
+The **fallacies of distributed computing** (Peter Deutsch and colleagues at Sun, 1990s) are assumptions that hold inside one machine and fail across a network. They remain a good review checklist:
+
+| Fallacy | What happens instead | Typical damage |
 |---------|---------|----------------|
-| The network is reliable | Packets drop, links flap, partitions happen | Unretried calls, lost messages |
-| Latency is zero | Every hop costs 0.1 ms in a datacenter, 100+ ms across the globe | Chatty service calls, N+1 queries |
-| Bandwidth is infinite | Links saturate; cross-region egress is billed | Large payloads, replication storms |
-| The network is secure | Traffic can be observed or forged | Plaintext east-west traffic (use mTLS) |
-| Topology doesn't change | Pods and IPs churn continuously | Hard-coded addresses (use service discovery) |
-| There is one administrator | Many teams, providers, and policies | Uncoordinated config changes |
-| Transport cost is zero | Serialization, TLS, and egress all cost CPU and money | Over-fine-grained services |
-| The network is homogeneous | Mixed protocols, versions, and hardware | Version skew during rolling deploys |
-
-## How the Pieces Fit Together
-
-The field is a stack of consequences. Physical reality imposes theoretical limits; the coordination layer works within those limits; patterns package the coordination layer into reusable designs; technologies implement the patterns. Read top-down to learn *what to build*, bottom-up to learn *why it has to be built that way*.
-
-```mermaid
-flowchart TD
-    Reality["Physical reality<br/>unreliable network · partial failure · no global clock"] --> Limits["Theoretical limits<br/>CAP / PACELC · FLP · Two Generals"]
-    Limits --> Coord["Coordination<br/>consensus (Raft, Paxos) · replication · consistency models · failure detection"]
-    Coord --> Patterns["Patterns<br/>leader election · sagas · outbox · circuit breakers · CQRS"]
-    Patterns --> Tech["Technologies<br/>etcd · Kafka · Kubernetes · Istio · distributed SQL"]
-    Tech --> Ops["Operations<br/>observability · SLOs · chaos and simulation testing"]
-    Ops -. "feedback: what actually fails" .-> Patterns
-```
+| The network is reliable | Packets drop, links flap, partitions happen | Lost or doubled operations |
+| Latency is zero | A round trip takes roughly 0.5 ms within a datacentre and 150 ms or more between distant continents | Chatty calls, N+1 queries |
+| Bandwidth is infinite | Links saturate, and cross-region traffic is billed | Replication storms, surprise invoices |
+| The network is secure | Traffic can be observed or forged | Plaintext traffic between services |
+| Topology doesn't change | Instances and addresses churn all day | Hard-coded addresses; see [Service Discovery](service-discovery.html) |
+| There is one administrator | Many teams, providers and policies | Uncoordinated configuration changes |
+| Transport cost is zero | Serialisation, encryption and egress cost CPU and money | Services cut too fine |
+| The network is homogeneous | Versions and protocols are mixed | Breakage halfway through a rolling deploy |
 
 ## Results Every Design Must Respect
 
 ### CAP and PACELC
 
-**CAP** (Brewer's conjecture, proved by Gilbert and Lynch in 2002): while a network partition is in progress, a replicated system can offer linearizable consistency or availability (every request to a live node gets a non-error answer), but not both. Partitions cannot be ruled out in a real network, so the practical choice is what to give up *during a partition*:
+While a partition is in progress, a replicated system can give linearizable answers or it can give an answer at every live node, but not both (**CAP**; conjectured by Brewer, proved by Gilbert and Lynch in 2002). A bank ledger built on etcd refuses writes on the minority side. A shopping cart built on Cassandra accepts them on both sides and reconciles later.
 
-- **CP**: refuse or block requests on the minority side to stay consistent. Examples: etcd, ZooKeeper, Consul's catalog, Spanner, CockroachDB.
-- **AP**: keep answering on both sides and reconcile afterwards. Examples: Cassandra, Riak, DynamoDB with its default eventually consistent reads.
+Partitions are rare, so the other half of the trade-off matters more often. **PACELC** (Abadi, 2012) adds it: *else*, when nothing is wrong, choose between latency and consistency. Coordinating with other replicas costs at least a round trip on every operation. [Consensus & Coordination](consensus-and-coordination.html#cap-and-pacelc) classifies real systems both ways.
 
-CAP says nothing about the normal case. **PACELC** (Abadi, 2012) completes it: *if* partitioned, choose Availability or Consistency; *else*, choose Latency or Consistency. The "else" half is the trade-off you pay on every request, because strong consistency requires cross-replica coordination even when the network is healthy.
+### FLP impossibility
 
-```mermaid
-flowchart TD
-    Q{"Is the network<br/>partitioned?"} -- yes --> P{"Give up..."}
-    P -- "availability" --> PC["PC: minority side rejects requests<br/>etcd, ZooKeeper, Spanner"]
-    P -- "consistency" --> PA["PA: all sides answer, reconcile later<br/>Cassandra, Riak"]
-    Q -- no --> E{"Trade off..."}
-    E -- "latency" --> EC["EC: coordinate on every write<br/>(quorum or leader round trip)"]
-    E -- "consistency" --> EL["EL: answer from the nearest replica<br/>(may be stale)"]
-```
+No deterministic protocol can guarantee consensus in a fully asynchronous system if even one process may crash (Fischer, Lynch and Paterson, 1985). Raft and Paxos respect the result by never deciding two different values, whatever the network does, and by promising to decide only once the network behaves for long enough. Proofs are in [Distributed Systems Theory](../advanced/distributed-systems-theory/).
 
-### FLP Impossibility
+### Consistency is a dial
 
-Fischer, Lynch, and Paterson (1985) proved that no deterministic protocol can guarantee consensus in a fully asynchronous system if even one process may crash. Practical protocols such as Raft and Paxos therefore always preserve *safety* (never decide two different values) but guarantee *liveness* (eventually decide) only when the network behaves for long enough. They get there with timeouts, randomized election delays, or partial-synchrony assumptions.
+Pick the weakest model the application tolerates, operation by operation:
 
-Formal statements and proofs are in [Distributed Systems Theory](../advanced/distributed-systems-theory/). The engineering consequences are in [Consensus & Coordination](consensus-and-coordination.html).
-
-### Consistency Is a Dial
-
-Stronger guarantees cost more coordination, and so more latency and less availability. Choose the *weakest* model the application can tolerate. From strongest to weakest:
-
-| Model | Guarantee | Coordination cost | Typical use |
+| Model | What you may rely on | What it costs | Suits |
 |-------|-----------|-------------------|-------------|
-| **Linearizable** | Each operation appears to take effect atomically at one instant between its start and end, in real-time order | Highest: a quorum or leader round trip per operation | Locks, leader election, uniqueness constraints, ledgers |
-| **Sequential** | One global order consistent with each process's program order, not necessarily real time | High | Replicated state machines |
-| **Causal** | Operations that are causally related are seen in the same order everywhere; concurrent ones may differ | Moderate: metadata such as vector clocks | Collaborative editing, comment threads |
-| **Eventual** | Replicas converge once updates stop; reads may be stale | Lowest: no coordination on the write path | Shopping carts, DNS, social feeds, caches |
+| **Linearizable** | Once a write has returned, everyone sees it | A quorum or leader round trip, and no availability on the minority side | Locks, uniqueness, balances |
+| **Causal** | You never see an effect before its cause | Metadata on each message | Comments, collaborative editing |
+| **Eventual** | Replicas agree once writes stop | Nothing on the write path; stale reads and conflicts for you to handle | Feeds, caches, DNS |
 
-**Session guarantees** (read-your-writes, monotonic reads, monotonic writes, writes-follow-reads) make weak models tolerable for a single user without paying for global coordination. Transactional isolation (serializable, snapshot isolation) is a separate axis about multi-object operations. Strict serializability combines it with linearizability.
+Between the last two sit the **session guarantees**, such as reading your own writes, which remove the anomalies one user would notice at little cost.
 
-## Topics in This Section
-
-The pages are ordered so that **concepts come before patterns**. Start with the limits that constrain every design, then move to the patterns and infrastructure that work within them.
-
-### Concepts and Foundations
-
-| Page | What it covers |
-|------|----------------|
-| [Consensus & Coordination](consensus-and-coordination.html) | CAP and PACELC, FLP, consistency models, Paxos, Raft, Byzantine fault tolerance, quorums |
-| [Replication Strategies](replication-strategies.html) | Single-leader, multi-leader, and leaderless replication; replication lag; conflict resolution |
-| [Failure Detection & Gossip](failure-detection.html) | Heartbeats, phi-accrual detectors, SWIM, epidemic dissemination, anti-entropy |
-| [Client-Side Consistency & Sync](client-side-consistency.html) | Offline-first sync, CRDTs, operational transformation, session guarantees |
-
-### Patterns and Infrastructure
-
-| Page | What it covers |
-|------|----------------|
-| [Microservices & Event-Driven](microservices-and-event-driven.html) | Service boundaries, data ownership, sync vs async communication, gateways and meshes, workflows, the outbox |
-| [Resilience Patterns](resilience-patterns.html) | Timeouts, retries with jitter, circuit breakers, bulkheads, sagas, idempotency, distributed locks |
-| [Service Discovery & Configuration](service-discovery.html) | Registries, DNS vs API discovery, health checks, dynamic configuration |
-| [Observability](observability.html) | Context propagation, tracing at scale, the OpenTelemetry pipeline, SLOs across dependency chains |
-| [Testing & Chaos Engineering](testing-distributed-systems.html) | Fault injection, property-based testing, deterministic simulation, Jepsen-style checking, load testing |
-
-### Suggested Reading Order
+## Choosing a Path
 
 ```mermaid
 flowchart LR
-    C["Consensus and<br/>Coordination"] --> R["Replication"]
-    R --> F["Failure Detection"]
-    F --> CS["Client-Side<br/>Consistency"]
-    C --> M["Microservices and<br/>Event-Driven"]
+    C["Consensus and<br/>coordination"] --> R["Replication"]
+    R --> F["Failure<br/>detection"]
+    F --> CS["Client-side<br/>consistency"]
+    C --> M["Microservices"]
+    M --> SD["Service<br/>discovery"]
     M --> RP["Resilience"]
-    M --> SD["Service Discovery"]
-    RP --> O["Observability"]
-    SD --> O
-    O --> T["Testing and Chaos"]
+    SD --> O["Observability"]
+    RP --> O
+    O --> T["Testing<br/>and chaos"]
 ```
 
-The left branch explains how data stays correct across replicas; the right branch explains how services are composed and kept running. Both depend on the limits in Consensus & Coordination.
+The upper branch is about keeping **data** correct across replicas, the lower one about composing **services** and keeping them running. Read the consensus page first in either case.
 
-## Related Sections
-
-Several neighbouring sections go deeper on topics this one introduces:
-
-| Section | Go there for |
-|---------|--------------|
-| [Event-Driven Architecture](../event-driven/) | Broker internals (Kafka, RabbitMQ, cloud brokers), event sourcing, CQRS, sagas, outbox/inbox, schema evolution |
-| [Observability](../observability/) | Metrics and PromQL, logging pipelines, tracing backends and instrumentation detail |
-| [API Design](../api-design/) | REST, gRPC and Protocol Buffers, GraphQL, webhooks, AsyncAPI |
-| [Database Design: Distributed Transactions](../technology/database-design/distributed-transactions.html) | Two-phase commit, sagas, exactly-once semantics at the database layer |
-| [Distributed Systems Theory](../advanced/distributed-systems-theory/) | Formal models, happens-before, impossibility proofs, consensus correctness |
+| If you are asking | Read |
+|------|----------------|
+| How do several machines agree on anything? | [Consensus & Coordination](consensus-and-coordination.html), with a Raft cluster you can partition |
+| How many copies, who accepts writes, and what is lost on failover? | [Replication Strategies](replication-strategies.html) |
+| Is that node dead? How does everyone find out? | [Failure Detection & Gossip](failure-detection.html) |
+| What if the client is itself a replica, sometimes offline? | [Client-Side Consistency](client-side-consistency.html) |
+| Where should service boundaries go, and how do services talk? | [Microservices](microservices-and-event-driven.html) |
+| How does a caller find a healthy instance? | [Service Discovery](service-discovery.html) |
+| How do I stop one failure from spreading? | [Resilience Patterns](resilience-patterns.html) |
+| What happened to this request across twelve services? | [Observability in Practice](observability.html) |
+| How do I know any of this works? | [Testing & Chaos](testing-distributed-systems.html) |
 
 ## Design Principles
 
-- **Design for failure.** Assume every node, link, and dependency will fail. Timeouts, retries with backoff, idempotency, and circuit breakers turn failure from an outage into routine noise.
-- **Choose consistency per operation.** Decide deliberately where you need linearizability (uniqueness, money, leadership) and where eventual consistency is fine. Document the choice.
-- **Keep services stateless where possible.** Put state in purpose-built stores so compute scales horizontally and recovers by restarting.
-- **Make every side effect idempotent.** At-least-once delivery is the norm, so duplicates must be harmless.
-- **Observe from the start.** Propagate trace context across every boundary and define SLOs before the first incident, not after.
-- **Start simple.** A modular monolith with clear internal boundaries is cheaper to run and easier to split later than a premature microservice mesh.
+- **Assume the timeout.** Every remote call needs a deadline, and every caller needs a plan for not knowing the outcome.
+- **Make side effects idempotent.** Since an unanswered request may have been executed, retries must be harmless. This one habit removes most of the trouble in the figure above.
+- **Choose consistency per operation, and write the choice down.** Uniqueness, money and leadership need linearizability. Most reads do not.
+- **Keep state in few places.** Stateless services recover by restarting. Concentrate the difficult part in stores built for it.
+- **Start with one process.** A modular monolith with clear internal boundaries has none of these problems and can be split later.
 
-## See Also
+## See also
 
-- [Kubernetes](../technology/kubernetes/): container orchestration and cluster management
-- [Docker](../technology/docker/): containerization fundamentals
-- [AWS Cloud Services](../technology/aws/): managed distributed infrastructure
-- [Database Design](../technology/database-design/): sharding, replication, and consistency in data stores
-- [Networking](../technology/networking/): the unreliable substrate every distributed system runs on
-- [CI/CD Pipelines](../technology/ci-cd/): progressive delivery and rollouts for distributed services
+- [Distributed Systems Theory](../advanced/distributed-systems-theory/): system models, impossibility proofs, logical clocks
+- [Event-Driven Architecture](../event-driven/): brokers, event sourcing, sagas and the outbox
+- [Distributed Transactions](../technology/database-design/distributed-transactions.html): two-phase commit and its alternatives
+- [Networking](../technology/networking/): the substrate all of this runs on
 
-### Further Reading
+### Further reading
 
 - Martin Kleppmann and Chris Riccomini, *Designing Data-Intensive Applications*, 2nd ed. (O'Reilly, 2026)
-- Maarten van Steen and Andrew S. Tanenbaum, *Distributed Systems*, 4th ed. (free PDF at [distributed-systems.net](https://www.distributed-systems.net/))
-- Betsy Beyer et al., *Site Reliability Engineering* and *The Site Reliability Workbook* (Google, free online at [sre.google/books](https://sre.google/books/))
+- Maarten van Steen and Andrew S. Tanenbaum, *Distributed Systems*, 4th ed. (free at [distributed-systems.net](https://www.distributed-systems.net/))
 - DeCandia et al., [Dynamo: Amazon's Highly Available Key-value Store](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf) (SOSP 2007)
-- Ongaro and Ousterhout, [In Search of an Understandable Consensus Algorithm](https://raft.github.io/raft.pdf) (Raft, USENIX ATC 2014)
-- [MIT 6.5840: Distributed Systems](https://pdos.csail.mit.edu/6.824/) (formerly 6.824), lectures and labs
+- [MIT 6.5840: Distributed Systems](https://pdos.csail.mit.edu/6.824/), lectures and labs in which you build Raft

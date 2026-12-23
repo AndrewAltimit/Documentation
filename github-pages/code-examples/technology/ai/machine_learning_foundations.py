@@ -1,13 +1,12 @@
 """
 Machine Learning Foundations
 
-Mathematical foundations and theoretical frameworks for machine learning including
-PAC learning, convex optimization, and kernel methods.
+Generalization bounds, convex optimizers and kernel methods, written for reading
+rather than speed. Requires NumPy.
 """
 
 from typing import Callable, List, Tuple
 
-import matplotlib.pyplot as plt
 import numpy as np
 
 
@@ -28,7 +27,7 @@ class PACLearning:
             delta: Confidence parameter
 
         Returns:
-            Generalization error bound
+            The capacity term to add to the training error (above 1 it says nothing)
         """
         if m < vc_dim:
             return float("inf")
@@ -42,6 +41,8 @@ class PACLearning:
         Empirical Rademacher complexity
 
         R̂ₘ(H) = E_σ[sup_{h∈H} (1/m) Σᵢ σᵢh(xᵢ)]
+
+        Monte Carlo estimate over 1000 sign vectors, for a finite list of functions.
         """
         m = X.shape[0]
         n_iterations = 1000
@@ -78,7 +79,10 @@ class ConvexOptimization:
         minimize f(x) + g(x), where f is smooth and g is convex
 
         Algorithm:
-        x_{k+1} = prox_{αg}(x_k - α∇f(x_k))
+        x_{k+1} = prox_{αg}(x_k - α∇f(x_k)), with α ≤ 1/L
+
+        g_prox(v, α) must return prox_{αg}(v). history holds the step lengths
+        ||x_{k+1} - x_k||, which go to zero at convergence.
         """
         x = x0.copy()
         history = []
@@ -88,9 +92,10 @@ class ConvexOptimization:
             x_grad = x - step_size * f_grad(x)
 
             # Proximal step
-            x = g_prox(x_grad, step_size)
+            x_new = g_prox(x_grad, step_size)
 
-            history.append(np.linalg.norm(x))
+            history.append(np.linalg.norm(x_new - x))
+            x = x_new
 
         return x, history
 
@@ -107,7 +112,7 @@ class ConvexOptimization:
         t = 1.0
         history = []
 
-        for k in range(n_iter):
+        for _ in range(n_iter):
             x_new = y - (1 / L) * f_grad(y)
             t_new = (1 + np.sqrt(1 + 4 * t**2)) / 2
             y = x_new + ((t - 1) / t_new) * (x_new - x)
@@ -146,7 +151,6 @@ class ConvexOptimization:
             x = factor @ (ATb + rho * (z - u))
 
             # z-update (soft thresholding)
-            z_old = z
             z = np.sign(x + u) * np.maximum(np.abs(x + u) - lambda_reg / rho, 0)
 
             # u-update
@@ -164,29 +168,27 @@ class KernelTheory:
 
     @staticmethod
     def mercer_kernel_expansion(
-        kernel_func: Callable, eigenvalues: np.ndarray, eigenfunctions: List[Callable]
+        eigenvalues: np.ndarray, eigenfunctions: List[Callable]
     ) -> Callable:
         """
         Mercer's theorem: K(x,y) = Σᵢ λᵢ φᵢ(x) φᵢ(y)
+
+        Returns the kernel truncated to the eigenpairs given.
         """
 
         def expanded_kernel(x, y):
-            result = 0
-            for i, (λ, φ) in enumerate(zip(eigenvalues, eigenfunctions)):
-                result += λ * φ(x) * φ(y)
-            return result
+            return sum(λ * φ(x) * φ(y) for λ, φ in zip(eigenvalues, eigenfunctions))
 
         return expanded_kernel
 
     @staticmethod
     def rkhs_norm(
-        f: Callable,
         kernel_func: Callable,
         support_points: np.ndarray,
         coefficients: np.ndarray,
     ) -> float:
         """
-        Compute RKHS norm: ||f||²_K = Σᵢⱼ αᵢ αⱼ K(xᵢ, xⱼ)
+        RKHS norm of f = Σᵢ αᵢ K(xᵢ, ·): ||f||²_K = Σᵢⱼ αᵢ αⱼ K(xᵢ, xⱼ)
         """
         n = len(support_points)
         K = np.zeros((n, n))
@@ -230,7 +232,9 @@ class KernelTheory:
         Kernel Principal Component Analysis
 
         Returns:
-            Eigenvectors and eigenvalues of centered kernel matrix
+            Coefficients α and eigenvalues λ of the centered kernel matrix. The
+            coefficients are scaled so each feature-space axis has unit length;
+            the training points' coordinates are K_centered α = α λ.
         """
         n = X.shape[0]
         K = np.zeros((n, n))
@@ -252,6 +256,9 @@ class KernelTheory:
         eigenvalues = eigenvalues[idx]
         eigenvectors = eigenvectors[:, idx]
 
+        if eigenvalues[n_components - 1] <= 1e-10 * eigenvalues[0]:
+            raise ValueError("n_components exceeds the rank of the kernel matrix")
+
         # Normalize eigenvectors
         for i in range(n_components):
             eigenvectors[:, i] /= np.sqrt(eigenvalues[i])
@@ -266,6 +273,9 @@ class KernelTheory:
         Maximum Mean Discrepancy (MMD) for two-sample testing
 
         MMD²(P, Q) = E[k(X, X')] - 2E[k(X, Y)] + E[k(Y, Y')]
+
+        Uses the unbiased estimate of MMD², which can be slightly negative when
+        P = Q; the square root is then taken of zero.
         """
         n_x = X.shape[0]
         n_y = Y.shape[0]

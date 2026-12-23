@@ -1,217 +1,233 @@
 ---
 layout: docs
-title: "AI/ML: Base Models Comparison"
+title: "Image Generation: Base Models Compared"
+description: "Open-weight image models as of December 2026: size, quality ratings, licences and hardware, with a way to choose between them."
 permalink: /docs/ai-ml/base-models-comparison.html
-parent: AI/ML Documentation
-nav_order: 4
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
 
-[AI/ML Documentation](./) &raquo; Base Models Comparison
+The base model decides almost everything downstream: how good the pictures can be, how you write prompts, how much memory you need, which LoRAs and ControlNets you can use, and whether you may sell the result. Changing it later means replacing all your add-ons. This page compares the open-weight models as they stand in December 2026 and gives a short way to pick one.
 
-This page compares the open-weight text-to-image model families as of late 2026: Stable Diffusion 1.5 and SDXL, Stable Diffusion 3.5, FLUX.1 and FLUX.2, Qwen-Image, Z-Image, HiDream, and the SDXL community fine-tunes. It covers architecture, text encoders, hardware needs, licensing, and a selection guide. For architecture, settings, and workflows in depth, see the per-family pages: [SDXL](sdxl-guide.html), [SD3](sd3-guide.html), [FLUX](flux-guide.html), and [Pony and community fine-tunes](pony-and-finetunes.html).
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 328" role="img" aria-label="Open-weight image models by release date and denoiser size, marked by license type">
+  <path class="grid" d="M46 281.5H712"/>
+  <text class="t2" x="40" y="285.521" text-anchor="end">1B</text>
+  <path class="grid" d="M46 224.6H712"/>
+  <text class="t2" x="40" y="228.605" text-anchor="end">3B</text>
+  <path class="grid" d="M46 162.2H712"/>
+  <text class="t2" x="40" y="166.23" text-anchor="end">10B</text>
+  <path class="grid" d="M46 105.3H712"/>
+  <text class="t2" x="40" y="109.313" text-anchor="end">30B</text>
+  <path class="grid" d="M46 42.9H712"/>
+  <text class="t2" x="40" y="46.9378" text-anchor="end">100B</text>
+  <path class="axis" d="M46 300H150M166 300H712"/>
+  <path class="axis" d="M146 306L154 294M162 306L170 294"/>
+  <path class="grid" d="M290.4 38V300"/>
+  <text class="t2" x="290.4" y="318" text-anchor="middle">Jan 2025</text>
+  <path class="grid" d="M482.0 38V300"/>
+  <text class="t2" x="482.036" y="318" text-anchor="middle">Jan 2026</text>
+  <path class="grid" d="M673.7 38V300"/>
+  <text class="t2" x="673.673" y="318" text-anchor="middle">Jan 2027</text>
+  <circle class="f3" cx="74.0" cy="289.3" r="6"/>
+  <text class="t2" x="84" y="293.335">SD 1.5</text>
+  <text class="t2" x="74" y="318" text-anchor="middle">2022</text>
+  <circle class="f3" cx="118.0" cy="232.6" r="6"/>
+  <text class="t2" x="118" y="221.62" text-anchor="middle">SDXL</text>
+  <text class="t2" x="122" y="318" text-anchor="middle">2023</text>
+  <path class="f8" d="M210.6 145.3L217.6 158.3H203.6z"/>
+  <text class="t2" x="218.6" y="144.8">FLUX.1 [dev]</text>
+  <rect class="f2" x="248.2" y="167.6" width="11" height="11"/>
+  <text class="t2" x="261.7" y="191.1">SD 3.5 Large</text>
+  <circle class="f3" cx="343.1" cy="134.7" r="6"/>
+  <text class="t2" x="343.1" y="123.7" text-anchor="middle">HiDream-I1</text>
+  <circle class="f3" cx="403.8" cy="126.3" r="6"/>
+  <text class="t2" x="403.8" y="145.3" text-anchor="middle">Qwen-Image</text>
+  <circle class="f3" cx="410.2" cy="168.3" r="6"/>
+  <text class="t2" x="401.2" y="173.3" text-anchor="end">Chroma1</text>
+  <rect class="f2" x="427.0" y="49.0" width="11" height="11"/>
+  <text class="t2" x="422.5" y="59.5" text-anchor="end">HunyuanImage 3.0</text>
+  <path class="f8" d="M462.9 94.5L469.9 107.5H455.9z"/>
+  <text class="t2" x="462.9" y="90" text-anchor="middle">FLUX.2 [dev]</text>
+  <circle class="f3" cx="463.7" cy="187.4" r="6"/>
+  <text class="t2" x="453.7" y="192.4" text-anchor="end">Z-Image</text>
+  <circle class="f3" cx="490.0" cy="211.0" r="6"/>
+  <text class="t2" x="490" y="231" text-anchor="middle">klein 4B</text>
+  <path class="f8" d="M490.0 159.6L497.0 172.6H483.0z"/>
+  <text class="t2" x="490" y="156.1" text-anchor="middle">klein 9B</text>
+  <circle class="f3" cx="536.3" cy="173.8" r="6"/>
+  <text class="t2" x="536.3" y="192.8" text-anchor="middle">ERNIE-Image</text>
+  <circle class="f3" cx="561.9" cy="66.1" r="6"/>
+  <text class="t2" x="561.9" y="55.1" text-anchor="middle">Cosmos3-Super</text>
+  <path class="f8" d="M563.5 158.5L570.5 171.5H556.5z"/>
+  <text class="t2" x="573.5" y="165">Ideogram 4</text>
+  <rect class="f2" x="567.6" y="143.5" width="11" height="11"/>
+  <text class="t2" x="573.1" y="138" text-anchor="middle">Krea 2</text>
+  <path class="f8" d="M619.4 172.5L626.4 185.5H612.4z"/>
+  <text class="t2" x="630.4" y="180">Qwen-Image-2.1</text>
+  <rect class="f2" x="628.2" y="186.8" width="11" height="11"/>
+  <text class="t2" x="639.7" y="211.3">FLUX 3 Klein</text>
+  <rect class="f2" x="637.8" y="94.7" width="11" height="11"/>
+  <text class="t2" x="643.3" y="89.2" text-anchor="middle">H3-Image</text>
+  <circle class="f3" cx="60.0" cy="16.0" r="6"/>
+  <text class="t2" x="72" y="20">open or permissive licence</text>
+  <rect class="f2" x="252.5" y="10.5" width="11" height="11"/>
+  <text class="t2" x="270" y="20">commercial with conditions</text>
+  <path class="f8" d="M460.0 8.5L467.0 21.5H453.0z"/>
+  <text class="t2" x="472" y="20">non-commercial or research</text>
+</svg>
+<figcaption>Selected open-weight releases by date and denoiser size (logarithmic scale). Size peaked in 2025 and the 2026 releases are mostly smaller, with 5 to 10 billion parameters. The licence shapes tell the other half of the story: many of the strongest 2026 models can be downloaded but not freely used in a product.</figcaption>
+</figure>
 
-The base model (checkpoint) is the most consequential choice in an image-generation setup. It sets the quality ceiling, the working resolution, the VRAM requirement, the prompting style, the license terms, and which LoRAs and ControlNets can be used. No single model is best on every axis:
+Three things have happened since 2024:
 
-- **Two architectural generations.** The U-Net line (SD 1.5, SDXL, and its fine-tunes) predicts noise and reads the prompt with CLIP. The transformer line (SD3.5, FLUX, Qwen-Image, Z-Image, HiDream) uses a diffusion transformer trained with flow matching and, increasingly, a full language model as its text encoder. Add-ons do not transfer between families.
-- **The open-weight frontier has moved past Stability AI.** Since 2025 the strongest open models have come from Black Forest Labs (FLUX) and Alibaba (Qwen-Image, Z-Image). SDXL remains the best-supported model for fine-tunes and add-ons.
-- **Licenses differ sharply.** Some are Apache-2.0 or MIT, some are free only below a revenue threshold, and some are non-commercial. Read the license before building a product on a model.
+- **Size stopped being the main lever.** FLUX.2 [dev] has 32 billion parameters. FLUX 3 Image Klein, eleven months later, has 5.6 billion and is rated higher.
+- **Generation and editing merged.** FLUX.2, FLUX 3, Qwen-Image-2.1 and MiniMax-H3-Image take text, reference images or both in one checkpoint. Separate inpainting models are becoming a legacy of the U-Net era.
+- **Licences tightened.** Qwen-Image was Apache-2.0 and Qwen-Image-2.1 is research-only. Under Apache or MIT terms the choice is still good: Z-Image, FLUX.2 [klein] 4B, Qwen-Image-2512, ERNIE-Image and Ming-Image.
 
-## Comparison Table
+## The models
 
-| Model | Released | Denoiser params | Architecture | Text encoder(s) | Native res. | License |
-|-------|----------|-----------------|--------------|-----------------|-------------|---------|
-| **SD 1.5** | 2022 | ~0.86B | U-Net, noise prediction | CLIP ViT-L | 512² | CreativeML OpenRAIL-M |
-| **SDXL 1.0** | Jul 2023 | ~2.6B U-Net (3.5B with encoders) | Enlarged U-Net | CLIP ViT-L + OpenCLIP bigG | 1024² | CreativeML OpenRAIL++-M |
-| **SD 3.5** (Medium / Large) | Oct 2024 | 2.5B / 8.1B | MM-DiT, rectified flow | CLIP-L + CLIP-G + T5-XXL | ~1 MP (Medium: 0.25–2 MP) | Stability Community License (free under US$1M annual revenue) |
-| **FLUX.1** (dev / schnell) | Aug 2024 | 12B | Hybrid MM-DiT, rectified flow, guidance-distilled | CLIP-L + T5-XXL | ~1 MP, flexible | dev: FLUX.1 non-commercial; schnell: Apache-2.0 |
-| **FLUX.2 [dev]** | Nov 2025 | 32B | Flow transformer, unified generation and multi-reference editing | Mistral Small 3.2 (24B) | up to ~4 MP | FLUX non-commercial |
-| **FLUX.2 [klein]** (4B / 9B) | Jan 2026 | 4B / 9B | Size-distilled from FLUX.2; 4-step and base variants | Qwen3 (4B / 8B) | ~1–4 MP | 4B: Apache-2.0; 9B: FLUX non-commercial |
-| **Qwen-Image** (incl. 2512 update) | Aug 2025 | 20B | MM-DiT, flow matching | Qwen2.5-VL (7B) | ~1.3 MP, flexible | Apache-2.0 |
-| **Z-Image** (Turbo / Base) | Nov 2025 / Jan 2026 | ~6B | Single-stream DiT (S3-DiT) | Qwen3-4B | ~1 MP, flexible | Apache-2.0 |
-| **HiDream-I1** | Apr 2025 | 17B | Sparse (mixture-of-experts) DiT | CLIP-L + CLIP-G + T5-XXL + Llama-3.1-8B | 1024² | MIT (text encoders keep their own licenses) |
-| **Chroma1** | 2025 | 8.9B | Modified FLUX.1-schnell | T5-XXL | ~1 MP | Apache-2.0 |
-| **Pony / Illustrious / NoobAI** | 2024–2025 | as SDXL | SDXL fine-tunes | as SDXL | 1024² | Inherit SDXL license, plus model-specific terms |
+Parameter counts are for the denoiser alone. The rating is the [Artificial Analysis open-weights text-to-image board](https://artificialanalysis.ai/image/leaderboard/text-to-image/open-weights), read on 22 December 2026, on which FLUX.2 [dev] is fixed at 1000. Models marked n/a have no score recorded here.
 
-Notes on reading the table:
+### Current
 
-- **Parameter counts are for the denoiser only.** The text encoder can be as large as the denoiser, or larger. FLUX.2 [dev] pairs a 32B transformer with a 24B language model, and Qwen-Image pairs a 20B transformer with a 7B vision-language model. Both count toward memory and load time.
-- **SD 2.x (2022, OpenCLIP, 768²)** is omitted. It broke compatibility with SD 1.5 add-ons, never built an ecosystem, and has no remaining niche. Use SD 1.5 for a small footprint and SDXL or newer for resolution.
-- **Release dates and versions change quickly.** Qwen-Image received monthly updates (Qwen-Image-2512, and the Qwen-Image-Edit-2509 and -2511 editors), and the 7B Qwen-Image-2.1 (September 2026) moved to a research-only license. Check the model card for the exact checkpoint you download.
+| Model | Released | Denoiser | Text encoder | Steps | Licence | Rating |
+|---|---|---|---|---|---|---|
+| Ming-Image-0.2-Design | Nov 2026 | 6B | Ling-mini-2.0 | see card | MIT | 1094 |
+| MiniMax-H3-Image | Nov 2026 | 33.1B | Qwen3-VL (67 GB) | 6 | Community; excludes the EU, UK, South Korea and US | 1063 |
+| Qwen-Image-2.1 | Sep 2026 | 7B | Qwen3-VL-8B | 40; Turbo 8 | Qwen Research | 1046 |
+| FLUX 3 Image Klein | Oct 2026 | 5.6B | Qwen3-VL-4B | 16; Base 50 | FLUX Kommunity; free commercial use below US\$5M revenue | 1037 |
+| Fibo 2.0 Dev | Oct 2026 | 8B | 4B vision-language model | 50 | CC BY-NC 4.0; commercial by agreement | 1036 |
+| Ideogram 4.6 Dev | Dec 2026 | 9.3B | Qwen3-VL-8B | 12 | Ideogram 4.6 agreement; free business use below US\$1M revenue | n/a |
+| Ideogram 4 | Jun 2026 | 9.3B | Qwen3-VL-8B | up to 48 | Non-commercial | 1024 |
+| FLUX.2 [dev] | Nov 2025 | 32B | Mistral Small 3 (24B) | 28 to 50 | FLUX Non-Commercial | 1000 |
+| Cosmos3-Super-Text2Image | May 2026 | 64B | Built in | also a 4-step version | OpenMDW-1.1 | 986 |
+| HiDream-O1-Image | May 2026 | 8B, on pixels | Built in | 50; Dev 28 | MIT | 979 |
+| Z-Image Turbo / Z-Image | Nov 2025 / Jan 2026 | 6B | Qwen3-4B | 8 / 28 to 50 | Apache-2.0 | 934 (Turbo) |
+| FLUX.2 [klein] 9B | Jan 2026 | 9B | Qwen3-8B | 4; Base 50 | FLUX Non-Commercial | 928 |
+| FLUX.2 [klein] 4B | Jan 2026 | 4B | Qwen3-4B | 4; Base 50 | Apache-2.0 | 835 |
+| Krea 2 Turbo / Raw | Jun 2026 | 12.9B | Qwen3-VL-4B | 8 / more | Krea 2 Community; limits on larger companies | n/a |
+| ERNIE-Image / Turbo | Apr 2026 | 8B | Ministral 3 3B | 50 / 8 | Apache-2.0 | n/a |
 
-## The Two Lineages
+### Established
 
-The families fall into two technical generations. The arrows in the diagram show chronological and conceptual influence, not weight inheritance. SD3, FLUX, Qwen-Image, and Z-Image were trained from scratch, and only the fine-tunes (Pony, Illustrious, NoobAI) and Chroma continue an existing checkpoint.
+| Model | Released | Denoiser | Text encoder | Steps | Licence | Rating |
+|---|---|---|---|---|---|---|
+| Qwen-Image, updated as 2512 | Aug / Dec 2025 | 20B | Qwen2.5-VL-7B | 50; 4 to 8 with a Lightning LoRA | Apache-2.0 | 910 (Aug 2025) |
+| FLUX.1 [dev] | Aug 2024 | 12B | CLIP-L + T5-XXL | 20 to 30 | FLUX Non-Commercial | 810 |
+| FLUX.1 [schnell] | Aug 2024 | 12B | CLIP-L + T5-XXL | 1 to 4 | Apache-2.0 | 743 |
+| Chroma1-HD | Aug 2025 | 8.9B | T5-XXL | 20 to 40 | Apache-2.0 | n/a |
+| SD 3.5 Large / Medium | Oct 2024 | 8.1B / 2.5B | CLIP-L + bigG + T5-XXL | 28 to 40 | Stability Community; free below US\$1M revenue | n/a |
+| SDXL and its fine-tunes | Jul 2023 | 2.6B U-Net | CLIP-L + bigG | 25 to 35; 4 to 8 distilled | OpenRAIL++-M | n/a |
+| SD 1.5 | Oct 2022 | 0.86B U-Net | CLIP-L | 20 to 30 | OpenRAIL-M | n/a |
 
-```mermaid
-flowchart LR
-    subgraph UNET["U-Net + CLIP, noise prediction"]
-        SD15["SD 1.5<br/>2022"] --> SDXL["SDXL<br/>2023"]
-        SDXL --> FT["Pony / Illustrious /<br/>NoobAI fine-tunes"]
-    end
-    subgraph DIT["Diffusion transformer, flow matching"]
-        SD3["SD3 / 3.5<br/>2024"]
-        F1["FLUX.1<br/>2024"] --> F2["FLUX.2 dev<br/>2025"]
-        F2 --> KL["FLUX.2 klein<br/>2026"]
-        F1 --> CH["Chroma1<br/>(from schnell)"]
-        HD["HiDream-I1<br/>2025"]
-        QI["Qwen-Image<br/>2025"]
-        ZI["Z-Image<br/>2025-26"]
-    end
-    SDXL -.->|"architecture shift"| SD3
-    SDXL -.-> F1
-```
+> **How to read a rating gap.** Ratings come from blind votes between two images for the same prompt. A gap of 100 points means the higher model wins about 64% of the time, and 25 points means about 54%. The top four span 57 points, about a 58% win rate from first to fourth. The ratings also say nothing about speed, licence, editing, LoRA support or your particular style, and any new model can move within weeks.
+{: .key }
 
-In practice, **LoRAs, ControlNets, and IP-Adapters are tied to one base architecture**. An SD 1.5 LoRA does not work on SDXL, an SDXL LoRA does not work on FLUX, and a FLUX.1 LoRA does not work on FLUX.2. Fine-tunes of the same base, such as Pony and Illustrious on SDXL, share most add-ons, although style LoRAs trained on one fine-tune often transfer imperfectly to another.
+Two entries need a caution. The H3-Image licence does not grant use in the European Union, the United Kingdom, South Korea or the United States, and elsewhere asks companies above US\$1M in revenue to obtain permission. HunyuanImage 3.0 (Tencent, September 2025, 80B mixture-of-experts) is also open-weight, but its model card asks for at least three 80 GB GPUs.
 
-## Architectural Differences
+## Two generations
 
-Most behavioral differences in the comparison table come from three design changes: the denoiser backbone, the training objective, and the text encoder.
+SD 1.5 and SDXL belong to one design generation and nearly everything since to another. The differences explain most of what you notice in use.
 
-| Aspect | U-Net generation (SD 1.5, SDXL) | Transformer generation (SD3.5, FLUX, Qwen-Image, Z-Image) |
-|--------|---------------------------------|-----------------------------------------------------------|
-| Backbone | Convolutional U-Net with cross-attention blocks | Diffusion transformer over patchified latents (MM-DiT, or a single-stream variant) |
-| Text injection | Cross-attention from image features to text tokens | Joint attention over concatenated image and text tokens |
-| Training objective | Noise prediction ($\epsilon$) or v-prediction, DDPM schedule | Rectified flow / flow matching (velocity prediction) |
-| Text encoder | CLIP (77-token limit per chunk) | T5-XXL, or a full LLM or VLM (Mistral, Qwen) with long context |
-| Latent space | 4-channel SD VAE (8× downsampling) | 16-channel VAEs (SD3, FLUX.1), newer higher-fidelity VAEs (FLUX.2, Qwen-Image) |
-| Guidance | True CFG, 2 forward passes per step | True CFG (SD3.5, Qwen-Image base) or distilled guidance, 1 pass per step (FLUX dev, Turbo variants) |
-| Positional encoding | Implicit in the convolutional grid | Rotary embeddings (RoPE), flexible aspect ratio and resolution |
+| | U-Net generation | Transformer generation |
+|---|---|---|
+| Models | SD 1.5, SDXL, Pony V6, Illustrious, NoobAI | SD 3.5, FLUX, Qwen-Image, Z-Image and later |
+| How text enters | Image regions read the prompt (cross-attention) | Text and image share one sequence and read each other |
+| Text encoder | CLIP | T5, then full language and vision-language models |
+| Training target | Noise | Flow velocity |
+| Latent | 4 channels at 1/8 size | 16 to 32 channels at 1/8, or more at 1/16 |
+| Strong at | Style variety, tags, low cost, add-ons | Long prompts, counting, layout, lettering, editing |
+| Weak at | Relations between objects, text, hands | Memory use, smaller add-on libraries |
 
-Consequences:
+**Why prompts are followed better.** Two causes work together. A language model keeps the grammar that says which adjective belongs to which noun, and joint attention lets each image patch look it up. Swapping only the encoder on an old U-Net does not get you there.
 
-- **Prompt adherence and text rendering.** Joint attention and a language-model encoder let the transformer models follow long, compositional, natural-language prompts and render multi-line typography. Qwen-Image and Z-Image also render Chinese text. CLIP, with its 77-token window and bag-of-words behavior, is the main reason SD 1.5 and SDXL cannot do this reliably.
-- **Steps and guidance.** Flow-matching paths are close to straight, so the base models need roughly 20–50 steps, and distilled variants (FLUX.1 schnell, FLUX.2 klein, Z-Image-Turbo) need 4–8. Guidance-distilled models such as FLUX.1 [dev] run with `cfg = 1.0` and take a separate `guidance` value (about 3.5). Setting an SDXL-style CFG of 7 on them produces burnt, oversaturated images.
-- **Latent capacity.** A 16-channel VAE retains much finer detail than the 4-channel SD VAE. This is a large part of why small text and hands improved between generations.
-- **Unified generation and editing.** Newer families treat editing as conditioning on reference images rather than as a separate inpainting model: FLUX.1 Kontext, FLUX.2's multi-reference input, Qwen-Image-Edit, and klein's built-in editing. See [Inpainting and Editing](inpainting-editing.html).
+**Why small text became legible.** An 8×8 pixel patch holds 192 numbers. SDXL's VAE keeps 4 of them and FLUX.1's keeps 16. A thin letter stroke has to survive that before the denoiser gets to work on it.
 
-The underlying math, the forward and reverse diffusion process and flow matching, is covered in [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html).
+[Diffusion Fundamentals](stable-diffusion-fundamentals.html) explains the mechanisms.
 
-## The Families
+## Family notes
 
-### Stable Diffusion 1.5
+**SDXL** remains one of the most downloaded image models on Hugging Face more than three years after release. The reasons are practical: it fits in 8 GB, it trains cheaply, and thousands of LoRAs and full fine-tunes exist, above all for anime. Its prompt understanding is its limit. See [SDXL](sdxl-guide.html) and [Community Fine-Tunes](pony-and-finetunes.html).
 
-SD 1.5 (2022, ~0.86B, 512², CLIP ViT-L) is the smallest and fastest model here. It runs on 4 GB GPUs and has the largest legacy library of LoRAs, embeddings, and ControlNets. Its limits come from its age: low native resolution, a weak text encoder, poor text rendering, and frequent anatomy errors. Typical settings are 512×512 (or 512×768), 20–30 steps, CFG 6–8, `dpmpp_2m` with `karras`, and CLIP skip 2 on anime checkpoints. Use it for low-VRAM hardware, fast experiments, or when a specific legacy add-on is required.
+**Stable Diffusion 3.5** introduced the joint-attention transformer to open weights. It never gathered the community that SDXL and FLUX.1 have, and there is little reason to start a new project on it today. See [Stable Diffusion 3](sd3-guide.html).
 
-### SDXL and its fine-tunes
+**FLUX** (Black Forest Labs) is three generations in. FLUX.1 [dev] still has the largest LoRA library of any transformer model. FLUX.2 [dev] adds editing with several reference images. FLUX.2 [klein] 4B is the small Apache-2.0 option. FLUX 3 Image Klein (15 October 2026) accepts up to ten references and bounding boxes, and outputs up to 4K. It expects long captions, so BFL recommends always running its separate 9B prompt upsampler. Weights for a larger FLUX 3 [dev] have been announced but were not out in early December 2026. See [FLUX](flux-guide.html).
 
-SDXL (2023) scales up the U-Net, reads the prompt with two CLIP encoders, and conditions on image size and crop, which gives it much better framing than SD 1.5. The optional refiner is rarely used now, because modern fine-tunes look finished without it. SDXL runs on 8 GB, generates quickly, and still has the deepest ecosystem of LoRAs, ControlNets, IP-Adapters, and training tools. The anime and illustration fine-tunes Pony Diffusion V6, Illustrious XL, and NoobAI-XL are all SDXL models and share that ecosystem. Pony V7 moved to the AuraFlow architecture and is therefore *not* compatible with SDXL add-ons. → [SDXL guide](sdxl-guide.html), [Pony and fine-tunes](pony-and-finetunes.html)
+**Qwen-Image** (Alibaba) made its name on lettering in English and Chinese. The 20B Apache-2.0 line ends with the 2512 update. Version 2.1 is a different, smaller model: 7B, 2048×2048 by default, transparent RGBA output, and editing with up to ten references. It is licensed for research, with commercial use by separate agreement.
 
-### Stable Diffusion 3.5
+**Z-Image** (Alibaba's Tongyi Lab) showed that 6B is enough for good photographic images in 8 steps. The undistilled Z-Image, released in January 2026, supports CFG and negative prompts and is the one to train on. Turbo is the one to generate with. The Apache-2.0 licence makes it a common base for fine-tuning.
 
-SD3 introduced the MM-DiT with rectified flow and triple text encoding (two CLIPs and T5-XXL). The original SD3 Medium (June 2024) was widely criticized for anatomy failures and its initial license. The October 2024 **SD 3.5** release (Large 8.1B, Large Turbo, Medium 2.5B) fixed most of those problems and moved to the Stability Community License, which is free below US$1M in annual revenue. SD 3.5 has good style range and uses true CFG with negative prompts, but community adoption has been modest compared with FLUX and Qwen-Image. → [SD3 guide](sd3-guide.html)
+**Krea 2** separates the roles explicitly: train LoRAs on Raw, then apply them to the 8-step Turbo. The licence requires content filtering in deployments and sets terms by company size; read it before commercial use.
 
-### FLUX.1
+**Ideogram 4** and **Ming-Image** target graphic design: posters, interfaces, exact lettering. Both work best from structured prompts that state each element and its position. Ideogram 4 ships two transformers, one conditional and one unconditional, for its guidance. Ideogram 4.6 Dev (9 December 2026) adds editing, needs 12 steps without guidance and allows small businesses to use it. Ming has a companion model that splits a design into transparent layers.
 
-FLUX.1 (Black Forest Labs, August 2024) is a 12B hybrid MM-DiT with guidance distillation. It set the open-model quality bar in 2024 and 2025: reliable hands, readable text, and strong photorealism. It comes in **[dev]** (guidance-distilled, non-commercial weights, the most widely used variant), **[schnell]** (timestep-distilled for 1–4 steps, Apache-2.0), and later **Kontext [dev]** (instruction editing) and **Krea [dev]** (an aesthetics-focused variant). It has a large LoRA and ControlNet ecosystem and remains a practical choice on 12–16 GB GPUs when run in fp8 or GGUF quantization. → [FLUX guide](flux-guide.html)
+**HiDream-O1-Image** has neither a VAE nor a separate text encoder. One 8B transformer processes pixels and text together. **ERNIE-Image** (Baidu) is a conventional 8B model with permissive terms.
 
-### FLUX.2
+## What it costs to run
 
-FLUX.2 (November 2025) is a new architecture, not an update of FLUX.1. **[dev]** is a 32B flow transformer with a 24B Mistral Small 3.2 vision-language text encoder. A single model handles text-to-image and editing with up to ten reference images, and output reaches about 4 MP. It leads the open-weight field on prompt fidelity and multi-reference consistency. At full precision it needs data-center hardware, and consumer use depends on fp8 or 4-bit quantization plus offloading. **[klein]** (January 2026) distills FLUX.2 to 4B and 9B, each in a 4-step distilled form and an undistilled "base" form for fine-tuning. BFL states that the 4B model fits in about 13 GB of VRAM, and it is Apache-2.0. The 9B model uses the non-commercial license.
+Three numbers set the cost of an image: the size of the denoiser, the calls per step, and the number of steps. CFG needs two calls per step, and distilled models need one.
 
-### Qwen-Image
+| Model | Calls for one image | 16-bit denoiser | Smallest common build |
+|---|---|---|---|
+| SDXL | 30 steps × 2 = 60 | 5.1 GB | 5.1 GB (fp16) |
+| SDXL with a DMD2 LoRA | 4 × 1 = 4 | 5.1 GB | 5.1 GB |
+| FLUX.2 [klein] 4B | 4 × 1 = 4 | 7.8 GB | about 4 GB (fp8) |
+| Z-Image Turbo | 8 × 1 = 8 | 12.3 GB | 4.5 GB (NVFP4) |
+| FLUX 3 Image Klein | 16 × 1 = 16 | 11.1 GB | 5.3 GB (NVFP4) |
+| Qwen-Image-2.1 | 40 steps, or 8 × 1 with Turbo | 14.2 GB | 7.3 GB (int8) |
+| Qwen-Image-2512 | 50 × 2 = 100 | 40.9 GB | about 12 GB (GGUF Q4) |
+| FLUX.2 [dev] | 28 to 50 × 1 | 64.4 GB | about 18 GB (GGUF Q4) |
 
-Qwen-Image (Alibaba Qwen team, August 2025) is a 20B MM-DiT conditioned on the Qwen2.5-VL vision-language model. It is the strongest open model for **text rendering**, including long passages, complex layouts, and English and Chinese, and it is Apache-2.0. Companion checkpoints cover instruction editing (Qwen-Image-Edit, revised as -2509 and -2511) and layer decomposition (Qwen-Image-Layered). The December 2025 **Qwen-Image-2512** update improved photorealism and skin and texture detail. It is heavy: about 40 GB of weights in bf16, so consumer GPUs need fp8 or GGUF builds. Lightning LoRAs reduce sampling to 4–8 steps.
+A call to a 20B model costs several times a call to a 6B one, so Qwen-Image-2512 without a Lightning LoRA is tens of times more work per image than Z-Image Turbo. To estimate memory, take the largest single component, add 1 to 3 GB of working space for a 1 MP image, and assume the interface moves the text encoder off the GPU after use. [Model Types](model-types.html#memory-requirements) has the encoder sizes, and [Optimization](optimization-guide.html) covers low-bit builds and offloading.
 
-### Z-Image
-
-Z-Image (Alibaba Tongyi Lab) is a ~6B single-stream DiT with a Qwen3-4B text encoder. It targets high quality at low cost. **Z-Image-Turbo** (November 2025) is distilled to about 8 steps with Decoupled-DMD, runs in under 16 GB, and produces photorealistic, bilingual-text-capable images at a fraction of FLUX's cost. **Z-Image-Base** (January 2026) is the undistilled checkpoint, run with 30–50 steps and CFG 3–5, and is intended for fine-tuning. Both are Apache-2.0. Z-Image has become a popular community base because it combines a small footprint, a permissive license, and trainability.
-
-### HiDream-I1 and Chroma
-
-**HiDream-I1** (April 2025) is a 17B sparse mixture-of-experts DiT with four text encoders, including Llama-3.1-8B-Instruct. It is MIT-licensed and strong on compositional benchmarks, but its size and multiple encoders make it expensive to run, and it has largely been overtaken by Qwen-Image and FLUX.2. **Chroma1** is a community model: an 8.9B, heavily modified FLUX.1-schnell retrained on a broad dataset. It is Apache-2.0, uncensored, and intended as a fine-tuning base with true CFG and negative prompts.
-
-## Hardware and Cost
-
-Relative cost depends on three factors: denoiser size, the number of forward passes per step (true CFG doubles it), and step count. The VRAM figures below are approximate floors for 1024² generation with the commonly used quantized builds and ComfyUI's automatic offloading. More memory buys speed and headroom.
-
-| Model | Typical steps | Passes / step | Approx. VRAM floor | Notes |
-|-------|---------------|---------------|--------------------|-------|
-| SD 1.5 | 20–30 | 2 | 4 GB | fp16; fastest per image |
-| SDXL (and fine-tunes) | 25–35 | 2 | 8 GB | fp16; Lightning/Hyper/DMD2 LoRAs give 4–8 steps |
-| SD 3.5 Medium / Large | 28–40 | 2 | ~10 GB / ~16 GB (fp8) | Large Turbo: 4 steps |
-| FLUX.1 [dev] | 20–30 | 1 (distilled guidance) | ~12 GB (fp8 or GGUF Q8) | Nunchaku 4-bit builds run on 8 GB |
-| FLUX.1 [schnell] | 1–4 | 1 | ~12 GB (fp8) | Apache-2.0 |
-| FLUX.2 [klein] 4B | 4 (distilled) / ~50 (base) | 1 / 2 | ~13 GB | Apache-2.0 |
-| FLUX.2 [dev] | ~28–50 | 1 | 24 GB with fp8/4-bit and offloading | Full bf16 needs ~80 GB-class GPUs |
-| Qwen-Image | 20–50 (4–8 with Lightning) | 2 | ~20–24 GB (fp8); less with GGUF | Largest text-rendering gains |
-| Z-Image-Turbo | ~8 | 1 | ~12–16 GB | Near real time on high-end GPUs |
-
-Tools for reducing these floors, including fp8, GGUF, NVFP4, SVDQuant 4-bit, attention kernels, and caching, are covered in [Advanced Techniques](advanced-techniques.html#performance-and-memory) and the [Optimization Guide](optimization-guide.html).
-
-## Selecting a Model
-
-### By use case
-
-| Use case | First choice | Alternatives |
-|----------|--------------|--------------|
-| General-purpose, best quality | FLUX.2 [dev] | Qwen-Image-2512, FLUX.1 [dev] |
-| Photorealism on a mid-range GPU | Z-Image-Turbo | FLUX.1 [dev] (fp8), SDXL photoreal fine-tunes |
-| Text, signage, posters, infographics | Qwen-Image | FLUX.2, Z-Image |
-| Anime and illustration | Illustrious / NoobAI (SDXL) | Pony V6, Z-Image or Chroma fine-tunes |
-| Editing with reference images | FLUX.2 (multi-reference), Qwen-Image-Edit-2511 | FLUX.1 Kontext [dev], FLUX.2 [klein] |
-| Commercial product, permissive license | Qwen-Image, Z-Image, FLUX.2 [klein] 4B | FLUX.1 [schnell], SDXL |
-| Real-time or interactive | FLUX.2 [klein] 4B, Z-Image-Turbo | SDXL + DMD2/Lightning LoRA |
-| Low VRAM (4–8 GB) | SDXL (8 GB), SD 1.5 (4 GB) | FLUX.1 via Nunchaku 4-bit |
-| Largest add-on ecosystem | SDXL | SD 1.5, FLUX.1 |
-| Fine-tuning base | Z-Image-Base, FLUX.2 [klein] base | SDXL, Chroma1 |
-
-### Decision path
+## Choosing
 
 ```mermaid
 flowchart TD
-    Start["Choosing a base model"] --> Lic{"Commercial use<br/>of the weights?"}
-    Lic -->|"Yes"| Perm{"VRAM?"}
-    Lic -->|"No / personal"| Any{"VRAM?"}
-    Perm -->|"8-12 GB"| PSmall["Z-Image-Turbo or<br/>FLUX.2 klein 4B (quantized)"]
-    Perm -->|"16-24 GB"| PText{"Heavy text or<br/>layout work?"}
-    PText -->|"Yes"| QI["Qwen-Image"]
-    PText -->|"No"| ZI["Z-Image / FLUX.2 klein 4B"]
-    Any -->|"4-8 GB"| Low["SDXL or SD 1.5<br/>(plus fine-tunes)"]
-    Any -->|"12-16 GB"| Mid{"Stylized / anime?"}
-    Mid -->|"Yes"| Anime["Illustrious / NoobAI"]
-    Mid -->|"No"| F1["FLUX.1 dev or Z-Image"]
-    Any -->|"24 GB+"| Top["FLUX.2 dev<br/>(fp8 / 4-bit)"]
+    A{"Commercial product?"} -->|Yes| B{"Revenue above the<br/>licence threshold?"}
+    A -->|"No, or research"| C{"Anime or<br/>illustration?"}
+    B -->|No| D["FLUX 3 Klein, Z-Image<br/>or klein 4B"]
+    B -->|"Yes, or unsure"| E["Apache / MIT:<br/>Z-Image, klein 4B,<br/>Qwen-Image-2512, Ming"]
+    C -->|Yes| F["Illustrious or NoobAI<br/>on SDXL"]
+    C -->|No| G{"VRAM?"}
+    G -->|"8 GB"| H["SDXL, or a 4-bit or int8<br/>Z-Image or FLUX 3 Klein"]
+    G -->|"12 to 24 GB"| I["FLUX 3 Klein or<br/>Qwen-Image-2.1"]
 ```
 
-"Commercial use" in the diagram refers to the weights' license. For hosted services and products that bundle a model, the model's license governs. For images generated locally, several non-commercial licenses (including FLUX.1 [dev]'s) contain separate clauses about outputs, so read the actual text rather than relying on a summary.
+| Need | First choice | Also consider |
+|---|---|---|
+| Permissive licence, good all round | Z-Image Turbo | FLUX.2 [klein] 4B, ERNIE-Image |
+| Best quality on one consumer GPU | FLUX 3 Image Klein | Qwen-Image-2.1 (research) |
+| Posters, signs, interfaces | Ming-Image-0.2-Design | Ideogram 4.6 Dev (revenue limit), Qwen-Image-2512 |
+| Editing with reference images | FLUX 3 Image Klein, Qwen-Image-2.1 | FLUX.2 [klein], Qwen-Image-Edit-2511 |
+| Transparent images | Qwen-Image-2.1 | Ming-Image |
+| Anime, tags, characters | Illustrious or NoobAI | Pony V6 |
+| Interactive speed | FLUX.2 [klein] 4B | SDXL with DMD2 or Lightning |
+| Training your own LoRA | Z-Image, or a Klein Base | SDXL (cheapest), Krea 2 Raw |
+| Widest choice of ready-made add-ons | SDXL | FLUX.1 [dev], SD 1.5 |
 
-## Prompting Across Families
+Before committing, run twenty of your own prompts through two or three candidates with several fixed seeds. The differences that matter to you are often not the ones a public rating measures.
 
-Moving between families changes both the prompt style and the sampler settings.
+## Prompting by family
 
-| Family | Prompt style | Example | Key settings |
-|--------|--------------|---------|--------------|
-| SD 1.5 | Comma-separated tags, quality tags help | `1girl, red hair, blue eyes, smile, outdoors, masterpiece` | CFG 6–8, negative prompt matters |
-| SDXL | Short sentences plus tags | `A girl with red hair and blue eyes smiling outdoors, soft light` | CFG 5–7 |
-| Pony V6 | Score tags plus Danbooru tags | `score_9, score_8_up, 1girl, red hair, outdoors` | CFG 6–7, CLIP skip 2 |
-| Illustrious / NoobAI | Danbooru tags, artist tags | `1girl, red hair, blue eyes, outdoors, masterpiece, best quality` | CFG 5–7 |
-| SD 3.5 | Natural language | `A cheerful young woman with vivid red hair...` | CFG 4–5 |
-| FLUX.1 [dev] | Natural language, descriptive | as above; no negative prompt | `cfg 1.0`, `guidance` ~3.5 |
-| FLUX.2, Qwen-Image, Z-Image | Detailed natural language, quoted text for typography, structured or JSON-like prompts accepted | `A poster that reads "OPEN LATE" in bold serif type...` | Follow the model card; distilled variants use CFG 1 |
+The same picture, asked for in the way each family was trained to hear it:
 
-Two recurring mistakes: quality-tag spam (`masterpiece, 8k, trending on artstation`) helps SD 1.5 but does nothing or harm on LLM-encoded models, and running a guidance-distilled model at an SDXL-style CFG wrecks the output.
+| Family | Prompt |
+|---|---|
+| SD 1.5 | `portrait of a girl, red hair, blue eyes, smile, outdoors, soft light, masterpiece` |
+| Pony V6 | `score_9, score_8_up, score_7_up, 1girl, red hair, blue eyes, smile, outdoors` |
+| Illustrious, NoobAI | `masterpiece, best quality, 1girl, red hair, blue eyes, smile, outdoors` |
+| SDXL, photographic | `Portrait of a smiling young woman with red hair and blue eyes, outdoors in soft evening light` |
+| Language-model encoders | `A close portrait of a young woman with wavy red hair and blue eyes, smiling at the camera. She stands in a meadow in the last hour of daylight, lit from behind, with the background out of focus. 85mm photograph.` |
 
-## Trends
+Tags such as `masterpiece` and `8k` mean something only to models trained on captions that contained them.
 
-- **Language models as text encoders.** CLIP gave way to T5, and T5 is giving way to full LLMs and VLMs (Qwen2.5-VL, Qwen3, Mistral Small). Prompts are read as instructions, which improves layout, counting, and text.
-- **Generation and editing in one model.** Reference-image conditioning (FLUX.1 Kontext, FLUX.2, Qwen-Image-Edit, klein) is replacing separate inpainting checkpoints and many IP-Adapter and ControlNet workflows.
-- **Distillation as a default release.** Families now ship a few-step distilled model next to an undistilled base for fine-tuning (FLUX.2 klein and klein base, Z-Image-Turbo and Z-Image-Base).
-- **Low-bit inference.** fp8 is standard, and 4-bit formats (NVFP4 on Blackwell GPUs, SVDQuant/Nunchaku, GGUF) bring 12–32B models onto consumer cards.
-- **Licensing drift.** Terms change between versions. Qwen-Image moved from Apache-2.0 to a research license with 2.1, and FLUX.2 [klein] 4B is Apache-2.0 while the 9B is not. Treat each checkpoint's license separately.
+## Compatibility
 
-## See Also
+LoRAs, ControlNets and image adapters belong to one architecture. Nothing carries over from SDXL to FLUX, from FLUX.1 to FLUX.2, or from FLUX.2 to FLUX 3. Fine-tunes of one base share add-ons to a degree: an SDXL LoRA loads on Illustrious, though its style may not come through cleanly. Pony is the trap here, because V6 is SDXL and V7 is built on AuraFlow. [Model Types](model-types.html#compatibility) has the table.
 
-- [SDXL Guide](sdxl-guide.html): the U-Net generation's flagship and its ecosystem
-- [SD3 Guide](sd3-guide.html): the MM-DiT architecture and SD 3.5
-- [FLUX Guide](flux-guide.html): flow matching and guidance distillation in depth
-- [Pony and Community Fine-Tunes](pony-and-finetunes.html): SDXL anime and stylized fine-tunes
-- [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html): diffusion, flow matching, samplers, and CFG
-- [Model Types](model-types.html): checkpoints, LoRAs, VAEs, and embeddings
-- [Inpainting and Editing](inpainting-editing.html): mask-based and instruction-based editing
-- [ComfyUI Guide](comfyui-guide.html): running these models in node workflows
-- [Advanced Techniques](advanced-techniques.html): distillation, guidance variants, and performance
-- [AI/ML Documentation Hub](./)
+## See also
+
+- [Model Types](model-types.html): components, file formats and memory
+- [FLUX](flux-guide.html), [SDXL](sdxl-guide.html), [Stable Diffusion 3](sd3-guide.html): the families in depth
+- [Inpainting & Editing](inpainting-editing.html): editing models compared
+- [LoRA Training](lora-training.html): training on these bases

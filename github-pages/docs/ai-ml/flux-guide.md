@@ -1,255 +1,444 @@
 ---
 layout: docs
 title: "AI/ML: FLUX Guide"
-description: "FLUX.1 and FLUX.2 from Black Forest Labs: rectified-flow transformer architecture, guidance distillation, model variants and licenses, recommended settings, and ComfyUI/diffusers workflows."
+description: "The FLUX image models from Black Forest Labs: architecture, resolution-dependent schedules, guidance distillation, and how to choose, license and run each open-weight generation."
 permalink: /docs/ai-ml/flux-guide.html
-parent: AI/ML Documentation
-nav_order: 6
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "cog"
 ---
 
-[AI/ML Documentation](./) &raquo; FLUX Guide
-
-**FLUX** is a family of text-to-image and image-editing models from **Black Forest Labs (BFL)**, a Freiburg-based lab founded in 2024 by several of the original Stable Diffusion researchers. Every FLUX model is a **rectified-flow transformer**: a Diffusion Transformer (DiT) trained with flow matching instead of a U-Net trained to predict noise. This page covers the architecture, the two open-weight generations (FLUX.1, August 2024; FLUX.2, November 2025), how guidance distillation changes the settings you use, the variant and license matrix, and practical ComfyUI and diffusers workflows.
+FLUX is a family of image generation and editing models from **Black Forest Labs (BFL)**, founded in 2024 by several of the original Stable Diffusion researchers. All of them are transformers trained with flow matching. Two things surprise people coming from SDXL: guidance is an *input* to the network rather than a sampler setting, and the license, not the quality, often decides which model you can use.
 
 ## Release History
 
-FLUX has shipped in two open-weight generations plus a steady stream of specialised models. The table lists what is relevant to local use as of September 2026.
+Three generations have open weights. Facts below were checked in December 2026.
 
-| Date | Release | Params | Weights / license | What it adds |
-|------|---------|--------|-------------------|--------------|
-| Aug 2024 | FLUX.1 [pro] | 12B | API only | Flagship text-to-image |
-| Aug 2024 | FLUX.1 [dev] | 12B | Open, FLUX.1 Non-Commercial | Guidance-distilled from pro |
-| Aug 2024 | FLUX.1 [schnell] | 12B | Open, Apache-2.0 | 1-4 step timestep-distilled model |
-| Oct-Nov 2024 | FLUX1.1 [pro], Ultra and Raw modes | — | API only | Faster flagship; up to 4 MP (Ultra); candid photographic look (Raw) |
-| Nov 2024 | FLUX.1 Tools: Fill, Canny, Depth, Redux | 12B | dev versions open, non-commercial | Inpaint/outpaint, structural conditioning, image variation |
-| May-Jun 2025 | FLUX.1 Kontext [pro]/[max]/[dev] | 12B (dev) | dev open, non-commercial | Instruction-based, in-context image editing |
-| Jul 2025 | FLUX.1 Krea [dev] | 12B | Open, non-commercial | Drop-in FLUX.1 [dev] replacement tuned with Krea AI for a less "AI-looking" aesthetic |
-| Nov 2025 | FLUX.2 [pro]/[flex]/[dev], FLUX.2 VAE | 32B (dev) | dev open, non-commercial; VAE Apache-2.0 | Unified generation + multi-reference editing, 4 MP output, VLM text encoder |
-| Jan 2026 | FLUX.2 [klein] 4B / 9B | 4B, 9B | 4B Apache-2.0; 9B non-commercial | Step-distilled small models, sub-second generation |
-| Jul 2026 | FLUX 3 (announced) | — | Early access / partners only | Joint image, video and audio model |
+| Date | Release | Parameters | Weights and license | What it adds |
+|------|---------|------------|---------------------|--------------|
+| Aug 2024 | FLUX.1 [pro] | 12B | API only | First flagship |
+| Aug 2024 | FLUX.1 [dev] | 12B | Open, non-commercial | Guidance-distilled from pro |
+| Aug 2024 | FLUX.1 [schnell] | 12B | Open, Apache-2.0 | 1-4 steps |
+| Nov 2024 | FLUX.1 Fill, Canny, Depth, Redux [dev] | 12B | Open, non-commercial | Inpainting, structure, image variation |
+| Jun 2025 | FLUX.1 Kontext [dev] | 12B | Open, non-commercial | Editing by instruction |
+| Jul 2025 | FLUX.1 Krea [dev] | 12B | Open, non-commercial | A less "AI-looking" replacement for dev |
+| Nov 2025 | FLUX.2 [dev] | 32B | Open, non-commercial | One model for generation and multi-reference editing |
+| Jan 2026 | FLUX.2 [klein] 4B, 9B | 4B, 9B | 4B Apache-2.0; 9B non-commercial | 4 steps; undistilled base versions too |
+| Jul 2026 | FLUX 3 | not stated | API only | Images, video and audio in one model |
+| Oct 2026 | **FLUX 3 Image Klein** | 5.6B | Open, free below US\$5M revenue | Bounding boxes, up to 10 references, 4K output |
+| Dec 2026 | FLUX 3.1 Image, Video | not stated | API only | Update of the FLUX 3 image and video models |
 
-**FLUX 3** was unveiled on 23 July 2026 as a single multimodal model trained jointly on images, video (up to 20 s with synchronised audio) and audio, with a robotics offshoot. At the time of writing it is in limited API/partner access; BFL has said an open-weight FLUX 3 [dev] is planned for later in 2026. Everything below concerns FLUX.1 and FLUX.2, which are what run locally today.
+BFL has said an open FLUX 3 [dev] will follow, but it had not been released when this page was checked.
 
 ## Architecture
 
-FLUX belongs to the transformer / flow-matching lineage (alongside SD3), not the U-Net lineage of SD 1.5 and SDXL. Instead of a convolutional encoder/decoder that reads the prompt through cross-attention, FLUX turns the latent image into a sequence of tokens and processes image and text tokens together in one transformer.
+FLUX.1 keeps the ideas of [Stable Diffusion 3](sd3-guide.html): cut a 16-channel latent into 2×2 patches, treat patches and words as tokens, and let them attend to each other. The changes are in what happens after the first blocks.
 
-| Aspect | U-Net line (SD 1.5 / SDXL) | FLUX |
-|--------|----------------------------|------|
-| Backbone | Convolutional U-Net | Diffusion Transformer with double- and single-stream blocks |
-| Text injection | Cross-attention from image to text | Joint attention over concatenated image and text tokens |
-| Training objective | Noise ($\epsilon$) prediction | Velocity prediction (rectified flow) |
-| Guidance at inference | Classifier-free guidance, scale ~5-9, two passes per step | Distilled guidance scalar, one pass per step |
-| Positional encoding | Implicit in convolutions | Rotary embeddings (RoPE) on image tokens |
+- **Double-stream blocks** are SD3's MM-DiT blocks. Image and text have separate weights and share one attention operation.
+- **Single-stream blocks** concatenate the two sequences and process them with one set of weights, with attention and MLP computed in parallel. By this depth the streams have mixed enough that keeping two sets of weights is a poor use of parameters.
 
-### FLUX.1 Specifications
-
-| Property | FLUX.1 [dev] / [schnell] |
-|----------|--------------------------|
-| Transformer | ~12B parameters: 19 double-stream + 38 single-stream blocks |
-| Text encoders | T5-XXL encoder (sequence length 512 for dev, 256 for schnell) + CLIP ViT-L/14 (pooled vector) |
-| Autoencoder | 16-channel latent, 8x spatial downsampling; latents patchified 2x2 into tokens |
-| Native resolution | ~1 megapixel; works from ~0.25 to ~2 MP at many aspect ratios |
-| Transformer file size | ~23.8 GB (bf16), ~12 GB (fp8) |
-| T5-XXL file size | ~9.5 GB (fp16), ~4.9 GB (fp8) |
-
-### How a Forward Pass Is Organised
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 326.0" role="img" aria-label="Rows of transformer blocks for SD3.5 Large, FLUX.1, FLUX.2 dev and the two klein models, with block height proportional to model width">
+  <rect class="w1" x="150" y="10" width="12" height="12" rx="2"/>
+  <text class="t2" x="167" y="21">double-stream (separate image and text weights)</text>
+  <rect class="w2" x="480" y="10" width="12" height="12" rx="2"/>
+  <text class="t2" x="497" y="21">single-stream (shared weights)</text>
+  <text class="th" x="140" y="55" text-anchor="end">SD3.5 Large</text>
+  <text class="t2" x="140" y="71" text-anchor="end">8.1B, width 2432</text>
+  <rect class="w1" x="150" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="158.6" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="167.2" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="175.8" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="184.4" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="193" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="201.6" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="210.2" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="218.8" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="227.4" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="236" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="244.6" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="253.2" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="261.8" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="270.4" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="279" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="287.6" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="296.2" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="304.8" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="313.4" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="322" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="330.6" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="339.2" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="347.8" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="356.4" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="365" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="373.6" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="382.2" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="390.8" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="399.4" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="408" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="416.6" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="425.2" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="433.8" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="442.4" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="451" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="459.6" y="47.5" width="7.4" height="19" rx="1"/>
+  <rect class="w1" x="468.2" y="47.5" width="7.4" height="19" rx="1"/>
+  <text class="t2" x="484.8" y="62">all of it</text>
+  <text class="th" x="140" y="105" text-anchor="end">FLUX.1 [dev]</text>
+  <text class="t2" x="140" y="121" text-anchor="end">11.9B, width 3072</text>
+  <rect class="w1" x="150" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="158.6" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="167.2" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="175.8" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="184.4" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="193" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="201.6" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="210.2" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="218.8" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="227.4" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="236" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="244.6" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="253.2" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="261.8" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="270.4" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="279" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="287.6" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="296.2" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="304.8" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="313.4" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="322" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="330.6" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="339.2" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="347.8" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="356.4" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="365" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="373.6" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="382.2" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="390.8" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="399.4" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="408" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="416.6" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="425.2" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="433.8" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="442.4" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="451" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="459.6" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="468.2" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="476.8" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="485.4" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="494" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="502.6" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="511.2" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="519.8" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="528.4" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="537" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="545.6" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="554.2" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="562.8" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="571.4" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="580" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="588.6" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="597.2" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="605.8" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="614.4" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="623" y="95" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="631.6" y="95" width="7.4" height="24" rx="1"/>
+  <text class="t2" x="648.2" y="112">55%</text>
+  <text class="th" x="140" y="162" text-anchor="end">FLUX.2 [dev]</text>
+  <text class="t2" x="140" y="178" text-anchor="end">32B, width 6144</text>
+  <rect class="w1" x="150" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w1" x="158.6" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w1" x="167.2" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w1" x="175.8" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w1" x="184.4" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w1" x="193" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w1" x="201.6" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w1" x="210.2" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="218.8" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="227.4" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="236" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="244.6" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="253.2" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="261.8" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="270.4" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="279" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="287.6" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="296.2" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="304.8" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="313.4" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="322" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="330.6" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="339.2" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="347.8" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="356.4" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="365" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="373.6" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="382.2" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="390.8" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="399.4" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="408" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="416.6" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="425.2" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="433.8" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="442.4" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="451" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="459.6" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="468.2" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="476.8" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="485.4" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="494" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="502.6" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="511.2" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="519.8" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="528.4" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="537" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="545.6" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="554.2" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="562.8" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="571.4" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="580" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="588.6" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="597.2" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="605.8" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="614.4" y="140" width="7.4" height="48" rx="1"/>
+  <rect class="w2" x="623" y="140" width="7.4" height="48" rx="1"/>
+  <text class="t2" x="639.6" y="169">25%</text>
+  <text class="th" x="140" y="219" text-anchor="end">FLUX.2 [klein] 9B</text>
+  <text class="t2" x="140" y="235" text-anchor="end">width 4096</text>
+  <rect class="w1" x="150" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w1" x="158.6" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w1" x="167.2" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w1" x="175.8" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w1" x="184.4" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w1" x="193" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w1" x="201.6" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w1" x="210.2" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="218.8" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="227.4" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="236" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="244.6" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="253.2" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="261.8" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="270.4" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="279" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="287.6" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="296.2" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="304.8" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="313.4" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="322" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="330.6" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="339.2" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="347.8" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="356.4" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="365" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="373.6" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="382.2" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="390.8" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="399.4" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="408" y="205" width="7.4" height="32" rx="1"/>
+  <rect class="w2" x="416.6" y="205" width="7.4" height="32" rx="1"/>
+  <text class="t2" x="433.2" y="226">40%</text>
+  <text class="th" x="140" y="269" text-anchor="end">FLUX.2 [klein] 4B</text>
+  <text class="t2" x="140" y="285" text-anchor="end">width 3072</text>
+  <rect class="w1" x="150" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="158.6" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="167.2" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="175.8" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w1" x="184.4" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="193" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="201.6" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="210.2" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="218.8" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="227.4" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="236" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="244.6" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="253.2" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="261.8" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="270.4" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="279" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="287.6" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="296.2" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="304.8" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="313.4" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="322" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="330.6" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="339.2" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="347.8" y="259" width="7.4" height="24" rx="1"/>
+  <rect class="w2" x="356.4" y="259" width="7.4" height="24" rx="1"/>
+  <text class="t2" x="373" y="276">33%</text>
+  <text class="t2" x="150" y="314">One mark per block; height shows hidden width. Right: share of parameters in double-stream blocks.</text>
+</svg>
+<figcaption>The denoisers side by side. SD3.5 keeps text and image weights apart to the end. FLUX merges them after a few blocks, and FLUX.2 merges sooner, putting three quarters of its block parameters into the shared part.</figcaption>
+</figure>
 
 ```mermaid
 flowchart LR
-    P["Prompt"] --> T5["T5-XXL<br/>(token sequence)"]
-    P --> CL["CLIP-L<br/>(pooled vector)"]
-    Z["Noisy latent<br/>16 x H/8 x W/8"] --> PT["2x2 patchify<br/>+ RoPE positions"]
-    t["Timestep t"] --> MOD["Modulation vector"]
-    g["Guidance scalar"] --> MOD
-    CL --> MOD
-    T5 --> DS["Double-stream blocks x19<br/>separate weights,<br/>joint attention"]
+    P["Prompt"] --> T5["T5-XXL<br/>token sequence"]
+    P --> CL["CLIP-L<br/>pooled vector"]
+    Z["Noisy latent<br/>16 x H/8 x W/8"] --> PT["2x2 patches<br/>+ RoPE positions"]
+    CL --> MOD["Modulation"]
+    t["Noise level"] --> MOD
+    g["Guidance value"] --> MOD
+    T5 --> DS["19 double-stream<br/>blocks"]
     PT --> DS
-    MOD --> DS
-    DS --> SS["Single-stream blocks x38<br/>concatenated tokens,<br/>shared weights"]
-    MOD --> SS
-    SS --> V["Predicted velocity<br/>(image tokens only)"]
+    MOD -.-> DS
+    DS --> SS["38 single-stream<br/>blocks"]
+    MOD -.-> SS
+    SS --> V["Velocity<br/>(image tokens)"]
 ```
 
-- **Double-stream blocks** keep text and image tokens in separate streams with their own weights but compute attention over both together, so each modality can read the other. This is the MM-DiT design from SD3 and is where most prompt-to-layout binding happens.
-- **Single-stream blocks** concatenate the two token sets and process them with shared weights. They are cheaper per parameter and make up the bulk of the depth.
-- **Modulation.** The timestep, the pooled CLIP vector and (in dev) the guidance value are embedded into one vector that scales and shifts the normalisation layers of every block (adaLN-style). This is why the CLIP encoder mostly influences global style while T5 carries the detailed content.
+The noise level, the pooled CLIP vector and, in dev, the guidance value are embedded into one vector that scales and shifts every normalization layer. Only T5 supplies a token sequence, which is why T5 carries the content of the prompt and CLIP only its general flavour.
 
-Because image tokens carry RoPE positions rather than living on a fixed convolutional grid, FLUX generalises across resolutions and aspect ratios better than SDXL, though quality still degrades well above ~2 MP for FLUX.1.
+Positions enter through **rotary embeddings** on each token's row and column. The network therefore sees relative offsets rather than a fixed grid and copes well with unusual aspect ratios. FLUX.1 still degrades above about 2 MP.
 
-### FLUX.2 Changes
+### FLUX.2 changes
 
-FLUX.2 keeps the rectified-flow transformer design but scales and rewires the conditioning:
+| Property | FLUX.1 [dev] | FLUX.2 [dev] | FLUX.2 [klein] |
+|----------|--------------|--------------|----------------|
+| Text encoder | T5-XXL + CLIP-L | Mistral Small 3.2, 24B | Qwen3-4B or Qwen3-8B |
+| VAE latent | 16 channels | 32 channels | 32 channels |
+| Reference images | No | Up to 10 | Yes |
+| Output | up to ~2 MP | up to ~4 MP | about the same range |
+| Steps | 20-30 | 28-50 | 4 (50 for base) |
+| Guidance | distilled, 3.5 | distilled, 4 | built in (base: real CFG 4) |
 
-| Property | FLUX.2 [dev] | FLUX.2 [klein] |
-|----------|--------------|----------------|
-| Transformer | 32B | 4B or 9B, step-distilled |
-| Text encoder | Mistral Small 3.x (24B) vision-language model, replacing T5 + CLIP | Qwen3-4B (4B model) or Qwen3-8B (9B model) |
-| Autoencoder | New FLUX.2 VAE (Apache-2.0) | Same VAE |
-| Tasks | Text-to-image and editing in one checkpoint, up to 10 reference images | Text-to-image, editing, multi-reference |
-| Output | Up to ~4 MP | Smaller budgets; aimed at interactive use |
-| Typical steps | 28-50, guidance ~4 | ~4 |
-| Guidance | Distilled, like FLUX.1 [dev] | Distilled (undistilled "base" checkpoints are also published for fine-tuning) |
+Replacing T5 and CLIP with a vision-language model is what makes long structured prompts, infographics and several lines of lettering work. References are handled by appending their tokens to the sequence, so one checkpoint does both generation and editing.
 
-The vision-language encoder gives FLUX.2 far better handling of long, structured prompts (layouts, infographics, UI mockups, several lines of text) and lets reference images and text share one understanding of the scene. BFL's reference inference code can also *upsample* a terse prompt into a detailed one with the same Mistral model before encoding.
+### FLUX 3 Image Klein
 
-FLUX.2 is a new network: **FLUX.1 LoRAs, ControlNets and fine-tunes do not load on it**.
+The newest open model is also one of the smallest: a 5.6B transformer with Qwen3-VL-4B as text encoder and the FLUX.2 VAE. It exists in two forms, a **distilled** checkpoint for 16 steps without guidance and a **base** checkpoint (50 steps, CFG 3.5) for fine-tuning. Two habits differ from earlier models:
+
+- **It expects full captions.** A short prompt gives a generic picture, so BFL supplies a separate 9B prompt upsampler that expands it first. BFL's reference command-line tool runs it by default. In diffusers it is a separate model: you run it and pass its output as the prompt. It can be skipped if you write complete scene descriptions yourself.
+- **It understands boxes.** Elements can be placed, moved or removed with bounding boxes on a 0-1000 grid. Boxes guide position and scale; they are not a hard mask, and an edit can still change pixels outside them.
+
+BFL's own evaluation puts it ahead of FLUX.2 [klein] 9B by 91 Elo in text-to-image and 70 in editing. It needs ComfyUI 0.41 or later.
+
+> **Add-ons do not cross generations.** FLUX.1, FLUX.2 and FLUX 3 are different networks with different widths. A LoRA or ControlNet works only on the generation it was trained for, and within FLUX.2 only on the size it was trained for.
+{: .key }
 
 ## Flow Matching
 
-Classic diffusion models (DDPM, the SD 1.5/SDXL line) are trained to predict the noise added to an image at a random timestep. FLUX uses **flow matching** with a **rectified-flow** path, which frames generation as integrating an ordinary differential equation (ODE) from noise to data.
+The training objective is the rectified flow described under [Stable Diffusion 3](sd3-guide.html#rectified-flow): the network regresses the constant velocity of straight lines between image and noise, and sampling integrates that field with a plain ODE solver. This is why the standard FLUX sampler is simply `euler`. What FLUX adds is a schedule that depends on image size.
 
-### Training Objective
+### Timestep shift
 
-Let $x_0 \sim \mathcal{N}(0, I)$ be noise and $x_1$ a clean latent. Rectified flow uses the straight-line interpolation
-
-$$
-x_t = (1 - t)\, x_0 + t\, x_1, \qquad t \in [0, 1],
-$$
-
-whose velocity is constant along the path:
+Large images hide their structure less well under noise, so more steps should be spent at high noise. The shift maps a noise level $\sigma$ to
 
 $$
-\frac{d x_t}{d t} = x_1 - x_0 .
+\sigma' = \frac{s\, \sigma}{1 + (s - 1)\, \sigma}
 $$
 
-The network $v_\theta(x_t, t, c)$, conditioned on the prompt $c$, is trained by plain regression onto that target:
+SD3 fixes $s = 3$. FLUX.1 [dev] computes it from the number of image tokens $L$:
 
 $$
-\mathcal{L}(\theta) = \mathbb{E}_{t,\, x_0,\, x_1} \left[ \left\| v_\theta(x_t, t, c) - (x_1 - x_0) \right\|^2 \right].
+\mu = 0.5 + (1.15 - 0.5)\,\frac{L - 256}{4096 - 256}, \qquad s = e^{\mu}
 $$
 
-In practice $t$ is not drawn uniformly: SD3 and FLUX sample it from a logit-normal distribution that concentrates training on intermediate noise levels, where the prediction problem is hardest. (BFL's own code uses the reverse convention, with $t = 1$ as pure noise; the mathematics is identical.)
+At 1024×1024, $L = 64 \times 64 = 4096$, so $\mu = 1.15$ and $s = 3.16$, close to SD3's hand-tuned 3. At 512×512, $L = 1024$ and $s = 1.88$.
 
-### Sampling
+<figure class="fig">
+<svg viewBox="0 0 720 292" role="img" aria-label="Noise level against sampling step for 28 steps at three resolutions, with larger images staying at high noise longer">
+  <path class="grid" d="M60 140H620"/>
+  <path class="grid" d="M60 40H620"/>
+  <path class="axis" d="M60 240H620"/>
+  <text class="t2" x="52" y="244" text-anchor="end">0</text>
+  <text class="t2" x="52" y="144" text-anchor="end">0.5</text>
+  <text class="t2" x="52" y="44" text-anchor="end">1</text>
+  <text class="t2" x="60" y="258" text-anchor="middle">0</text>
+  <text class="t2" x="200" y="258" text-anchor="middle">7</text>
+  <text class="t2" x="340" y="258" text-anchor="middle">14</text>
+  <text class="t2" x="480" y="258" text-anchor="middle">21</text>
+  <text class="t2" x="620" y="258" text-anchor="middle">28</text>
+  <path class="edge dash" d="M60.0 40.0L80.0 47.1L100.0 54.3L120.0 61.4L140.0 68.6L160.0 75.7L180.0 82.9L200.0 90.0L220.0 97.1L240.0 104.3L260.0 111.4L280.0 118.6L300.0 125.7L320.0 132.9L340.0 140.0L360.0 147.1L380.0 154.3L400.0 161.4L420.0 168.6L440.0 175.7L460.0 182.9L480.0 190.0L500.0 197.1L520.0 204.3L540.0 211.4L560.0 218.6L580.0 225.7L600.0 232.9L620.0 240.0"/>
+  <path class="s3" d="M60.0 40.0L80.0 43.9L100.0 47.9L120.0 52.0L140.0 56.3L160.0 60.8L180.0 65.4L200.0 70.2L220.0 75.1L240.0 80.3L260.0 85.7L280.0 91.3L300.0 97.1L320.0 103.2L340.0 109.5L360.0 116.1L380.0 123.0L400.0 130.3L420.0 137.9L440.0 145.9L460.0 154.2L480.0 163.0L500.0 172.3L520.0 182.0L540.0 192.3L560.0 203.2L580.0 214.8L600.0 227.0L620.0 240.0"/>
+  <path class="s1" d="M60.0 40.0L80.0 42.3L100.0 44.8L120.0 47.3L140.0 50.0L160.0 52.9L180.0 55.9L200.0 59.1L220.0 62.5L240.0 66.1L260.0 69.9L280.0 74.0L300.0 78.4L320.0 83.1L340.0 88.1L360.0 93.5L380.0 99.4L400.0 105.7L420.0 112.6L440.0 120.1L460.0 128.4L480.0 137.4L500.0 147.5L520.0 158.6L540.0 171.0L560.0 185.0L580.0 200.9L600.0 219.1L620.0 240.0"/>
+  <path class="s2" d="M60.0 40.0L80.0 41.2L100.0 42.4L120.0 43.8L140.0 45.2L160.0 46.8L180.0 48.4L200.0 50.2L220.0 52.1L240.0 54.2L260.0 56.4L280.0 58.8L300.0 61.5L320.0 64.5L340.0 67.7L360.0 71.3L380.0 75.3L400.0 79.8L420.0 84.9L440.0 90.7L460.0 97.3L480.0 105.1L500.0 114.2L520.0 125.0L540.0 138.2L560.0 154.5L580.0 175.3L600.0 202.6L620.0 240.0"/>
+  <text class="t2" x="268" y="132" text-anchor="end">no shift</text>
+  <text x="330" y="222">512 px, s = 1.9</text>
+  <path class="edge" d="M432 212L478 164"/>
+  <text x="420" y="30">1440 px, s = 6.2</text>
+  <path class="edge" d="M470 36L458 92"/>
+  <text x="560" y="92">1024 px, s = 3.2</text>
+  <path class="edge" d="M556 96L524 154"/>
+  <text x="340" y="282" text-anchor="middle">sampling step</text>
+  <text class="t2" x="60" y="26">noise level &#963;</text>
+</svg>
+<figcaption>The 28-step schedule FLUX.1 [dev] uses at three square sizes, computed from its published rule. At 1024 px, 22 of the 28 steps are spent above σ = 0.5; without the shift it would be 14.</figcaption>
+</figure>
 
-Generation integrates the learned ODE from $t = 0$ (noise) to $t = 1$ (image). The simplest solver is Euler's method:
-
-$$
-x_{t + \Delta t} = x_t + \Delta t \; v_\theta(x_t, t, c).
-$$
-
-If the learned paths were perfectly straight, a single Euler step would be exact. They are not (many images are plausible from one noise sample, so the marginal flow curves), but they are straight enough that 20-30 Euler steps give good results, and distillation can reduce that to 1-4. This is why the default FLUX sampler is plain `euler`.
-
-### Timestep Shift
-
-Coarse structure is decided at high noise levels, so flow-matching models spend more of their step budget there by warping the schedule. With $\sigma \in [0, 1]$ the noise level of a step, a shift $s > 1$ maps it to
-
-$$
-\sigma' = \frac{s\, \sigma}{1 + (s - 1)\, \sigma},
-$$
-
-which pushes steps toward the noisy end. Larger images need more shift because they have more tokens and hold more signal at a given noise level. FLUX.1 [dev] makes the shift resolution-dependent: ComfyUI's `ModelSamplingFlux` node interpolates between `base_shift` (0.5) and `max_shift` (1.15) according to image size, and diffusers does the same inside `FluxPipeline`.
+ComfyUI and diffusers call the endpoints `base_shift` (0.5) and `max_shift` (1.15). **They are values of $\mu$, not of $s$**, which is why a "shift" of 1.15 in a FLUX workflow and 3.0 in an SD3 workflow mean nearly the same thing. Without a `ModelSamplingFlux` node ComfyUI uses $\mu = 1.15$ at every size, which is right at 1 MP and too much at 512 px. FLUX.2 uses the same map with a rule that also depends on the step count, and schnell uses no shift.
 
 ## Guidance Distillation
 
-The practical difference that trips up most newcomers is how prompt adherence is controlled.
+### Classifier-free guidance
 
-### Classifier-Free Guidance
-
-U-Net models use classifier-free guidance (CFG): at each step the model runs twice, with and without the prompt, and extrapolates away from the unconditional prediction:
+Ordinary guidance runs the network twice per step, with and without the prompt, and extrapolates:
 
 $$
-\hat{v} = v_{\text{uncond}} + s \left( v_{\text{cond}} - v_{\text{uncond}} \right).
+\hat{v} = v_{\text{uncond}} + w \left( v_{\text{cond}} - v_{\text{uncond}} \right)
 $$
 
-The scale $s$ is the familiar "CFG" (~7 on SDXL). It doubles compute per step, and the negative prompt works by replacing $v_{\text{uncond}}$ with a prediction conditioned on the negative text.
+At $w = 1$ this is just the conditional prediction. A negative prompt works by taking the place of the empty one in $v_{\text{uncond}}$.
 
-### What FLUX Does Instead
+### What FLUX does instead
 
-FLUX.1 [dev] was trained to reproduce the *output* of a CFG-guided teacher (FLUX.1 [pro]) in a single pass, with the desired guidance strength fed in as an extra conditioning input. Consequences:
+FLUX.1 [dev] and FLUX.2 [dev] were trained to output $\hat{v}$ directly, in one pass, with the strength given as an input. The student has learned what guided predictions look like, so it no longer needs the second pass. Three consequences follow:
 
-- One forward pass per step instead of two.
-- Prompt strength is set by a **`guidance`** value (default **3.5**), applied in ComfyUI with the **FluxGuidance** node and in diffusers with `guidance_scale`.
-- The sampler's **`cfg` must stay at 1.0**. At 1.0 ComfyUI skips the unconditional pass entirely; raising it runs real CFG on top of the distilled guidance, doubles the cost and usually burns the image.
-- **Negative prompts do nothing** at `cfg = 1.0`, because there is no unconditional pass for them to replace.
+- Prompt strength is set by a **`guidance`** value, default **3.5**, through the `FluxGuidance` node in ComfyUI or `guidance_scale` in diffusers.
+- The sampler's **`cfg` stays at 1.0**. Raising it applies real CFG on top of predictions that already contain guidance, doubles the cost and usually burns the image.
+- **Negative prompts do nothing**, because no unconditional pass remains for them to replace.
 
 | Guidance | Typical effect on FLUX.1 [dev] |
 |----------|--------------------------------|
-| 1.5-2.5 | More natural, photographic, varied; weaker prompt adherence |
+| 1.5-2.5 | More natural and varied; looser prompt following |
 | 3.0-3.5 | Default balance |
-| 4.0-5.0 | Stronger adherence and contrast, more "plastic" skin and saturated colour |
+| 4.0-5.0 | Stronger contrast and adherence, waxier skin |
 
-Some community workflows re-enable true CFG (for example "de-distilled" fine-tunes, or running `cfg` around 1.5-3 with a low guidance value) to get working negative prompts. They cost twice the compute and are outside the officially supported configuration.
+If a negative prompt is essential, use a model that was not guidance-distilled: a FLUX.2 [klein] base checkpoint, FLUX 3 Image Klein base, or [SD3.5](sd3-guide.html).
 
-### Step Distillation: schnell and klein
+### Step distillation
 
-**FLUX.1 [schnell]** and **FLUX.2 [klein]** are additionally *timestep-distilled* (schnell with latent adversarial diffusion distillation): trained so that a handful of large ODE steps land where the full trajectory would, allowing 1-4 steps. Guidance is baked in completely; the guidance input is ignored.
+Schnell and the distilled klein models are also trained to cover the whole trajectory in a few large steps. They take no guidance setting at all. The price is less variety between seeds and a lower ceiling on fine detail. Train LoRAs on the matching base checkpoint, then apply them to the distilled one.
 
 ## Choosing a Model
 
 ```mermaid
 flowchart TD
-    Start["Need a FLUX image"] --> Edit{"Editing an existing<br/>image by instruction?"}
-    Edit -->|Yes| EditC{"Several reference<br/>images or 4 MP?"}
-    EditC -->|Yes| F2["FLUX.2 [dev] or [klein]"]
-    EditC -->|No| Kontext["FLUX.1 Kontext [dev]"]
-    Edit -->|No| Comm{"Self-hosted<br/>commercial use?"}
-    Comm -->|Yes| Apache["FLUX.2 [klein] 4B or<br/>FLUX.1 [schnell]<br/>(Apache-2.0)"]
-    Comm -->|No| VRAM{"GPU VRAM?"}
-    VRAM -->|"24 GB+"| Big["FLUX.2 [dev] (fp8/4-bit)<br/>or FLUX.1 [dev] bf16"]
-    VRAM -->|"12-16 GB"| Mid["FLUX.1 [dev] / Krea fp8<br/>or FLUX.2 [klein]"]
-    VRAM -->|"8-12 GB"| Small["FLUX.1 [dev] GGUF Q4-Q6<br/>or FLUX.2 [klein] 4B"]
+    Q1{"Commercial product<br/>or service?"}
+    Q1 -->|No| Q3{"What matters most?"}
+    Q1 -->|Yes| Q2{"Revenue under<br/>US$5M, or willing to<br/>buy a license?"}
+    Q2 -->|No| A["FLUX.2 [klein] 4B or<br/>FLUX.1 [schnell]<br/>(Apache-2.0)"]
+    Q2 -->|Yes| K["FLUX 3 Image Klein"]
+    Q3 -->|"Quality per GB"| K
+    Q3 -->|"Existing LoRAs"| D["FLUX.1 [dev]<br/>or Krea [dev]"]
+    Q3 -->|"Largest open model"| F["FLUX.2 [dev]"]
 ```
 
-If you have no suitable GPU, the [pro] and [max] tiers are available through BFL's API and third-party hosts.
+| Model | Use it for | Steps | Guidance |
+|-------|-----------|-------|----------|
+| FLUX.1 [dev] | The largest LoRA library | 20-30 | 3.5 |
+| FLUX.1 Krea [dev] | Photographic look; most dev LoRAs still work | 20-30 | 3.5-4.5 |
+| FLUX.1 [schnell] | Fast, permissive | 1-4 | none |
+| FLUX.1 Fill [dev] | Inpainting, outpainting | 20-50 | 30 |
+| FLUX.1 Canny / Depth [dev] | Structure from a map | 20-50 | 30 / 10 |
+| FLUX.1 Kontext [dev] | "Change X, keep the rest" | 20-30 | 2.5 |
+| FLUX.2 [dev] | Multi-reference editing at up to 4 MP | 28-50 | 4 |
+| FLUX.2 [klein] 4B / 9B | Interactive use | 4 | none |
+| FLUX 3 Image Klein | First choice for new local work | 16 | none |
 
-### Variant Reference
-
-| Model | Use it for | Steps | Guidance | Notes |
-|-------|-----------|-------|----------|-------|
-| FLUX.1 [dev] | General local text-to-image | 20-30 | 3.5 | The base most FLUX.1 LoRAs target |
-| FLUX.1 Krea [dev] | Photographic, less stylised output | 20-30 | ~3.5-4.5 | Same architecture as dev; FLUX.1 LoRAs usually transfer |
-| FLUX.1 [schnell] | Fast drafts, permissive license | 1-4 | ignored | Lower detail than dev |
-| FLUX.1 Fill [dev] | Inpainting and outpainting | 20-30 | high (~30 in reference code) | Separate full model; takes image + mask |
-| FLUX.1 Canny / Depth [dev] | Structural control | 20-30 | 10-30 (reference code) | Full models, also shipped as LoRAs on top of dev |
-| FLUX.1 Redux [dev] | Image variation / image prompting | 20-30 | 2.5-3.5 | Adapter that feeds a SigLIP image embedding into the prompt tokens |
-| FLUX.1 Kontext [dev] | "Change X, keep everything else" edits | 20-30 | ~2.5 | Input image tokens are appended to the sequence |
-| FLUX.2 [dev] | Highest open quality, multi-reference editing | 28-50 | ~4 | Needs aggressive quantisation or offload on consumer GPUs |
-| FLUX.2 [klein] 4B / 9B | Real-time generation and editing | ~4 | ignored | 4B runs in roughly 13 GB VRAM |
-
-Guidance values for the Tools models are taken from BFL's reference examples; they are much higher than dev's because those models were distilled at a different guidance range.
+The high values for Fill, Canny and Depth are BFL's own reference settings. These models were distilled over a different guidance range, so 3.5 is too weak for them.
 
 ## Settings and Workflows
 
-### Recommended Settings (FLUX.1 [dev])
+### Recommended settings (FLUX.1 [dev])
 
 | Setting | Value |
 |---------|-------|
-| Resolution | ~1 MP (1024x1024, 832x1216, 1216x832, ...), dimensions divisible by 16 |
-| Steps | 20-30 (25 is a good default) |
-| Sampler / scheduler | `euler` / `simple` (or `beta`); `dpmpp_2m` / `sgm_uniform` also works |
+| Resolution | ~1 MP (1024×1024, 832×1216), sides divisible by 16 |
+| Steps | 20-30 |
+| Sampler / scheduler | `euler` / `simple` or `beta` |
 | `cfg` | **1.0** |
-| Guidance | 3.5 (range 2-5) |
-| Negative prompt | None (ignored) |
-| Prompt style | Full natural-language sentences; describe composition, lighting, and any text in quotes |
+| Guidance | 3.5 |
+| Prompt | Full sentences: subject, composition, light, and any lettering in quotes |
 
-### ComfyUI Graph
-
-FLUX.1 is normally distributed as separate files (transformer, two text encoders, VAE) rather than a single checkpoint, so the graph loads each explicitly:
-
-```mermaid
-flowchart LR
-    UL["Load Diffusion Model<br/>flux1-dev (fp8/bf16)"] --> MS["ModelSamplingFlux<br/>(resolution shift)"]
-    DC["DualCLIPLoader<br/>clip_l + t5xxl, type: flux"] --> TE["CLIPTextEncode"]
-    TE --> FG["FluxGuidance 3.5"]
-    MS --> KS["KSampler<br/>euler / simple<br/>cfg 1.0"]
-    FG -->|positive| KS
-    EL["EmptySD3LatentImage<br/>1024 x 1024"] --> KS
-    KS --> VD["VAE Decode"]
-    VL["Load VAE<br/>ae.safetensors"] --> VD
-    VD --> SI["Save Image"]
-```
-
-- Files go in `models/diffusion_models/` (transformer), `models/text_encoders/` (T5 and CLIP-L) and `models/vae/` (`ae.safetensors`). GGUF transformers load through the `ComfyUI-GGUF` custom node's `Unet Loader (GGUF)`.
-- Single-file "all-in-one" fp8 checkpoints also exist and load with the ordinary `Load Checkpoint` node.
-- Kontext adds the input image through a `ReferenceLatent` node; FLUX.2 uses its own text-encoder loader and accepts several reference latents. ComfyUI's built-in templates are the quickest correct starting point for both.
-
-See the [ComfyUI Guide](comfyui-guide.html) for node-graph mechanics.
+In ComfyUI the transformer, text encoders and VAE are separate files with separate loaders. The [ComfyUI page](comfyui-guide.html#split-file-models-flux-and-newer) shows that graph. For Kontext, FLUX.2 and FLUX 3 start from the built-in templates, which wire the reference images correctly.
 
 ### diffusers
 
@@ -274,75 +463,114 @@ image = pipe(
 image.save("lighthouse.png")
 ```
 
-For schnell, use `num_inference_steps=4`, `guidance_scale=0.0`, `max_sequence_length=256`. FLUX.2 uses `Flux2Pipeline`, and BFL publishes pre-quantised 4-bit (bitsandbytes) builds of the transformer and text encoder for 24-32 GB cards. Kontext uses `FluxKontextPipeline` with an `image=` argument.
+For schnell set `num_inference_steps=4`, `guidance_scale=0.0` and `max_sequence_length=256`. FLUX.2 uses `Flux2Pipeline`, Kontext uses `FluxKontextPipeline` with an `image=` argument, and FLUX 3 Image Klein loads through `ModularPipeline`.
 
-### Fitting FLUX in Less VRAM
+### Fitting FLUX in less VRAM
 
-| Technique | Effect | Cost |
-|-----------|--------|------|
-| fp8 transformer (`e4m3fn`) | Roughly halves transformer memory (~12 GB for FLUX.1) | Slight detail loss; fast on RTX 40/50 series |
-| fp8 or GGUF T5 encoder | Saves ~5 GB; encoder can also run on CPU | Negligible quality loss |
-| GGUF Q8 / Q6 / Q4 | FLUX.1 [dev] in ~12 / ~10 / ~7 GB | Progressive detail loss below Q5; slower than fp8 |
-| SVDQuant 4-bit (Nunchaku) | INT4 (most RTX cards) or NVFP4 (RTX 50-series) weights and activations; several times faster | Needs the Nunchaku kernels and pre-quantised models |
-| Model CPU offload | Moves idle components (encoders, VAE) off the GPU | Some latency per image |
-| Sequential offload | Streams layers from system RAM | Fits very small cards; much slower |
-| Step-distilled model (schnell, klein) | 4 steps instead of ~25 | Lower detail ceiling |
+<figure class="fig">
+<svg viewBox="0 0 720 348" role="img" aria-label="Stacked bars of transformer and text encoder weight sizes for FLUX models at several precisions">
+  <path class="grid" d="M205 38V312"/>
+  <text class="t2" x="205" y="329" text-anchor="middle">0</text>
+  <path class="grid" d="M301 38V312"/>
+  <text class="t2" x="301" y="329" text-anchor="middle">24</text>
+  <path class="grid" d="M397 38V312"/>
+  <text class="t2" x="397" y="329" text-anchor="middle">48</text>
+  <path class="grid" d="M493 38V312"/>
+  <text class="t2" x="493" y="329" text-anchor="middle">72</text>
+  <path class="grid" d="M589 38V312"/>
+  <text class="t2" x="589" y="329" text-anchor="middle">96</text>
+  <rect class="w1" x="205" y="10" width="12" height="12" rx="2"/>
+  <text class="t2" x="222" y="21">Transformer</text>
+  <rect class="w2" x="312" y="10" width="12" height="12" rx="2"/>
+  <text class="t2" x="329" y="21">Text encoder(s)</text>
+  <text class="th" x="195" y="59" text-anchor="end">FLUX.1 [dev]</text>
+  <text class="t2" x="195" y="74" text-anchor="end">bf16</text>
+  <rect class="w1" x="205" y="48" width="95.2" height="24" rx="0"/>
+  <rect class="w2" x="300.2" y="48" width="40" height="24" rx="0"/>
+  <text x="347.2" y="65">33.8 GB</text>
+  <text class="th" x="195" y="97" text-anchor="end">FLUX.1 [dev]</text>
+  <text class="t2" x="195" y="112" text-anchor="end">fp8, fp8 T5</text>
+  <rect class="w1" x="205" y="86" width="47.6" height="24" rx="0"/>
+  <rect class="w2" x="252.6" y="86" width="20.4" height="24" rx="0"/>
+  <text x="280" y="103">17.0 GB</text>
+  <text class="th" x="195" y="135" text-anchor="end">FLUX.2 [dev]</text>
+  <text class="t2" x="195" y="150" text-anchor="end">bf16</text>
+  <rect class="w1" x="205" y="124" width="258" height="24" rx="0"/>
+  <rect class="w2" x="463" y="124" width="192" height="24" rx="0"/>
+  <text x="662" y="141">112.5 GB</text>
+  <text class="th" x="195" y="173" text-anchor="end">FLUX.2 [klein] 9B</text>
+  <text class="t2" x="195" y="188" text-anchor="end">bf16</text>
+  <rect class="w1" x="205" y="162" width="72.8" height="24" rx="0"/>
+  <rect class="w2" x="277.8" y="162" width="65.6" height="24" rx="0"/>
+  <text x="350.4" y="179">34.6 GB</text>
+  <text class="th" x="195" y="211" text-anchor="end">FLUX.2 [klein] 4B</text>
+  <text class="t2" x="195" y="226" text-anchor="end">bf16</text>
+  <rect class="w1" x="205" y="200" width="31.2" height="24" rx="0"/>
+  <rect class="w2" x="236.2" y="200" width="32.4" height="24" rx="0"/>
+  <text x="275.6" y="217">15.9 GB</text>
+  <text class="th" x="195" y="249" text-anchor="end">FLUX 3 Image Klein</text>
+  <text class="t2" x="195" y="264" text-anchor="end">bf16</text>
+  <rect class="w1" x="205" y="238" width="44.4" height="24" rx="0"/>
+  <rect class="w2" x="249.4" y="238" width="35.6" height="24" rx="0"/>
+  <text x="292" y="255">20.0 GB</text>
+  <text class="th" x="195" y="287" text-anchor="end">FLUX 3 Image Klein</text>
+  <text class="t2" x="195" y="302" text-anchor="end">int8</text>
+  <rect class="w1" x="205" y="276" width="23.2" height="24" rx="0"/>
+  <rect class="w2" x="228.2" y="276" width="19.6" height="24" rx="0"/>
+  <text x="254.8" y="293">10.7 GB</text>
+  <path class="axis" d="M205 38V312"/>
+  <text class="t2" x="430" y="345" text-anchor="middle">weights in GB</text>
+</svg>
+<figcaption>Published weight files (FLUX.1 fp8 is half of bf16). Only one bar segment has to be on the GPU at a time if the text encoder is offloaded after it has run. FLUX 3 Image Klein can also load a 9B prompt upsampler, another 18.8 GB in bf16 or 9.8 GB in int8, which is not shown.</figcaption>
+</figure>
 
-The [Optimization & Performance](optimization-guide.html) guide covers these techniques in general.
+Work down this list and stop when it fits:
+
+1. **Offload whole components.** Text encoders run once per prompt. ComfyUI does this automatically; in diffusers call `enable_model_cpu_offload()`.
+2. **Quantize the transformer to 8 bits.** Halves its size with a small loss of detail.
+3. **Quantize to 4 bits.** NVFP4 on RTX 50 cards, or SVDQuant and GGUF Q4 elsewhere, bring FLUX.1 [dev] to about 7 GB. Fine texture suffers first.
+4. **Stream layers from system RAM.** Runs almost anything, slowly in older tools; ComfyUI's asynchronous weight streaming makes it much more usable.
+5. **Switch model.** With its INT8 build FLUX 3 Image Klein runs on 8 GB cards; BFL quotes under 9 seconds for a 1 MP image on an RTX 4070 at 16 steps.
+
+[Optimization](optimization-guide.html) covers these methods in general.
 
 ## Licensing
 
-License terms, not quality, are often the deciding factor.
+A summary as of December 2026, not legal advice. Read the text that ships with the weights.
 
-| License | Applies to | Commercial self-hosting | Commercial use of outputs |
-|---------|-----------|-------------------------|---------------------------|
+| License | Applies to | Running it in a business | Selling the images |
+|---------|-----------|--------------------------|--------------------|
 | Apache-2.0 | FLUX.1 [schnell], FLUX.2 [klein] 4B, FLUX.2 VAE | Yes | Yes |
-| FLUX Non-Commercial (FLUX.1 [dev] and FLUX.2 [dev] variants) | FLUX.1 [dev], Tools, Kontext [dev], Krea [dev], FLUX.2 [dev], FLUX.2 [klein] 9B | No, without a paid BFL license | Yes: the license claims no rights in outputs and permits their commercial use, subject to its restrictions |
-| API terms | [pro], [max], [flex], FLUX 3 | n/a (hosted) | Per provider terms |
+| FLUX Kommunity License v1.0 | FLUX 3 Image Klein | To generate images, free if annual revenue including affiliates is below US\$5M | Yes, below the same threshold |
+| FLUX non-commercial licenses | All FLUX.1 and FLUX.2 [dev] models, FLUX.2 [klein] 9B | Only with a paid license | Yes: BFL claims no rights in outputs and allows commercial use of them |
 
-The non-commercial licenses therefore restrict *running* the model in a commercial service or product, not what you do with an image you generated for yourself. BFL sells self-serve commercial licenses for the dev models. Read the current license text before relying on this summary.
+Points that are easy to miss:
+
+- "Non-commercial" restricts **running the model** for revenue-generating activity. It does not reach a picture you legitimately made.
+- Both custom licenses require content filtering or a review of outputs before you distribute them, and the non-commercial one forbids training a competing model on outputs.
+- BFL sells self-hosting licenses in tiers. The standard ones do not allow you to expose the model itself as a public API.
 
 ## Ecosystem
 
-- **LoRAs.** FLUX.1 [dev] has a large LoRA ecosystem; training is supported by ai-toolkit, kohya's sd-scripts, SimpleTuner and others (see [LoRA Training](lora-training.html)). FLUX LoRAs adapt the attention and MLP projections of the transformer blocks and are not interchangeable with SD 1.5/SDXL LoRAs, nor with FLUX.2.
-- **Structural control.** Community ControlNets (XLabs, InstantX, Shakker Labs' Union Pro 2.0) coexist with BFL's own Canny and Depth models; see [ControlNet](controlnet.html).
-- **Editing.** Kontext and FLUX.2 perform many edits that previously needed masks, ControlNets or IP-Adapters: relighting, changing clothing, reading a character from a reference, style transfer. See [Inpainting & Editing](inpainting-editing.html).
-- **Tooling.** ComfyUI, diffusers, Forge and InvokeAI support FLUX.1; ComfyUI and diffusers had day-one FLUX.2 support.
-
-## Strengths and Limitations
-
-| Strengths | Limitations |
-|-----------|-------------|
-| Strong prompt adherence from long natural-language prompts | Heavy: 12B (FLUX.1) and 32B (FLUX.2) transformers plus large text encoders |
-| Legible text rendering; FLUX.2 handles multi-line typography | FLUX.1 [dev] is slower per image than SDXL at similar resolution |
-| Reliable anatomy and spatial relationships | No working negative prompt in the default configuration |
-| Unified generation and editing (Kontext, FLUX.2) | Dev-tier licenses forbid commercial hosting without a paid license |
-| Good behaviour across aspect ratios | FLUX.1 [dev] has a recognisable default look (shallow depth of field, waxy skin) that needs prompting, Krea [dev] or LoRAs to avoid |
+- **LoRAs.** FLUX.1 [dev] has by far the largest collection. ai-toolkit, SimpleTuner and kohya's `sd-scripts` train them; see [LoRA Training](lora-training.html).
+- **Structure.** For FLUX.1 use BFL's Canny and Depth models or the community union [ControlNet](controlnet.html). FLUX.2 can take a pose or depth image as a reference. FLUX 3 Image Klein places elements with boxes, but its card warns that reference images do not lock structure.
+- **Editing.** Kontext and later models replace many jobs that needed masks; see [Inpainting and Editing](inpainting-editing.html).
 
 ## Migrating from SDXL
 
-The main trap is settings, not prompts.
+| SDXL habit | On FLUX |
+|------------|---------|
+| `cfg` around 7 | `cfg` 1.0 and guidance 3.5 |
+| Negative prompt to remove defects | Describe what you do want |
+| Comma-separated tags, `masterpiece` | Sentences; quality tags do little |
+| `(word:1.3)` weighting | Rephrase; weighting has little effect on T5 and LLM encoders |
+| DPM++ 2M Karras, 30 steps | `euler` / `simple`, about 25 steps |
+| SDXL LoRAs and ControlNets | Not loadable; use ones made for that FLUX generation |
+| Shallow depth of field on request | Often the default in FLUX.1 [dev]; ask for deep focus, or use Krea |
 
-| SDXL habit | FLUX equivalent |
-|------------|-----------------|
-| `cfg` ~7 | `cfg = 1.0` plus `guidance` ~3.5 |
-| Negative prompt to remove defects | Describe what you want positively; use a de-distilled workflow if a negative is essential |
-| Comma-separated tags, `masterpiece, best quality` | Descriptive sentences; quality tags do little |
-| `(word:1.3)` weighting | Weighting syntax has little effect on T5; rephrase instead |
-| ~30 steps with DPM++ 2M Karras | ~25 steps with `euler` / `simple` |
-| SDXL LoRAs and ControlNets | FLUX-specific add-ons (and separate ones again for FLUX.2) |
-| Inpainting checkpoint + mask | FLUX.1 Fill, or Kontext/FLUX.2 instruction edits without a mask |
+## See also
 
-For how FLUX compares with SDXL, SD3.5, Qwen-Image and other families, see the [Base Models Comparison](base-models-comparison.html).
-
-## See Also
-
-- [Base Models Comparison](base-models-comparison.html) - Where FLUX fits among SD 1.5, SDXL, SD3 and Pony
-- [SD3 Guide](sd3-guide.html) - The other MM-DiT flow-matching family
-- [Stable Diffusion Fundamentals](stable-diffusion-fundamentals.html) - Diffusion, latents and sampling basics
-- [Advanced Techniques](advanced-techniques.html) - Flow matching and distillation in more depth
-- [ComfyUI Guide](comfyui-guide.html) - Building node graphs
-- [LoRA Training](lora-training.html) - Training FLUX LoRAs
-- [ControlNet](controlnet.html) - Structural control, including FLUX-native options
-- [Inpainting & Editing](inpainting-editing.html) - Fill, Kontext and mask-based editing
-- [AI/ML Documentation Hub](./) - Complete AI/ML documentation index
+- [Stable Diffusion 3](sd3-guide.html): MM-DiT blocks and rectified flow explained from the start
+- [Base Models Compared](base-models-comparison.html): FLUX against Qwen-Image, Z-Image and others
+- [Advanced Techniques](advanced-techniques.html): guidance and distillation in more depth
+- [Inpainting and Editing](inpainting-editing.html): Fill, Kontext and mask-based work

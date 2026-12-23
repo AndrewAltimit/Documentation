@@ -2,33 +2,79 @@
 layout: docs
 title: Observability
 permalink: /docs/observability/
-hide_title: true
-toc: false  # Index pages typically don't need TOC
+description: "Metrics, logs, traces and profiles: what each one can tell you about a running system, how they connect, and how SLOs turn them into decisions."
 ---
 
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Observability</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Metrics, logs, and traces — understanding the internal state of production systems from their external output</p>
-</div>
+**Observability** is the degree to which you can work out what is happening inside a running system from the telemetry it already emits, without shipping new code to ask a new question. Four kinds of telemetry do most of the work, and their value comes from being able to move between them.
 
-**Observability** is the degree to which the internal state of a running system can be inferred from the telemetry it emits — metrics, logs, traces, and increasingly continuous profiles — without shipping new code to ask a new question. This hub defines the term, contrasts it with monitoring, describes each telemetry signal and how the signals are correlated, introduces OpenTelemetry as the now-standard instrumentation layer, and covers the SLI/SLO/error-budget framework that turns telemetry into operational decisions. Each signal has its own page:
-
-| Page | Covers |
-|------|--------|
-| [Metrics &amp; Monitoring](metrics.html) | Metric types, Prometheus 3 and PromQL, native histograms, RED/USE, Grafana, Alertmanager, burn-rate alerts, cardinality, long-term storage |
-| [Logging](logging.html) | Structured logs, the OpenTelemetry log data model, levels, correlation, Elasticsearch/OpenSearch and Loki, collectors, retention, PII, log-based alerts |
-| [Distributed Tracing](tracing.html) | Spans, W3C Trace Context, the OpenTelemetry SDK and Collector, head and tail sampling, Jaeger/Tempo/Zipkin |
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 432" role="img" aria-label="One incident seen through four signals: a metric spike, the trace behind an exemplar, the logs of its slow span, and a profile of the blocking process">
+<defs><marker id="qs-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="box" x="10" y="10" width="330" height="190" rx="5"/>
+<text class="th" x="24" y="34">1  Metric: how much, how often</text>
+<rect class="box" x="380" y="10" width="330" height="190" rx="5"/>
+<text class="th" x="394" y="34">2  Trace: where the time went</text>
+<rect class="box" x="10" y="232" width="330" height="190" rx="5"/>
+<text class="th" x="24" y="256">4  Profile: which code</text>
+<rect class="box" x="380" y="232" width="330" height="190" rx="5"/>
+<text class="th" x="394" y="256">3  Logs: what exactly happened</text>
+<path class="axis" d="M56 58L56 178"/>
+<path class="axis" d="M56 178L322 178"/>
+<text class="t2" x="50" y="182" text-anchor="end">0</text>
+<text class="t2" x="50" y="122" text-anchor="end">500</text>
+<text class="t2" x="50" y="62" text-anchor="end">1000</text>
+<text class="t2" x="62" y="54">p99 of GET /checkout, ms</text>
+<path class="s1" d="M56.0 157.8L60.4 158.5L64.8 156.9L69.2 158.2L73.6 158.7L78.0 156.9L82.4 154.2L86.8 154.8L91.2 155.0L95.6 157.9L100.0 156.2L104.4 157.6L108.8 158.1L113.2 158.5L117.6 157.9L122.0 154.1L126.4 154.7L130.8 154.8L135.2 154.8L139.6 158.0L144.0 157.4L148.4 155.7L152.8 155.2L157.2 154.5L161.6 154.4L166.0 158.6L170.4 155.8L174.8 155.5L179.2 156.4L183.6 158.1L188.0 156.5L192.4 158.6L196.8 154.1L201.2 154.5L205.6 156.1L210.0 157.5L214.4 154.2L218.8 156.0L223.2 154.4L227.6 127.4L232.0 111.9L236.4 101.5L240.8 93.6L245.2 90.0L249.6 88.7L254.0 86.1L258.4 82.3L262.8 85.7L267.2 85.2L271.6 81.8L276.0 83.5L280.4 82.0L284.8 82.3L289.2 82.9L293.6 79.4L298.0 83.6L302.4 82.5L306.8 83.6L311.2 81.3L315.6 83.2L320.0 82.8"/>
+<circle class="f2" cx="284.8" cy="68.2801" r="5"/>
+<text class="t2" x="272.8" y="72.2801" text-anchor="end">exemplar</text>
+<text class="t2" x="196" y="194" text-anchor="middle">60 minutes</text>
+<path class="edge" d="M291.8 68.3C330 60 350 90 377 90" marker-end="url(#qs-ar)"/>
+<text class="t2" x="394" y="66">frontend</text>
+<rect class="w1" x="470" y="54" width="217.3" height="16" rx="2"/>
+<text class="t2" x="578.65" y="67" text-anchor="middle">820 ms</text>
+<text class="t2" x="394" y="91">auth</text>
+<rect class="w1" x="471.06" y="79" width="4.77" height="16" rx="2"/>
+<text class="t2" x="481.83" y="92">18 ms</text>
+<text class="t2" x="394" y="116">cart</text>
+<rect class="w1" x="476.89" y="104" width="25.175" height="16" rx="2"/>
+<text class="t2" x="508.065" y="117">95 ms</text>
+<text class="t2" x="394" y="141">payment</text>
+<rect class="w2" x="503.39" y="129" width="182.32" height="16" rx="2"/>
+<text class="t2" x="594.55" y="142" text-anchor="middle">688 ms</text>
+<text class="t2" x="394" y="166">db UPDATE</text>
+<rect class="w2" x="504.98" y="154" width="178.08" height="16" rx="2"/>
+<text class="t2" x="594.02" y="167" text-anchor="middle">672 ms</text>
+<text class="t2" x="394" y="190">trace_id 4bf92f35… on every span</text>
+<path class="edge" d="M640 200V229" marker-end="url(#qs-ar)"/>
+<text class="t2" x="632" y="219" text-anchor="end">trace_id</text>
+<text class="tm" x="394" y="284">14:02:11.418 WARN  lock wait 650 ms</text>
+<text class="tm" x="394" y="306">  table=stock  blocker=pid 4127</text>
+<text class="tm" x="394" y="328">14:02:11.442 INFO  charge ok</text>
+<text class="tm" x="394" y="350">  order_id=12345  attempt=1</text>
+<text class="t2" x="394" y="392">filtered by trace_id and span_id</text>
+<path class="edge" d="M377 330H343" marker-end="url(#qs-ar)"/>
+<rect class="w1" x="24" y="372" width="300" height="24" rx="2"/>
+<text class="t2" x="174" y="388" text-anchor="middle">request loop</text>
+<rect class="w2" x="24" y="346" width="214" height="24" rx="2"/>
+<text class="t2" x="131" y="362" text-anchor="middle">reprice_all()</text>
+<rect class="w1" x="240" y="346" width="84" height="24" rx="2"/>
+<text class="t2" x="282" y="362" text-anchor="middle">json</text>
+<rect class="w2" x="24" y="320" width="150" height="24" rx="2"/>
+<text class="t2" x="99" y="336" text-anchor="middle">sku_lookup()</text>
+<rect class="w2" x="24" y="294" width="118" height="24" rx="2"/>
+<text class="t2" x="83" y="310" text-anchor="middle">str.lower</text>
+<text class="t2" x="24" y="274">CPU time of pid 4127 while it holds the lock</text>
+</svg>
+<figcaption>One incident, followed clockwise. The metric shows that p99 jumped and when. Its exemplar opens one slow request, whose time is almost all in a single database call. The logs for that span say it waited on a row lock and name the process holding it. A profile of that process shows what it was doing. Each step works only because the signals share identifiers. Illustrative values.</figcaption>
+</figure>
 
 ## Definition
 
-The term comes from control theory, where a system is *observable* if its internal state can be reconstructed from its outputs over time (R. Kálmán, 1960). Applied to software the bar is practical: when a novel failure occurs, can an engineer explain it using only the telemetry already being collected, or must they add a log line and redeploy to find out?
+The term comes from control theory, where a system is *observable* if its internal state can be reconstructed from its outputs over time (R. Kálmán, 1960). Applied to software the bar is practical. When a failure of a new kind occurs, can an engineer explain it using only what is already being collected, or must they add a log line and redeploy to find out?
 
 ### Observability and monitoring
 
-The two terms are often used interchangeably but describe different postures toward failure.
-
-- **Monitoring** checks whether a system is in one of a *known* set of bad states — disk full, CPU saturated, endpoint returning 5xx. Each failure mode is anticipated in advance and gets a dashboard panel or an alert. Monitoring answers questions someone already thought to ask.
-- **Observability** is the property that allows *new* questions to be answered after the fact: why p99 latency rose only for EU mobile clients on one API version, while every dashboard stayed green. It targets the *unknown unknowns* that emerge in distributed systems.
+**Monitoring** checks whether a system is in one of a known set of bad states: disk full, CPU saturated, an endpoint returning 5xx. Someone anticipated each failure and built an alert or a panel for it. **Observability** is what lets you answer a question nobody anticipated, such as why p99 latency rose only for EU mobile clients on one API version while every dashboard stayed green.
 
 | | Monitoring | Observability |
 |---|---|---|
@@ -37,11 +83,11 @@ The two terms are often used interchangeably but describe different postures tow
 | Data shape | Pre-aggregated, low-cardinality | High-cardinality, high-dimensional events |
 | Typical output | Threshold alert, dashboard | Ad-hoc slice-and-dice across signals |
 
-Observability does not replace monitoring. A mature system still alerts on a small number of user-facing symptoms; observability is what makes the resulting investigation tractable. The shift matters because enumerating every failure mode stops scaling once a system has hundreds of services, autoscaled replicas, feature flags, and many deploys per day.
+Observability does not replace monitoring. A mature system still alerts on a small number of user-facing symptoms, and observability is what makes the investigation that follows tractable. The distinction matters more as systems grow, because nobody can enumerate the failure modes of hundreds of services with autoscaled replicas, feature flags and many deploys a day.
 
 ## Telemetry Signals
 
-Observability data is conventionally described as three "pillars". The framing is useful for tooling but misleading if taken to mean three separate systems: the signals are most valuable when they share identifiers and can be pivoted between.
+Metrics, logs and traces are conventionally called the three "pillars", with profiles now joining them. The word suggests separate systems, which is misleading: they are most useful when they share identifiers.
 
 | Signal | Unit of data | Strength | Weakness | Typical backend |
 |--------|--------------|----------|----------|-----------------|
@@ -50,39 +96,26 @@ Observability data is conventionally described as three "pillars". The framing i
 | **Traces** | Tree of timed spans for one request | Shows causality and where latency accrues across services | Must be sampled at scale; requires context propagation everywhere | Jaeger, Grafana Tempo, Zipkin, AWS X-Ray |
 | **Profiles** | Stack samples aggregated over time | Attributes CPU/memory cost to specific functions in production | Newer signal; tooling and standards still maturing | Grafana Pyroscope, Parca, vendor profilers |
 
-- **Metrics** answer *how much and how often*. Because a counter costs the same whether it has counted ten events or ten billion, metrics are the substrate for dashboards, SLOs, and alerting. See [Metrics &amp; Monitoring](metrics.html).
-- **Logs** answer *what exactly happened* in one event. They should be structured (typed key/value fields, usually JSON) and carry the active `trace_id`. See [Logging](logging.html).
-- **Traces** answer *where* — which of the services a request touched added the latency or raised the error, and whether it was on the critical path. See [Distributed Tracing](tracing.html).
-- **Continuous profiling** answers *which code* is consuming resources. OpenTelemetry added profiles as a fourth signal to its protocol; as of 2026 that part of the specification is still in development, while traces, metrics, and logs are stable.
+[Metrics](metrics.html) are what dashboards, SLOs and alerts are built on, because their cost does not grow with traffic. [Logs](logging.html) should be structured (typed fields, usually JSON) and carry the active `trace_id`. [Traces](tracing.html) show which service added the latency or raised the error, and whether it was on the critical path. **Continuous profiling** is the newest signal. OpenTelemetry's version of it entered public alpha in March 2026, while its traces, metrics and logs are stable.
 
 ### Wide events
 
-A competing framing, associated with the "Observability 2.0" argument made by Honeycomb's founders, holds that the pillars are an artifact of storage engines rather than a model of the problem. It proposes a single primary signal: **wide, structured events** — one record per unit of work with dozens to hundreds of fields (user, tenant, build SHA, feature flags, timings, outcome) — from which metrics can be derived at query time and traces reconstructed by parent/child IDs. Columnar stores such as ClickHouse make this approach economical. In practice most organizations run a hybrid: OpenTelemetry spans with rich attributes serve as wide events, while pre-aggregated metrics still back SLOs and paging.
+A competing view, argued by Honeycomb's founders as "Observability 2.0", holds that the pillars are an artifact of storage engines. It proposes one primary signal: **wide, structured events**, one record per unit of work with dozens to hundreds of fields (user, tenant, build, feature flags, timings, outcome). Metrics can be derived from them at query time and traces reconstructed from their parent IDs. Columnar stores such as ClickHouse make this affordable. Most organizations run a hybrid: spans with rich attributes serve as the wide events, and pre-aggregated metrics still back SLOs and paging.
 
 ### Correlation
 
-The signals become a single investigative surface when they share context. The mechanisms are:
+The steps between panels in the figure above depend on four mechanisms:
 
 - **Shared resource attributes** (`service.name`, `service.version`, `deployment.environment.name`, `k8s.pod.name`) on every metric, log, and span, so all three can be filtered by the same dimensions.
 - **Trace IDs in logs**, injected automatically by the logging integration from the active span.
 - **Exemplars** on metrics: a `trace_id` attached to a sample histogram observation, so a latency spike on a graph links to a representative trace.
-- **Span-to-log and span-to-metric links** configured in the query UI (for example Grafana's Tempo–Loki–Prometheus data-source links).
-
-```mermaid
-flowchart LR
-    Alert["Burn-rate alert<br/>SLO at risk"] --> Dash["Dashboard<br/>which route, which region"]
-    Dash -->|exemplar| Trace["Representative slow trace"]
-    Trace -->|critical-path span| Profile["Profile of the hot span<br/>which function"]
-    Trace -->|trace_id| Logs["Structured logs<br/>for that request"]
-    Logs --> Cause["Root cause"]
-    Profile --> Cause
-```
+- **Span-to-log and span-to-metric links** configured in the query UI (in Grafana, links between the Tempo, Loki and Prometheus data sources).
 
 ## OpenTelemetry
 
-**OpenTelemetry (OTel)** is the CNCF project that standardizes how telemetry is produced and transported: vendor-neutral APIs and SDKs for each language, a wire protocol (**OTLP**), shared **semantic conventions** for attribute names, and the **Collector**, a pipeline service that receives, processes, and exports telemetry. It is the second most active CNCF project after Kubernetes and has displaced most proprietary agents as the default way to instrument new code.
+**OpenTelemetry (OTel)** is the CNCF project that standardizes how telemetry is produced and transported: vendor-neutral APIs and SDKs for each language, a wire protocol (**OTLP**), shared **semantic conventions** for attribute names, and the **Collector**, a pipeline service that receives, processes, and exports telemetry. It is the second most active CNCF project after Kubernetes, graduated in May 2026, and is the default way to instrument new code.
 
-The practical consequence is a decoupling of instrumentation from backend choice. Applications emit OTLP once; the Collector (or a distribution of it, such as Grafana Alloy) routes each signal to whatever store is appropriate, and changing vendors becomes a Collector configuration change rather than a re-instrumentation project. Most backends now accept OTLP directly, including Prometheus 3 (for metrics) and Loki 3 (for logs).
+The practical consequence is that instrumentation no longer depends on the choice of backend. Applications emit OTLP once; the Collector (or a distribution of it, such as Grafana Alloy) routes each signal to whatever store is appropriate, and changing vendors becomes a Collector configuration change rather than a re-instrumentation project. Most backends now accept OTLP directly, including Prometheus 3 (for metrics) and Loki 3 (for logs).
 
 ```mermaid
 flowchart LR
@@ -106,7 +139,7 @@ flowchart LR
 Two instrumentation styles coexist:
 
 - **Code-based instrumentation** uses the OTel API directly, or library integrations for HTTP servers, database drivers, and RPC frameworks, to create spans, record metrics, and bridge existing logging libraries.
-- **Zero-code instrumentation** attaches without source changes: language agents (Java, .NET, Python, Node.js) and, increasingly, **eBPF**-based instrumentation that observes HTTP/gRPC traffic from the kernel. Grafana donated its Beyla eBPF instrumentation to OpenTelemetry in 2025, where it continues as OpenTelemetry eBPF Instrumentation (OBI). eBPF gives broad coverage cheaply but sees only protocol-level detail, not business attributes.
+- **Zero-code instrumentation** attaches without source changes: language agents (Java, .NET, Python, Node.js) and, increasingly, **eBPF**-based instrumentation that observes HTTP/gRPC traffic from the kernel. Grafana donated its Beyla instrumentation to OpenTelemetry in 2025, where it continues as OpenTelemetry eBPF Instrumentation (OBI), now at version 1. eBPF gives broad coverage cheaply but sees only protocol-level detail, not business attributes.
 
 ## Service Level Objectives
 
@@ -118,7 +151,7 @@ Telemetry is useful only if it drives decisions. The framework connecting signal
 | **SLO** (objective) | Target for an SLI over a window | 99.9% of requests good over a rolling 28 days | Engineering and product |
 | **SLA** (agreement) | Contractual promise with penalties | 99.5% monthly availability, service credits if missed | Customers, legal |
 
-The SLO is deliberately stricter than any SLA so that the team reacts before the contract is at risk. Good SLIs measure symptoms users notice — availability, latency, correctness, freshness — rather than causes such as CPU usage.
+The SLO is deliberately stricter than any SLA so that the team reacts before the contract is at risk. Good SLIs measure symptoms that users notice (availability, latency, correctness, freshness) rather than causes such as CPU usage.
 
 ### Error budgets
 
@@ -134,6 +167,8 @@ $$
 \text{bad events allowed} = N \, (1 - \text{SLO}), \qquad
 \text{budget consumed} = \frac{\text{bad events so far}}{N \, (1 - \text{SLO})}
 $$
+
+A service that handles 10 million requests in 28 days under a 99.9% SLO may fail 10,000 of them. A bad deploy that fails 2% of traffic for an hour costs about $10^7 / 672 \times 0.02 \approx 300$ requests, or 3% of the budget.
 
 For a time-based availability SLO the budget is a duration:
 
@@ -158,22 +193,20 @@ flowchart LR
     Freeze --> M
 ```
 
-Alerting is driven by the **burn rate** — how fast the budget is being consumed relative to the rate that would exactly exhaust it at the end of the window. A fast burn pages immediately; a slow burn opens a ticket. The multi-window, multi-burn-rate technique is covered in [Metrics &amp; Monitoring](metrics.html#burn-rate-alerting).
+Alerting is driven by the **burn rate**: how fast the budget is being consumed, relative to the rate that would exhaust it exactly at the end of the window. A fast burn pages someone and a slow burn opens a ticket. [Metrics &amp; Monitoring](metrics.html#burn-rate-alerting) covers the technique and has an interactive version.
 
-A 100% target is the wrong goal: it is unachievable, expensive, and indistinguishable to users whose own networks and devices fail more often than a well-run service. The right SLO is the lowest reliability users will not notice, which leaves the largest budget for change. SLOs can be defined declaratively and compiled into Prometheus rules by tools such as Sloth and Pyrra, or described portably with the OpenSLO specification.
+A 100% target is the wrong goal. It is unachievable and expensive, and users cannot tell it from 99.99% because their own networks and devices fail more often than that. The right SLO is the lowest reliability that users will not notice, which leaves the largest budget for change. Tools such as Sloth and Pyrra compile SLO definitions into Prometheus rules, and the OpenSLO specification describes them portably.
 
-## Related Topics
+## See also
 
-- **[Distributed Systems: Observability](../distributed-systems/observability.html)** — the three signals, correlation IDs, and SLOs in a multi-node setting; partial failure and the absence of a global clock are invisible without them.
-- **[Kubernetes](../technology/kubernetes/)** — ephemeral, rescheduled containers make node-local logs and per-host dashboards useless; Prometheus service discovery, DaemonSet log collectors, and mesh-generated traces are the standard answer.
-- **[AWS Monitoring](../technology/aws/monitoring.html)** — CloudWatch metrics and logs, X-Ray tracing, and managed Prometheus and Grafana, plus telemetry for infrastructure you do not operate.
-- **[Networking](../technology/networking/)** — latency, loss, and connection saturation; many "application" incidents are network incidents, and metrics are where the two are told apart.
-- **[CI/CD](../technology/ci-cd/)** — deployment annotations, canary analysis, and SLO gates connect releases to their observed impact.
+- [Distributed Systems: Observability](../distributed-systems/observability.html): SLOs across dependency chains, and context propagation through queues
+- [AWS Monitoring](../technology/aws/monitoring.html): the managed equivalents, plus telemetry for infrastructure you do not operate
+- [CI/CD](../technology/ci-cd/): canary analysis and SLO gates that connect releases to their observed effect
 
-## Further Reading
+### Further reading
 
-- Beyer, Jones, Petoff, Murphy (eds.), *Site Reliability Engineering* (Google, 2016) — SLIs, SLOs, and error budgets. [sre.google/books](https://sre.google/books/)
-- Beyer et al., *The Site Reliability Workbook* (Google, 2018) — implementing SLOs and burn-rate alerting.
+- Beyer, Jones, Petoff, Murphy (eds.), *Site Reliability Engineering* (Google, 2016): SLIs, SLOs, and error budgets. [sre.google/books](https://sre.google/books/)
+- Beyer et al., *The Site Reliability Workbook* (Google, 2018): implementing SLOs and burn-rate alerting.
 - Majors, Fong-Jones, Miranda, *Observability Engineering* (O'Reilly, 2022).
 - Sridharan, *Distributed Systems Observability* (O'Reilly, 2018).
 - [OpenTelemetry documentation](https://opentelemetry.io/docs/) and [specification status](https://opentelemetry.io/docs/specs/status/)

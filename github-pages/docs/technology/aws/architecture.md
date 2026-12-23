@@ -1,18 +1,11 @@
 ---
 layout: docs
-title: "AWS Architecture Patterns & Case Studies"
-description: "Well-Architected principles, six reference architectures from static sites to multi-Region active-active, and documented lessons from Netflix, Slack, Prime Video, and AWS's own outages."
+title: "AWS: Architecture & Case Studies"
+description: "Six reference architectures from static sites to multi-Region, and what real outages and migrations teach about failure isolation."
 permalink: /docs/technology/aws/architecture.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "server"
 ---
 
-Individual AWS services are building blocks; reliability, cost, and operability come from how they are assembled. This page starts with the principles AWS and its large customers design against, then walks through six reference architectures in rough order of complexity, and closes with publicly documented case studies whose lessons generalize. Service details are on the [Compute](compute.html), [Database](databases.html), [Networking](networking.html), and [Storage](storage.html) pages; general theory is in [Resilience Patterns](../../distributed-systems/resilience-patterns.html).
-
----
+AWS services are building blocks; reliability, cost and operability come from how they are put together. This page gives the design principles, six reference architectures in rough order of complexity, and case studies in which the principles were tested. Start with the simplest pattern that meets your requirements. Each step up buys something specific and adds something else to operate.
 
 ## Design Principles
 
@@ -31,31 +24,48 @@ AWS's **Well-Architected Framework** organizes design review around six pillars.
 
 ### Fault isolation boundaries
 
-AWS infrastructure is built in nested failure domains, and architectures inherit their resilience from which boundaries they span:
-
-```mermaid
-flowchart TB
-    subgraph Region[Region: independent control planes and services]
-        subgraph AZ1[Availability Zone a: one or more data centers]
-            C1[Cell / shard]
-        end
-        subgraph AZ2[Availability Zone b]
-            C2[Cell / shard]
-        end
-        subgraph AZ3[Availability Zone c]
-            C3[Cell / shard]
-        end
-    end
-    Region2[Second Region: independent failure domain]
-    Region -. asynchronous replication .- Region2
-```
+AWS is built from nested failure domains: data centers inside Availability Zones, zones inside Regions. An architecture survives the loss of a boundary only if it spans it.
 
 - **Availability Zones** have independent power, cooling, and networking, and are close enough for synchronous replication. Running across **at least two AZs, preferably three**, is the baseline for production.
 - **Regions** are fully independent. Spanning Regions protects against Regional events but brings asynchronous replication, higher latency between copies, and much more operational complexity; it is justified by explicit recovery objectives, not by default.
 - **Cells** are copies of a whole stack that each serve a subset of customers or traffic. A bad deployment or poison request then affects one cell rather than everyone. AWS uses cell-based designs extensively in its own services.
 - **Static stability** means a system keeps working during a failure *without* needing to make changes, for example by pre-provisioning enough capacity in the surviving AZs instead of relying on launching new instances during an incident (control-plane APIs are often the first thing to degrade).
 
----
+<figure class="fig fig--small">
+<svg viewBox="0 0 710 232" role="img" aria-label="Capacity per zone needed to survive the loss of one zone with two, three and four zones">
+  <text class="th" x="122" y="20" text-anchor="middle">2 AZs</text>
+  <rect class="w2" x="70" y="45" width="48" height="125" rx="3"/>
+  <text x="94" y="112.5" text-anchor="middle">100%</text>
+  <rect class="w1" x="126" y="45" width="48" height="125" rx="3"/>
+  <text x="150" y="112.5" text-anchor="middle">100%</text>
+  <text x="122" y="190" text-anchor="middle">pay for 200%</text>
+  <text class="th" x="318" y="20" text-anchor="middle">3 AZs</text>
+  <rect class="w2" x="238" y="107.5" width="48" height="62.5" rx="3"/>
+  <text x="262" y="143.75" text-anchor="middle">50%</text>
+  <rect class="w1" x="294" y="107.5" width="48" height="62.5" rx="3"/>
+  <text x="318" y="143.75" text-anchor="middle">50%</text>
+  <rect class="w1" x="350" y="107.5" width="48" height="62.5" rx="3"/>
+  <text x="374" y="143.75" text-anchor="middle">50%</text>
+  <text x="318" y="190" text-anchor="middle">pay for 150%</text>
+  <text class="th" x="570" y="20" text-anchor="middle">4 AZs</text>
+  <rect class="w2" x="462" y="128.333" width="48" height="41.6667" rx="3"/>
+  <text x="486" y="154.167" text-anchor="middle">33%</text>
+  <rect class="w1" x="518" y="128.333" width="48" height="41.6667" rx="3"/>
+  <text x="542" y="154.167" text-anchor="middle">33%</text>
+  <rect class="w1" x="574" y="128.333" width="48" height="41.6667" rx="3"/>
+  <text x="598" y="154.167" text-anchor="middle">33%</text>
+  <rect class="w1" x="630" y="128.333" width="48" height="41.6667" rx="3"/>
+  <text x="654" y="154.167" text-anchor="middle">33%</text>
+  <text x="570" y="190" text-anchor="middle">pay for 133%</text>
+  <path class="axis" d="M52 170H700"/>
+  <text class="t2" x="8" y="49">100%</text>
+  <path class="grid" d="M44 45H700"/>
+  <text class="t2" x="70" y="220">Lose any one zone (first bar in each group) and the rest still add up to 100% of peak.</text>
+</svg>
+<figcaption>Static stability as arithmetic: with <i>n</i> zones each must run 1/(<i>n</i> − 1) of peak. Going from two zones to three cuts the standing overhead from 100% to 50%, which is why three is the usual choice.</figcaption>
+</figure>
+
+Relying on Auto Scaling to add the missing third after a zone fails is cheaper, but it bets on being able to launch instances during an outage, when everyone else in the Region is trying to do the same.
 
 ## Reference Architectures
 
@@ -151,21 +161,17 @@ Each part scales independently and costs nothing when idle. The engineering burd
 
 ```mermaid
 flowchart LR
-    Src([Apps, devices, logs, databases]) --> KDS[Kinesis Data Streams<br/>or Amazon MSK]
-    Src --> DMS[DMS / zero-ETL<br/>database change capture]
+    KDS[Kinesis Data Streams<br/>or Amazon MSK]
+    DMS[DMS / zero-ETL<br/>database changes]
     KDS --> FH[Amazon Data Firehose]
     KDS --> Flink[Managed Service for<br/>Apache Flink: real-time]
     FH --> Lake[(S3 data lake<br/>Parquet / Apache Iceberg)]
     DMS --> Lake
     Lake --> Cat[Glue Data Catalog<br/>+ Lake Formation permissions]
-    Cat --> Athena[Athena<br/>ad-hoc SQL]
-    Cat --> RS[Redshift<br/>warehouse]
-    Cat --> EMR[EMR / Glue jobs<br/>Spark ETL]
-    Athena --> BI[QuickSight dashboards]
-    RS --> BI
+    Cat --> Q[Athena, Redshift,<br/>EMR, Quick Sight]
 ```
 
-The design separates **ingestion**, **storage**, **cataloguing**, and **compute**, so each scales and is paid for independently, and the lake in S3 remains the durable source of truth. Current practice stores analytical tables in an open table format, usually **Apache Iceberg** (managed natively by **S3 Tables**), which adds transactions, schema evolution, and time travel on top of Parquet files and lets Athena, Redshift, EMR, and non-AWS engines share the same data. Kinesis Data Firehose was renamed **Amazon Data Firehose** in 2024, and Kinesis Data Analytics became **Managed Service for Apache Flink**.
+The design separates **ingestion**, **storage**, **cataloguing**, and **compute**, so each scales and is paid for independently, and the lake in S3 remains the durable source of truth. Current practice stores analytical tables in an open table format, usually **Apache Iceberg** (managed natively by **S3 Tables**), which adds transactions, schema evolution, and time travel on top of Parquet files and lets Athena, Redshift, EMR, and non-AWS engines share the same data. Older material uses other names for three of these: Kinesis Data Firehose (now Amazon Data Firehose), Kinesis Data Analytics (Managed Service for Apache Flink) and QuickSight (Quick Sight, part of the Quick suite).
 
 ### Pattern 5: Container microservices
 
@@ -195,7 +201,7 @@ flowchart TB
 | Discovery | **AWS Cloud Map** (used by Service Connect) or Kubernetes DNS |
 | Deployment | Rolling or blue/green with automatic rollback on alarms |
 
-**AWS App Mesh**, previously the standard answer for a managed service mesh, reaches end of support on 30 September 2026; new designs should not use it. Give each service its own datastore so teams can deploy independently, and resist splitting services more finely than team boundaries require.
+**AWS App Mesh**, previously the standard answer for a managed service mesh, reached end of support on 30 September 2026. Service Connect and VPC Lattice are the replacements. Give each service its own datastore so teams can deploy independently, and resist splitting services more finely than team boundaries require.
 
 ### Pattern 6: Multi-Region
 
@@ -230,10 +236,8 @@ Data is the hard part. DynamoDB global tables accept writes in every Region (las
 Operational rules that separate multi-Region designs that work from those that do not:
 
 - **Fail over with data-plane actions** (health-check-driven DNS, Application Recovery Controller routing controls) rather than by creating resources during the incident.
-- **Exercise the failover regularly**, including failing back. An untested secondary Region is a hope, not a plan.
+- **Exercise the failover regularly**, including failing back, for example with AWS Fault Injection Service. Assume an untested secondary Region does not work.
 - **Audit hidden dependencies** on a single Region: identity providers, CI/CD, secrets, DNS management, and global services whose control planes live in one Region.
-
----
 
 ## Case Studies
 
@@ -292,7 +296,56 @@ In 2023 Amazon's Prime Video team described a stream-quality monitoring tool ori
 
 ### AWS us-east-1, October 2025: Regional dependencies
 
-On 19 and 20 October 2025, a latent race condition in DynamoDB's automated DNS management removed all IP addresses from the DynamoDB regional endpoint in US East (N. Virginia). DynamoDB was unreachable for several hours, and because many AWS services depend on it internally, EC2 instance launches, Network Load Balancer health checks, Lambda, ECS/EKS/Fargate, STS, and console sign-in were impaired for up to about 15 hours in total. AWS disabled the automation worldwide pending a fix.
+Late on 19 October 2025, a latent race condition in DynamoDB's automated DNS management removed every IP address from the service's endpoint in US East (N. Virginia). DynamoDB itself was back in under three hours. Many AWS services depend on it internally, though, and their recovery took until the next afternoon.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 724 278" role="img" aria-label="Gantt chart of the October 2025 us-east-1 event by service">
+  <path class="grid" d="M168.4 10V232"/>
+  <text class="t2" x="168.361" y="250" text-anchor="middle">0:00</text>
+  <path class="grid" d="M241.8 10V232"/>
+  <text class="t2" x="241.803" y="250" text-anchor="middle">2:00</text>
+  <path class="grid" d="M315.2 10V232"/>
+  <text class="t2" x="315.246" y="250" text-anchor="middle">4:00</text>
+  <path class="grid" d="M388.7 10V232"/>
+  <text class="t2" x="388.689" y="250" text-anchor="middle">6:00</text>
+  <path class="grid" d="M462.1 10V232"/>
+  <text class="t2" x="462.131" y="250" text-anchor="middle">8:00</text>
+  <path class="grid" d="M535.6 10V232"/>
+  <text class="t2" x="535.574" y="250" text-anchor="middle">10:00</text>
+  <path class="grid" d="M609.0 10V232"/>
+  <text class="t2" x="609.016" y="250" text-anchor="middle">12:00</text>
+  <path class="grid" d="M682.5 10V232"/>
+  <text class="t2" x="682.459" y="250" text-anchor="middle">14:00</text>
+  <text x="140" y="36" text-anchor="end">DynamoDB</text>
+  <rect class="w2" x="161.016" y="20" width="105.268" height="24" rx="3"/>
+  <text class="t2" x="167.016" y="37">API unreachable</text>
+  <text x="140" y="72" text-anchor="end">STS</text>
+  <rect class="w2" x="162.852" y="56" width="53.8579" height="24" rx="3"/>
+  <rect class="w2" x="481.104" y="56" width="53.8579" height="24" rx="3"/>
+  <text x="140" y="108" text-anchor="end">EC2 launches</text>
+  <rect class="w2" x="161.016" y="92" width="208.087" height="24" rx="3"/>
+  <text class="t2" x="167.016" y="109">fail</text>
+  <rect class="w4" x="369.104" y="92" width="307.235" height="24" rx="3"/>
+  <text class="t2" x="375.104" y="109">throttled, new hosts without network until 10:36</text>
+  <text x="140" y="144" text-anchor="end">Network LB</text>
+  <rect class="w4" x="370.328" y="128" width="317.639" height="24" rx="3"/>
+  <text class="t2" x="376.328" y="145">health checks flap, then failover off at 9:36</text>
+  <text x="140" y="180" text-anchor="end">Lambda</text>
+  <rect class="w2" x="162.852" y="164" width="93.6393" height="24" rx="3"/>
+  <text class="t2" x="168.852" y="181">errors</text>
+  <rect class="w4" x="256.492" y="164" width="132.197" height="24" rx="3"/>
+  <text class="t2" x="262.492" y="181">SQS backlog</text>
+  <rect class="w4" x="427.858" y="164" width="263.781" height="24" rx="3"/>
+  <text class="t2" x="433.858" y="181">short of capacity, throttled</text>
+  <text x="140" y="216" text-anchor="end">ECS, EKS, Fargate</text>
+  <rect class="w4" x="159.18" y="200" width="535.519" height="24" rx="3"/>
+  <text class="t2" x="165.18" y="217">container launches fail or lag</text>
+  <path class="s1 dash" d="M257.1 8V232"/>
+  <text class="t2" x="261.104" y="270">DNS restored 2:25</text>
+  <text class="t2" x="609.016" y="270" text-anchor="middle">20 October 2025, Pacific time</text>
+</svg>
+<figcaption>The root fault lasted under three hours; the tail lasted almost twelve more. EC2 had lost the leases on its own hosts and collapsed while rebuilding them, and that congestion then broke load balancer health checks. Times from the AWS post-event summary.</figcaption>
+</figure>
 
 **Lessons.**
 
@@ -302,28 +355,21 @@ On 19 and 20 October 2025, a latent race condition in DynamoDB's automated DNS m
 
 Source: [Summary of the Amazon DynamoDB Service Disruption in the Northern Virginia (US-EAST-1) Region](https://aws.amazon.com/message/101925/) (AWS, 2025).
 
----
+### 2026: when a zone, or two, really is lost
 
-## Recurring Lessons
+Two events in 2026 were physical. On 7 May a cooling failure in one us-east-1 zone (`use1-az4`) overheated racks, which shut down and took their EC2 instances and EBS volumes with them; other zones kept running, and AWS shifted traffic away from the affected one. This is the case that multi-AZ design is built for.
 
-Across these patterns and cases, a small set of principles recurs:
+The other is not. On 1 March drone strikes [hit two of the three zones](https://www.theregister.com/2026/03/02/amazon_outages_middle_east/) of the UAE Region (`me-central-1`) and damaged a site in Bahrain (`me-south-1`). AWS advised customers to restore from backups in other Regions and to move workloads out.
 
-1. **Start with the simplest architecture that meets the requirements**, and add complexity (more services, more Regions) only for a measured need. Every case above evolved incrementally.
-2. **Design for failure at every boundary**: instance, AZ, dependency, and Region. Decide in advance how each failure is detected and what happens automatically.
-3. **Isolate failure domains** with cells, per-service datastores, and bulkheads, so a problem affects a fraction of users rather than all of them.
-4. **Prefer static stability**: pre-provision headroom and use data-plane mechanisms for failover.
-5. **Test recovery, not just deployment**: game days, chaos experiments (AWS Fault Injection Service), and restore drills.
-6. **Treat cost as an architectural property**, measured per request or per customer, and revisit decomposition when it drifts.
+**Lessons.**
 
----
+- Zones are independent with respect to power, cooling and networking. They are not independent with respect to events on the scale of a city.
+- Quorum systems spread over three zones survive the loss of one, not two.
+- Keep a copy of data and of the means to rebuild (templates, images, secrets) in another Region, even when the recovery objective is as loose as a day. If data must stay in one country that has a single Region, decide in advance what happens when that Region is gone.
 
-## See Also
+## See also
 
-- [AWS Hub](./) - Overview of all AWS documentation
-- [Compute Services](compute.html) - EC2, Lambda, ECS, Fargate, and EKS building blocks
 - [Database Services](databases.html) - RDS, Aurora, DynamoDB global tables
 - [Networking & Content Delivery](networking.html) - VPC, load balancers, and CloudFront
-- [Cost Optimization](cost.html) - Commitments, Spot, and data transfer costs
 - [Infrastructure as Code](iac.html) - Build these patterns with CloudFormation, CDK, or Terraform
 - [Resilience Patterns](../../distributed-systems/resilience-patterns.html) - Bulkheads, retries, and circuit breakers in general
-- [Kubernetes](../kubernetes/) - Container orchestration concepts behind EKS

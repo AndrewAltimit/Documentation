@@ -1,18 +1,11 @@
 ---
 layout: docs
-title: "AWS Infrastructure as Code"
-description: "CloudFormation and the AWS CDK: templates, stacks, change sets, drift, refactoring, and how they compare with Terraform/OpenTofu and Pulumi."
+title: "AWS: Infrastructure as Code"
+description: "How CloudFormation and the CDK turn templates into resources, what can go wrong in an update, and how they compare with Terraform, OpenTofu and Pulumi."
 permalink: /docs/technology/aws/iac.html
-hide_title: true
-toc: true
-toc_sticky: true
-toc_label: "On This Page"
-toc_icon: "server"
 ---
 
-**Infrastructure as code (IaC)** is the practice of declaring cloud resources in version-controlled files and letting a tool reconcile the real account with that declaration. On AWS the native engine is **CloudFormation**; the **AWS Cloud Development Kit (CDK)** is a programming-language front end that compiles to CloudFormation. This page covers the CloudFormation model (templates, stacks, change sets, drift, refactoring), the CDK, how both compare with third-party tools such as Terraform, and the operational practices that make IaC safe in production.
-
----
+**Infrastructure as code (IaC)** is the practice of declaring cloud resources in version-controlled files and letting a tool reconcile the real account with that declaration. On AWS the native engine is **CloudFormation**; the **AWS Cloud Development Kit (CDK)** is a programming-language front end that compiles to CloudFormation. The skill worth having is reading a planned change and knowing which lines are harmless and which one deletes a database; most of this page is about that.
 
 ## Why infrastructure as code
 
@@ -27,8 +20,6 @@ Resources created by hand in the console have no reviewable history, cannot be r
 | Recovery | Rebuild from memory | Redeploy the stack |
 
 The practical payoff is disaster recovery and environment parity: an account that is fully codified can be rebuilt from its repository, and staging differs from production only in parameters.
-
----
 
 ## CloudFormation
 
@@ -108,10 +99,10 @@ Outputs:
 
 ### Deploying with change sets
 
-Every production update should go through a **change set** so reviewers see exactly which resources will be modified and, critically, which will be **replaced** (deleted and recreated, which destroys data for stateful resources). `aws cloudformation deploy` creates and executes a change set in one step; the explicit form separates review from execution:
+Every production update should go through a **change set** so reviewers see exactly which resources will be modified and, critically, which will be **replaced** (a new resource takes over and the old one is deleted with its data). `aws cloudformation deploy` creates and executes a change set in one step; the explicit form separates review from execution:
 
 ```bash
-# Create a change set (stack is created if it does not exist)
+# Create a change set for an existing stack (use --change-set-type CREATE for a new one)
 aws cloudformation create-change-set \
   --stack-name uploads-prod \
   --change-set-name release-42 \
@@ -132,23 +123,130 @@ aws cloudformation execute-change-set \
 
 ```mermaid
 flowchart LR
-    T[Template in Git] --> V["Validate<br/>cfn-lint · cfn-guard · Hooks"]
-    V --> CS[Create change set]
-    CS --> R{Review diff}
-    R -- rejected --> T
+    CS[Create change set] --> R{Review diff}
+    R -- rejected --> CS
     R -- approved --> X[Execute change set]
     X --> U{All resources<br/>succeed?}
     U -- yes --> C[UPDATE_COMPLETE]
     U -- no --> RB["Automatic rollback<br/>UPDATE_ROLLBACK_COMPLETE"]
 ```
 
+Whether a change is applied in place or by replacement depends on the property, and the resource reference in the documentation says which ("Update requires: Replacement"). Replacement is not a delete followed by a create; the order is the reverse:
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 710 208" role="img" aria-label="Timeline of a CloudFormation replacement: new queue created, dependents switched, old queue deleted during cleanup">
+  <defs><marker id="rep-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="150" y="18">Update</text>
+  <text class="th" x="600" y="18">Cleanup</text>
+  <path class="edge dash" d="M600 24V182"/>
+  <text x="8" y="55">Old queue</text>
+  <text x="8" y="105">New queue</text>
+  <text x="8" y="155">Lambda function</text>
+  <rect class="w1" x="140" y="34" width="460" height="32" rx="5"/>
+  <text x="150" y="55">keeps its messages, still running</text>
+  <rect class="w2" x="600" y="34" width="100" height="32" rx="5"/>
+  <text x="650" y="55" text-anchor="middle">deleted</text>
+  <rect class="w3" x="200" y="84" width="500" height="32" rx="5"/>
+  <text x="210" y="105">created empty, with a new physical ID</text>
+  <rect class="box" x="140" y="134" width="170" height="32" rx="5"/>
+  <text class="t2" x="150" y="155">points to the old one</text>
+  <rect class="hot" x="310" y="134" width="390" height="32" rx="5"/>
+  <text x="320" y="155">updated to point to the new one</text>
+  <path class="edge" d="M140 182H700" marker-end="url(#rep-a)"/>
+  <text class="t2" x="140" y="200">time</text>
+</svg>
+<figcaption>What <code>Replacement: True</code> does. Cleanup starts only after every other resource in the stack has updated. Nothing copies the contents across, so messages in the old queue, or rows in an old database, are gone after cleanup unless <code>UpdateReplacePolicy: Retain</code> or <code>Snapshot</code> is set. A hard-coded name fails at the second step, because the old resource still holds it.</figcaption>
+</figure>
+
+Since June 2026 CloudFormation also validates every create and update before touching a resource, catching errors such as invalid properties or name conflicts without a rollback.
+
 If an update fails, CloudFormation rolls every resource back to its previous state. Rollback can be disabled for debugging (`--disable-rollback`), after which a failed stack can be retried from the failure point rather than reverted. Rollback triggers can also tie an update to CloudWatch alarms so a deployment that trips an alarm during a monitoring window is reverted automatically.
+
+### Express mode
+
+Normally CloudFormation waits until each resource is confirmed ready ("stabilized") before it moves on. **Express mode**, added in June 2026, marks an operation complete as soon as the API calls succeed. AWS's benchmarks put it at up to four times faster.
+
+```bash
+aws cloudformation create-stack --stack-name scratch \
+  --template-body file://template.yml \
+  --deployment-config '{"mode": "EXPRESS"}'      # or: cdk deploy --express
+```
+
+> **Express mode turns automatic rollback off by default**, and a completed stack may contain resources that are still starting. Use it for development and throwaway stacks, not for production.
+{: .warning }
 
 ### Drift
 
 **Drift** is any difference between a stack's template and the real resource configuration, usually caused by someone changing a resource outside CloudFormation. Drift detection (`detect-stack-drift`) reports it; it does not fix it.
 
-**Drift-aware change sets** go further. Created with `--deployment-mode REVERT_DRIFT`, they perform a three-way comparison of the *actual* resource state, the *previous deployment*, and the *new template*. The change set shows which out-of-band edits a deployment would overwrite, and executing it brings drifted resources back in line with the template. If the deployment fails, resources roll back to their actual pre-deployment state rather than to the last template. Properties that AWS manages on your behalf, such as an Auto Scaling group's desired capacity under a scaling policy, are recognised and left alone.
+**Drift-aware change sets** go further. Created with `--deployment-mode REVERT_DRIFT`, they compare the *live* resource, the *previous deployment* and the *new template*.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 768 242" role="img" aria-label="Comparison of a standard and a drift-aware change set for four properties">
+  <text class="th" x="8" y="34">Property</text>
+  <text class="th" x="200" y="34">Last template</text>
+  <text class="th" x="305" y="34">Live resource</text>
+  <text class="th" x="410" y="34">New template</text>
+  <text class="th" x="530" y="34">Standard</text>
+  <text class="th" x="655" y="34">Drift-aware</text>
+  <text class="t2" x="530" y="16">What the change set does</text>
+  <path class="grid" d="M8 46H760"/>
+  <text class="tm" x="8" y="66">VisibilityTimeout</text>
+  <text class="t2" x="8" y="83">raised by hand in an incident</text>
+  <rect class="box" x="200" y="54" width="84" height="28" rx="5"/>
+  <text x="242" y="73" text-anchor="middle">120</text>
+  <rect class="w2" x="305" y="54" width="84" height="28" rx="5"/>
+  <text x="347" y="73" text-anchor="middle">300</text>
+  <rect class="box" x="410" y="54" width="84" height="28" rx="5"/>
+  <text x="452" y="73" text-anchor="middle">120</text>
+  <rect class="box" x="530" y="54" width="108" height="28" rx="5"/>
+  <text class="t2" x="584" y="73" text-anchor="middle">nothing</text>
+  <rect class="hot" x="655" y="54" width="108" height="28" rx="5"/>
+  <text x="709" y="73" text-anchor="middle">300 to 120</text>
+  <path class="grid" d="M8 94H760"/>
+  <text class="tm" x="8" y="114">MessageRetentionPeriod</text>
+  <text class="t2" x="8" y="131">ordinary change</text>
+  <rect class="box" x="200" y="102" width="84" height="28" rx="5"/>
+  <text x="242" y="121" text-anchor="middle">4 d</text>
+  <rect class="box" x="305" y="102" width="84" height="28" rx="5"/>
+  <text x="347" y="121" text-anchor="middle">4 d</text>
+  <rect class="w1" x="410" y="102" width="84" height="28" rx="5"/>
+  <text x="452" y="121" text-anchor="middle">14 d</text>
+  <rect class="hot" x="530" y="102" width="108" height="28" rx="5"/>
+  <text x="584" y="121" text-anchor="middle">4 d to 14 d</text>
+  <rect class="hot" x="655" y="102" width="108" height="28" rx="5"/>
+  <text x="709" y="121" text-anchor="middle">4 d to 14 d</text>
+  <path class="grid" d="M8 142H760"/>
+  <text class="tm" x="8" y="162">maxReceiveCount</text>
+  <text class="t2" x="8" y="179">hotfix copied into code</text>
+  <rect class="box" x="200" y="150" width="84" height="28" rx="5"/>
+  <text x="242" y="169" text-anchor="middle">5</text>
+  <rect class="w2" x="305" y="150" width="84" height="28" rx="5"/>
+  <text x="347" y="169" text-anchor="middle">3</text>
+  <rect class="w1" x="410" y="150" width="84" height="28" rx="5"/>
+  <text x="452" y="169" text-anchor="middle">3</text>
+  <rect class="hot" x="530" y="150" width="108" height="28" rx="5"/>
+  <text x="584" y="169" text-anchor="middle">5 to 3</text>
+  <rect class="box" x="655" y="150" width="108" height="28" rx="5"/>
+  <text class="t2" x="709" y="169" text-anchor="middle">nothing</text>
+  <path class="grid" d="M8 190H760"/>
+  <text class="tm" x="8" y="210">DesiredCapacity</text>
+  <text class="t2" x="8" y="227">moved by a scaling policy</text>
+  <rect class="box" x="200" y="198" width="84" height="28" rx="5"/>
+  <text x="242" y="217" text-anchor="middle">2</text>
+  <rect class="w2" x="305" y="198" width="84" height="28" rx="5"/>
+  <text x="347" y="217" text-anchor="middle">7</text>
+  <rect class="box" x="410" y="198" width="84" height="28" rx="5"/>
+  <text x="452" y="217" text-anchor="middle">2</text>
+  <rect class="box" x="530" y="198" width="108" height="28" rx="5"/>
+  <text class="t2" x="584" y="217" text-anchor="middle">nothing</text>
+  <rect class="box" x="655" y="198" width="108" height="28" rx="5"/>
+  <text class="t2" x="709" y="217" text-anchor="middle">nothing</text>
+</svg>
+<figcaption>A standard change set compares the two templates and never looks at the account, so it misses the first row completely: the emergency value of 300 stays live and nobody is told. The third row is the clean way out of drift: put the live value in the template and the next deployment only clears the flag.</figcaption>
+</figure>
+
+If the deployment fails, resources roll back to their actual pre-deployment state rather than to the last template. Properties that AWS manages on your behalf, such as an Auto Scaling group's desired capacity under a scaling policy, are recognised and left alone. Properties that can only change by replacement are not reconciled, and a few dozen resource types fall back to the two-way comparison.
 
 ```bash
 aws cloudformation create-change-set \
@@ -160,7 +258,7 @@ aws cloudformation create-change-set \
 
 ### Refactoring stacks
 
-CloudFormation tracks resources by logical ID, so historically moving a resource to another stack or renaming it meant deleting and recreating it. **Stack refactoring** removes that constraint: you submit revised templates for up to five stacks (`create-stack-refactor`), CloudFormation validates cross-stack dependencies and previews the moves, and `execute-stack-refactor` reassigns the existing physical resources without touching them. A refactor may only move or rename resources; property changes, new resources, and deletions must be deployed separately, and some resource types are not supported.
+CloudFormation tracks resources by logical ID, so historically moving a resource to another stack or renaming it meant deleting and recreating it. **Stack refactoring** removes that constraint: you submit revised templates for up to five stacks (`create-stack-refactor`), CloudFormation validates cross-stack dependencies and previews the moves, and `execute-stack-refactor` reassigns the existing physical resources without touching them. A refactor may only move or rename resources; property changes, new resources, and deletions must be deployed separately, the stacks must not have stack policies attached, and a sizeable list of resource types (Auto Scaling groups, ACM certificates and Route 53 record sets among them) is not supported.
 
 ### Bringing existing resources under management
 
@@ -177,19 +275,15 @@ CloudFormation tracks resources by logical ID, so historically moving a resource
 - **CloudFormation Hooks** run those checks inside the service, before a resource is provisioned, and can warn or fail the operation. Hooks can be written as Guard rules or Lambda functions and apply to stacks, change sets, and Cloud Control API calls.
 - **Stack policies** and **termination protection** prevent specific resources, or the whole stack, from being updated or deleted by mistake.
 
----
-
 ## AWS CDK
 
 The **AWS Cloud Development Kit** defines infrastructure in TypeScript, Python, Java, C#, or Go. A CDK app is a tree of **constructs**; running `cdk synth` executes the program and emits CloudFormation templates plus assets (Lambda bundles, Docker images) that `cdk deploy` uploads and deploys. CloudFormation remains the deployment engine, so stack semantics, rollback, and drift behave exactly as above.
 
 ```mermaid
 flowchart LR
-    Code["CDK app<br/>(TypeScript, Python, ...)"] --> Tree[Construct tree]
-    Tree -- cdk synth --> Asm["Cloud assembly<br/>templates + assets"]
-    Asm -- cdk deploy --> Boot["Bootstrap resources<br/>asset bucket · ECR repo · deploy roles"]
-    Boot --> CFN[CloudFormation stacks]
-    CFN --> Res[AWS resources]
+    Code["CDK app"] -- cdk synth --> Asm["Cloud assembly<br/>templates + assets"]
+    Asm -- cdk deploy --> Boot["Bootstrap bucket,<br/>ECR repo, roles"]
+    Boot --> CFN[CloudFormation<br/>stacks]
 ```
 
 ### Construct levels
@@ -216,7 +310,6 @@ from aws_cdk import (
 )
 from constructs import Construct
 
-
 class WebServiceStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
@@ -237,9 +330,9 @@ class WebServiceStack(Stack):
 
         db = rds.DatabaseCluster(
             self, "Db",
-            # Pin to an engine version available in your Region.
+            # Pin a version; check that your Region offers it.
             engine=rds.DatabaseClusterEngine.aurora_postgres(
-                version=rds.AuroraPostgresEngineVersion.VER_16_4),
+                version=rds.AuroraPostgresEngineVersion.VER_17_7),
             writer=rds.ClusterInstance.serverless_v2("writer"),
             serverless_v2_min_capacity=0.5,
             serverless_v2_max_capacity=4,
@@ -281,7 +374,6 @@ class WebServiceStack(Stack):
 
         CfnOutput(self, "Url", value="http://" + web.load_balancer.load_balancer_dns_name)
 
-
 app = App()
 WebServiceStack(app, "WebService")
 app.synth()
@@ -295,6 +387,7 @@ Roughly sixty lines of Python synthesise several hundred lines of CloudFormation
 npm install -g aws-cdk          # CLI (Node.js), independent of the app's language
 cdk bootstrap aws://123456789012/us-east-1   # once per account/Region
 cdk synth                       # render templates into cdk.out/
+cdk validate                    # pre-deployment checks, reported against your source
 cdk diff                        # compare against deployed stacks
 cdk deploy WebService           # create change set and execute
 ```
@@ -309,8 +402,6 @@ Points that trip people up:
 
 The **CDK Toolkit Library** exposes synth, deploy, diff, and refactor as a programmatic API, for teams that want to drive CDK from their own tooling instead of the CLI.
 
----
-
 ## Choosing a tool
 
 | Tool | Language | State | Scope | Strengths | Trade-offs |
@@ -320,27 +411,23 @@ The **CDK Toolkit Library** exposes synth, deploy, diff, and refactor as a progr
 | **AWS SAM** | YAML (CloudFormation transform) | CloudFormation | Serverless on AWS | Concise syntax for Lambda, API Gateway, Step Functions; local invoke and testing | Narrow focus |
 | **Terraform** | HCL | State file (S3 backend with locking, or HCP Terraform) | Multi-cloud and SaaS | Largest provider ecosystem; `plan` before `apply`; mature module registry | State must be secured and locked; Business Source License since August 2023 |
 | **OpenTofu** | HCL | State file | Multi-cloud | Open-source (MPL 2.0) fork of Terraform under the Linux Foundation; largely compatible with Terraform configurations | Features diverge from Terraform over time |
-| **Pulumi** | TS, Python, Go, C#, Java, YAML | Pulumi Cloud or self-managed backend | Multi-cloud | General-purpose languages across providers | Smaller community than Terraform |
+| **Pulumi** | TS, Python, Go, C#, Java, YAML | Pulumi Cloud or self-managed backend | Multi-cloud | General-purpose languages across providers; can also run HCL | Smaller community than Terraform |
 
 Rules of thumb:
 
 - AWS-only teams comfortable with a general-purpose language get the most leverage from the **CDK**.
 - Organisations that manage several clouds or many SaaS providers (DNS, monitoring, identity) usually standardise on **Terraform or OpenTofu**; see the [Terraform guide](../terraform/).
 - Plain **CloudFormation** remains the right output format for things that must be consumed by others: Service Catalog products, StackSets rolled out across an Organization, and Marketplace templates.
+- **CDK for Terraform (CDKTF)** is not an option for new work: HashiCorp deprecated it and archived the repository in December 2025.
 - Mixing tools is common but each resource should have exactly one owner.
-
----
 
 ## Operating IaC in production
 
 ```mermaid
 flowchart LR
-    PR[Pull request] --> CI["CI: lint, unit tests,<br/>policy checks, synth/plan"]
-    CI --> Dev[Deploy to dev]
-    Dev --> Stg["Deploy to staging<br/>integration tests"]
-    Stg --> Gate{Manual approval<br/>of prod change set}
-    Gate --> Prod[Deploy to prod]
-    Prod --> Watch["Alarms during bake time<br/>auto-rollback on breach"]
+    CI["Pull request<br/>lint, tests, policy, plan"] --> Dev["Dev, then staging<br/>integration tests"]
+    Dev --> Gate["Approve the<br/>prod change set"]
+    Gate --> Prod["Prod, with alarms<br/>and auto-rollback"]
 ```
 
 - **Separate accounts per environment.** Use AWS Organizations with one account per environment (or per workload and environment); the same template is promoted from account to account. See [Security](security.html) for account structure.
@@ -351,14 +438,9 @@ flowchart LR
 - **Treat drift as an incident.** Out-of-band console fixes made during an outage should be codified afterwards; drift-aware change sets show which ones a deployment would otherwise overwrite.
 - **Parameterise environments, not code paths.** Differences between environments belong in parameters or CDK context, not in divergent templates.
 
----
+## See also
 
-## See Also
-
-- [AWS Hub](./) - Overview of all AWS documentation
 - [Terraform](../terraform/) - Multi-cloud IaC with HCL, state, and modules
 - [CI/CD: Deployment](../ci-cd/deployment.html) - Pipeline patterns for promoting changes
-- [Architecture Patterns & Case Studies](architecture.html) - Where these stacks fit
 - [Monitoring & Messaging](monitoring.html) - Alarms that can gate and roll back deployments
 - [Security](security.html) - IAM, account structure, and guardrails
-- [Cost Optimization](cost.html) - Tagging and budgets driven from IaC

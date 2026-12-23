@@ -1,157 +1,137 @@
 ---
 layout: docs
-title: "Quantum Mechanics: Quantum Computing"
-description: "Quantum computing as applied quantum mechanics: qubits and the Bloch sphere, gates and universality, entanglement, the physics behind the main algorithms, decoherence, error correction, and the state of hardware as of 2026."
+title: "Quantum Computing: The Physics of Qubits"
+description: "What a qubit physically is, how a control pulse becomes a gate, where noise comes from, and why measuring errors does not destroy the data."
 permalink: /docs/physics/quantum-mechanics/qm-computing.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-## Quantum Computing
-
-[Quantum Mechanics](./) &raquo; Quantum Computing
-
-This page treats quantum computing as applied quantum mechanics: what a qubit is as a two-level system, how gates act as unitary rotations, why entanglement and interference are the resources behind quantum speedups, and how decoherence and error correction set the practical limits. It closes with the state of hardware and error correction as of late 2026. Software frameworks and the computer-science side of algorithms are covered in the [Quantum Computing](../../quantum-computing/) technology hub and [Quantum Algorithms Research](../../advanced/quantum-algorithms-research/). The formal tools used here (density matrices, channels, the Lindblad equation) are developed on [Advanced Formalism](qm-advanced-formalism.html).
+A qubit is a real object: an atom, an electron spin, a superconducting circuit. This page explains how such a thing is made to behave as an ideal two-level system, how a pulse of microwaves or light becomes a gate, what noise does to it, and what physical fact makes error correction possible. Circuits, algorithms, codes and the state of the hardware are on [Qubits to Hardware](../../technology/quantumcomputing.html).
 
 ## Qubits and the Bloch Sphere
 
-A classical bit takes one of two values. A **qubit** is any quantum two-level system, and its state can be a superposition
+Any pure state of a two-level system is $\lvert\psi\rangle = \alpha\lvert 0\rangle + \beta\lvert 1\rangle$ with $\lvert\alpha\rvert^2 + \lvert\beta\rvert^2 = 1$. Normalization removes one of its four real parameters and the unobservable global phase another. The remaining two are angles on a sphere:
 
 $$
-\lvert\psi\rangle = \alpha\lvert 0\rangle + \beta\lvert 1\rangle, \qquad \lvert\alpha\rvert^2 + \lvert\beta\rvert^2 = 1, \qquad
-\lvert 0\rangle = \begin{pmatrix} 1 \\ 0 \end{pmatrix}, \quad \lvert 1\rangle = \begin{pmatrix} 0 \\ 1 \end{pmatrix},
+\lvert\psi\rangle = \cos\frac{\theta}{2}\,\lvert 0\rangle + e^{i\varphi}\sin\frac{\theta}{2}\,\lvert 1\rangle ,
+\qquad
+\mathbf r = (\sin\theta\cos\varphi,\ \sin\theta\sin\varphi,\ \cos\theta).
 $$
 
-with $\alpha,\beta\in\mathbb{C}$. By the Born rule, a measurement in the **computational basis** $\lbrace\lvert 0\rangle,\lvert 1\rangle\rbrace$ gives 0 with probability $\lvert\alpha\rvert^2$ and 1 with probability $\lvert\beta\rvert^2$.
-
-A qubit has a continuum of states, but measuring it yields a single classical bit; Holevo's theorem shows that $n$ qubits can convey at most $n$ bits of classical information. The advantage lies elsewhere. A register of $n$ qubits has a $2^n$-dimensional state space $(\mathbb{C}^2)^{\otimes n}$, and a generic state needs $2^n$ complex amplitudes to describe classically. Quantum algorithms manipulate those amplitudes with interference so that measurement is likely to reveal a useful answer.
-
-### The Bloch sphere
-
-<p class="referenceBoxes type3"><img src="https://andrewaltimit.github.io/Documentation/images/file-text-fill.svg" class="icon"><a href="https://en.wikipedia.org/wiki/Bloch_sphere"> Article: <b><i>Bloch sphere - Wikipedia</i></b></a></p>
-
-A pure qubit state has four real parameters; normalization removes one and the unobservable global phase another. The remaining two are angles on a sphere:
+The components of the **Bloch vector** $\mathbf r$ are the averages $\langle\hat\sigma_x\rangle$, $\langle\hat\sigma_y\rangle$, $\langle\hat\sigma_z\rangle$, so the arrow can be measured by preparing the state many times. With noise the state is a density operator, and the same picture still works with a shorter arrow:
 
 $$
-\lvert\psi\rangle = \cos\frac{\theta}{2}\,\lvert 0\rangle + e^{i\varphi}\sin\frac{\theta}{2}\,\lvert 1\rangle,
-\qquad 0 \le \theta \le \pi,\quad 0 \le \varphi < 2\pi .
+\hat\rho = \frac{1}{2}\left(\mathbb{1} + \mathbf{r}\cdot\boldsymbol{\sigma}\right), \qquad \lvert\mathbf r\rvert \le 1 .
 $$
 
-The corresponding **Bloch vector** is $\mathbf r = (\sin\theta\cos\varphi, \sin\theta\sin\varphi, \cos\theta)$, and the density operator is
+The [interactive Bloch sphere](../../technology/quantumcomputing.html#the-bloch-sphere) shows how the standard gates move it. Two points are easy to misread. Antipodal points such as $\lvert 0\rangle$ and $\lvert 1\rangle$ are *orthogonal* states, not negatives of each other. And the half-angle means that a full $2\pi$ rotation multiplies the state by $-1$. That sign is unobservable for an isolated qubit but shows up in interference with a reference, as neutron experiments demonstrated in 1975.
 
-$$
-\hat\rho = \frac{1}{2}\left(\mathbb{1} + \mathbf{r}\cdot\boldsymbol{\sigma}\right), \qquad \lvert\mathbf r\rvert \le 1 ,
-$$
+### From a physical system to two levels
 
-where $\boldsymbol\sigma = (\hat\sigma_x,\hat\sigma_y,\hat\sigma_z)$. Pure states lie on the surface ($\lvert\mathbf r\rvert = 1$), mixed states inside, and the maximally mixed state $\mathbb{1}/2$ at the centre. The components of $\mathbf r$ are the expectation values $\langle\hat\sigma_x\rangle$, $\langle\hat\sigma_y\rangle$, $\langle\hat\sigma_z\rangle$.
+Nature rarely supplies exactly two levels. What a qubit needs is one pair of levels that can be addressed without disturbing the others. Atoms provide this for free, because every transition has its own frequency. An electrical circuit does not: an LC oscillator has evenly spaced levels, and a pulse that drives $0\to1$ drives $1\to2$ just as well. Replacing the inductor with a Josephson junction, whose energy is a cosine of the phase rather than a parabola, fixes that.
 
-<figure style="margin:1.5em auto; max-width:420px;">
-<svg viewBox="0 0 360 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Bloch sphere with |0> at the north pole, |1> at the south pole, |+> and |+i> on the equator, and a state vector at polar angle theta and azimuth phi" style="width:100%; height:auto; font-family:sans-serif; color:currentColor;">
-  <defs>
-    <marker id="qmc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
-    </marker>
-  </defs>
-  <circle cx="180" cy="170" r="120" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.6"/>
-  <ellipse cx="180" cy="170" rx="120" ry="34" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="5 4" opacity="0.7"/>
-  <g stroke="currentColor" stroke-width="1" opacity="0.6">
-    <line x1="180" y1="170" x2="180" y2="30"/>
-    <line x1="180" y1="170" x2="180" y2="310"/>
-    <line x1="180" y1="170" x2="320" y2="170"/>
-    <line x1="180" y1="170" x2="112" y2="214"/>
-  </g>
-  <line x1="180" y1="170" x2="262" y2="92" stroke="currentColor" stroke-width="2.6" marker-end="url(#qmc-arrow)"/>
-  <line x1="262" y1="92" x2="262" y2="190" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" opacity="0.7"/>
-  <line x1="180" y1="170" x2="262" y2="190" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" opacity="0.7"/>
-  <path d="M180 120 A 50 50 0 0 1 216 135" fill="none" stroke="currentColor" stroke-width="1.2"/>
-  <path d="M150 190 A 40 14 0 0 0 214 182" fill="none" stroke="currentColor" stroke-width="1.2"/>
-  <circle cx="180" cy="50" r="3.5" fill="currentColor"/>
-  <circle cx="180" cy="290" r="3.5" fill="currentColor"/>
-  <g fill="currentColor" font-size="14">
-    <text x="190" y="46">|0⟩</text>
-    <text x="190" y="304">|1⟩</text>
-    <text x="284" y="162">|+i⟩ (y)</text>
-    <text x="72" y="236">|+⟩ (x)</text>
-    <text x="268" y="88">r</text>
-    <text x="198" y="116" font-size="13">θ</text>
-    <text x="176" y="210" font-size="13">φ</text>
-    <text x="186" y="26" font-size="12">z</text>
-  </g>
+<figure class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-label="Energy levels in a cosine Josephson potential next to those of a harmonic oscillator: the transmon levels get closer together">
+  <path class="s1" d="M103.2 57.2L105.6 68.3L108 79L110.4 89.5L112.8 99.7L115.2 109.5L117.7 119.1L120.1 128.4L122.5 137.4L124.9 146.1L127.3 154.5L129.8 162.6L132.2 170.4L134.6 177.9L137 185.1L139.4 192L141.8 198.7L144.2 205L146.7 211.1L149.1 216.8L151.5 222.3L153.9 227.4L156.3 232.3L158.8 236.8L161.2 241.1L163.6 245.1L166 248.8L168.4 252.2L170.8 255.3L173.2 258.1L175.7 260.6L178.1 262.8L180.5 264.7L182.9 266.3L185.3 267.6L187.8 268.7L190.2 269.4L192.6 269.9L195 270L197.4 269.9L199.8 269.4L202.2 268.7L204.7 267.6L207.1 266.3L209.5 264.7L211.9 262.8L214.3 260.6L216.8 258.1L219.2 255.3L221.6 252.2L224 248.8L226.4 245.1L228.8 241.1L231.2 236.8L233.7 232.3L236.1 227.4L238.5 222.3L240.9 216.8L243.3 211.1L245.8 205L248.2 198.7L250.6 192L253 185.1L255.4 177.9L257.8 170.4L260.2 162.6L262.7 154.5L265.1 146.1L267.5 137.4L269.9 128.4L272.3 119.1L274.8 109.5L277.2 99.7L279.6 89.5L282 79L284.4 68.3L286.8 57.2"/>
+  <text class="th" x="195" y="24" text-anchor="middle">Harmonic LC oscillator</text>
+  <path class="s2" d="M165.8 248.5L224.2 248.5"/>
+  <text class="ti" x="232.2" y="252.5">|0⟩</text>
+  <path class="s2" d="M144.4 205.5L245.6 205.5"/>
+  <text class="ti" x="253.6" y="209.5">|1⟩</text>
+  <path class="edge" d="M129.7 162.5L260.3 162.5"/>
+  <text class="ti" x="268.3" y="166.5">|2⟩</text>
+  <path class="edge" d="M117.8 119.5L272.2 119.5"/>
+  <text class="ti" x="280.2" y="123.5">|3⟩</text>
+  <path class="edge" d="M183.5 248.5L183.5 211.1"/>
+  <path class="head" d="M183.5 205.5L186.7 212.8L180.2 212.8Z"/>
+  <path class="edge" d="M199.6 205.5L199.6 168.1"/>
+  <path class="head" d="M199.6 162.5L202.9 169.8L196.4 169.8Z"/>
+  <text class="t2" x="128.1" y="232" text-anchor="end">5.00 GHz</text>
+  <text class="t2" x="114.2" y="189" text-anchor="end">5.00 GHz</text>
+  <path class="axis" d="M50 275H340"/>
+  <text class="t2" x="50" y="293" text-anchor="middle">−π</text>
+  <text class="t2" x="195" y="293" text-anchor="middle">0</text>
+  <text class="t2" x="340" y="293" text-anchor="middle">π</text>
+  <text class="t2" x="195" y="315" text-anchor="middle">flux through the inductor</text>
+  <path class="s1" d="M400 55L402.4 55.1L404.8 55.6L407.2 56.3L409.7 57.3L412.1 58.7L414.5 60.3L416.9 62.1L419.3 64.3L421.8 66.7L424.2 69.4L426.6 72.3L429 75.5L431.4 79L433.8 82.6L436.2 86.5L438.7 90.6L441.1 94.8L443.5 99.3L445.9 104L448.3 108.7L450.8 113.7L453.2 118.8L455.6 124L458 129.3L460.4 134.7L462.8 140.1L465.2 145.7L467.7 151.3L470.1 156.9L472.5 162.5L474.9 168.1L477.3 173.7L479.8 179.3L482.2 184.9L484.6 190.3L487 195.7L489.4 201L491.8 206.2L494.2 211.3L496.7 216.2L499.1 221L501.5 225.7L503.9 230.2L506.3 234.4L508.8 238.5L511.2 242.4L513.6 246L516 249.5L518.4 252.7L520.8 255.6L523.2 258.3L525.7 260.7L528.1 262.9L530.5 264.7L532.9 266.3L535.3 267.7L537.8 268.7L540.2 269.4L542.6 269.9L545 270L547.4 269.9L549.8 269.4L552.2 268.7L554.7 267.7L557.1 266.3L559.5 264.7L561.9 262.9L564.3 260.7L566.8 258.3L569.2 255.6L571.6 252.7L574 249.5L576.4 246L578.8 242.4L581.2 238.5L583.7 234.4L586.1 230.2L588.5 225.7L590.9 221L593.3 216.3L595.8 211.3L598.2 206.2L600.6 201L603 195.7L605.4 190.3L607.8 184.9L610.2 179.3L612.7 173.7L615.1 168.1L617.5 162.5L619.9 156.9L622.3 151.3L624.8 145.7L627.2 140.1L629.6 134.7L632 129.3L634.4 124L636.8 118.8L639.2 113.7L641.7 108.8L644.1 104L646.5 99.3L648.9 94.8L651.3 90.6L653.8 86.5L656.2 82.6L658.6 79L661 75.5L663.4 72.3L665.8 69.4L668.2 66.7L670.7 64.3L673.1 62.1L675.5 60.3L677.9 58.7L680.3 57.3L682.8 56.3L685.2 55.6L687.6 55.1L690 55"/>
+  <text class="th" x="545" y="24" text-anchor="middle">Transmon (Josephson junction)</text>
+  <path class="s2" d="M515.7 249.1L574.3 249.1"/>
+  <text class="ti" x="582.3" y="253.1">|0⟩</text>
+  <path class="s2" d="M492.8 208.3L597.2 208.3"/>
+  <text class="ti" x="605.2" y="212.3">|1⟩</text>
+  <path class="edge" d="M475.8 170.1L614.2 170.1"/>
+  <text class="ti" x="622.2" y="174.1">|2⟩</text>
+  <path class="edge" d="M460.4 134.6L629.6 134.6"/>
+  <text class="ti" x="637.6" y="138.6">|3⟩</text>
+  <path class="edge" d="M533.5 249.1L533.5 213.9"/>
+  <path class="head" d="M533.5 208.3L536.7 215.6L530.2 215.6Z"/>
+  <path class="edge" d="M549.6 208.3L549.6 175.7"/>
+  <path class="head" d="M549.6 170.1L552.9 177.4L546.4 177.4Z"/>
+  <text class="t2" x="478.1" y="233.7" text-anchor="end">4.74 GHz</text>
+  <text class="t2" x="464.2" y="194.2" text-anchor="end">4.45 GHz</text>
+  <path class="axis" d="M400 275H690"/>
+  <text class="t2" x="400" y="293" text-anchor="middle">−π</text>
+  <text class="t2" x="545" y="293" text-anchor="middle">0</text>
+  <text class="t2" x="690" y="293" text-anchor="middle">π</text>
+  <text class="t2" x="545" y="315" text-anchor="middle">phase difference across the junction</text>
 </svg>
-<figcaption style="font-size:0.9em; text-align:center;">The Bloch sphere. Orthogonal states are antipodal; single-qubit gates are rotations; decoherence shrinks the vector toward the centre.</figcaption>
+<figcaption>Why a Josephson junction makes a qubit. Computed levels for <em>E</em><sub>J</sub>/<em>h</em> = 12.5 GHz and <em>E</em><sub>C</sub>/<em>h</em> = 0.25 GHz. In a linear circuit every step costs the same, so a pulse that drives 0 to 1 also drives 1 to 2. The cosine potential lowers the second step by 287 MHz, enough to address the lowest pair alone.</figcaption>
 </figure>
 
-Two points are easy to misread. First, antipodal points such as $\lvert 0\rangle$ and $\lvert 1\rangle$ are orthogonal states, not negatives of each other; the sphere is a picture of the projective state space, not of $\mathbb{C}^2$ itself. Second, the half-angle $\theta/2$ reflects the two-to-one map from SU(2) to the rotation group SO(3): a rotation by $2\pi$ multiplies a spinor by $-1$, which is an unobservable global phase for an isolated qubit but is observable in interference with a reference.
+For a transmon with Josephson energy $E_J \gg E_C$ (the charging energy),
+
+$$
+\hbar\omega_{01} \approx \sqrt{8E_JE_C} - E_C, \qquad \hbar(\omega_{12}-\omega_{01}) \approx -E_C .
+$$
+
+With the figure's values the first formula gives $5.00 - 0.25 = 4.75$ GHz, against 4.74 GHz from the exact spectrum. The **anharmonicity** of roughly $-290$ MHz sets a speed limit. A pulse of duration $\tau$ has a frequency spread of about $1/\tau$, so pulses much shorter than 10 ns begin to excite the third level. Population that ends up there is called **leakage**, and it is harder to correct than an ordinary error because the qubit has left the code space altogether.
 
 ## Quantum Gates
 
-Closed-system evolution is unitary, so a **gate** is a unitary $\hat U$ acting on one or a few qubits. Every gate is reversible ($\hat U^{-1} = \hat U^\dagger$), unlike classical AND or OR.
-
-### Single-qubit gates
-
-| Gate | Matrix | Action on the Bloch sphere |
-|---|---|---|
-| Pauli $X$ | $$\begin{pmatrix}0&1\\1&0\end{pmatrix}$$ | Rotation by $\pi$ about $x$ (bit flip) |
-| Pauli $Y$ | $$\begin{pmatrix}0&-i\\i&0\end{pmatrix}$$ | Rotation by $\pi$ about $y$ |
-| Pauli $Z$ | $$\begin{pmatrix}1&0\\0&-1\end{pmatrix}$$ | Rotation by $\pi$ about $z$ (phase flip) |
-| Hadamard $H$ | $$\frac{1}{\sqrt2}\begin{pmatrix}1&1\\1&-1\end{pmatrix}$$ | Rotation by $\pi$ about $(x+z)/\sqrt2$; swaps the $Z$ and $X$ bases |
-| Phase $S$ | $$\begin{pmatrix}1&0\\0&i\end{pmatrix}$$ | Rotation by $\pi/2$ about $z$ |
-| $T$ | $$\begin{pmatrix}1&0\\0&e^{i\pi/4}\end{pmatrix}$$ | Rotation by $\pi/4$ about $z$ |
-
-A general single-qubit gate is a rotation by angle $\gamma$ about a unit axis $\hat{\mathbf n}$, up to a global phase:
+Closed-system evolution is unitary, so a gate is a unitary operator, and up to a global phase every single-qubit gate is a rotation by an angle $\gamma$ about some axis $\hat{\mathbf n}$:
 
 $$
 \hat R_{\hat{\mathbf n}}(\gamma) = e^{-i\gamma\, \hat{\mathbf{n}}\cdot\boldsymbol{\sigma}/2}
 = \cos\frac{\gamma}{2}\,\mathbb{1} - i\sin\frac{\gamma}{2}\,\hat{\mathbf{n}}\cdot\boldsymbol{\sigma} .
 $$
 
-Physically these are implemented by resonant pulses (microwave for superconducting and spin qubits, laser or microwave for atoms and ions): the pulse area sets $\gamma$ and the pulse phase sets the axis in the $xy$-plane, exactly as in NMR.
+### Single-qubit gates
+
+The hardware does not know about matrices. It knows about pulses. Apply an oscillating field of frequency $\omega_d$, phase $\phi$ and strength $\Omega$ (the **Rabi frequency**) to a qubit of frequency $\omega_{01}$. In the frame rotating with the drive, after dropping terms that oscillate at $2\omega_d$ (the rotating-wave approximation), the Hamiltonian is constant:
+
+$$
+\hat H = \frac{\hbar}{2}\Big[\Delta\,\hat\sigma_z + \Omega\left(\cos\phi\,\hat\sigma_x + \sin\phi\,\hat\sigma_y\right)\Big] ,
+$$
+
+where $\Delta$ is the **detuning**, the difference between drive and qubit frequencies (its sign depends on convention). This generates a rotation at rate $\sqrt{\Omega^2+\Delta^2}$ about the axis $(\Omega\cos\phi, \Omega\sin\phi, \Delta)$. Three knobs give every gate:
+
+- pulse **area** $\Omega\tau$ sets the rotation angle: $\Omega\tau = \pi$ is an $X$, half that is $\sqrt X$;
+- pulse **phase** $\phi$ sets the axis within the equator;
+- $z$ rotations need no pulse at all. Shifting the phase reference of every later pulse does the same thing exactly, which is why $R_z$, $S$ and $T$ are free on physical qubits.
+
+{% include lab.html id="qubit-control" title="Driving a qubit" caption="The starting pulse is half a Rabi period on resonance: a perfect X. Detune the drive and the rotation axis tilts, so the arrow circles faster but never reaches |1⟩. Then restore Δ = 0 and lower the coherence time: the path spirals inward, and a longer pulse means a worse gate." %}
+
+Starting from $\lvert 0\rangle$, the excited-state probability is **Rabi's formula**,
+
+$$
+P_1(\tau) = \frac{\Omega^2}{\Omega^2+\Delta^2}\,\sin^2\!\left(\frac{\sqrt{\Omega^2+\Delta^2}\;\tau}{2}\right).
+$$
+
+At $\Delta = \Omega$ the best any pulse can do is $P_1 = 1/2$. The same formula describes nuclear magnetic resonance, atomic clocks and [neutrino oscillations](../nuclear-and-particle/particle.html).
 
 ### Two-qubit gates and universality
 
-Single-qubit gates acting on each qubit separately map product states to product states. Creating entanglement requires an interaction, expressed as an entangling two-qubit gate. The standard example is **CNOT**, which flips the target when the control is $\lvert 1\rangle$; in the basis $\lvert 00\rangle,\lvert 01\rangle,\lvert 10\rangle,\lvert 11\rangle$,
+Pulses on separate qubits can never entangle them: a product state stays a product state. That takes an interaction, and each platform has its own.
 
-$$
-\text{CNOT} = \begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \end{pmatrix}, \qquad
-\text{CZ} = \operatorname{diag}(1, 1, 1, -1) .
-$$
+| Platform | Interaction | Native gate |
+|---|---|---|
+| Superconducting | Capacitive coupling, switched by tuning a coupler or bringing two levels into resonance | CZ, iSWAP, cross-resonance |
+| Trapped ion | Shared vibration of the ion crystal, excited by lasers and returned to rest at the end | Mølmer–Sørensen $XX(\theta)$ |
+| Neutral atom | Rydberg blockade: one atom's excitation shifts its neighbour's level out of reach | CZ, multi-qubit $C_kZ$ |
+| Electron spin | Exchange coupling, switched by a gate voltage | $\sqrt{\text{SWAP}}$, CZ |
 
-Hardware typically provides a native entangling gate such as CZ, iSWAP or the Mølmer–Sørensen $XX$ interaction. CZ and the Mølmer–Sørensen gate are equivalent to CNOT up to single-qubit gates; an iSWAP-type gate needs two applications to make a CNOT.
-
-**Universality.** Any single-qubit gates together with any entangling two-qubit gate can generate every $n$-qubit unitary exactly. For fault tolerance a finite gate set is needed: $\lbrace H, T, \text{CNOT}\rbrace$ generates a dense subset of all unitaries, and the Solovay–Kitaev theorem guarantees that any single-qubit gate can be approximated to accuracy $\varepsilon$ with $O(\log^c(1/\varepsilon))$ gates. The gates $\lbrace H, S, \text{CNOT}\rbrace$ alone generate only the **Clifford group**, and by the **Gottesman–Knill theorem** Clifford circuits acting on computational-basis states with Pauli measurements can be simulated efficiently on a classical computer, despite producing highly entangled states. The non-Clifford $T$ gate is what makes the set universal, and in error-corrected machines it is the expensive resource (see [magic states](#fault-tolerant-gates-and-magic-states)).
+CZ and a maximal $XX$ gate equal a CNOT up to single-qubit gates, while iSWAP needs two applications. Any one entangling gate together with all single-qubit rotations generates every unitary on $n$ qubits. The restriction to a finite set such as $\lbrace H, T, \text{CNOT}\rbrace$ comes from [error correction](../../technology/quantumcomputing.html#universality), not from the physics.
 
 ## Entanglement as a Resource
-
-Applying $H$ to the first qubit and then CNOT to $\lvert 00\rangle$ produces a maximally entangled state:
-
-$$
-\text{CNOT}\,(H\otimes \mathbb{1})\,\lvert 00\rangle
-= \text{CNOT}\,\frac{\lvert 00\rangle + \lvert 10\rangle}{\sqrt2}
-= \frac{\lvert 00\rangle + \lvert 11\rangle}{\sqrt2} \equiv \lvert\Phi^+\rangle .
-$$
-
-<figure style="margin:1.5em auto; max-width:460px;">
-<svg viewBox="0 0 420 130" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Circuit: qubit 1 starts in |0>, passes through a Hadamard gate, then controls a CNOT on qubit 2 which starts in |0>; the output is the Bell state" style="width:100%; height:auto; font-family:sans-serif; color:currentColor;">
-  <g stroke="currentColor" stroke-width="1.6">
-    <line x1="60" y1="40" x2="340" y2="40"/>
-    <line x1="60" y1="100" x2="340" y2="100"/>
-    <line x1="230" y1="40" x2="230" y2="114"/>
-  </g>
-  <rect x="120" y="22" width="40" height="36" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6"/>
-  <text x="140" y="46" font-size="16" text-anchor="middle" fill="currentColor">H</text>
-  <circle cx="230" cy="40" r="6" fill="currentColor"/>
-  <circle cx="230" cy="100" r="14" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <line x1="216" y1="100" x2="244" y2="100" stroke="currentColor" stroke-width="1.6"/>
-  <g fill="currentColor" font-size="14">
-    <text x="18" y="45">|0⟩</text>
-    <text x="18" y="105">|0⟩</text>
-    <text x="350" y="76">|Φ⁺⟩</text>
-  </g>
-  <path d="M342 34 Q 348 70 342 106" fill="none" stroke="currentColor" stroke-width="1.2"/>
-</svg>
-<figcaption style="font-size:0.9em; text-align:center;">Bell-state preparation: a Hadamard followed by a CNOT.</figcaption>
-</figure>
 
 The four **Bell states** form an orthonormal basis of two qubits:
 
@@ -168,9 +148,9 @@ $$
 
 The information is in the correlations, not in either qubit. The **entanglement entropy** $S(\hat\rho_A) = -\operatorname{Tr}\hat\rho_A\ln\hat\rho_A$ is zero for product states and $\ln 2$ (one **ebit**) for a Bell pair.
 
-**No signalling.** Measuring one half of a Bell pair determines the correlated outcome on the other, but the local statistics on each side are unchanged by anything done to the other side. Correlations become visible only when results are compared over a classical channel (the **no-communication theorem**). The correlations do violate Bell inequalities, so they cannot be explained by local hidden variables; see [Bell Inequalities and Tests](bell-inequalities-and-tests.html).
+**No signalling.** Measuring one half of a Bell pair fixes the correlated outcome on the other, but nothing done on one side changes the statistics on the other. The correlation appears only when the two records are compared over an ordinary channel. The correlations do violate Bell inequalities, so they are not the result of shared instructions; see [Bell's Theorem](bell-inequalities-and-tests.html).
 
-**Entanglement as a consumable.** Communication protocols make the resource accounting explicit:
+Within those limits, entanglement can be spent like a currency:
 
 | Protocol | Consumes | Achieves |
 |---|---|---|
@@ -178,109 +158,190 @@ The information is in the correlations, not in either qubit. The **entanglement 
 | Superdense coding | 1 ebit + 1 qubit sent | Transfers 2 classical bits |
 | Entanglement swapping | 2 ebits (A–B, B–C) + Bell measurement at B | 1 ebit between A and C (basis of quantum repeaters) |
 
-Teleportation respects no-cloning (the original is destroyed by the Bell measurement) and relativity (the two classical bits are required).
+<figure class="fig">
+<svg viewBox="0 0 720 250" role="img" aria-label="Teleportation circuit: Alice applies CNOT and Hadamard, measures two qubits, sends two bits, Bob applies X and Z">
+  <path class="edge" d="M110 55L430 55"/>
+  <path class="edge" d="M110 115L430 115"/>
+  <path class="edge" d="M110 175L660 175"/>
+  <text class="ti" x="98" y="60" text-anchor="end">|ψ⟩</text>
+  <text class="ti" x="98" y="120" text-anchor="end">|0⟩</text>
+  <text class="ti" x="98" y="180" text-anchor="end">|0⟩</text>
+  <rect class="box" x="131.0" y="96" width="38" height="38" rx="4"/>
+  <text class="th" x="150" y="120" text-anchor="middle">H</text>
+  <path class="edge" d="M205 115L205 186"/>
+  <circle class="head" cx="205" cy="115" r="5"/>
+  <circle class="edge" cx="205" cy="175" r="11"/>
+  <path class="edge" d="M194 175L216 175"/>
+  <path class="edge" d="M290 55L290 126"/>
+  <circle class="head" cx="290" cy="55" r="5"/>
+  <circle class="edge" cx="290" cy="115" r="11"/>
+  <path class="edge" d="M279 115L301 115"/>
+  <rect class="box" x="331.0" y="36" width="38" height="38" rx="4"/>
+  <text class="th" x="350" y="60" text-anchor="middle">H</text>
+  <rect class="box" x="411.0" y="36" width="38" height="38" rx="4"/>
+  <text class="th" x="430" y="60" text-anchor="middle">M</text>
+  <rect class="box" x="411.0" y="96" width="38" height="38" rx="4"/>
+  <text class="th" x="430" y="120" text-anchor="middle">M</text>
+  <path class="edge" d="M449 113L528 113"/>
+  <path class="edge" d="M528 113L528 156"/>
+  <path class="edge" d="M449 53L598 53"/>
+  <path class="edge" d="M598 53L598 156"/>
+  <path class="edge" d="M449 117L532 117"/>
+  <path class="edge" d="M532 117L532 156"/>
+  <path class="edge" d="M449 57L602 57"/>
+  <path class="edge" d="M602 57L602 156"/>
+  <rect class="hot" x="511.0" y="156" width="38" height="38" rx="4"/>
+  <text class="th" x="530" y="180" text-anchor="middle">X</text>
+  <rect class="hot" x="581.0" y="156" width="38" height="38" rx="4"/>
+  <text class="th" x="600" y="180" text-anchor="middle">Z</text>
+  <text class="ti" x="668" y="180">|ψ⟩</text>
+  <text class="t2" x="178" y="222" text-anchor="middle">share a Bell pair</text>
+  <text class="t2" x="360" y="222" text-anchor="middle">Bell measurement</text>
+  <text class="t2" x="565" y="222" text-anchor="middle">correct with 2 classical bits</text>
+  <text class="th" x="20" y="30">Alice</text>
+  <text class="th" x="20" y="205">Bob</text>
+</svg>
+<figcaption>Teleportation. The top two wires are Alice’s, the bottom one is Bob’s, and double lines carry classical bits. The state leaves Alice’s side (her qubits end in a definite 0 or 1) and is usable on Bob’s only after the two bits arrive, so nothing is copied and nothing outruns light.</figcaption>
+</figure>
+
+Teleportation is a working tool, not a curiosity. It moves qubits between modules of a distributed machine, and it is how error-corrected computers apply the gates they cannot do directly ([magic states](../../technology/quantumcomputing.html#fault-tolerant-gates-and-magic-states)).
 
 ### Where the speedup comes from
 
-A quantum computer does not "try every answer in parallel" in any useful sense: a uniform superposition over $2^n$ inputs, measured directly, returns one random input. Speedups come from **interference**. An algorithm arranges phases so that amplitudes for wrong answers cancel and amplitudes for the right answer add. Entanglement is necessary (a pure-state computation whose entanglement stays bounded can be simulated efficiently classically, for example with [matrix product states](qm-computational-methods.html#matrix-product-states)) but not sufficient (Clifford circuits are highly entangled yet classically simulable). Exponential speedups known so far rely on problem structure, such as periodicity in Shor's algorithm or the locality of physical Hamiltonians in quantum simulation.
-
-## Quantum Algorithms
-
-The sketches below focus on which quantum-mechanical feature produces the advantage.
-
-| Algorithm | Problem | Quantum cost | Best known classical | Resource exploited |
-|---|---|---|---|---|
-| Shor (1994) | Factoring, discrete logarithm | Polynomial, $\tilde O((\log N)^2)$ to $O((\log N)^3)$ gates | Sub-exponential (number field sieve) | Periodicity via the QFT |
-| Grover (1996) | Unstructured search over $N$ items | $O(\sqrt N)$ queries | $O(N)$ | Amplitude amplification |
-| Hamiltonian simulation | $e^{-i\hat H t}$ for local $\hat H$ | Polynomial in $n$, $t$, $\log(1/\varepsilon)$ | Exponential in general | Natural encoding of quantum dynamics |
-| Phase estimation | Eigenvalues of a unitary | $O(1/\varepsilon)$ controlled applications | Problem dependent | Interference of phase kickback |
-| VQE, QAOA | Ground states, optimization | Heuristic | Heuristic | Variational principle; no proven speedup |
-
-### Shor's algorithm
-
-Factoring $N$ reduces to **order finding**: for random $a$ coprime to $N$, find the period $r$ of $f(x) = a^x \bmod N$. If $r$ is even and $a^{r/2}\not\equiv -1 \pmod N$, then $\gcd(a^{r/2}\pm 1, N)$ is a nontrivial factor.
-
-The quantum part prepares a superposition over $x$, computes $f(x)$ into a second register (entangling the two), and applies the **quantum Fourier transform** to the first register,
-
-$$
-\lvert x\rangle \;\longmapsto\; \frac{1}{\sqrt{2^n}}\sum_{k=0}^{2^n-1} e^{2\pi i\, xk/2^n}\,\lvert k\rangle .
-$$
-
-A state periodic with period $r$ is transformed into one concentrated near multiples of $2^n/r$, so measurement followed by a continued-fraction expansion yields $r$. The QFT on $n$ qubits needs only $O(n^2)$ gates, compared with $O(n 2^n)$ operations for a classical FFT on the full amplitude vector; the cost of Shor's algorithm is dominated by the modular exponentiation.
-
-The best classical method, the general number field sieve, runs in time $\exp\big(O((\log N)^{1/3}(\log\log N)^{2/3})\big)$. Shor's algorithm therefore breaks RSA and elliptic-curve cryptography once a large enough fault-tolerant machine exists. The most recent resource estimate for RSA-2048 is under one million noisy physical qubits running for under a week, assuming a 0.1% gate error rate and a 1 μs surface-code cycle ([Gidney, 2025](https://arxiv.org/abs/2505.15917)), down from 20 million qubits in the 2019 estimate. NIST published its first post-quantum cryptography standards (FIPS 203, 204 and 205) in August 2024; see [Cryptography](../../advanced/cryptography/).
-
-### Grover's algorithm
-
-Grover's algorithm finds one marked item among $N$ using only an oracle $\hat O$ that flips the phase of the marked state. Starting from the uniform superposition $\lvert s\rangle = N^{-1/2}\sum_x\lvert x\rangle$, it repeatedly applies
-
-$$
-\hat G = \left(2\lvert s\rangle\langle s\rvert - \mathbb{1}\right)\hat O .
-$$
-
-Each $\hat G$ is a rotation by angle $2\theta$, with $\sin\theta = 1/\sqrt N$, in the plane spanned by the marked state and $\lvert s\rangle$. After about $\tfrac{\pi}{4}\sqrt N$ iterations the state is close to the marked item. A state-vector simulation shows this directly:
-
-```python
-import numpy as np
-
-n, marked = 10, 423
-N = 2**n
-psi = np.full(N, 1 / np.sqrt(N))          # uniform superposition |s>
-k = int(np.pi / 4 * np.sqrt(N))           # 25 iterations for N = 1024
-for _ in range(k):
-    psi[marked] *= -1                     # oracle: phase flip on the marked item
-    psi = 2 * psi.mean() - psi            # diffusion 2|s><s| - 1: inversion about the mean
-print(k, abs(psi[marked]) ** 2)           # success probability about 0.9995
-```
-
-The quadratic speedup is optimal for unstructured search (Bennett, Bernstein, Brassard and Vazirani, 1997). Applying more iterations than optimal rotates past the target and lowers the success probability. Because the speedup is only quadratic, the large constant-factor overheads of error correction mean Grover-type algorithms are unlikely to beat classical hardware on practical problem sizes for a long time.
-
-### Hamiltonian simulation and phase estimation
-
-Simulating quantum systems was Feynman's original motivation (1982) and remains the most promising application. For a local Hamiltonian $\hat H = \sum_j \hat H_j$, the evolution $e^{-i\hat H t}$ can be built from products of $e^{-i\hat H_j \Delta t}$ by the same **Trotter–Suzuki** splitting used in [classical time propagation](qm-computational-methods.html#split-operator-and-trotter-methods), or with more efficient methods (linear combinations of unitaries, qubitization) whose cost scales near-optimally in $t$ and $\log(1/\varepsilon)$.
-
-**Quantum phase estimation** (QPE) combines controlled applications of $e^{-i\hat H t}$ with an inverse QFT to read out an eigenvalue of $\hat H$ to precision $\varepsilon$ using $O(1/\varepsilon)$ evolutions, provided the input state overlaps the desired eigenstate. It underlies Shor's algorithm and fault-tolerant quantum chemistry. Preparing a state with good overlap on the ground state of a large, strongly correlated system is itself hard in general, which is the main open question for chemistry applications.
-
-### Variational algorithms: VQE and QAOA
-
-The **variational quantum eigensolver** uses a parameterized circuit to prepare $\lvert\psi(\boldsymbol\theta)\rangle$, estimates $E(\boldsymbol\theta) = \langle\psi(\boldsymbol\theta)\vert\hat H\vert\psi(\boldsymbol\theta)\rangle \ge E_0$ by sampling the Pauli terms of $\hat H$, and lets a classical optimizer lower it. The **quantum approximate optimization algorithm** alternates $e^{-i\gamma_k \hat H_C}$ (the cost Hamiltonian) with $e^{-i\beta_k \hat H_B}$ (a mixing Hamiltonian); it is a discretized, variational form of adiabatic quantum computation.
-
-Both were designed for shallow circuits on noisy hardware. Their limitations are now well documented: the number of measurements needed to estimate energies to chemical accuracy is very large, random deep ansätze suffer from **barren plateaus** (gradients that vanish exponentially with qubit number), and noise biases the result. No practical quantum advantage from VQE or QAOA has been demonstrated, and resource estimates for useful chemistry generally assume fault-tolerant QPE instead.
+Entanglement is necessary for a quantum speedup on pure states. If it stays small, a classical computer can follow the state with [matrix product states](qm-computational-methods.html#matrix-product-states). It is not sufficient: circuits of $H$, $S$ and CNOT produce highly entangled states and are still easy to simulate (the Gottesman–Knill theorem). The remaining ingredient is **interference** that depends on structure in the problem, such as the periodicity behind Shor's algorithm. The [algorithms](../../technology/quantumcomputing.html#classical-quantum-algorithms-the-foundations) are covered with interactive examples on the companion page.
 
 ## Decoherence: Why Quantum Computers Are Hard
 
-Real qubits are [open quantum systems](qm-advanced-formalism.html#open-quantum-systems-and-the-lindblad-equation). Coupling to the environment destroys the superpositions and phase relations that algorithms rely on. For a qubit, two time constants summarize the effect:
+Real qubits are [open quantum systems](qm-advanced-formalism.html#open-quantum-systems-and-the-lindblad-equation). Two processes matter most:
 
-- **$T_1$ (energy relaxation)**: the excited state $\lvert 1\rangle$ decays to $\lvert 0\rangle$ by emitting energy into the environment; the Bloch vector relaxes toward the north pole.
-- **$T_2$ (dephasing)**: the relative phase between $\lvert 0\rangle$ and $\lvert 1\rangle$ randomizes; the transverse component of the Bloch vector shrinks. Because relaxation also destroys phase, $1/T_2 = 1/(2T_1) + 1/T_\phi$ and so $T_2 \le 2T_1$.
+- **Energy relaxation**, time $T_1$. The state $\lvert 1\rangle$ decays to $\lvert 0\rangle$, giving its energy to the surroundings. The arrow drifts to the north pole.
+- **Pure dephasing**, time $T_\phi$. The qubit's frequency fluctuates, so its phase wanders without any energy exchange. The arrow shrinks toward the $z$ axis.
 
-For a qubit prepared in $\lvert +\rangle$, neglecting energy relaxation ($T_1 \to \infty$, so $T_2 = T_\phi$), the state evolves as
+Relaxation destroys phase too, at half its own rate, which gives the total coherence time
+
+$$
+\frac{1}{T_2} = \frac{1}{2T_1} + \frac{1}{T_\phi} \qquad\Longrightarrow\qquad T_2 \le 2T_1 .
+$$
+
+A qubit prepared in $\lvert +\rangle$ with $T_1\to\infty$ evolves as
 
 $$
 \hat\rho(t) = \frac{1}{2}\begin{pmatrix} 1 & e^{-t/T_2} \\ e^{-t/T_2} & 1 \end{pmatrix}
-\;\longrightarrow\; \frac{1}{2}\begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix} \quad (t \gg T_2) .
+\;\longrightarrow\; \frac{1}{2}\begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix} .
 $$
 
-The coherences decay and a superposition becomes a classical mixture, even though no energy is exchanged. The environment has effectively measured the qubit; this is the mechanism of the quantum-to-classical transition (see [Formalism: Decoherence](formalism.html#decoherence)).
+The superposition becomes a fair coin. The environment has learned which state the qubit is in, and that is enough, whether or not anyone reads the record ([more on the mechanism](formalism.html#decoherence)).
 
-The relevant figure of merit is not coherence time alone but the ratio of coherence time to gate time, and ultimately the **error per gate**. Besides $T_1$ and $T_2$, errors come from control imperfections, crosstalk, leakage out of the qubit subspace, measurement errors, and in some platforms atom or ion loss.
+### Measuring coherence, and undoing part of it
+
+Not all dephasing is equal. If the frequency is merely *different* from one run to the next, each run is perfectly coherent and only the average decays. A $\pi$ pulse halfway through swaps the fast and slow halves of the evolution and cancels the error, a **spin echo**. Repeating the trick with many pulses is **dynamical decoupling**, used on idle qubits in every platform.
+
+<figure class="fig">
+<svg viewBox="0 0 720 300" role="img" aria-label="Coherence against time for free induction, spin echo and energy relaxation">
+  <path class="grid" d="M56 239L616 239"/>
+  <text class="t2" x="49" y="243" text-anchor="end">0</text>
+  <path class="grid" d="M56 136.5L616 136.5"/>
+  <text class="t2" x="49" y="140.5" text-anchor="end">0.5</text>
+  <path class="grid" d="M56 34L616 34"/>
+  <text class="t2" x="49" y="38" text-anchor="end">1</text>
+  <path class="axis" d="M56 239L56 243"/>
+  <text class="t2" x="56" y="257" text-anchor="middle">0</text>
+  <path class="axis" d="M168 239L168 243"/>
+  <text class="t2" x="168" y="257" text-anchor="middle">20</text>
+  <path class="axis" d="M280 239L280 243"/>
+  <text class="t2" x="280" y="257" text-anchor="middle">40</text>
+  <path class="axis" d="M392 239L392 243"/>
+  <text class="t2" x="392" y="257" text-anchor="middle">60</text>
+  <path class="axis" d="M504 239L504 243"/>
+  <text class="t2" x="504" y="257" text-anchor="middle">80</text>
+  <path class="axis" d="M616 239L616 243"/>
+  <text class="t2" x="616" y="257" text-anchor="middle">100</text>
+  <path class="axis" d="M56 34V239H616"/>
+  <text class="t2" x="336" y="276" text-anchor="middle">time (μs)</text>
+  <text class="t2" x="22" y="22">signal</text>
+  <path class="s3" d="M56 34L60 36.4L64 38.8L68 41.2L72 43.5L76 45.8L80 48.1L84 50.4L88 52.6L92 54.8L96 57L100 59.2L104 61.3L108 63.4L112 65.5L116 67.5L120 69.6L124 71.6L128 73.5L132 75.5L136 77.4L140 79.3L144 81.2L148 83.1L152 84.9L156 86.8L160 88.6L164 90.4L168 92.1L172 93.8L176 95.6L180 97.3L184 98.9L188 100.6L192 102.2L196 103.9L200 105.5L204 107L208 108.6L212 110.1L216 111.7L220 113.2L224 114.7L228 116.1L232 117.6L236 119L240 120.4L244 121.8L248 123.2L252 124.6L256 126L260 127.3L264 128.6L268 129.9L272 131.2L276 132.5L280 133.7L284 135L288 136.2L292 137.4L296 138.6L300 139.8L304 141L308 142.2L312 143.3L316 144.4L320 145.6L324 146.7L328 147.8L332 148.8L336 149.9L340 151L344 152L348 153L352 154.1L356 155.1L360 156L364 157L368 158L372 159L376 159.9L380 160.8L384 161.8L388 162.7L392 163.6L396 164.5L400 165.4L404 166.2L408 167.1L412 167.9L416 168.8L420 169.6L424 170.4L428 171.2L432 172L436 172.8L440 173.6L444 174.4L448 175.2L452 175.9L456 176.7L460 177.4L464 178.1L468 178.9L472 179.6L476 180.3L480 181L484 181.6L488 182.3L492 183L496 183.7L500 184.3L504 185L508 185.6L512 186.2L516 186.9L520 187.5L524 188.1L528 188.7L532 189.3L536 189.9L540 190.5L544 191L548 191.6L552 192.2L556 192.7L560 193.3L564 193.8L568 194.3L572 194.9L576 195.4L580 195.9L584 196.4L588 196.9L592 197.4L596 197.9L600 198.4L604 198.9L608 199.3L612 199.8L616 200.3"/>
+  <path class="s1" d="M56 34L60 36.2L64 38.3L68 40.5L72 42.6L76 44.7L80 46.8L84 48.8L88 50.8L92 52.8L96 54.8L100 56.8L104 58.7L108 60.7L112 62.6L116 64.4L120 66.3L124 68.1L128 70L132 71.8L136 73.5L140 75.3L144 77L148 78.8L152 80.5L156 82.2L160 83.8L164 85.5L168 87.1L172 88.8L176 90.4L180 91.9L184 93.5L188 95.1L192 96.6L196 98.1L200 99.6L204 101.1L208 102.6L212 104L216 105.5L220 106.9L224 108.3L228 109.7L232 111.1L236 112.4L240 113.8L244 115.1L248 116.4L252 117.7L256 119L260 120.3L264 121.6L268 122.8L272 124.1L276 125.3L280 126.5L284 127.7L288 128.9L292 130.1L296 131.2L300 132.4L304 133.5L308 134.6L312 135.7L316 136.8L320 137.9L324 139L328 140.1L332 141.1L336 142.2L340 143.2L344 144.2L348 145.2L352 146.2L356 147.2L360 148.2L364 149.2L368 150.1L372 151.1L376 152L380 152.9L384 153.8L388 154.8L392 155.7L396 156.5L400 157.4L404 158.3L408 159.1L412 160L416 160.8L420 161.7L424 162.5L428 163.3L432 164.1L436 164.9L440 165.7L444 166.5L448 167.3L452 168L456 168.8L460 169.5L464 170.3L468 171L472 171.7L476 172.4L480 173.2L484 173.9L488 174.6L492 175.2L496 175.9L500 176.6L504 177.3L508 177.9L512 178.6L516 179.2L520 179.8L524 180.5L528 181.1L532 181.7L536 182.3L540 182.9L544 183.5L548 184.1L552 184.7L556 185.3L560 185.9L564 186.4L568 187L572 187.5L576 188.1L580 188.6L584 189.2L588 189.7L592 190.2L596 190.7L600 191.3L604 191.8L608 192.3L612 192.8L616 193.3"/>
+  <path class="s2" d="M56 34L60 36.4L64 39.3L68 42.5L72 46.1L76 50.1L80 54.5L84 59.1L88 64L92 69.2L96 74.6L100 80.1L104 85.9L108 91.8L112 97.7L116 103.7L120 109.8L124 115.9L128 121.9L132 127.9L136 133.9L140 139.7L144 145.4L148 151L152 156.5L156 161.8L160 166.9L164 171.8L168 176.6L172 181.1L176 185.4L180 189.5L184 193.4L188 197.1L192 200.6L196 203.9L200 206.9L204 209.8L208 212.5L212 214.9L216 217.2L220 219.4L224 221.3L228 223.1L232 224.8L236 226.3L240 227.6L244 228.9L248 230L252 231L256 232L260 232.8L264 233.5L268 234.2L272 234.8L276 235.3L280 235.8L284 236.2L288 236.6L292 236.9L296 237.2L300 237.4L304 237.6L308 237.8L312 238L316 238.2L320 238.3L324 238.4L328 238.5L332 238.6L336 238.6L340 238.7L344 238.7L348 238.8L352 238.8L356 238.8L360 238.9L364 238.9L368 238.9L372 238.9L376 238.9L380 238.9L384 239L388 239L392 239L396 239L400 239L404 239L408 239L412 239L416 239L420 239L424 239L428 239L432 239L436 239L440 239L444 239L448 239L452 239L456 239L460 239L464 239L468 239L472 239L476 239L480 239L484 239L488 239L492 239L496 239L500 239L504 239L508 239L512 239L516 239L520 239L524 239L528 239L532 239L536 239L540 239L544 239L548 239L552 239L556 239L560 239L564 239L568 239L572 239L576 239L580 239L584 239L588 239L592 239L596 239L600 239L604 239L608 239L612 239L616 239"/>
+  <path class="edge dash" d="M56 163.6L616 163.6"/>
+  <text class="t2" x="620" y="167.6">1/e</text>
+  <text x="224" y="79.1">spin echo, T₂ = 67 μs</text>
+  <text x="459.2" y="151.9"></text>
+  <text x="224" y="204.2">Ramsey, T₂* ≈ 18 μs</text>
+  <text x="620" y="216.3">T₁ = 60 μs</text>
+</svg>
+<figcaption>Three clocks for one qubit, computed for <em>T</em><sub>1</sub> = 60 μs, pure dephasing time 150 μs, and slow Gaussian frequency drift of 11 kHz rms between shots. A Ramsey experiment sees the drift as decay. An echo pulse halfway through reverses the phase it caused, leaving only the noise that changes within a shot.</figcaption>
+</figure>
+
+Drift of this kind is why quoted coherence times come in three flavours, $T_2^{\ast} \le T_2^{\text{echo}} \le 2T_1$, and why a data sheet that says only "$T_2$" is incomplete.
+
+### From coherence time to error rate
+
+A gate of duration $\tau$ cannot be better than its decoherence allows. Averaged over input states, relaxation and dephasing cost a single qubit
+
+$$
+\epsilon \approx \frac{\tau}{3}\left(\frac{1}{2T_1} + \frac{1}{T_2}\right)
+$$
+
+for $\tau \ll T_1, T_2$. For a 25 ns gate with $T_1 = T_2 = 100$ μs this is $1.3\times10^{-4}$. A 40 ns two-qubit gate exposes two qubits for longer and loses about $5\times10^{-4}$, which is why 99.9% two-qubit fidelity is already close to the ceiling at that coherence. Beyond this floor come miscalibrated pulses, crosstalk between neighbours, leakage, readout error (often the largest single number, near 1%), and in atomic platforms the loss of the atom itself.
 
 ### Physical platforms
 
-| Platform | Qubit | Typical two-qubit gate time | Coherence | Best two-qubit fidelities (2025) | Examples |
-|---|---|---|---|---|---|
-| Superconducting circuits | Lowest two levels of an anharmonic Josephson-junction oscillator (transmon) | 20–100 ns | $T_1$, $T_2$ ~0.1–1 ms | ~99.5–99.9% | Google Willow, IBM Heron and Nighthawk |
-| Trapped ions | Hyperfine or optical levels of ions in RF traps | 10–500 μs | Seconds or longer | 99.9%+ (Quantinuum Helios: 99.92% across all pairs) | Quantinuum, IonQ |
-| Neutral atoms | Hyperfine levels of atoms in optical tweezers; Rydberg interactions for gates | ~0.2–1 μs | Seconds (12.6 s in a 6,100-atom array) | ~99.5% | QuEra, Atom Computing, Pasqal |
-| Spin qubits | Electron or nuclear spins in silicon or germanium quantum dots | 10–100 ns | ms (with isotopically purified silicon) | ~99% | Research devices; industrial CMOS fabrication |
-| Photonic | Photon path, time-bin or polarization; or squeezed-light modes | Measurement-based | Photons barely decohere, but are lost | Limited by loss and probabilistic gates | PsiQuantum, Xanadu, Quandela |
-| Topological (proposed) | Non-local Majorana modes in superconductor–semiconductor wires | — | Intended to be intrinsically protected | Not yet demonstrated | Microsoft Majorana 1 (2025; topological nature disputed) |
+<figure class="fig">
+<svg viewBox="0 0 720 400" role="img" aria-label="Coherence time against two-qubit gate time for four platforms on log axes, with diagonals of constant operation count">
+  <text class="t2" x="55" y="343" text-anchor="end">10 μs</text>
+  <text class="t2" x="55" y="266.8" text-anchor="end">1 ms</text>
+  <text class="t2" x="55" y="190.5" text-anchor="end">100 ms</text>
+  <text class="t2" x="55" y="114.2" text-anchor="end">10 s</text>
+  <text class="t2" x="55" y="38" text-anchor="end">1000 s</text>
+  <path class="axis" d="M62 339L62 343"/>
+  <text class="t2" x="62" y="357" text-anchor="middle">10 ns</text>
+  <path class="axis" d="M182 339L182 343"/>
+  <text class="t2" x="182" y="357" text-anchor="middle">100 ns</text>
+  <path class="axis" d="M302 339L302 343"/>
+  <text class="t2" x="302" y="357" text-anchor="middle">1 μs</text>
+  <path class="axis" d="M422 339L422 343"/>
+  <text class="t2" x="422" y="357" text-anchor="middle">10 μs</text>
+  <path class="axis" d="M542 339L542 343"/>
+  <text class="t2" x="542" y="357" text-anchor="middle">100 μs</text>
+  <path class="axis" d="M662 339L662 343"/>
+  <text class="t2" x="662" y="357" text-anchor="middle">1 ms</text>
+  <path class="axis" d="M62 34V339H662"/>
+  <text class="t2" x="362" y="376" text-anchor="middle">two-qubit gate time</text>
+  <text class="t2" x="28" y="22">coherence time</text>
+  <path class="edge dash" stroke-opacity="0.5" d="M62 339L662 148.4"/>
+  <text class="t2" x="343.1" y="240.7" text-anchor="end">10³ gates</text>
+  <path class="edge dash" stroke-opacity="0.5" d="M62 262.8L662 72.1"/>
+  <text class="t2" x="343.1" y="164.4" text-anchor="end">10⁵ gates</text>
+  <path class="edge dash" stroke-opacity="0.5" d="M62 186.5L541.6 34.1"/>
+  <text class="t2" x="343.1" y="88.2" text-anchor="end">10⁷ gates</text>
+  <path class="edge dash" stroke-opacity="0.5" d="M62 110.2L300.8 34.4"/>
+  <text class="t2" x="155.4" y="71.6" text-anchor="end">10⁹ gates</text>
+  <rect class="w1" x="98.1" y="254" width="83.9" height="58.4" rx="5"/>
+  <text x="190" y="270.2">Superconducting</text>
+  <rect class="w2" x="422" y="53.9" width="203.9" height="94.4" rx="5"/>
+  <text x="633.9" y="106.2">Trapped ion</text>
+  <rect class="w3" x="218.1" y="106.4" width="83.9" height="42" rx="5"/>
+  <text x="310" y="132.4">Neutral atom</text>
+  <rect class="w4" x="71.5" y="213.1" width="120" height="28.9" rx="5"/>
+  <text x="199.5" y="232.6">Silicon spin</text>
+</svg>
+<figcaption>Ranges of published two-qubit gate time and qubit coherence time. Each diagonal is a fixed number of gates per coherence time. On coherence alone, atoms and ions should win by orders of magnitude. Their best measured gate errors are nonetheless within a factor of about ten of superconducting ones, because imperfect control dominates long before coherence runs out. What they pay is time: each trapped-ion gate takes hundreds to thousands of times longer.</figcaption>
+</figure>
 
-Superconducting qubits are fast and fabricated lithographically, but need millikelvin cryogenics and have mostly nearest-neighbour connectivity. Ions have the highest fidelities and all-to-all connectivity within a trap, but are slower. Neutral atoms scale to thousands of qubits and can be physically moved to reconfigure connectivity mid-circuit. Coherence and fidelity numbers change quickly; the values above are representative of published results through 2025.
+| Platform | What the qubit is | How it is read out | Main physical difficulty |
+|---|---|---|---|
+| Superconducting circuits | Two lowest levels of a transmon | Shift of a coupled microwave resonator | Material defects limit $T_1$; must run at about 10 mK |
+| Trapped ions | Two hyperfine or optical levels | Fluorescence: one state glows, the other stays dark | Slow gates; heating of the ions' motion |
+| Neutral atoms | Two hyperfine levels, with Rydberg states used during gates | Fluorescence imaging | Atom loss; slow imaging and reloading |
+| Silicon spins | Electron or nuclear spin in a quantum dot | Spin converted to charge, then sensed | Device-to-device variation; charge noise |
+| Photons | Path, polarization, time bin or squeezed light | Photon counting or homodyne detection | Photons do not interact; loss replaces decoherence |
+| Topological (proposed) | Shared parity of distant Majorana modes | Interferometric parity measurement | Existence of the modes is still disputed |
+
+Fidelities, system sizes and roadmaps change by the month and are kept in one place, the [hardware comparison](../../technology/quantumcomputing.html#building-quantum-computers-from-theory-to-hardware).
 
 ## Quantum Error Correction
 
-Error correction is needed to run long algorithms. Two features of quantum mechanics appear to forbid it: the **no-cloning theorem** rules out copying an unknown state for redundancy, and measuring a qubit to check it would collapse the superposition. Quantum error correction (QEC) avoids both by encoding one **logical** qubit in an entangled state of many **physical** qubits and measuring only joint **stabilizer** operators. These reveal whether and where an error occurred (the **syndrome**) without revealing the encoded amplitudes.
+Two facts seem to forbid it. An unknown state cannot be copied, and looking at a qubit collapses it. Both obstacles disappear once one asks a more careful question: not "what is the state?" but "do these two qubits agree?".
 
 ### The three-qubit example
 
@@ -293,73 +354,27 @@ The bit-flip code uses $\lvert 0\rangle_L = \lvert 000\rangle$ and $\lvert 1\ran
 | $X_2$ | $-1$ | $-1$ | $X_2$ |
 | $X_3$ | $+1$ | $-1$ | $X_3$ |
 
-Continuous errors are not a problem: a small rotation is a superposition of "no error" and "bit flip", and the syndrome measurement projects it onto one of them. By linearity, a code that corrects the Pauli errors $X$, $Z$ and $Y = iXZ$ on a qubit corrects any error on that qubit. Shor's nine-qubit code (1995) was the first to do this, and Steane's seven-qubit code followed.
+### Why continuous errors are not a problem
 
-A code is labelled $[[n,k,d]]$: $n$ physical qubits encode $k$ logical qubits with **distance** $d$, the minimum weight of an undetectable error. It corrects up to $\lfloor (d-1)/2\rfloor$ arbitrary errors.
+An analogue computer fails because small errors accumulate and cannot be told apart from the signal. A qubit also has continuous parameters, so why does it not suffer the same fate?
 
-### The error-correction cycle
+Suppose qubit 1 is over-rotated by a small angle, $e^{-i\epsilon X_1/2} = \cos\frac{\epsilon}{2} - i\sin\frac{\epsilon}{2}\,X_1$. The encoded state becomes a superposition of "nothing happened" and "$X_1$ happened". The parity measurement distinguishes exactly those two cases, so it *projects* onto one of them:
 
-```mermaid
-flowchart LR
-  A["Logical qubits<br/>encoded in many physical qubits"] --> B["Gates and idling<br/>(errors accumulate)"]
-  B --> C["Measure stabilizers<br/>via ancilla qubits"]
-  C --> D["Syndrome bits streamed<br/>to a classical decoder"]
-  D --> E["Infer most likely error;<br/>update Pauli frame or correct"]
-  E --> B
-```
+- with probability $\cos^2(\epsilon/2)$ the syndrome is $(+1,+1)$ and the state is now exactly the original;
+- with probability $\sin^2(\epsilon/2)$ it is $(-1,+1)$ and the state has a complete bit flip, which is then corrected exactly.
 
-The decoder must keep pace with the hardware (about one round per microsecond for superconducting qubits), which makes real-time decoding a significant engineering problem in itself.
+For $\epsilon = 0.1$ the second case occurs once in 400 rounds. Measurement, the process that makes quantum states fragile, is what digitizes the noise. By linearity, a code that corrects $X$, $Z$ and $Y = iXZ$ on a qubit corrects *any* error on it, including entanglement with the environment. Shor's nine-qubit code (1995) was the first to do so, and Steane's seven-qubit code followed.
+
+The example also shows the limit. **Coherent** errors (the same small rotation in every round) are digitized only as fast as they are measured. Between measurements their amplitudes add rather than their probabilities, so a systematic miscalibration is worse than random noise of the same size.
 
 ### Surface codes, qLDPC codes and the threshold
 
-The **surface code** places qubits on a 2D grid with weight-4 $X$- and $Z$-type stabilizers on neighbouring plaquettes. A distance-$d$ patch uses $d^2$ data qubits plus about $d^2 - 1$ measurement qubits. It tolerates physical error rates up to about 1% and needs only nearest-neighbour coupling, which suits superconducting chips; the cost is a low encoding rate (one logical qubit per patch).
+Scaling this idea up needs codes that protect against both error types, checks that touch only nearby qubits, and a physical error rate below a threshold near 1%. That story, with the measured results from 2023 to 2026, is told under [Quantum Error Correction](../../technology/quantumcomputing.html#quantum-error-correction-protecting-quantum-information) on the companion page.
 
-**Threshold theorem.** If the physical error rate $p$ is below a threshold $p_{\text{th}}$, the logical error rate falls exponentially with distance, roughly
+## See also
 
-$$
-p_L \approx A\left(\frac{p}{p_{\text{th}}}\right)^{\lfloor (d+1)/2 \rfloor},
-$$
-
-so arbitrarily long computations become possible with polylogarithmic overhead. The suppression factor per step of $d \to d+2$ is written $\Lambda$.
-
-**Quantum LDPC codes** encode many logical qubits per block with far fewer physical qubits, at the cost of longer-range connections. IBM's roadmap is built on the bivariate-bicycle "gross" code $[[144,12,12]]$, which stores 12 logical qubits in 144 data qubits (plus 144 check qubits), roughly an order of magnitude fewer than surface codes at comparable distance. Neutral-atom and ion platforms, with movable qubits, can implement such non-local codes natively.
-
-### Fault-tolerant gates and magic states
-
-Clifford gates can be applied to encoded qubits fault-tolerantly and relatively cheaply (transversally or by lattice surgery). The non-Clifford $T$ gate cannot be implemented transversally in codes such as the surface code, so it is performed by consuming a **magic state** $T\lvert +\rangle$. Magic states are prepared noisily and then purified by **distillation**, which historically dominated the qubit budget of fault-tolerant algorithms; newer techniques such as magic-state cultivation reduce that cost substantially and are part of why resource estimates for Shor's algorithm have fallen.
-
-### Experimental status
-
-- **Below threshold (Google, 2024).** On the 105-qubit Willow processor, surface-code memories of distance 3, 5 and 7 showed logical error suppression with $\Lambda = 2.14 \pm 0.02$, reaching 0.143% error per cycle at distance 7 using 101 qubits, with a logical lifetime exceeding that of the best physical qubit ([Google Quantum AI, *Nature* 638, 920 (2025)](https://arxiv.org/abs/2408.13687)).
-- **Logical processors with atoms and ions.** Harvard, MIT and QuEra operated up to 48 logical qubits on a reconfigurable neutral-atom array (Bluvstein et al., *Nature* 626, 58 (2024)). Quantinuum's 98-qubit Helios system (November 2025) reported 48 error-corrected logical qubits at a 2:1 encoding rate and 94 logical qubits in an error-detected GHZ state.
-- **Scale.** A Caltech group trapped 6,100 atomic qubits in a single tweezer array with 12.6 s coherence ([Manetsch et al., *Nature* (2025)](https://arxiv.org/abs/2403.12021)).
-
-Fault-tolerant machines able to run Shor's algorithm at cryptographic sizes do not yet exist. Published roadmaps target on the order of hundreds of logical qubits around the end of the decade, for example IBM's "Starling" system with 200 logical qubits and $10^8$ gates planned for 2029.
-
-## NISQ, Supremacy and Advantage
-
-**NISQ** (noisy intermediate-scale quantum, Preskill 2018) describes machines with tens to a few thousand physical qubits and no full error correction. Circuit depth is limited by noise, and error *mitigation* (extrapolating or post-processing noisy results, at a cost that grows exponentially with circuit size) replaces error correction.
-
-**Quantum supremacy** or **beyond-classical computation** means performing any task, useful or not, that is infeasible for classical computers. **Quantum advantage** usually means doing so for a useful or verifiable task. Claims in this area are often followed by improved classical algorithms, so the boundary moves:
-
-| Year | Experiment | Status |
-|---|---|---|
-| 2019 | Google Sycamore, 53 qubits: random circuit sampling in about 200 s, claimed to need 10,000 years classically | Classical tensor-network methods later reduced the gap to hours or less for that circuit size |
-| 2020–2021 | USTC Jiuzhang (Gaussian boson sampling) and Zuchongzhi (random circuits) | Beyond-classical claims on sampling tasks with no known application |
-| 2023 | IBM 127-qubit Eagle "utility" experiment: error-mitigated kicked-Ising dynamics | Reproduced more accurately with classical tensor-network simulation within weeks |
-| 2024 | Google Willow: random circuit sampling estimated at $10^{25}$ years classically; below-threshold surface code | Sampling task not useful; QEC result is a genuine milestone |
-| 2025 | Google "Quantum Echoes": out-of-time-order correlator measurement on Willow, reported as about 13,000 times faster than the best known classical algorithm and verifiable by repetition on another device | Framed as the first verifiable advantage; practical applications (NMR-style molecular structure) still at proof-of-principle stage |
-
-The most credible routes to useful advantage are simulation of quantum materials and chemistry, and, once fault tolerance is available, cryptanalysis. Claims of near-term advantage in optimization or machine learning have generally not survived comparison with the best classical methods.
-
-## See Also
-
-- [Quantum Mechanics Hub](./)
-- [States, Operators &amp; Dynamics](formalism.html): the Schrödinger equation, unitary evolution and the measurement postulate that gates and readout implement.
-- [Advanced Formalism](qm-advanced-formalism.html): density matrices, quantum channels and the Lindblad equation behind decoherence and noise models.
-- [Bell Inequalities and Tests](bell-inequalities-and-tests.html): the experimental case for entanglement.
-- [Computational Methods](qm-computational-methods.html): the classical simulation methods that quantum computers compete with.
-- [Quantum Computing (technology hub)](../../quantum-computing/): hardware stacks, software frameworks and programming.
-- [Quantum Algorithms Research](../../advanced/quantum-algorithms-research/): algorithms from the computer-science side.
-- [Cryptography](../../advanced/cryptography/): post-quantum cryptography and the impact of Shor's algorithm.
-- [Quantum Field Theory](../quantum-field-theory.html): second quantization, the language of many physical qubit platforms.
+- [Qubits to Hardware](../../technology/quantumcomputing.html): circuits, algorithms, codes and today's machines.
+- [Advanced Formalism](qm-advanced-formalism.html): density matrices, channels and the Lindblad equation behind the noise models here.
+- [Bell's Theorem](bell-inequalities-and-tests.html): the experimental case for entanglement.
+- [Computational Methods](qm-computational-methods.html#worked-example-a-damped-driven-qubit-in-qutip): simulating a driven, damped qubit.
+- [Superconductivity](../condensed-matter/): the state of matter behind the Josephson junction.

@@ -1,16 +1,11 @@
 ---
 layout: docs
 title: "Networking: Routing & Switching"
-description: "How packets find their way: forwarding tables and longest-prefix match, link-state and distance-vector algorithms, OSPF, IS-IS, BGP and routing security, NAT, and Layer-2 switching with VLANs."
+description: "How routers pick a path: longest-prefix match, link-state and distance-vector algorithms, OSPF, BGP and its security, NAT and VLANs."
 permalink: /docs/technology/networking/routing.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-[Networking](./) &raquo; Routing &amp; Switching
-
-**Routing** is the process of choosing a path for packets across interconnected networks; **switching** moves frames between hosts within one network. This page covers how a router forwards a packet (longest-prefix match against a forwarding table), how that table gets built (static routes and the link-state and distance-vector algorithms behind dynamic protocols), the interior protocols used inside an organization (OSPF, IS-IS), the Border Gateway Protocol that stitches roughly 80,000 independent networks into the internet, how BGP is secured, Network Address Translation, and Layer-2 switching with VLANs.
+**Routing** chooses a path for packets across interconnected networks; **switching** moves frames between hosts inside one. This page follows both, starting with what a router does to a single packet and working outwards: how its forwarding table is computed, how that differs inside one organization (OSPF, IS-IS) and between tens of thousands of them (BGP), and what NAT and VLANs do at the edge.
 
 ## Control Plane and Data Plane
 
@@ -19,38 +14,76 @@ Every router does two separate jobs:
 - The **control plane** runs routing protocols, exchanges reachability information with neighbours, and computes the best path to every destination. Its output is the **Routing Information Base (RIB)**.
 - The **data plane** (forwarding plane) moves each arriving packet to an output interface, as fast as possible, using a compact **Forwarding Information Base (FIB)** derived from the RIB. In hardware routers the FIB lives in TCAM or specialised lookup memory on the line card.
 
-```mermaid
-flowchart LR
-    subgraph CP["Control plane (CPU, milliseconds to seconds)"]
-        ST["Static routes"] --> RIB
-        OSPF["OSPF / IS-IS"] --> RIB
-        BGP["BGP"] --> RIB
-        CON["Connected interfaces"] --> RIB
-        RIB["RIB: all candidate routes,<br/>best chosen per prefix"]
-    end
-    subgraph DP["Data plane (ASIC / NIC, nanoseconds)"]
-        FIB["FIB: best routes +<br/>resolved next hops"]
-        PKT(["Packet in"]) --> LPM["Longest-prefix<br/>match"] --> OUT(["Packet out<br/>interface + next hop"])
-        FIB -.-> LPM
-    end
-    RIB -->|install best| FIB
-```
+<figure class="fig fig--wide">
+<svg viewBox="0 0 740 310" role="img" aria-label="The control plane collects routes from connected interfaces, static configuration, OSPF or IS-IS and BGP into the RIB, and installs the best ones into the FIB, which the data plane uses to forward packets.">
+  <defs><marker id="cp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="box" x="10" y="28" width="720" height="128" rx="8"/>
+  <rect class="box" x="10" y="196" width="720" height="104" rx="8"/>
+  <text class="th" x="22" y="48">Control plane</text>
+  <text class="t2" x="124" y="48">CPU, milliseconds to seconds</text>
+  <text class="th" x="22" y="290">Data plane</text>
+  <text class="t2" x="104" y="290">ASIC or NIC, nanoseconds per packet</text>
+  <rect class="w1" x="30" y="60" width="118" height="20" rx="3"/>
+  <text class="t2" x="89" y="75" text-anchor="middle">Connected</text>
+  <path class="edge" d="M150 70L286 88" marker-end="url(#cp-a)"/>
+  <rect class="w1" x="30" y="83" width="118" height="20" rx="3"/>
+  <text class="t2" x="89" y="98" text-anchor="middle">Static</text>
+  <path class="edge" d="M150 93L286 96" marker-end="url(#cp-a)"/>
+  <rect class="w1" x="30" y="106" width="118" height="20" rx="3"/>
+  <text class="t2" x="89" y="121" text-anchor="middle">OSPF / IS-IS</text>
+  <path class="edge" d="M150 116L286 104" marker-end="url(#cp-a)"/>
+  <rect class="w1" x="30" y="129" width="118" height="20" rx="3"/>
+  <text class="t2" x="89" y="144" text-anchor="middle">BGP</text>
+  <path class="edge" d="M150 139L286 112" marker-end="url(#cp-a)"/>
+  <rect class="w2" x="290" y="72" width="190" height="56" rx="5"/>
+  <text class="th" x="385" y="96" text-anchor="middle">RIB</text>
+  <text class="t2" x="385" y="115" text-anchor="middle">every candidate route</text>
+  <path class="edge" d="M385 130V212" marker-end="url(#cp-a)"/>
+  <text class="t2" x="396" y="180">install the best route per prefix</text>
+  <rect class="hot" x="290" y="216" width="190" height="56" rx="5"/>
+  <text class="th" x="385" y="240" text-anchor="middle">FIB</text>
+  <text class="t2" x="385" y="259" text-anchor="middle">prefix to interface, next hop</text>
+  <rect class="w3" x="30" y="226" width="118" height="36" rx="5"/>
+  <text x="89" y="249" text-anchor="middle">packet in</text>
+  <rect class="w3" x="592" y="226" width="118" height="36" rx="5"/>
+  <text x="651" y="249" text-anchor="middle">packet out</text>
+  <path class="edge" d="M150 244H286" marker-end="url(#cp-a)"/>
+  <path class="edge" d="M482 244H588" marker-end="url(#cp-a)"/>
+  <text class="t2" x="218" y="236" text-anchor="middle">longest match</text>
+</svg>
+<figcaption>Routing protocols never touch ordinary packets. They maintain the RIB; the FIB is the compact copy that every packet is matched against.</figcaption>
+</figure>
 
 The split is what makes [software-defined networking](programmable-networks.html) possible: once the control plane is a separate process, it can move to a central controller.
 
 ### Longest-Prefix Match
 
-A forwarding table maps **prefixes** (CIDR blocks, see [Layers & Addressing](fundamentals.html)) to next hops. When several prefixes contain the destination, the **most specific one — the longest prefix — wins**:
+A forwarding table maps **prefixes** (CIDR blocks, see [Layers & Addressing](fundamentals.html)) to next hops. When several prefixes contain the destination, the **most specific one (the longest prefix) wins**:
 
-| Prefix | Next hop | Matches 10.1.2.3? |
-|--------|----------|-------------------|
-| 0.0.0.0/0 (default route) | 203.0.113.1 | Yes (/0) |
-| 10.0.0.0/8 | 192.168.1.1 | Yes (/8) |
-| 10.1.0.0/16 | 192.168.1.2 | Yes (/16) |
-| 10.1.2.0/24 | 192.168.1.3 | **Yes (/24) — selected** |
-| 10.2.0.0/16 | 192.168.1.4 | No |
+<figure class="fig fig--wide">
+<svg viewBox="0 0 740 222" role="img" aria-label="Prefixes drawn as nested bars. The destination 10.1.2.3 lies inside 0.0.0.0/0, 10.0.0.0/8, 10.1.0.0/16 and 10.1.2.0/24; the /24 is the longest match and wins.">
+  <defs><marker id="lp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="box" x="20" y="46" width="700" height="34" rx="3"/>
+  <text class="tm" x="30" y="68">0.0.0.0/0</text>
+  <text class="t2" x="710" y="68" text-anchor="end">to the ISP</text>
+  <rect class="w1" x="110" y="90" width="540" height="34" rx="3"/>
+  <text class="tm" x="120" y="112">10.0.0.0/8</text>
+  <text class="t2" x="640" y="112" text-anchor="end">to 192.168.1.1</text>
+  <rect class="w2" x="240" y="134" width="330" height="34" rx="3"/>
+  <text class="tm" x="250" y="156">10.1.0.0/16</text>
+  <text class="t2" x="560" y="156" text-anchor="end">to 192.168.1.2</text>
+  <rect class="hot" x="360" y="178" width="150" height="34" rx="3"/>
+  <text class="tm th" x="370" y="200">10.1.2.0/24</text>
+  <text class="th" x="522" y="200">longest match: to 192.168.1.3</text>
+  <rect class="w3" x="600" y="134" width="44" height="34" rx="3"/>
+  <text class="t2" x="652" y="156">10.2.0.0/16</text>
+  <path class="s2 dash" d="M475 30V212"/>
+  <text class="th" x="475" y="22" text-anchor="middle">packet to 10.1.2.3</text>
+</svg>
+<figcaption>Prefixes are nested ranges of addresses (widths not to scale). The destination falls inside four of the five; the narrowest wins, whatever its metric or source.</figcaption>
+</figure>
 
-Longest-prefix match is what allows aggregation (an ISP advertises one /16 upstream) while still permitting exceptions (a customer's more-specific /24 can be routed elsewhere). It is also what makes prefix hijacks effective: a more-specific announcement attracts traffic away from the legitimate, less-specific one.
+Longest-prefix match is what allows aggregation (an ISP advertises one /16 upstream) while still permitting exceptions (a customer's more-specific /24 can be routed elsewhere). It is also what makes prefix hijacks effective: a more-specific announcement attracts traffic away from the legitimate, less-specific one. In 2008 Pakistan Telecom announced 208.65.153.0/24, meant only as a local block, and it escaped worldwide. YouTube was announcing 208.65.152.0/22, which contains it, so within minutes most of the internet sent YouTube's traffic to Pakistan.
 
 ### Choosing Between Sources: Administrative Distance
 
@@ -71,7 +104,7 @@ Setting a static route's distance above the dynamic protocol's (for example 250)
 
 ## Static Routing
 
-A static route is a manually configured entry. It needs no protocol, costs no CPU, and never changes unless an operator changes it — which is both the benefit and the problem. Static routes suit stub networks with a single exit (a branch office, a home network, a server's default gateway) and fail badly anywhere topology changes.
+A static route is a manually configured entry. It needs no protocol, costs no CPU, and never changes unless an operator changes it, which is both the benefit and the problem. Static routes suit stub networks with a single exit (a branch office, a home network, a server's default gateway) and fail badly anywhere topology changes.
 
 On Linux, routes are managed with `ip route` from iproute2 (the older `route` command from net-tools is deprecated):
 
@@ -104,7 +137,7 @@ Dynamic routing protocols are built on one of two families of shortest-path algo
 |--|-----------|-----------------|
 | Each router knows | The full topology (every link and its cost) | Only its neighbours' distance estimates |
 | Algorithm | Dijkstra (shortest-path first) | Distributed Bellman–Ford |
-| What is flooded | Link-state advertisements (LSAs), to every router | Distance vectors, to neighbours only |
+| What is sent | Its own links, flooded to every router | Its distance to everywhere, to neighbours only |
 | Convergence | Fast; every router recomputes locally | Slower; news propagates hop by hop |
 | Failure mode | Memory/CPU cost of the full map | Routing loops, count-to-infinity |
 | Protocols | OSPF, IS-IS | RIP, EIGRP (an advanced variant), BGP (path-vector) |
@@ -150,6 +183,33 @@ dist, nh = dijkstra(topology, "A")
 # dist["B"] == 3 (A-C-D-B, not the direct 10-cost link); nh["B"] == "C"
 ```
 
+<figure class="fig fig--small">
+<svg viewBox="0 0 600 236" role="img" aria-label="Four routers. The direct link from A to B costs 10; the path A, C, D, B costs 3 and forms the shortest-path tree.">
+  <defs><marker id="sp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <path class="edge dash" d="M80 115L360 45"/>
+  <path class="sa" d="M80 115L220 185"/>
+  <path class="sa" d="M220 185L500 185"/>
+  <path class="sa" d="M500 185L360 45"/>
+  <text x="205" y="68" text-anchor="middle">10</text>
+  <text class="th" x="140" y="168" text-anchor="middle">1</text>
+  <text class="th" x="360" y="206" text-anchor="middle">1</text>
+  <text class="th" x="446" y="112" text-anchor="middle">1</text>
+  <circle class="hot" cx="80" cy="115" r="19"/>
+  <text class="th" x="80" y="120" text-anchor="middle">A</text>
+  <text class="t2" x="80" y="85" text-anchor="middle">distance 0</text>
+  <circle class="hot" cx="360" cy="45" r="19"/>
+  <text class="th" x="360" y="50" text-anchor="middle">B</text>
+  <text class="t2" x="360" y="17" text-anchor="middle">distance 3, via C</text>
+  <circle class="hot" cx="220" cy="185" r="19"/>
+  <text class="th" x="220" y="190" text-anchor="middle">C</text>
+  <text class="t2" x="220" y="227" text-anchor="middle">distance 1, via C</text>
+  <circle class="hot" cx="500" cy="185" r="19"/>
+  <text class="th" x="500" y="190" text-anchor="middle">D</text>
+  <text class="t2" x="500" y="227" text-anchor="middle">distance 2, via C</text>
+</svg>
+<figcaption>The tree Dijkstra builds from A for the topology in the listing. The direct link to B (dashed) costs 10 and goes unused; three cheap hops cost 3. Only the first hop, C, is installed in A’s forwarding table.</figcaption>
+</figure>
+
 With a binary heap this runs in $O((V + E)\log V)$ time. Production implementations add **incremental SPF** (recompute only the affected part of the tree) and **equal-cost multi-path (ECMP)**: when several paths tie, the router keeps all of them and hashes each flow (by its 5-tuple) onto one, spreading load without reordering packets inside a flow.
 
 ### Distance-Vector: Bellman–Ford
@@ -162,13 +222,17 @@ $$
 
 where $N(x)$ is the set of neighbours of router $x$, $c(x,v)$ is the link cost, and $D_v(y)$ is neighbour $v$'s advertised distance to $y$.
 
-The weakness is **count-to-infinity**: when a link fails, two routers can keep advertising stale routes to each other, each incrementing the metric by one per exchange, looping packets until the metric reaches "infinity". RIP caps infinity at 16 hops for exactly this reason, which also caps network diameter at 15 hops. Mitigations include **split horizon** (never advertise a route back out the interface it was learned on), **poison reverse** (advertise it back with an infinite metric), and hold-down timers. EIGRP's DUAL algorithm avoids loops entirely by only accepting paths that satisfy a *feasibility condition*.
+The weakness is **count-to-infinity**. Take routers in a line, A–B–C–D, and let the A–B link fail. B has lost its route, but C still advertises "A, 2 hops", a route that goes *through B*. B cannot know that, so it adopts the route at 3 hops. C then hears 3 from B and moves to 4, and the two count upward together while packets for A bounce between them. RIP defines 16 as infinity to end this, which also limits its networks to 15 hops.
+
+{% include lab.html id="distance-vector" title="Count to infinity" caption="Step through the exchange rounds, or press Play. Link A–B fails in round 2 and bad news travels slowly. Switch to split horizon and the line topology recovers in three rounds. Then try the triangle, where split horizon alone is not enough: the stale route chases itself around the loop." %}
+
+**Split horizon** (never advertise a route back to the neighbour it was learned from) and its stronger form **poison reverse** (advertise it back as infinite) prevent two-router loops. Longer loops need triggered updates and hold-down timers, which only shorten the problem. EIGRP's DUAL algorithm removes it by accepting a new next hop only if that neighbour's own distance is smaller than any distance this router has recently had, a *feasibility condition* that guarantees the neighbour is not routing back through it.
 
 **Path-vector** protocols (BGP) extend the idea by carrying the whole list of networks a route has traversed. A router that sees its own AS number in the path rejects the route, which makes loops impossible without needing a global view.
 
 ## Interior Gateway Protocols
 
-An **interior gateway protocol (IGP)** routes within a single administrative domain — an enterprise, a campus, a data centre, or one ISP's backbone.
+An **interior gateway protocol (IGP)** routes within a single administrative domain: an enterprise, a campus, a data centre, or one ISP's backbone.
 
 | Protocol | Type | Metric | Standard | Where it is used today |
 |----------|------|--------|----------|------------------------|
@@ -206,14 +270,14 @@ flowchart TB
 
 | LSA type | Originated by | Describes | Scope |
 |----------|---------------|-----------|-------|
-| 1 — Router | Every router | Its own links and costs | Area |
-| 2 — Network | DR on a broadcast segment | Routers attached to the segment | Area |
-| 3 — Summary | ABR | Prefixes from other areas | Area |
-| 4 — ASBR summary | ABR | How to reach an ASBR | Area |
-| 5 — External | ASBR | Routes redistributed from outside OSPF | Whole domain |
-| 7 — NSSA external | ASBR in an NSSA | External routes in a not-so-stubby area | NSSA only |
+| 1: Router | Every router | Its own links and costs | Area |
+| 2: Network | DR on a broadcast segment | Routers attached to the segment | Area |
+| 3: Summary | ABR | Prefixes from other areas | Area |
+| 4: ASBR summary | ABR | How to reach an ASBR | Area |
+| 5: External | ASBR | Routes redistributed from outside OSPF | Whole domain |
+| 7: NSSA external | ASBR in an NSSA | External routes in a not-so-stubby area | NSSA only |
 
-Stub and totally-stubby areas block type 5 (and type 3) LSAs, replacing them with a default route — useful for branch sites that have only one way out.
+Stub and totally-stubby areas block type 5 (and type 3) LSAs, replacing them with a default route. This suits branch sites that have only one way out.
 
 ### IS-IS
 
@@ -221,13 +285,13 @@ IS-IS (Intermediate System to Intermediate System) is the other link-state IGP. 
 
 ## BGP: Routing Between Networks
 
-The internet is a network of **autonomous systems (ASes)** — networks under one administrative control, each identified by a 32-bit AS number (originally 16-bit). The **Border Gateway Protocol, version 4** (RFC 4271) is the only protocol used to exchange routes between them. As of September 2026, the global table held about **1.08 million IPv4 prefixes** and **256,000 IPv6 prefixes**, originated by roughly **79,500 ASes** ([CIDR Report / potaroo](https://bgp.potaroo.net/)).
+The internet is a network of **autonomous systems (ASes)**: networks under one administrative control, each identified by a 32-bit AS number (originally 16-bit). The **Border Gateway Protocol, version 4** (RFC 4271) is the only protocol used to exchange routes between them. In early December 2026 the global table held about **1.09 million IPv4 prefixes** originated by roughly **80,000 ASes** (APNIC's weekly routing table report, 5 December 2026); the IPv6 table is about a quarter of that size. Long-term trends are charted at [bgp.potaroo.net](https://bgp.potaroo.net/).
 
-BGP differs from an IGP in almost every respect. It is not trying to find the *shortest* path; it is trying to find the *path that satisfies policy* — commercial relationships, traffic engineering, and security — and it scales by exchanging only best paths, incrementally.
+BGP differs from an IGP in almost every respect. It is not trying to find the *shortest* path; it is trying to find the *path that satisfies policy* (commercial relationships, traffic engineering, security), and it scales by exchanging only best paths, incrementally.
 
 ### Sessions and Messages
 
-BGP runs over TCP port 179 between explicitly configured neighbours. A session between different ASes is **eBGP**; a session within one AS is **iBGP**, which distributes externally learned routes to the AS's other border routers. Because iBGP does not re-advertise iBGP-learned routes (its loop-prevention rule), every iBGP speaker would need a session to every other — a full mesh of $n(n-1)/2$ sessions — so large networks use **route reflectors** instead.
+BGP runs over TCP port 179 between explicitly configured neighbours. A session between different ASes is **eBGP**; a session within one AS is **iBGP**, which distributes externally learned routes to the AS's other border routers. Because iBGP does not re-advertise iBGP-learned routes (its loop-prevention rule), every iBGP speaker would need a session to every other, a full mesh of $n(n-1)/2$ sessions (4,950 for 100 routers), so large networks use **route reflectors** instead.
 
 | Message | Purpose |
 |---------|---------|
@@ -246,9 +310,9 @@ stateDiagram-v2
     [*] --> Idle
     Idle --> Connect: start
     Connect --> OpenSent: TCP established, OPEN sent
-    Connect --> Active: TCP connect failed
+    Connect --> Active: TCP failed
     Active --> OpenSent: TCP established, OPEN sent
-    Active --> Connect: retry timer expires
+    Active --> Connect: retry
     OpenSent --> OpenConfirm: valid OPEN received
     OpenConfirm --> Established: KEEPALIVE received
     Established --> Established: UPDATE / KEEPALIVE
@@ -280,7 +344,7 @@ When a router holds several routes for the same prefix, it applies the decision 
 4. Prefer routes originated locally.
 5. Shortest **AS_PATH**.
 6. Lowest **ORIGIN** (IGP < EGP < incomplete).
-7. Lowest **MED** — by default compared only between routes from the same neighbouring AS.
+7. Lowest **MED**, by default compared only between routes from the same neighbouring AS.
 8. Prefer **eBGP** over iBGP.
 9. Lowest IGP cost to the NEXT_HOP ("hot-potato" routing: hand traffic off at the nearest exit).
 10. Oldest eBGP route, then lowest router ID, then lowest neighbour address.
@@ -297,9 +361,56 @@ Inter-domain routing is shaped by money. Two ASes typically have one of two rela
 | A peer | Yes | No | No |
 | A provider | Yes | No | No |
 
-Paths that follow these rules are "valley-free": traffic never goes up to a provider, down to a customer, and back up again. Import policy usually mirrors the economics: LOCAL_PREF customer > peer > provider, so a network prefers routes it is paid to carry.
+Paths that follow these rules are **valley-free**: traffic climbs from customer to provider, crosses at most one peering link, and descends. It never goes down to a customer and back up again. Import policy usually mirrors the economics: LOCAL_PREF customer > peer > provider, so a network prefers routes it is paid to carry.
 
-A **route leak** is a violation of these rules — for example a multi-homed customer re-advertising one provider's routes to another, turning itself into unintended transit. Leaks, rather than malicious hijacks, cause many of the largest outages.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 740 322" role="img" aria-label="Two copies of an AS hierarchy. On the left traffic goes from ISP X up to its provider, across a peering link and down to ISP Y. On the right it goes down through a shared customer S and up again.">
+  <defs><marker id="gr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="180" y="20" text-anchor="middle">Valley-free path from X to Y</text>
+  <path class="edge dash" d="M100 70L260 70"/>
+  <path class="edge" d="M100 70L100 170"/>
+  <path class="edge" d="M260 70L260 170"/>
+  <path class="edge" d="M100 170L180 260"/>
+  <path class="edge" d="M260 170L180 260"/>
+  <text class="t2" x="180" y="61" text-anchor="middle">peers</text>
+  <rect class="box" x="56" y="54" width="88" height="32" rx="4"/>
+  <text x="100" y="75" text-anchor="middle">Transit 1</text>
+  <rect class="box" x="216" y="54" width="88" height="32" rx="4"/>
+  <text x="260" y="75" text-anchor="middle">Transit 2</text>
+  <rect class="box" x="56" y="154" width="88" height="32" rx="4"/>
+  <text x="100" y="175" text-anchor="middle">ISP X</text>
+  <rect class="box" x="216" y="154" width="88" height="32" rx="4"/>
+  <text x="260" y="175" text-anchor="middle">ISP Y</text>
+  <rect class="box" x="136" y="244" width="88" height="32" rx="4"/>
+  <text x="180" y="265" text-anchor="middle">Customer S</text>
+  <path class="sa" d="M40 178V62Q40 38 64 38H296Q320 38 320 62V178" marker-end="url(#gr-a)"/>
+  <text class="t2" x="180" y="130" text-anchor="middle">up, across once, down</text>
+  <text class="t2" x="180" y="300" text-anchor="middle">Every network on the path is paid by a customer</text>
+  <text class="th" x="550" y="20" text-anchor="middle">Route leak through a customer</text>
+  <path class="edge dash" d="M470 70L630 70"/>
+  <path class="edge" d="M470 70L470 170"/>
+  <path class="edge" d="M630 70L630 170"/>
+  <path class="edge" d="M470 170L550 260"/>
+  <path class="edge" d="M630 170L550 260"/>
+  <text class="t2" x="550" y="61" text-anchor="middle">peers</text>
+  <rect class="box" x="426" y="54" width="88" height="32" rx="4"/>
+  <text x="470" y="75" text-anchor="middle">Transit 1</text>
+  <rect class="box" x="586" y="54" width="88" height="32" rx="4"/>
+  <text x="630" y="75" text-anchor="middle">Transit 2</text>
+  <rect class="box" x="426" y="154" width="88" height="32" rx="4"/>
+  <text x="470" y="175" text-anchor="middle">ISP X</text>
+  <rect class="box" x="586" y="154" width="88" height="32" rx="4"/>
+  <text x="630" y="175" text-anchor="middle">ISP Y</text>
+  <rect class="w2" x="506" y="244" width="88" height="32" rx="4"/>
+  <text x="550" y="265" text-anchor="middle">Customer S</text>
+  <path class="s2" d="M422 192V240Q422 288 470 288H630Q678 288 678 240V192" marker-end="url(#gr-a)"/>
+  <text class="t2" x="550" y="130" text-anchor="middle">down, then up</text>
+  <text class="t2" x="550" y="310" text-anchor="middle">S carries traffic between its two providers for free</text>
+</svg>
+<figcaption>Solid links are customer to provider (provider above), the dashed link is peering. On the right, S re-advertised Y’s routes to X. X prefers routes learned from customers, so the leak attracts the traffic even though S cannot carry it.</figcaption>
+</figure>
+
+A **route leak** is a violation of these rules, usually by accident. The classic case is the one drawn on the right: a multi-homed customer re-advertises one provider's routes to the other and becomes unintended transit.
 
 ### A Minimal eBGP Configuration
 
@@ -331,7 +442,7 @@ BGP is also used as an IGP. Large data centres build Clos (leaf–spine) fabrics
 
 ## Routing Security
 
-BGP was designed for a small community of trusted operators: by default a router believes whatever its neighbours announce. Any AS can originate any prefix, and a more-specific announcement wins by longest-prefix match. Notable incidents include Pakistan Telecom's 2008 hijack of a YouTube prefix (a more-specific /24, intended as a local block, leaked worldwide) and the June 2019 route leak through a small ISP that briefly diverted traffic for large parts of the internet. The October 2021 Facebook outage was the opposite failure: a maintenance change withdrew the routes to Facebook's own DNS servers.
+BGP was designed for a small community of trusted operators: by default a router believes whatever its neighbours announce. Any AS can originate any prefix, and a more-specific announcement wins by longest-prefix match. Besides the 2008 YouTube hijack [described above](#longest-prefix-match), notable incidents include the June 2019 route leak through a small ISP that briefly diverted traffic for large parts of the internet. The October 2021 Facebook outage was the opposite failure: a maintenance command disconnected Facebook's backbone, and its DNS sites, seeing no data centres, withdrew their own routes as designed.
 
 The defences are layered:
 
@@ -339,14 +450,14 @@ The defences are layered:
 |-----------|-------------------|--------|
 | Prefix filtering (IRR-based) | Customers only announce their registered prefixes | Standard practice; IRR data quality varies |
 | **RPKI Route Origin Validation (ROV)** | The *origin* AS is authorised to announce the prefix | Widely deployed by large transit and cloud networks |
-| **ASPA** (Autonomous System Provider Authorization) | The AS_PATH follows declared customer–provider relationships (catches leaks and many forged paths) | IETF SIDROPS draft reached working-group consensus in 2026; early implementations |
+| **ASPA** (Autonomous System Provider Authorization) | The AS_PATH follows declared customer–provider relationships (catches leaks and many forged paths) | Submitted to the IESG as a proposed standard in 2026, not yet an RFC in December; roughly 2,400 objects registered by mid-2026; verification in OpenBGPD and BIRD |
 | BGPsec (RFC 8205) | Every hop of the AS_PATH is cryptographically signed | Standardised, but effectively undeployed due to cost |
 | MANRS | Operator commitment to filtering, anti-spoofing, and coordination | Industry programme |
 
 **RPKI** (Resource Public Key Infrastructure) lets the holder of an address block sign a **Route Origin Authorization (ROA)** stating which AS may originate it and the maximum prefix length allowed. Routers fetch validated ROA data from a local validator over the RTR protocol and classify every route:
 
 ```mermaid
-flowchart LR
+flowchart TD
     RIR["RIR trust anchors<br/>(ARIN, RIPE, APNIC, ...)"] --> REPO["Signed ROAs<br/>in RPKI repositories"]
     REPO --> VAL["Relying-party validator<br/>(Routinator, rpki-client)"]
     VAL -->|RTR protocol| RTR["Border router"]
@@ -361,7 +472,7 @@ ROV stops accidental mis-originations and naive hijacks, but not an attacker who
 
 ## NAT (Network Address Translation)
 
-Network Address Translation rewrites IP addresses (and usually ports) as packets cross a boundary. It was introduced as a stop-gap for IPv4 address exhaustion and became permanent: almost every home and enterprise network sits behind it.
+Network Address Translation rewrites IP addresses (and usually ports) as packets cross a boundary. It was introduced as a stop-gap for IPv4 address exhaustion and became permanent. Almost every home and enterprise network sits behind it.
 
 | Type | Mapping | Typical use |
 |------|---------|-------------|
@@ -388,7 +499,7 @@ sequenceDiagram
 
 Consequences worth knowing:
 
-- **Inbound connections fail by default**: there is no table entry until an inside host sends first. Port forwarding (a static entry), UPnP/PCP, or NAT traversal (STUN, TURN, ICE — used by WebRTC) work around it.
+- **Inbound connections fail by default**: there is no table entry until an inside host sends first. Port forwarding (a static entry), UPnP/PCP, or NAT traversal (STUN, TURN and ICE, used by WebRTC) work around it.
 - **NAT is not a firewall**, though it blocks unsolicited inbound traffic as a side effect. Stateful filtering is a separate policy.
 - **State is finite.** One public address has about 64,000 ports per destination; CGNAT deployments must ration ports per subscriber and log mappings for abuse tracing.
 - Idle mappings time out (UDP mappings often after 30 seconds to a few minutes), which is why long-lived connections send keepalives.
@@ -419,14 +530,61 @@ A **Virtual LAN** splits one physical switch fabric into several isolated broadc
 
 A frame crossing a **trunk** link (switch to switch, or switch to router/hypervisor) carries a 4-byte 802.1Q tag inserted after the source MAC address:
 
-| Field | Bits | Meaning |
-|-------|------|---------|
-| TPID | 16 | 0x8100, identifies the frame as tagged |
-| PCP | 3 | Priority Code Point (802.1p class of service) |
-| DEI | 1 | Drop Eligible Indicator |
-| VID | 12 | VLAN ID; 0 and 4095 are reserved, so 1–4094 are usable |
+<figure class="fig fig--wide">
+<svg viewBox="0 0 740 234" role="img" aria-label="An Ethernet frame without and with the 4-byte 802.1Q tag, which is inserted between the source address and the type field. The tag holds TPID, PCP, DEI and a 12-bit VLAN ID.">
+  <rect class="w1" x="20" y="26" width="120" height="38"/>
+  <text x="80" y="44" text-anchor="middle">Destination</text>
+  <text class="t2" x="80" y="59" text-anchor="middle">6 B</text>
+  <rect class="w1" x="140" y="26" width="120" height="38"/>
+  <text x="200" y="44" text-anchor="middle">Source</text>
+  <text class="t2" x="200" y="59" text-anchor="middle">6 B</text>
+  <rect class="box" x="260" y="26" width="80" height="38"/>
+  <text x="300" y="44" text-anchor="middle">Type</text>
+  <text class="t2" x="300" y="59" text-anchor="middle">2 B</text>
+  <rect class="box" x="340" y="26" width="230" height="38"/>
+  <text x="455" y="44" text-anchor="middle">Payload</text>
+  <text class="t2" x="455" y="59" text-anchor="middle">46 to 1500 B</text>
+  <rect class="box" x="570" y="26" width="60" height="38"/>
+  <text x="600" y="44" text-anchor="middle">FCS</text>
+  <text class="t2" x="600" y="59" text-anchor="middle">4 B</text>
+  <rect class="w1" x="20" y="112" width="120" height="38"/>
+  <text x="80" y="130" text-anchor="middle">Destination</text>
+  <text class="t2" x="80" y="145" text-anchor="middle">6 B</text>
+  <rect class="w1" x="140" y="112" width="120" height="38"/>
+  <text x="200" y="130" text-anchor="middle">Source</text>
+  <text class="t2" x="200" y="145" text-anchor="middle">6 B</text>
+  <rect class="hot" x="260" y="112" width="90" height="38"/>
+  <text x="305" y="130" text-anchor="middle">802.1Q tag</text>
+  <text class="t2" x="305" y="145" text-anchor="middle">4 B</text>
+  <rect class="box" x="350" y="112" width="80" height="38"/>
+  <text x="390" y="130" text-anchor="middle">Type</text>
+  <text class="t2" x="390" y="145" text-anchor="middle">2 B</text>
+  <rect class="box" x="430" y="112" width="230" height="38"/>
+  <text x="545" y="130" text-anchor="middle">Payload</text>
+  <text class="t2" x="545" y="145" text-anchor="middle">46 to 1500 B</text>
+  <rect class="box" x="660" y="112" width="60" height="38"/>
+  <text x="690" y="130" text-anchor="middle">FCS</text>
+  <text class="t2" x="690" y="145" text-anchor="middle">4 B</text>
+  <text class="th" x="20" y="18">Untagged frame (access port)</text>
+  <text class="th" x="20" y="104">Tagged frame (trunk port)</text>
+  <path class="edge dash" d="M260 150L20 184M350 150L720 184"/>
+  <rect class="box" x="20" y="184" width="350" height="38"/>
+  <text x="195" y="202" text-anchor="middle">TPID 0x8100</text>
+  <text class="t2" x="195" y="217" text-anchor="middle">16 bits</text>
+  <rect class="box" x="370" y="184" width="65.6" height="38"/>
+  <text class="t2" x="402.8" y="202" text-anchor="middle">PCP</text>
+  <text class="t2" x="402.8" y="217" text-anchor="middle">3</text>
+  <rect class="box" x="435.6" y="184" width="21.9" height="38"/>
+  <text class="t2" x="446.6" y="202" text-anchor="middle">DEI</text>
+  <text class="t2" x="446.6" y="217" text-anchor="middle">1</text>
+  <rect class="hot" x="457.5" y="184" width="262.5" height="38"/>
+  <text x="588.8" y="202" text-anchor="middle">VLAN ID (1 to 4094)</text>
+  <text class="t2" x="588.8" y="217" text-anchor="middle">12 bits</text>
+</svg>
+<figcaption>Where the tag goes. The PCP bits carry a priority class, DEI marks frames that may be dropped first, and VLAN IDs 0 and 4095 are reserved.</figcaption>
+</figure>
 
-**Access ports** belong to one VLAN and carry untagged frames to end hosts; **trunk ports** carry many VLANs, tagged. The one untagged VLAN on a trunk is the **native VLAN** — leave it unused, since mismatches and VLAN-hopping attacks exploit it.
+**Access ports** belong to one VLAN and carry untagged frames to end hosts; **trunk ports** carry many VLANs, tagged. The one untagged VLAN on a trunk is the **native VLAN**. Leave it unused, since mismatches and VLAN-hopping attacks exploit it.
 
 ```mermaid
 flowchart LR
@@ -474,18 +632,12 @@ sudo ip link set eth0.10 up
 
 **Inter-VLAN routing** is done either by a router with one sub-interface per VLAN on a single trunk ("router on a stick") or, more commonly, by a Layer-3 switch with a **switched virtual interface (SVI)** per VLAN acting as each subnet's default gateway.
 
-The 12-bit VLAN ID limits a network to 4,094 segments, too few for multi-tenant clouds. **VXLAN** (RFC 7348) encapsulates Ethernet frames in UDP (port 4789) with a 24-bit segment ID — about 16 million segments — and lets Layer-2 segments stretch over a routed Layer-3 fabric, typically with BGP EVPN as its control plane.
+The 12-bit VLAN ID limits a network to 4,094 segments, too few for multi-tenant clouds. **VXLAN** (RFC 7348) encapsulates Ethernet frames in UDP (port 4789) with a 24-bit segment ID (about 16 million segments) and lets Layer-2 segments stretch over a routed Layer-3 fabric, typically with BGP EVPN as its control plane.
 
----
+## See also
 
-## Continue
-
-**Previous:** [Transport & Application Protocols](transport-and-protocols.html) — what rides on top of routed packets. &nbsp;**Next:** [Performance, QoS & Security](performance-and-security.html) — how fast and how safely it all moves.
-
-### See Also
-
-- [Layers & Addressing](fundamentals.html) — IP addressing and CIDR subnetting that routing operates on.
-- [Programmable Networks](programmable-networks.html) — SDN, P4, MPLS, and segment routing.
-- [Cloud Networking](cloud-networking.html) — VPC route tables, NAT gateways, and anycast.
-- [Modern & Future Networking](modern-architecture.html) — traffic models and research directions.
-- [Cybersecurity](../cybersecurity/) — attacks on network infrastructure and their defences.
+- [Layers & Addressing](fundamentals.html): prefixes, masks and the subnet calculator.
+- [Programmable Networks](programmable-networks.html): SDN, MPLS, segment routing and EVPN overlays.
+- [Cloud Networking](cloud-networking.html): route tables, NAT gateways and anycast in a VPC.
+- [Graphs & Search](../../algorithms/graphs-and-search.html): Dijkstra and Bellman–Ford as algorithms.
+- [Attacks & Network Defense](../cybersecurity/attacks-and-defense.html): attacks on network infrastructure.

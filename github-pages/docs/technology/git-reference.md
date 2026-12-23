@@ -1,17 +1,151 @@
 ---
 layout: docs
-title: "Git Command Reference"
+title: "Git: Command Reference"
+description: "Git commands by task, from configuration and staging to rebasing, recovery, signing and very large repositories."
 permalink: /docs/technology/git-reference.html
-description: Task-organized Git command reference — configuration, staging, history, branching, merging and rebasing, remotes, undoing changes, large repositories, signing and troubleshooting.
-toc: true
-toc_sticky: true
 ---
 
-This page is a Git command reference organized by task. Scan the section you need or search the page for a command. Syntax reflects Git 2.55 (June 2026); commands added in the last few releases are marked with the version that introduced them. To *learn* Git, start with the [Git Crash Course](git-crash-course.html); for *how Git works internally*, see [Git Version Control](git/); for *team workflows*, see [Branching Strategies](branching.html).
+Commands are grouped by what you are trying to do. Syntax is current for Git 2.98 (December 2026), and anything newer than about 2020 is marked with the version that introduced it. To learn Git from the start, read the [Git Crash Course](git-crash-course.html). For what happens inside, see [Git](git/).
 
-Placeholders: `<commit>` accepts anything that names a commit — a hash, branch, tag, `HEAD~2` (two commits before `HEAD`), `HEAD^2` (second parent of a merge), `main@{yesterday}` or `@{u}` (the current branch's upstream).
+> **Two habits prevent almost all lost work.** Commit before you do anything drastic, because `git reflog` remembers every commit `HEAD` has been on and `git reset --hard HEAD@{n}` takes you back. When you must overwrite a remote branch, use `git push --force-with-lease`, never `--force`.
+{: .key }
 
-**Two habits prevent almost all lost work.** Before rewriting history, remember that `git reflog` records every position `HEAD` has held, so a bad `reset` or `rebase` can be undone with `git reset --hard HEAD@{n}`. When updating a shared branch you have rewritten, use `git push --force-with-lease` instead of `--force`, so you cannot overwrite commits you have not seen.
+## Naming commits and ranges
+
+Wherever this page says `<commit>`, any of these will do: a hash or unique prefix, a branch or tag, `HEAD` (or `@`), or an expression relative to one.
+
+<figure class="fig">
+<svg viewBox="0 0 720 196" role="img" aria-label="Commit graph with a merge at HEAD, each ancestor labelled with its relative name.">
+<path class="edge" d="M70 60L210 60"/>
+<path class="edge" d="M210 60L350 60"/>
+<path class="edge" d="M350 60L630 60"/>
+<path class="edge" d="M210 60C280.0 60 280.0 150 350 150"/>
+<path class="edge" d="M350 150L490 150"/>
+<path class="edge" d="M490 150C560.0 150 560.0 60 630 60"/>
+<circle class="f1" cx="70" cy="60" r="12"/>
+<circle class="f1" cx="210" cy="60" r="12"/>
+<circle class="f1" cx="350" cy="60" r="12"/>
+<circle class="fa" cx="630" cy="60" r="12"/>
+<circle class="f2" cx="350" cy="150" r="12"/>
+<circle class="f2" cx="490" cy="150" r="12"/>
+<text x="70" y="40" class="tm" text-anchor="middle">HEAD~3</text>
+<text x="210" y="24" class="tm" text-anchor="middle">HEAD~2</text>
+<text x="210" y="40" class="tm" text-anchor="middle">HEAD^^</text>
+<text x="350" y="24" class="tm" text-anchor="middle">HEAD~1</text>
+<text x="350" y="40" class="tm" text-anchor="middle">HEAD^1</text>
+<text x="630" y="40" class="tm" text-anchor="middle">HEAD</text>
+<text x="350" y="182" class="tm" text-anchor="middle">HEAD^2~1</text>
+<text x="490" y="182" class="tm" text-anchor="middle">HEAD^2</text>
+<text x="420" y="82" class="t2" text-anchor="middle">first parent</text>
+<text x="608" y="132" class="t2">second parent</text>
+</svg>
+<figcaption><code>~n</code> walks back <em>n</em> generations, always through first parents. <code>^n</code> picks the <em>n</em>-th parent of one merge. In a history without merges, <code>^</code> and <code>~</code> are the same thing.</figcaption>
+</figure>
+
+| Expression | Means |
+|------------|-------|
+| `HEAD~2`, `main^` | Ancestors, as in the figure |
+| `main@{1}`, `main@{yesterday}` | Where your local `main` was one move ago, or yesterday (from the reflog) |
+| `@{u}` | The upstream of the current branch, for example `origin/main` |
+| `@{push}` | Where `git push` would send it. Short form `@{p}` since 2.98 |
+| `:/timeout` | The youngest commit whose message matches |
+| `main:src/app.py` | A file as it was in that commit |
+
+Two dots and three dots select ranges, and `log` and `diff` read them differently:
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 730 320" role="img" aria-label="Four panels highlighting which commits two-dot and three-dot notation select for git log and git diff.">
+<rect class="box" x="5" y="5" width="350" height="150" rx="8"/>
+<text x="17" y="27" class="tm">git log main..feature</text>
+<path class="edge" d="M65 80L120 80"/>
+<path class="edge" d="M120 80C147.5 80 147.5 57 175 57"/>
+<path class="edge" d="M175 57L230 57"/>
+<path class="edge" d="M120 80C147.5 80 147.5 103 175 103"/>
+<path class="edge" d="M175 103L230 103"/>
+<circle class="box" cx="65" cy="80" r="13"/>
+<text x="65" y="85" class="t2" text-anchor="middle">A</text>
+<circle class="box" cx="120" cy="80" r="13"/>
+<text x="120" y="85" class="t2" text-anchor="middle">B</text>
+<circle class="box" cx="175" cy="57" r="13"/>
+<text x="175" y="62" class="t2" text-anchor="middle">C</text>
+<circle class="box" cx="230" cy="57" r="13"/>
+<text x="230" y="62" class="t2" text-anchor="middle">D</text>
+<circle class="fa" cx="175" cy="103" r="13"/>
+<text x="175" y="108" class="inv th" text-anchor="middle">E</text>
+<circle class="fa" cx="230" cy="103" r="13"/>
+<text x="230" y="108" class="inv th" text-anchor="middle">F</text>
+<text x="251" y="62" class="t2">main</text>
+<text x="251" y="108" class="t2">feature</text>
+<text x="17" y="143" class="t2">commits on feature that main lacks</text>
+<rect class="box" x="375" y="5" width="350" height="150" rx="8"/>
+<text x="387" y="27" class="tm">git log main...feature</text>
+<path class="edge" d="M435 80L490 80"/>
+<path class="edge" d="M490 80C517.5 80 517.5 57 545 57"/>
+<path class="edge" d="M545 57L600 57"/>
+<path class="edge" d="M490 80C517.5 80 517.5 103 545 103"/>
+<path class="edge" d="M545 103L600 103"/>
+<circle class="box" cx="435" cy="80" r="13"/>
+<text x="435" y="85" class="t2" text-anchor="middle">A</text>
+<circle class="box" cx="490" cy="80" r="13"/>
+<text x="490" y="85" class="t2" text-anchor="middle">B</text>
+<circle class="fa" cx="545" cy="57" r="13"/>
+<text x="545" y="62" class="inv th" text-anchor="middle">C</text>
+<circle class="fa" cx="600" cy="57" r="13"/>
+<text x="600" y="62" class="inv th" text-anchor="middle">D</text>
+<circle class="fa" cx="545" cy="103" r="13"/>
+<text x="545" y="108" class="inv th" text-anchor="middle">E</text>
+<circle class="fa" cx="600" cy="103" r="13"/>
+<text x="600" y="108" class="inv th" text-anchor="middle">F</text>
+<text x="621" y="62" class="t2">main</text>
+<text x="621" y="108" class="t2">feature</text>
+<text x="387" y="143" class="t2">commits on either side, but not both</text>
+<rect class="box" x="5" y="165" width="350" height="150" rx="8"/>
+<text x="17" y="187" class="tm">git diff main..feature</text>
+<path class="edge" d="M65 240L120 240"/>
+<path class="edge" d="M120 240C147.5 240 147.5 217 175 217"/>
+<path class="edge" d="M175 217L230 217"/>
+<path class="edge" d="M120 240C147.5 240 147.5 263 175 263"/>
+<path class="edge" d="M175 263L230 263"/>
+<circle class="box" cx="65" cy="240" r="13"/>
+<text x="65" y="245" class="t2" text-anchor="middle">A</text>
+<circle class="box" cx="120" cy="240" r="13"/>
+<text x="120" y="245" class="t2" text-anchor="middle">B</text>
+<circle class="box" cx="175" cy="217" r="13"/>
+<text x="175" y="222" class="t2" text-anchor="middle">C</text>
+<circle class="fa" cx="230" cy="217" r="13"/>
+<text x="230" y="222" class="inv th" text-anchor="middle">D</text>
+<circle class="box" cx="175" cy="263" r="13"/>
+<text x="175" y="268" class="t2" text-anchor="middle">E</text>
+<circle class="fa" cx="230" cy="263" r="13"/>
+<text x="230" y="268" class="inv th" text-anchor="middle">F</text>
+<text x="251" y="222" class="t2">main</text>
+<text x="251" y="268" class="t2">feature</text>
+<text x="17" y="303" class="t2">compares snapshot D with snapshot F</text>
+<rect class="box" x="375" y="165" width="350" height="150" rx="8"/>
+<text x="387" y="187" class="tm">git diff main...feature</text>
+<path class="edge" d="M435 240L490 240"/>
+<path class="edge" d="M490 240C517.5 240 517.5 217 545 217"/>
+<path class="edge" d="M545 217L600 217"/>
+<path class="edge" d="M490 240C517.5 240 517.5 263 545 263"/>
+<path class="edge" d="M545 263L600 263"/>
+<circle class="box" cx="435" cy="240" r="13"/>
+<text x="435" y="245" class="t2" text-anchor="middle">A</text>
+<circle class="fa" cx="490" cy="240" r="13"/>
+<text x="490" y="245" class="inv th" text-anchor="middle">B</text>
+<circle class="box" cx="545" cy="217" r="13"/>
+<text x="545" y="222" class="t2" text-anchor="middle">C</text>
+<circle class="box" cx="600" cy="217" r="13"/>
+<text x="600" y="222" class="t2" text-anchor="middle">D</text>
+<circle class="box" cx="545" cy="263" r="13"/>
+<text x="545" y="268" class="t2" text-anchor="middle">E</text>
+<circle class="fa" cx="600" cy="263" r="13"/>
+<text x="600" y="268" class="inv th" text-anchor="middle">F</text>
+<text x="621" y="222" class="t2">main</text>
+<text x="621" y="268" class="t2">feature</text>
+<text x="387" y="303" class="t2">compares merge base B with F</text>
+</svg>
+<figcaption>The same dots mean different things. <code>log</code> selects a <em>set</em> of commits; <code>diff</code> compares <em>two</em> snapshots. <code>git diff main...feature</code> is what a pull request shows. The two-dot diff also includes the reverse of everything new on <code>main</code>.</figcaption>
+</figure>
 
 ## Configuration
 
@@ -32,6 +166,8 @@ Settings are read from `/etc/gitconfig` (`--system`), `~/.gitconfig` or `~/.conf
     path = ~/.gitconfig-work
 ```
 
+`includeIf` also accepts `hasconfig:remote.*.url:<pattern>` (2.36+), which selects by remote address instead of location.
+
 Widely recommended settings:
 
 | Setting | Effect |
@@ -51,21 +187,60 @@ Widely recommended settings:
 
 ```bash
 git init                                   # new repository in the current directory
-git init --object-format=sha256 <dir>      # SHA-256 object IDs (not interoperable with SHA-1 remotes)
+git init --object-format=sha256 <dir>      # SHA-256 object IDs (cannot exchange objects with SHA-1 remotes)
 git clone <url>                            # full clone into ./<repo-name>
 git clone <url> <dir>                      # into a chosen directory
 git clone --branch <branch> <url>          # check out a specific branch or tag
 git clone --recurse-submodules <url>       # include submodules
 ```
 
-For large repositories, clone less (see [Large repositories](#large-repositories)):
+For large repositories, clone less (see also [Large repositories](#large-repositories)):
 
-| Clone type | Command | Downloads | Trade-off |
-|------------|---------|-----------|-----------|
-| Full | `git clone <url>` | All commits, trees and file contents | Largest, fully offline |
-| Blobless (partial) | `git clone --filter=blob:none <url>` | All commits and trees; file contents on demand | Best default for developers on big repos |
-| Treeless (partial) | `git clone --filter=tree:0 <url>` | All commits; trees and contents on demand | Good for CI builds; history commands are slow |
-| Shallow | `git clone --depth 1 <url>` | Only the most recent commit(s) | Smallest; history is truncated and some operations fail |
+<figure class="fig">
+<svg viewBox="0 0 710 252" role="img" aria-label="Bar chart of pack size for four kinds of clone of the Git source repository.">
+<path class="grid" d="M190.0 14V206"/>
+<text x="190" y="224" class="t2" text-anchor="middle">0</text>
+<path class="grid" d="M252.9 14V206"/>
+<text x="252.857" y="224" class="t2" text-anchor="middle">50</text>
+<path class="grid" d="M315.7 14V206"/>
+<text x="315.714" y="224" class="t2" text-anchor="middle">100</text>
+<path class="grid" d="M378.6 14V206"/>
+<text x="378.571" y="224" class="t2" text-anchor="middle">150</text>
+<path class="grid" d="M441.4 14V206"/>
+<text x="441.429" y="224" class="t2" text-anchor="middle">200</text>
+<path class="grid" d="M504.3 14V206"/>
+<text x="504.286" y="224" class="t2" text-anchor="middle">250</text>
+<path class="grid" d="M567.1 14V206"/>
+<text x="567.143" y="224" class="t2" text-anchor="middle">300</text>
+<path class="grid" d="M630.0 14V206"/>
+<text x="630" y="224" class="t2" text-anchor="middle">350</text>
+<text x="10" y="35" class="th">Full</text>
+<text x="10" y="52" class="tm">git clone</text>
+<rect class="f1" x="190" y="23" width="414.3" height="28" rx="2"/>
+<text x="612.323" y="42" class="th">330 MiB</text>
+<text x="10" y="82" class="th">Blobless</text>
+<text x="10" y="99" class="tm">--filter=blob:none</text>
+<rect class="f1" x="190" y="70" width="164.8" height="28" rx="2"/>
+<text x="362.801" y="89" class="th">131 MiB</text>
+<text x="10" y="129" class="th">Treeless</text>
+<text x="10" y="146" class="tm">--filter=tree:0</text>
+<rect class="f1" x="190" y="117" width="63.2" height="28" rx="2"/>
+<text x="261.249" y="136" class="th">50 MiB</text>
+<text x="10" y="176" class="th">Shallow</text>
+<text x="10" y="193" class="tm">--depth 1</text>
+<rect class="f1" x="190" y="164" width="16.7" height="28" rx="2"/>
+<text x="214.663" y="183" class="th">13 MiB</text>
+<text x="410" y="244" class="t2" text-anchor="middle">Pack size on disk after clone and checkout (MiB)</text>
+</svg>
+<figcaption>Measured on the Git project’s own repository (86,801 commits, December 2026). Working files, about 60 MiB more, are the same in every case. A blobless clone keeps all commits and trees, so <code>git log</code> and <code>git merge-base</code> stay local; <code>git blame</code> and <code>git log -p</code> download old file contents when they need them.</figcaption>
+</figure>
+
+| Clone type | Leaves out | Use it for |
+|------------|------------|------------|
+| Full | Nothing | Working offline; small and medium repositories |
+| Blobless | Old file contents, fetched on demand | Development in a large repository |
+| Treeless | Old trees and file contents, fetched on demand | CI builds that need commit history but not file history |
+| Shallow | All earlier commits | A build that is thrown away afterwards. `git describe`, `blame` and merge bases do not work properly |
 
 ## Staging and committing
 
@@ -76,6 +251,7 @@ git add <path>                 # stage a file or directory
 git add -A                     # stage everything, including deletions, in the whole tree
 git add -p                     # choose hunks interactively
 git add -u                     # stage modifications and deletions of tracked files only
+git add --resolved             # stage only conflicted files with no markers left (2.56+)
 git rm <file>                  # delete and stage the deletion
 git rm --cached <file>         # stop tracking but keep the file on disk
 git mv <old> <new>             # rename and stage
@@ -131,11 +307,11 @@ git blame -w -C <file>             # ignore whitespace; detect lines moved from 
 git shortlog -sn                   # commit counts per author
 git describe --tags                # nearest tag, e.g. v2.3.0-14-g1a2b3c4
 git grep -n "TODO"                 # search tracked files (fast, respects .gitignore)
-git last-modified                  # last commit to touch each path (2.52+)
-git repo info                      # repository properties such as object format (2.52+)
+git last-modified                  # last commit to touch each path (2.52+, experimental)
+git repo structure                 # counts and sizes of refs and objects (2.52+, experimental)
 ```
 
-To keep bulk reformatting commits out of `git blame`, list their hashes in `.git-blame-ignore-revs` and set `git config blame.ignoreRevsFile .git-blame-ignore-revs` (GitHub's blame view honours the file automatically).
+To keep bulk reformatting commits out of `git blame`, list their full hashes in a `.git-blame-ignore-revs` file at the top of the repository. Git 2.98 and GitHub's blame view use that file automatically. For older versions, set `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
 ## Branches
 
@@ -148,6 +324,7 @@ git branch <name> [<start>]        # create without switching
 git branch -m <old> <new>          # rename
 git branch -d <name>               # delete if merged
 git branch -D <name>               # delete regardless
+git branch --delete-merged origin/main   # delete branches that track origin/main and are merged into it (2.56+)
 
 git switch <branch>                # change branch
 git switch -c <branch> [<start>]   # create and switch
@@ -166,9 +343,12 @@ git merge <branch>                 # merge into the current branch
 git merge --no-ff <branch>         # always create a merge commit
 git merge --ff-only <branch>       # succeed only if no merge commit is needed
 git merge --squash <branch>        # stage the branch's combined changes; you then commit
+git merge --continue               # conclude after resolving conflicts
 git merge --abort                  # abandon a conflicted merge
 git mergetool                      # open the configured merge tool on conflicts
 ```
+
+The [interactive commit graph](git-crash-course.html#practise-on-a-live-graph) shows what each of these does to the history, and [Merge vs. Rebase](branching.html#integrating-merge-vs-rebase) covers how to choose.
 
 | Style | Resulting history | Suits |
 |-------|-------------------|-------|
@@ -203,7 +383,19 @@ Interactive rebase opens a to-do list, one line per commit, oldest first. Change
 | `drop` | Remove the commit (or delete the line) |
 | `exec <cmd>` | Run a shell command, for example tests, at that point |
 
-Rebasing creates new commits with new IDs. Do not rebase commits that others have based work on unless the team has agreed to it. Git 2.54 also ships an experimental `git history` command for common rewrites (such as splitting a commit) without a full interactive rebase.
+Rebasing creates new commits with new IDs. Do not rebase commits that others have based work on unless the team has agreed to it.
+
+### Editing one commit: `git history`
+
+`git history` does the most common rewrites without a to-do list. It also moves every local branch that contains the rewritten commit. The command is experimental, and it refuses to act if the rewrite would conflict or would have to replay a merge.
+
+```bash
+git history reword <commit>        # edit a message (2.54+)
+git history split <commit>         # split into two, choosing hunks (2.54+)
+git history fixup <commit>         # fold the staged changes into <commit> (2.55+)
+git history drop <commit>          # remove a commit (2.56+)
+git history squash HEAD~3..HEAD    # fold a range into one commit (2.98+)
+```
 
 ### Cherry-pick and revert
 
@@ -214,7 +406,7 @@ git cherry-pick -x <commit>        # append "(cherry picked from ...)" to the me
 git cherry-pick --continue        # after resolving a conflict (or --abort)
 git revert <commit>                # new commit that undoes <commit>
 git revert -m 1 <merge-commit>     # undo a merge, keeping parent 1 (the branch merged into)
-git revert --no-commit A..B        # revert a range as a single commit
+git revert --no-commit A..B        # stage the reversal of everything after A up to B; then commit once
 ```
 
 ## Remotes and synchronization
@@ -269,13 +461,55 @@ git reset --hard HEAD~1                # undo the last commit and discard its ch
 git reset --hard @{u}                  # make the branch match its upstream exactly
 ```
 
-`git reset` moves the current branch to another commit; the mode determines what else is overwritten:
+`git reset` moves the current branch to another commit. The mode decides what else is overwritten:
 
-| Mode | Moves the branch | Index | Working tree | Use when |
-|------|:----------------:|:-----:|:------------:|----------|
-| `--soft` | yes | kept | kept | Recommit differently (squash, reword) |
-| `--mixed` (default) | yes | reset | kept | Unstage and rework before committing |
-| `--hard` | yes | reset | **overwritten** | Discard the work entirely |
+<figure class="fig">
+<svg viewBox="0 0 660 238" role="img" aria-label="Which snapshot the branch, index and working tree hold after each reset mode.">
+<text x="200" y="22" class="t2 th" text-anchor="middle">before</text>
+<text x="330" y="22" class="tm" text-anchor="middle">--soft</text>
+<text x="460" y="22" class="tm" text-anchor="middle">--mixed</text>
+<text x="590" y="22" class="tm" text-anchor="middle">--hard</text>
+<text x="10" y="62" class="th">Branch (HEAD)</text>
+<rect class="w1" x="148" y="38" width="104" height="38" rx="6"/>
+<text x="200" y="62" text-anchor="middle">C</text>
+<rect class="w2" x="278" y="38" width="104" height="38" rx="6"/>
+<text x="330" y="62" text-anchor="middle">B</text>
+<rect class="w2" x="408" y="38" width="104" height="38" rx="6"/>
+<text x="460" y="62" text-anchor="middle">B</text>
+<rect class="w2" x="538" y="38" width="104" height="38" rx="6"/>
+<text x="590" y="62" text-anchor="middle">B</text>
+<text x="10" y="112" class="th">Index</text>
+<rect class="w1" x="148" y="88" width="104" height="38" rx="6"/>
+<text x="200" y="112" text-anchor="middle">C</text>
+<rect class="w1" x="278" y="88" width="104" height="38" rx="6"/>
+<text x="330" y="112" text-anchor="middle">C</text>
+<rect class="w2" x="408" y="88" width="104" height="38" rx="6"/>
+<text x="460" y="112" text-anchor="middle">B</text>
+<rect class="w2" x="538" y="88" width="104" height="38" rx="6"/>
+<text x="590" y="112" text-anchor="middle">B</text>
+<text x="10" y="162" class="th">Working tree</text>
+<rect class="w1" x="148" y="138" width="104" height="38" rx="6"/>
+<text x="200" y="162" text-anchor="middle">C</text>
+<rect class="w1" x="278" y="138" width="104" height="38" rx="6"/>
+<text x="330" y="162" text-anchor="middle">C</text>
+<rect class="w1" x="408" y="138" width="104" height="38" rx="6"/>
+<text x="460" y="162" text-anchor="middle">C</text>
+<rect class="w2" x="538" y="138" width="104" height="38" rx="6"/>
+<text x="590" y="162" text-anchor="middle">B</text>
+<text x="200" y="210" class="t2" text-anchor="middle"></text>
+<text x="200" y="210" class="t2 th" text-anchor="middle">clean</text>
+<text x="330" y="210" class="t2" text-anchor="middle">C’s changes</text>
+<text x="330" y="227" class="t2 th" text-anchor="middle">staged</text>
+<text x="460" y="210" class="t2" text-anchor="middle">C’s changes</text>
+<text x="460" y="227" class="t2 th" text-anchor="middle">unstaged</text>
+<text x="590" y="210" class="t2" text-anchor="middle">C’s changes</text>
+<text x="590" y="227" class="t2 th" text-anchor="middle">gone</text>
+<text x="10" y="210" class="t2">What you see</text>
+</svg>
+<figcaption>Commits B then C, with nothing uncommitted, after <code>git reset &lt;mode&gt; HEAD~1</code>. Each mode does what the one to its left does, then overwrites one more place. C still exists, and the reflog can find it.</figcaption>
+</figure>
+
+`git reset --keep <commit>` is a safer `--hard`: it moves the branch and updates the files, but stops if that would overwrite uncommitted edits.
 
 `reset` rewrites history and is safe only for commits that exist nowhere else. For commits already pushed to a shared branch, use `git revert`, which adds a new commit and leaves existing history intact.
 
@@ -312,7 +546,7 @@ Use annotated tags for releases; `git describe` and `--follow-tags` ignore light
 
 ## Finding bugs with bisect
 
-`git bisect` binary-searches history for the commit that introduced a regression, needing only about log2(n) tests for n candidate commits (roughly 10 tests for 1,000 commits).
+`git bisect` binary-searches history for the commit that introduced a regression. Each test halves the candidates, so 1,000 commits take about 10 tests and 1,000,000 take about 20.
 
 ```bash
 git bisect start
@@ -322,8 +556,10 @@ git bisect good v2.2.0             # this one worked
 git bisect good                    # or: git bisect bad, or git bisect skip if untestable
 git bisect reset                   # finish and return to the original branch
 
-git bisect run ./test.sh           # automate: exit 0 = good, 125 = skip, other non-zero = bad
+git bisect run ./test.sh           # automate: exit 0 = good, 125 = skip, any other code up to 127 = bad
 ```
+
+Write the test script outside the repository, or leave it untracked, so that it does not change as Git moves between commits. `--reset-when-found` (2.56+) returns you to your branch automatically at the end.
 
 ## Worktrees
 
@@ -346,10 +582,10 @@ A branch can be checked out in only one worktree at a time.
 | Partial clone | `git clone --filter=blob:none <url>` | Clone size and time |
 | Sparse checkout | `git sparse-checkout set <dir>...` | Number of files in the working tree |
 | Background maintenance | `git maintenance start` | Keeping commit-graph, packs and prefetch fresh |
-| Filesystem monitor | `git config core.fsmonitor true` | `git status` speed (built-in daemon on Windows and macOS) |
+| Filesystem monitor | `git config core.fsmonitor true` | `git status` speed (built-in daemon on Windows and macOS, and on Linux since 2.55) |
 | Untracked cache | `git config core.untrackedCache true` | `git status` speed |
 | Many-files preset | `git config feature.manyFiles true` | Enables index and untracked-file optimizations together |
-| Scalar | `scalar clone <url>` | Applies all of the above in one step (bundled since 2.38) |
+| Scalar | `scalar clone <url>` | Partial clone, sparse checkout, maintenance and tuned settings in one step (bundled since 2.38) |
 | Git LFS | `git lfs track "*.psd"` | Large binary assets |
 
 ```bash
@@ -362,7 +598,7 @@ git sparse-checkout add docs
 git sparse-checkout disable        # back to a full working tree
 
 # Manual maintenance
-git maintenance run                # run the scheduled tasks now
+git maintenance run                # run maintenance once, now
 git gc                             # repack and remove unreachable objects past expiry
 git fsck                           # verify object integrity
 ```
@@ -381,6 +617,7 @@ git config --global commit.gpgsign true
 git config --global tag.gpgsign true
 
 # Local verification needs a list of trusted signers
+mkdir -p ~/.config/git
 git config --global gpg.ssh.allowedSignersFile ~/.config/git/allowed_signers
 echo "you@example.com $(cat ~/.ssh/id_ed25519.pub)" >> ~/.config/git/allowed_signers
 
@@ -396,15 +633,15 @@ For OpenPGP signing, leave `gpg.format` at its default (`openpgp`) and set `user
 Once a secret has been pushed, assume it is compromised: **rotate the credential first**, then clean history. Removing it from the latest commit is not enough; it remains in every earlier commit.
 
 ```bash
-# git-filter-repo is the tool recommended by the Git project (install via pip or a package manager)
-git filter-repo --invert-paths --path config/secrets.yml   # drop a file from all history
-git filter-repo --replace-text expressions.txt             # replace strings, e.g. "SECRET==>***"
-git push --force --all && git push --force --tags
+# In a fresh clone. git-filter-repo is a separate tool that the Git project recommends
+git filter-repo --sensitive-data-removal --invert-paths --path config/secrets.yml   # drop a file everywhere
+git filter-repo --sensitive-data-removal --replace-text ../expressions.txt          # or replace strings: SECRET==>REMOVED
+git push --force --mirror origin
 ```
 
-`git filter-branch` is deprecated in favour of `git filter-repo`; it is slow and easy to misuse. Rewriting changes every subsequent commit ID, so all collaborators must re-clone or hard-reset, and hosting services may retain the old commits in pull-request refs and caches (GitHub requires contacting support to purge them).
+Every commit from the first affected one onwards gets a new ID. Collaborators should clone again, because one push from an old clone puts the secret back. Forks keep their copies. Hosts may also keep old commits in pull-request refs and caches; on GitHub, purging those takes a support request. Do not use `git filter-branch`, which is slow and easy to misuse.
 
-Prevent leaks rather than cleaning them up: enable the host's push protection (GitHub secret scanning blocks pushes containing recognised credential formats) and run a scanner in pre-commit hooks and CI, for example `gitleaks git` (gitleaks 8.19+) or TruffleHog.
+Prevent leaks rather than cleaning them up: enable the host's push protection (GitHub secret scanning blocks pushes containing recognised credential formats) and run a scanner in pre-commit hooks and CI. TruffleHog and Betterleaks are two current ones; Gitleaks, which Betterleaks succeeds, now receives only security fixes.
 
 ## Hooks and tool integration
 
@@ -418,7 +655,7 @@ pre-commit install                           # install hooks from .pre-commit-co
 pre-commit run --all-files
 ```
 
-Git 2.54 also allows hooks to be defined in configuration files, including several commands for the same event; see `git help githooks`.
+Since Git 2.54, hooks can also be defined in configuration files, with several commands for the same event. [Algorithms & Operations](git/algorithms-and-operations.html#config-based-hooks) has the syntax.
 
 ```bash
 # VS Code as editor and diff tool
@@ -443,7 +680,7 @@ gh pr view --web
 | **Push rejected (non-fast-forward)** | The remote has commits you lack: `git pull --rebase`, resolve, push again |
 | **Lost commits after reset or rebase** | `git reflog`, find the entry, `git branch rescue <hash>` |
 | **Deleted a branch** | `git reflog` (or the hash printed by `git branch -D`), then `git branch <name> <hash>` |
-| **Merge conflict** | Edit files, remove markers, `git add`, then `git commit` or `git rebase --continue`; or `--abort` |
+| **Merge conflict** | Edit the files, remove the markers, `git add`, then `git merge --continue` or `git rebase --continue`. `--abort` instead goes back |
 | **Line-ending noise on Windows** | Commit a `.gitattributes` with `* text=auto`, then `git add --renormalize .` |
 | **Corrupted object errors** | `git fsck --full` to identify the damage; fetch the missing objects from a remote or re-clone and copy over uncommitted work |
 | **Slow `git status`** | Enable `core.fsmonitor` and `core.untrackedCache`, or run `scalar register` |
@@ -452,31 +689,12 @@ Avoid `git reflog expire --expire=now --all` followed by `git gc --prune=now` un
 
 ## Toward Git 3.0
 
-The Git project maintains a list of breaking changes planned for Git 3.0, which has no release date yet. Most can already be opted into:
-
-| Change | Git 2.x today | Planned for 3.0 |
-|--------|---------------|-----------------|
-| Default branch name | `master` (with a hint to configure it) | `main` |
-| Object hash for new repositories | SHA-1; opt in with `git init --object-format=sha256` | SHA-256 |
-| Reference storage for new repositories | Loose files plus `packed-refs`; opt in with `git init --ref-format=reftable` | Reftable |
-| Discovery of bare repositories | Allowed anywhere (`safe.bareRepository=all`) | Only when explicitly requested |
-| Legacy commands and features | `git whatchanged`, `git pack-redundant`, grafts | Removed |
-| Building Git from source | Rust optional | Rust required |
-
-SHA-256 repositories cannot yet exchange objects with SHA-1 repositories, and support on hosting services is still limited, so opt in only where every participant supports it.
+Git 3.0 is planned for spring 2027. It changes several defaults: SHA-256 object IDs, reftable reference storage, and `main` as the first branch. New repositories are affected; existing ones keep their formats. The full list, with how to opt in today, is under [Where Git is heading](git/#where-git-is-heading).
 
 ## See also
 
-- [Git Crash Course](git-crash-course.html) — guided introduction for newcomers
-- [Git Version Control](git/) — object model, the commit graph and internals
-- [Conflict and Recovery](git/conflict-and-recovery.html) — how merges, conflicts and the reflog work
-- [Branching Strategies](branching.html) — GitHub Flow, trunk-based development and Git Flow
-- [CI/CD](ci-cd/) — automating checks on every push
-
-## References
-
-- [Git reference manual](https://git-scm.com/docs)
-- [Pro Git](https://git-scm.com/book)
-- [Git BreakingChanges](https://git-scm.com/docs/BreakingChanges) — the Git 3.0 plan
-- [git-filter-repo](https://github.com/newren/git-filter-repo)
-- [Git Flight Rules](https://github.com/k88hudson/git-flight-rules) — what to do when things go wrong
+- [Git Crash Course](git-crash-course.html): the guided introduction
+- [Git](git/): the design, and links to the internals pages
+- [Conflicts & Recovery](git/conflict-and-recovery.html): conflicts, the reflog and repairing a repository
+- [Branching Strategies](branching.html): team workflows
+- [Git reference manual](https://git-scm.com/docs) and [Pro Git](https://git-scm.com/book)

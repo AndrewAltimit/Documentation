@@ -1,24 +1,18 @@
 ---
 layout: docs
 title: "Cybersecurity: Incident Response & Forensics"
+description: "What to do in the first hour of a breach and after it: containment, evidence, notification deadlines, forensics and post-incident review."
 permalink: /docs/technology/cybersecurity/incident-response.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-<p class="breadcrumb"><a href="./">Cybersecurity</a> › Incident Response &amp; Forensics</p>
-
-# Incident Response & Forensics
-
-**Incident response (IR)** is the structured process of detecting, containing, eradicating, and recovering from security incidents; **digital forensics** is the discipline of reconstructing what happened from evidence without altering it. This page covers the IR lifecycle as defined by NIST SP 800-61 and SANS, the first hour after detection, regulatory notification deadlines, forensic acquisition and analysis (including cloud environments), chain of custody, post-incident review, and the metrics used to measure response. Detection engineering and the SOC that feeds IR are covered in [Security Operations](security-operations.html).
+**Incident response** is the rehearsed process of containing an attack, removing the attacker and restoring service. **Digital forensics** reconstructs what happened without altering the evidence. The two pull against each other, since the fastest way to stop an attack often destroys the record of it, and most of the judgement on this page concerns that trade. If you are in an incident now, go to [the first steps](#the-golden-hour-first-steps-matter) and the [notification deadlines](#regulatory-notification-deadlines). How attacks are found in the first place is in [Security Operations](security-operations.html).
 
 ## The Incident Response Lifecycle
 
 Under the pressure of a live breach, responders should execute a rehearsed plan rather than improvise. Two reference models dominate, and they describe the same work at different granularities:
 
-- **SANS PICERL** — six phases: Preparation, Identification, Containment, Eradication, Recovery, Lessons learned.
-- **NIST SP 800-61** — Revision 2 (2012) used four phases: Preparation; Detection & Analysis; Containment, Eradication & Recovery; Post-Incident Activity. **Revision 3 (April 2025)** retires that standalone lifecycle and instead maps incident response onto the six functions of the NIST Cybersecurity Framework 2.0, treating IR as part of ongoing risk management rather than a separate process.
+- **SANS PICERL**: six phases: Preparation, Identification, Containment, Eradication, Recovery, Lessons learned.
+- **NIST SP 800-61**: Revision 2 (2012) used four phases: Preparation; Detection & Analysis; Containment, Eradication & Recovery; Post-Incident Activity. **Revision 3 (April 2025)** retires that standalone lifecycle and instead maps incident response onto the six functions of the NIST Cybersecurity Framework 2.0, treating IR as part of ongoing risk management rather than a separate process.
 
 ```mermaid
 flowchart LR
@@ -51,22 +45,22 @@ The SP 800-61r3 view: Govern, Identify, and Protect are the preparation that hap
 
 Preparation determines how well every later phase goes and is the highest-leverage investment.
 
-- **Incident response plan** — written, approved by leadership, and rehearsed. It defines roles (incident commander, technical lead, communications lead, legal and privacy counsel, executive sponsor), severity levels, escalation thresholds, and who may authorize disruptive actions such as taking production offline or engaging law enforcement.
-- **Contacts and retainers** — an out-of-hours call tree including outside counsel, the cyber-insurance carrier (many policies require using approved IR firms and notifying the carrier promptly), an IR retainer firm, and law enforcement contacts.
-- **Telemetry** — EDR on endpoints and servers, centralized logs with enough retention to cover typical dwell time (90 days hot and a year or more archived is common), cloud audit logs (AWS CloudTrail, Azure Activity Log, Google Cloud Audit Logs) enabled in every account and region.
-- **Out-of-band communication** — a channel the attacker cannot read. If email or the corporate chat tenant is compromised, responders discussing the incident there tip off the attacker.
-- **Playbooks** — scenario-specific runbooks (ransomware, business email compromise, cloud credential leak, data exfiltration, insider).
-- **Resilience** — offline or immutable backups that have been test-restored, and "break-glass" administrator accounts that do not depend on the identity provider being healthy.
-- **Tabletop exercises** — walking the team through a simulated incident, including executives and legal, so the first use of the plan is not during a real breach. CISA publishes free tabletop exercise packages.
+- **Incident response plan**: written, approved by leadership, and rehearsed. It defines roles (incident commander, technical lead, communications lead, legal and privacy counsel, executive sponsor), severity levels, escalation thresholds, and who may authorize disruptive actions such as taking production offline or engaging law enforcement.
+- **Contacts and retainers**: an out-of-hours call tree including outside counsel, the cyber-insurance carrier (many policies require using approved IR firms and notifying the carrier promptly), an IR retainer firm, and law enforcement contacts.
+- **Telemetry**: EDR on endpoints and servers, centralized logs with enough retention to cover typical dwell time (90 days hot and a year or more archived is common), cloud audit logs (AWS CloudTrail, Azure Activity Log, Google Cloud Audit Logs) enabled in every account and region.
+- **Out-of-band communication**: a channel the attacker cannot read. If email or the corporate chat tenant is compromised, responders discussing the incident there tip off the attacker.
+- **Playbooks**: scenario-specific runbooks (ransomware, business email compromise, cloud credential leak, data exfiltration, insider).
+- **Resilience**: offline or immutable backups that have been test-restored, and "break-glass" administrator accounts that do not depend on the identity provider being healthy.
+- **Tabletop exercises**: walking the team through a simulated incident, including executives and legal, so the first use of the plan is not during a real breach. CISA publishes free tabletop exercise packages.
 
 ### Detection and Analysis
 
-Detection turns an **event** (any observable occurrence) into an **incident** (an event that violates policy or threatens assets). Sources include SIEM and EDR alerts, user reports, threat-intelligence matches, threat hunting, and — worryingly often — external parties such as law enforcement, a customer, or the attacker's ransom note. Analysis answers four questions:
+Detection turns an **event** (any observable occurrence) into an **incident** (an event that violates policy or threatens assets). Sources include SIEM and EDR alerts, user reports, threat-intelligence matches, threat hunting, and external parties such as law enforcement, a customer, or the attacker's ransom note. Analysis answers four questions:
 
 - **Is it real?** True positive or false positive.
 - **What is the scope?** One host, one account, or the whole identity plane.
 - **How severe is it?** Driven by data sensitivity, business impact, and attacker capability.
-- **What is the attacker's objective?** Ransomware, espionage, fraud, or disruption — mapped where possible to MITRE ATT&CK techniques.
+- **What is the attacker's objective?** Ransomware, espionage, fraud, or disruption, mapped where possible to MITRE ATT&CK techniques.
 
 A simple severity scale keeps escalation consistent:
 
@@ -83,21 +77,21 @@ Speed and accuracy here are measured by [MTTD](#mttd-and-mttr-measuring-response
 
 Containment stops the damage from growing.
 
-- **Short-term containment** — immediate actions: network-isolate hosts through EDR, disable or reset compromised accounts, **revoke sessions and tokens** (resetting a password does not invalidate existing OAuth refresh tokens or session cookies), block attacker infrastructure.
-- **Long-term containment** — temporary controls that let the business operate while eradication is prepared: emergency patches, tightened segmentation, conditional-access policies, additional monitoring on the affected segment.
+- **Short-term containment**: immediate actions: network-isolate hosts through EDR, disable or reset compromised accounts, **revoke sessions and tokens** (resetting a password does not invalidate existing OAuth refresh tokens or session cookies), block attacker infrastructure.
+- **Long-term containment**: temporary controls that let the business operate while eradication is prepared: emergency patches, tightened segmentation, conditional-access policies, additional monitoring on the affected segment.
 
 Two tensions govern containment decisions:
 
 - **Evidence versus speed.** Powering a host off destroys memory-resident evidence (encryption keys, injected code, network connections). Network isolation severs attacker control while keeping the machine running for acquisition.
-- **Tipping off the attacker.** Containing one foothold while others remain can prompt the attacker to accelerate — deploying ransomware early or destroying logs. For a sophisticated intrusion, responders often scope fully first and then contain all known footholds simultaneously.
+- **Tipping off the attacker.** Containing one foothold while others remain can prompt the attacker to accelerate, deploying ransomware early or destroying logs. For a sophisticated intrusion, responders often scope fully first and then contain all known footholds simultaneously.
 
 ### Eradication
 
-Eradication removes every attacker foothold: malware, web shells, persistence mechanisms (scheduled tasks, services, startup items, cloud IAM users and access keys, OAuth app grants, mailbox forwarding rules), and attacker-created accounts — and closes the initial access vector. **Assume there is more than one**: finding one web shell means hunting for the others. Rebuilding hosts from known-good images is usually safer than cleaning in place. After an Active Directory compromise, eradication includes resetting the `krbtgt` account password twice (to invalidate forged Kerberos "golden tickets") and rotating service-account credentials.
+Eradication removes every attacker foothold: malware, web shells, persistence mechanisms (scheduled tasks, services, startup items, cloud IAM users and access keys, OAuth app grants, mailbox forwarding rules) and attacker-created accounts. It also closes the initial access vector. **Assume there is more than one**: finding one web shell means hunting for the others. Rebuilding hosts from known-good images is usually safer than cleaning in place. After an Active Directory compromise, eradication includes resetting the `krbtgt` account password twice (the domain honors the current and previous keys, so one reset leaves forged "golden tickets" valid), waiting at least the maximum ticket lifetime (10 hours by default) between resets so that legitimate tickets survive, and rotating service-account credentials.
 
 ### Recovery
 
-Recovery restores operations and verifies that systems are clean: restore from backups taken **before** the compromise (and scan them — attackers target backups and sometimes plant persistence in them), rebuild, validate that the entry vector is closed, and bring systems back in tiers with heightened monitoring for the attacker's return. Recovery objectives (RTO and RPO) set in advance by the business-continuity plan decide which systems come back first.
+Recovery restores operations and verifies that systems are clean: restore from backups taken **before** the compromise (and scan them, since attackers target backups and sometimes plant persistence in them), rebuild, validate that the entry vector is closed, and bring systems back in tiers with heightened monitoring for the attacker's return. Recovery objectives (RTO and RPO) set in advance by the business-continuity plan decide which systems come back first.
 
 ### Lessons Learned
 
@@ -118,25 +112,18 @@ Scenario-specific playbooks turn the generic lifecycle into concrete first actio
 
 ## The Golden Hour: First Steps Matter
 
-The first decisions after detection are the most consequential, and the most common mistakes are instinctive: rebooting the machine, deleting the malware, or wiping the host before anyone has captured evidence or scoped the intrusion.
+The most common early mistakes are instinctive: rebooting the machine, deleting the malware, or wiping the host before anyone has captured evidence or scoped the intrusion.
 
-```mermaid
-flowchart TD
-    A["Alert or report received"] --> B{"Validated as a real incident?"}
-    B -- No --> Z["Close as false positive, tune the detection"]
-    B -- Yes --> C["Declare incident, assign incident commander, open timeline (UTC)"]
-    C --> D["Move coordination to out-of-band channel"]
-    D --> E["Capture volatile evidence: memory, connections, processes"]
-    E --> F["Contain: isolate hosts, revoke sessions, disable accounts"]
-    F --> G["Scope: hunt for related hosts, accounts, and persistence"]
-    G --> H["Assess notification duties with counsel (regulators, insurer, customers)"]
-```
+A workable order for the first hour:
 
-- **Declare early.** Formally declaring an incident activates roles and authority; it is cheap to downgrade later.
-- **Document from the first minute.** Maintain a single timeline of who did what and when, in UTC. It is both an operational tool and, potentially, a legal record.
-- **Don't power off.** Capture memory first, then isolate the host on the network.
-- **Preserve logs.** Attackers clear logs, and default retention can silently age evidence out; export relevant logs immediately.
-- **Start the regulatory clock check.** Several regimes run from the moment of *awareness*, not from the end of the investigation (see [notification deadlines](#regulatory-notification-deadlines)).
+1. **Validate, then declare.** Once the alert is credible, declare an incident and name an incident commander. Declaring activates roles and authority, and it is cheap to downgrade later.
+2. **Open a timeline.** Keep a single record of who did what and when, in UTC. It is an operational tool and may become a legal record.
+3. **Move to an out-of-band channel.** Assume the attacker can read corporate mail and chat.
+4. **Capture volatile evidence.** Do not power the host off. Take memory, connections and running processes first.
+5. **Contain.** Isolate the host on the network, revoke sessions, disable accounts. *If damage is spreading now, as with ransomware that is still encrypting, swap steps 4 and 5: isolate first and lose some evidence.*
+6. **Preserve logs.** Attackers clear them and default retention ages them out, so export what covers the suspected period.
+7. **Scope.** Hunt for the same indicators and techniques on other hosts and accounts, and look for persistence.
+8. **Check the clocks.** Ask counsel which [notification deadlines](#regulatory-notification-deadlines) have started. Several run from *awareness*, not from the end of the investigation.
 
 ### Order of Volatility
 
@@ -163,19 +150,81 @@ sha256sum /mnt/evidence/host01-mem.lime > /mnt/evidence/host01-mem.lime.sha256
 
 ## Regulatory Notification Deadlines
 
-A breach often starts one or more legal clocks. Deadlines typically run from when the organization becomes *aware* of (or determines the materiality of) an incident, so counsel should be engaged during the golden hour, not after recovery.
+A breach often starts several legal clocks at once. Most run from when the organization becomes *aware* of the incident, so counsel should be engaged in the first hour, not after recovery. The early EU deadlines arrive long before the investigation has answers; they expect a short, provisional statement that later reports correct.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 358" role="img" aria-label="Log-scale timeline of notification deadlines after awareness for DORA, NIS2, CRA, GDPR, SEC, California and HIPAA.">
+  <path class="grid" d="M212.2 24V310"/>
+  <text x="212.164" y="328" class="t2" text-anchor="middle">4 h</text>
+  <path class="grid" d="M350.2 24V310"/>
+  <text x="350.206" y="328" class="t2" text-anchor="middle">24 h</text>
+  <path class="grid" d="M434.8 24V310"/>
+  <text x="434.846" y="328" class="t2" text-anchor="middle">72 h</text>
+  <path class="grid" d="M500.1 24V310"/>
+  <text x="500.124" y="328" class="t2" text-anchor="middle">1 week</text>
+  <path class="grid" d="M612.2 24V310"/>
+  <text x="612.243" y="328" class="t2" text-anchor="middle">30 days</text>
+  <path class="grid" d="M665.6 24V310"/>
+  <text x="665.645" y="328" class="t2" text-anchor="middle">60 days</text>
+  <text x="180" y="51" text-anchor="end">DORA (EU finance)</text>
+  <path class="edge" d="M190 46H621.9"/>
+  <circle class="f1" cx="350.2" cy="46" r="6"/>
+  <text x="350.206" y="36" class="t2" text-anchor="middle">initial</text>
+  <circle class="f2" cx="457.0" cy="46" r="6"/>
+  <text x="457.009" y="36" class="t2" text-anchor="middle">intermediate</text>
+  <circle class="f3" cx="621.9" cy="46" r="6"/>
+  <text x="621.886" y="36" class="t2" text-anchor="middle">final</text>
+  <text x="180" y="91" text-anchor="end">NIS2 (EU)</text>
+  <path class="edge" d="M190 86H619.6"/>
+  <circle class="f1" cx="350.2" cy="86" r="6"/>
+  <text x="350.206" y="76" class="t2" text-anchor="middle">early warning</text>
+  <circle class="f2" cx="434.8" cy="86" r="6"/>
+  <text x="434.846" y="76" class="t2" text-anchor="middle">notification</text>
+  <circle class="f3" cx="619.6" cy="86" r="6"/>
+  <text x="619.586" y="76" class="t2" text-anchor="middle">final</text>
+  <text x="180" y="131" text-anchor="end">CRA (EU products)</text>
+  <path class="edge" d="M190 126H619.6"/>
+  <circle class="f1" cx="350.2" cy="126" r="6"/>
+  <text x="350.206" y="116" class="t2" text-anchor="middle">early warning</text>
+  <circle class="f2" cx="434.8" cy="126" r="6"/>
+  <text x="434.846" y="116" class="t2" text-anchor="middle">notification</text>
+  <circle class="f3" cx="619.6" cy="126" r="6"/>
+  <text x="619.586" y="116" class="t2" text-anchor="middle">final *</text>
+  <text x="180" y="171" text-anchor="end">GDPR (EU, UK)</text>
+  <path class="edge" d="M190 166H434.8"/>
+  <circle class="f2" cx="434.8" cy="166" r="6"/>
+  <text x="434.846" y="156" class="t2" text-anchor="middle">regulator</text>
+  <text x="180" y="211" text-anchor="end">SEC 8-K (US listed)</text>
+  <path class="edge" d="M190 206H457.0"/>
+  <circle class="f2" cx="457.0" cy="206" r="6"/>
+  <text x="457.009" y="196" class="t2" text-anchor="middle">8-K †</text>
+  <text x="180" y="251" text-anchor="end">California</text>
+  <path class="edge" d="M190 246H612.2"/>
+  <circle class="f3" cx="612.2" cy="246" r="6"/>
+  <text x="612.243" y="236" class="t2" text-anchor="middle">residents</text>
+  <text x="180" y="291" text-anchor="end">HIPAA (US health)</text>
+  <path class="edge" d="M190 286H665.6"/>
+  <circle class="f3" cx="665.6" cy="286" r="6"/>
+  <text x="665.645" y="276" class="t2" text-anchor="middle">individuals, HHS</text>
+  <path class="axis" d="M190 310H712"/>
+  <text x="450" y="348" class="t2" text-anchor="middle">time since awareness (log scale)</text>
+</svg>
+<figcaption>Outer limits, drawn from the moment of awareness. DORA also requires the initial notification within 4 hours of classifying the incident as major. * For a severe incident; for an exploited vulnerability the final report is due 14 days after a fix is available. † Four business days, counted from the finding that the incident is material, not from awareness.</figcaption>
+</figure>
 
 | Regime | Scope | Deadline |
 |--------|-------|----------|
-| **GDPR** (EU/UK) | Personal-data breaches | Supervisory authority within **72 hours** of awareness; affected individuals "without undue delay" if high risk |
-| **NIS2** (EU) | Significant incidents at essential and important entities | Early warning within **24 hours**; notification within **72 hours**; final report within **one month** |
-| **DORA** (EU financial sector, applies from January 2025) | Major ICT-related incidents | Initial notification within 4 hours of classification (no later than 24 hours after detection); intermediate report within 72 hours; final report within one month |
-| **EU Cyber Resilience Act** (reporting applies from 11 September 2026) | Manufacturers of products with digital elements | Actively exploited vulnerabilities and severe incidents: early warning within **24 hours**, notification within 72 hours, via ENISA's single reporting platform |
+| **GDPR** (EU/UK) | Personal-data breaches | Supervisory authority within **72 hours** of awareness, unless the breach is unlikely to pose a risk; affected individuals "without undue delay" if high risk |
+| **NIS2** (EU) | Significant incidents at essential and important entities | Early warning within **24 hours**; notification within **72 hours**; final report within **one month** of the notification |
+| **DORA** (EU financial sector, applies from January 2025) | Major ICT-related incidents | Initial notification within **4 hours** of classifying the incident as major and no later than **24 hours** after awareness; intermediate report within 72 hours of the initial one; final report within one month of the last intermediate report |
+| **EU Cyber Resilience Act** (reporting applies from 11 September 2026) | Manufacturers of products with digital elements | Actively exploited vulnerabilities and severe incidents: early warning within **24 hours**, notification within 72 hours, through ENISA's Single Reporting Platform. Final report 14 days after a fix is available (vulnerability) or one month after the notification (incident) |
 | **SEC Form 8-K Item 1.05** (US public companies) | Material cybersecurity incidents | Within **four business days** of determining the incident is material |
-| **HIPAA** (US health) | Breaches of unsecured protected health information | Individuals without unreasonable delay and within **60 days**; HHS and, above 500 individuals, the media |
-| **US state breach laws** | Personal information of state residents | All 50 states have laws; deadlines range from "without unreasonable delay" to fixed windows (commonly 30–60 days) |
-| **CIRCIA** (US critical infrastructure) | Covered cyber incidents and ransom payments | Proposed 72 hours for incidents and 24 hours for ransom payments; final rule pending |
+| **HIPAA** (US health) | Breaches of unsecured protected health information | Individuals without unreasonable delay and within **60 days**; HHS on the same deadline for 500 or more individuals (otherwise in a yearly report); the media when more than 500 residents of one state are affected |
+| **US state breach laws** | Personal information of state residents | All 50 states have laws; deadlines range from "without unreasonable delay" to fixed windows of 30–60 days. California has required notice within **30 calendar days** of discovery since January 2026 |
+| **CIRCIA** (US critical infrastructure) | Covered cyber incidents and ransom payments | The statute sets 72 hours for incidents and 24 hours for ransom payments, but neither binds until the final rule takes effect. The rule went to White House review in October 2026; we found no sign of publication by December 2026 |
 | **PCI DSS** | Compromise of cardholder data | Per card-brand and acquirer rules; typically immediate notification of the acquiring bank |
+
+**What may change.** The European Commission's Digital Omnibus proposal (November 2025) would route GDPR, NIS2 and DORA reports through one EU entry point and give GDPR notifications 96 hours, for high-risk breaches only. In the US, trade groups have asked the SEC to rescind Item 1.05. As of December 2026 we found neither adopted, so the table stands.
 
 Contracts add further obligations: cloud customers, B2B clients, and cyber-insurance policies commonly require notice within 24–72 hours.
 
@@ -213,9 +262,9 @@ vol -f host01.mem -o dump/ windows.dumpfiles --pid 4242   # extract files mapped
 
 A forensically sound acquisition is **complete** (every sector, including unallocated space and slack) and **verifiable** (its integrity can be proven later).
 
-- **Write-blockers** — hardware or software that makes the source device read-only during imaging.
-- **Bit-for-bit imaging** — raw (`dd`, `dc3dd`) or the Expert Witness format (E01, via `ewfacquire` or FTK Imager), which stores case metadata and embedded hashes. For failing drives, `ddrescue` recovers readable sectors first and logs the unreadable ones.
-- **Cryptographic hashing** — hash the source and the image at acquisition; matching hashes prove the copy is identical, and re-hashing at every later step proves it has not changed. SHA-256 is standard; MD5 and SHA-1 still appear alongside it for tool compatibility but should not be relied on alone.
+- **Write-blockers**: hardware or software that makes the source device read-only during imaging.
+- **Bit-for-bit imaging**: raw (`dd`, `dc3dd`) or the Expert Witness format (E01, via `ewfacquire` or FTK Imager), which stores case metadata and embedded hashes. For failing drives, `ddrescue` recovers readable sectors first and logs the unreadable ones.
+- **Cryptographic hashing**: hash the source and the image at acquisition; matching hashes prove the copy is identical, and re-hashing at every later step proves it has not changed. SHA-256 is standard; MD5 and SHA-1 still appear alongside it for tool compatibility but should not be relied on alone.
 
 ```bash
 # 1. Hash the source through a write-blocker
@@ -236,8 +285,8 @@ sha256sum evidence.img | tee image.sha256
 
 In cloud and container environments there is often no disk to pull and the "host" may already be gone. The evidence shifts to the control plane:
 
-- **Audit logs are primary evidence.** CloudTrail, Azure Activity and Entra ID sign-in logs, and Google Cloud Audit Logs record which identity called which API, from which IP, with which credentials. Many data-plane events (such as S3 object reads) are not logged unless enabled beforehand — a preparation item.
-- **Snapshot before you touch.** Snapshot volumes and capture memory before terminating or rebuilding a compromised instance; move it to an isolation security group rather than stopping it.
+- **Audit logs are primary evidence.** CloudTrail, Azure Activity and Entra ID sign-in logs, and Google Cloud Audit Logs record which identity called which API, from which IP, with which credentials. Many data-plane events, such as S3 object reads, are not logged unless enabled beforehand.
+- **Snapshot before you touch.** Snapshot volumes and capture memory before terminating or rebuilding a compromised instance; move it to an isolation security group rather than stopping it. Changing the security group does not cut connections AWS is already tracking, so an attacker's open session can survive; add a network ACL deny on the subnet if it must end now.
 - **Containers are short-lived.** Runtime telemetry (EDR or eBPF sensors such as Falco and Tetragon) and centrally shipped logs are often the only record of what happened inside a pod.
 - **Identity is the perimeter.** Cloud intrusions typically start with stolen credentials or tokens, so identity-provider and SaaS audit logs matter as much as host artifacts.
 
@@ -246,7 +295,7 @@ In cloud and container environments there is often no disk to pull and the "host
 aws ec2 create-snapshot --volume-id vol-0abc1234 \
   --description "IR-2026-042 host01 root volume" \
   --tag-specifications 'ResourceType=snapshot,Tags=[{Key=case,Value=IR-2026-042}]'
-aws ec2 modify-instance-attribute --instance-id i-0def5678 --groups sg-0isolation
+aws ec2 modify-instance-attribute --instance-id i-0def5678 --groups sg-0123456789abcdef0   # no inbound or outbound rules
 aws ec2 create-tags --resources i-0def5678 --tags Key=case,Value=IR-2026-042
 
 # Deactivate (not delete) a leaked access key so its history stays attributable
@@ -274,7 +323,7 @@ An incident is not closed until the organization has learned from it. The **post
 
 ### Run It Blameless
 
-The review asks *why the system allowed* an error, not who made it. Blame drives incidents underground: people hide mistakes, reporting slows, and the next breach is detected later. Reward early reporting — including of one's own mistakes — because fast reporting shortens dwell time more than any tool.
+The review asks *why the system allowed* an error, not who made it. Blame drives incidents underground: people hide mistakes, reporting slows, and the next breach is detected later. Reward early reporting, including of one's own mistakes.
 
 ### The Questions to Answer
 
@@ -293,10 +342,44 @@ A durable report format is **summary / timeline / root cause and contributing fa
 
 ## MTTD and MTTR: Measuring Response Performance
 
-Two metrics dominate incident-response performance and map directly onto the lifecycle:
+Two averages dominate reporting: the **mean time to detect** (MTTD) runs from compromise to detection, and the **mean time to respond** (MTTR) from detection to resolution. Two shorter intervals inside MTTR are more useful for finding delays: time to acknowledge (MTTA), which grows with alert fatigue, and time to contain (MTTC), the point at which damage stops growing.
 
-- **MTTD — mean time to detect**: from initial compromise to detection. It measures detection engineering and the telemetry prepared for it. The equivalent industry measure is **dwell time**; Mandiant's M-Trends 2025 reported a global median of 11 days for intrusions investigated in 2024 — 10 days when the victim detected the intrusion itself and 26 days when an external party notified it.
-- **MTTR — mean time to respond** (or recover/remediate): from detection to resolution. It measures containment, eradication, and recovery.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 216" role="img" aria-label="Incident timeline from compromise to resolution showing the intervals measured by time to detect, acknowledge, contain and resolve.">
+  <defs><marker id="sbM" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <path class="axis" d="M30 128H700" marker-end="url(#sbM)"/>
+  <rect class="w2" x="40" y="120" width="290" height="16" rx="0"/>
+  <rect class="w3" x="330" y="120" width="210" height="16" rx="0"/>
+  <rect class="w1" x="540" y="120" width="140" height="16" rx="0"/>
+  <path class="axis" d="M40 110V146"/>
+  <text x="40" y="162" class="th" text-anchor="start">Compromise</text>
+  <text x="40" y="179" class="t2" text-anchor="start">day 0</text>
+  <path class="axis" d="M330 110V146"/>
+  <text x="330" y="162" class="th" text-anchor="middle">Detected</text>
+  <text x="330" y="179" class="t2" text-anchor="middle">day 9, 02:14</text>
+  <path class="axis" d="M420 110V146"/>
+  <text x="420" y="162" class="th" text-anchor="middle">Acknowledged</text>
+  <text x="420" y="179" class="t2" text-anchor="middle">02:31</text>
+  <path class="axis" d="M540 110V146"/>
+  <text x="540" y="162" class="th" text-anchor="middle">Contained</text>
+  <text x="540" y="179" class="t2" text-anchor="middle">06:50</text>
+  <path class="axis" d="M680 110V146"/>
+  <text x="680" y="162" class="th" text-anchor="end">Resolved</text>
+  <text x="680" y="179" class="t2" text-anchor="end">day 13</text>
+  <path class="edge" d="M40 98V92H330V98"/>
+  <text x="185" y="86" text-anchor="middle">time to detect (dwell time)</text>
+  <path class="edge" d="M330 98V92H420V98"/>
+  <text x="375" y="86" text-anchor="middle">acknowledge</text>
+  <path class="edge" d="M330 68V62H540V68"/>
+  <text x="435" y="56" text-anchor="middle">time to contain</text>
+  <path class="edge" d="M330 38V32H680V38"/>
+  <text x="505" y="26" text-anchor="middle">time to resolve</text>
+  <text x="185" y="206" class="t2" text-anchor="middle">attacker unobserved</text>
+  <text x="435" y="206" class="t2" text-anchor="middle">damage still growing</text>
+  <text x="610" y="206" class="t2" text-anchor="middle">cleaning up</text>
+</svg>
+<figcaption>One incident, not to scale. Containment is the interval that limits damage, so report it separately: a resolution time dominated by rebuilding servers says little about how fast the attacker was stopped.</figcaption>
+</figure>
 
 $$
 \text{MTTD} = \frac{1}{N} \sum_{i=1}^{N} \left( t^{\text{detect}}_i - t^{\text{compromise}}_i \right)
@@ -304,35 +387,15 @@ $$
 \text{MTTR} = \frac{1}{N} \sum_{i=1}^{N} \left( t^{\text{resolved}}_i - t^{\text{detect}}_i \right)
 $$
 
-where the sums run over the $N$ incidents in the measurement window. Supporting metrics:
+where the sums run over the $N$ incidents in the measurement window. For comparison, Mandiant's M-Trends 2026 put the global median dwell time at 14 days for intrusions investigated in 2025: about 9 days when the victim found the intrusion itself and 25 when an outsider did.
 
-- **MTTA — mean time to acknowledge**: detection to a human picking up the alert. A long MTTA usually signals alert fatigue or understaffing.
-- **MTTC — mean time to contain**: detection to effective containment — the point at which damage stops growing.
+**Do not report the mean alone.** Incident timings are heavy-tailed. Take ten incidents with dwell times of 1, 1, 2, 2, 3, 4, 5, 8, 14 and 210 days. The mean is 25 days, longer than nine of the ten; the median is 3.5. One old intrusion discovered this quarter will make MTTD jump even if detection improved. Report the median and a high percentile, show the outliers separately, and break the numbers down by incident type so they point to a playbook that needs work.
 
-```mermaid
-flowchart LR
-    T0["Compromise"] -->|"MTTD (dwell time)"| T1["Detection"]
-    T1 -->|MTTA| T2["Acknowledged"]
-    T2 -->|"rest of MTTC"| T3["Contained"]
-    T3 --> T4["Resolved"]
-    T1 -.->|MTTR| T4
-```
+## See also
 
-Incident timing data is heavy-tailed — a handful of long-running intrusions dominate the mean — so report the **median** and a high percentile alongside the mean, trend them over time, and break them down by incident type. If ransomware MTTR is high while phishing MTTR is low, the ransomware playbook is where to invest.
-
----
-
-<div class="page-nav">
-  <span class="page-nav-prev"><a href="operations-and-response.html">← Foundations, Operations &amp; Research</a></span>
-  <span class="page-nav-next"><a href="security-operations.html">Security Operations →</a></span>
-</div>
-
-## See Also
-
-- [Cybersecurity Hub](./) — the full map of security topics
-- [Security Operations](security-operations.html) — SIEM, detection engineering, and threat hunting that feed incident response
-- [Compliance & Governance](compliance-and-governance.html) — the regulations and frameworks that shape response obligations
-- [Privacy Engineering](privacy-engineering.html) — personal-data breach handling and DPIAs
-- [Attacks & Network Defense](attacks-and-defense.html) — ransomware, social engineering, and the attacks that trigger incidents
-- [Cloud & Container Security](cloud-and-container-security.html) — cloud logging and runtime detection
-- [Cryptography](cryptography.html) — the hashing behind forensic integrity
+- [Security Operations](security-operations.html): SIEM, detection engineering, and threat hunting that feed incident response
+- [Compliance & Governance](compliance-and-governance.html): the regulations and frameworks that shape response obligations
+- [Privacy Engineering](privacy-engineering.html): personal-data breach handling and DPIAs
+- [Attacks & Network Defense](attacks-and-defense.html): ransomware, social engineering, and the attacks that trigger incidents
+- [Cloud & Container Security](cloud-and-container-security.html): cloud logging and runtime detection
+- [Cryptography](cryptography.html): the hashing behind forensic integrity

@@ -1,16 +1,11 @@
 ---
 layout: docs
 title: "Docker: Design Patterns"
-description: "Multi-container composition patterns (sidecar, ambassador, adapter, init) in Compose and Kubernetes, plus image-hardening and runtime-security patterns for production containers."
+description: "Four ways to put a helper container next to an application (sidecar, ambassador, adapter, init), in Compose and Kubernetes, and the image and runtime patterns that keep the result small and contained."
 permalink: /docs/technology/docker/docker-design-patterns.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-[Docker](./) &raquo; Design Patterns
-
-A production workload is rarely one container. Operational concerns such as log shipping, TLS, protocol translation, and one-time setup are usually handled by **helper containers** that run beside the application and share some of its resources. The recurring arrangements have names: **sidecar**, **ambassador**, **adapter**, and **init**. They were catalogued by Burns and Oppenheimer in *Design Patterns for Container-based Distributed Systems* (USENIX HotCloud 2016) and are now built into Kubernetes and approximated in Docker Compose. This page describes each pattern and how to express it in both, then covers the **image and runtime security patterns** (minimal base images, least privilege, runtime detection) that production containers are expected to follow.
+A production workload is rarely one container. Operational concerns such as log shipping, TLS, protocol translation, and one-time setup are usually handled by **helper containers** that run beside the application and share some of its resources. The recurring arrangements have names: **sidecar**, **ambassador**, **adapter**, and **init**. Burns and Oppenheimer catalogued the first three in [*Design Patterns for Container-based Distributed Systems*](https://www.usenix.org/conference/hotcloud16/workshop-program/presentation/burns) (USENIX HotCloud 2016). All four are now supported directly by Kubernetes and approximated in Docker Compose. This page describes each pattern and how to express it in both, then covers the **image and runtime security patterns** (minimal base images, least privilege, runtime detection) that production containers are expected to follow.
 
 ## Why Helper Containers
 
@@ -27,23 +22,72 @@ What makes this possible is that containers can **share namespaces and volumes**
 
 Kubernetes has a unit for co-scheduled containers, the **Pod**. Compose does not: each service is scheduled separately, and the grouping is expressed through the sharing options above. On a single host this is close enough; across a Swarm cluster, services that share a volume or namespace must also be constrained to the same node.
 
-```mermaid
-flowchart LR
-    subgraph Pod["Pod / group of Compose services"]
-        Init["init<br/>(runs first, exits)"]
-        App["application"]
-        Side["sidecar<br/>(augments)"]
-        Amb["ambassador<br/>(proxies out)"]
-        Adp["adapter<br/>(normalizes)"]
-        Init -.->|then| App
-        App -->|writes files| Side
-        App -->|localhost| Amb
-        Adp -->|polls| App
-    end
-    Side --> Logs[("Log backend")]
-    Amb --> Deps[("Remote services")]
-    Mon["Monitoring"] -->|scrapes| Adp
-```
+<figure class="fig">
+<svg viewBox="0 0 720 420" role="img" aria-label="Four helper-container patterns. Init runs first and exits. Sidecar reads files the app writes to a shared volume and ships them. Ambassador proxies the connections the app makes to localhost. Adapter translates the app's own metrics into a standard format for a monitoring system.">
+  <defs><marker id="da1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="box" x="8" y="8" width="346" height="198" rx="8"/>
+  <text class="th" x="22" y="30">Init</text>
+  <text class="t2" x="22" y="48">Runs once, must succeed, then is gone</text>
+  <rect class="axis dash" x="18" y="60" width="222" height="136" rx="6"/>
+  <rect class="w2" x="28" y="98" width="76" height="40" rx="5"/>
+  <text x="66" y="123" text-anchor="middle">migrate</text>
+  <path class="edge" d="M104 118H134" marker-end="url(#da1)"/>
+  <text class="t2" x="120" y="92" text-anchor="middle">exit 0</text>
+  <rect class="hot" x="140" y="98" width="84" height="40" rx="5"/>
+  <text class="th" x="182.0" y="123" text-anchor="middle">app</text>
+  <path class="edge" d="M66 138V168H246" marker-end="url(#da1)"/>
+  <rect class="box" x="252" y="148" width="90" height="40" rx="5"/>
+  <text x="297" y="173" text-anchor="middle">database</text>
+  <rect class="box" x="366" y="8" width="346" height="198" rx="8"/>
+  <text class="th" x="380" y="30">Sidecar</text>
+  <text class="t2" x="380" y="48">Works on local files or processes</text>
+  <rect class="axis dash" x="376" y="60" width="222" height="136" rx="6"/>
+  <rect class="hot" x="386" y="72" width="84" height="40" rx="5"/>
+  <text class="th" x="428.0" y="97" text-anchor="middle">app</text>
+  <rect class="w1" x="510" y="72" width="78" height="40" rx="5"/>
+  <text x="549" y="97" text-anchor="middle">shipper</text>
+  <rect class="w4" x="438" y="140" width="104" height="34" rx="5"/>
+  <text x="490" y="162" text-anchor="middle">log volume</text>
+  <path class="edge" d="M428 112V157H434" marker-end="url(#da1)"/>
+  <path class="edge" d="M542 157H564V116" marker-end="url(#da1)"/>
+  <path class="edge" d="M588 92H606" marker-end="url(#da1)"/>
+  <rect class="box" x="612" y="72" width="92" height="40" rx="5"/>
+  <text x="658" y="97" text-anchor="middle">log store</text>
+  <text class="t2" x="388" y="132">writes</text>
+  <text class="t2" x="556" y="133" text-anchor="end">reads</text>
+  <rect class="box" x="8" y="214" width="346" height="198" rx="8"/>
+  <text class="th" x="22" y="236">Ambassador</text>
+  <text class="t2" x="22" y="254">Owns the network connections</text>
+  <rect class="axis dash" x="18" y="266" width="222" height="136" rx="6"/>
+  <rect class="hot" x="26" y="300" width="70" height="40" rx="5"/>
+  <text class="th" x="61.0" y="325" text-anchor="middle">app</text>
+  <rect class="w1" x="150" y="300" width="80" height="40" rx="5"/>
+  <text x="190" y="325" text-anchor="middle">proxy</text>
+  <path class="edge" d="M96 320H146" marker-end="url(#da1)"/>
+  <text class="t2" x="121" y="312" text-anchor="middle">plain</text>
+  <text class="t2" x="130" y="368" text-anchor="middle">app dials localhost:15432</text>
+  <path class="edge" d="M230 320H256" marker-end="url(#da1)"/>
+  <rect class="box" x="262" y="300" width="82" height="40" rx="5"/>
+  <text x="303" y="325" text-anchor="middle">database</text>
+  <text class="t2" x="282" y="358" text-anchor="middle">mTLS, retries</text>
+  <rect class="box" x="366" y="214" width="346" height="198" rx="8"/>
+  <text class="th" x="380" y="236">Adapter</text>
+  <text class="t2" x="380" y="254">Changes the shape of the interface</text>
+  <rect class="axis dash" x="376" y="266" width="222" height="136" rx="6"/>
+  <rect class="hot" x="386" y="300" width="70" height="40" rx="5"/>
+  <text class="th" x="421.0" y="325" text-anchor="middle">app</text>
+  <rect class="w1" x="500" y="300" width="84" height="40" rx="5"/>
+  <text x="542" y="325" text-anchor="middle">exporter</text>
+  <path class="edge" d="M500 320H460" marker-end="url(#da1)"/>
+  <text class="t2" x="480" y="312" text-anchor="middle">polls</text>
+  <text class="t2" x="386" y="368">own format in, OpenMetrics out</text>
+  <rect class="box" x="612" y="300" width="92" height="40" rx="5"/>
+  <text x="658" y="325" text-anchor="middle">Prometheus</text>
+  <path class="edge" d="M612 320H588" marker-end="url(#da1)"/>
+  <text class="t2" x="650" y="358" text-anchor="middle">scrapes</text>
+</svg>
+<figcaption>The dashed outline is what the containers share: a Pod in Kubernetes, or a set of Compose services with a common volume or network namespace. Arrows point from the side that initiates.</figcaption>
+</figure>
 
 ## Sidecar Pattern
 
@@ -58,7 +102,7 @@ services:
       - logs:/var/log/app
 
   log-forwarder:
-    image: fluent/fluent-bit:4.0
+    image: fluent/fluent-bit:5.2
     volumes:
       - logs:/var/log/app:ro
       - ./fluent-bit.yaml:/fluent-bit/etc/fluent-bit.yaml:ro
@@ -83,7 +127,7 @@ metadata:
 spec:
   initContainers:
     - name: log-shipper
-      image: fluent/fluent-bit:4.0
+      image: fluent/fluent-bit:5.2
       restartPolicy: Always          # makes this a sidecar, not a one-shot init
       volumeMounts:
         - name: logs
@@ -100,22 +144,48 @@ spec:
       emptyDir: {}
 ```
 
-```mermaid
-sequenceDiagram
-    participant K as kubelet
-    participant I as init: migrate
-    participant S as sidecar: log-shipper
-    participant A as app
-    K->>I: start
-    I-->>K: exit 0
-    K->>S: start
-    S-->>K: started (startupProbe passes)
-    K->>A: start
-    Note over A,S: both run; sidecar restarts independently if it crashes
-    K->>A: SIGTERM (Pod deleted)
-    A-->>K: exited
-    K->>S: SIGTERM (after app has stopped)
-```
+<figure class="fig">
+<svg viewBox="0 0 720 338" role="img" aria-label="Two timelines. With a classic sidecar the app starts before the log shipper is ready and on shutdown both get SIGTERM together, so the last logs are lost. With a native sidecar the shipper starts first and stops last.">
+  <defs><marker id="da2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="14" y="20">Classic: both listed in containers</text>
+  <text x="14" y="54">shipper</text>
+  <text x="14" y="92">app</text>
+  <rect class="box" x="90" y="36" width="100" height="26" rx="3"/>
+  <rect class="w1" x="190" y="36" width="350" height="26" rx="3"/>
+  <text class="t2" x="365.0" y="54" text-anchor="middle">shipping logs</text>
+  <text class="t2" x="140.0" y="54" text-anchor="middle">starting</text>
+  <rect class="hot" x="100" y="74" width="420" height="26" rx="3"/>
+  <rect class="w4" x="520" y="74" width="120" height="26" rx="3"/>
+  <text class="t2" x="310.0" y="92" text-anchor="middle">serving</text>
+  <text class="t2" x="580.0" y="92" text-anchor="middle">draining</text>
+  <rect class="f2" x="100" y="104" width="90" height="7" rx="1"/>
+  <rect class="f2" x="540" y="104" width="100" height="7" rx="1"/>
+  <text class="t2" x="100" y="128">app runs before the shipper is ready</text>
+  <text class="t2" x="470" y="128">shipper exits first: last lines lost</text>
+  <path class="axis dash" d="M520 30V104"/>
+  <text class="t2" x="526" y="24">SIGTERM to both</text>
+  <text class="th" x="14" y="164">Native: initContainers with restartPolicy: Always</text>
+  <text x="14" y="198">shipper</text>
+  <text x="14" y="236">app</text>
+  <rect class="box" x="90" y="180" width="80" height="26" rx="3"/>
+  <rect class="w1" x="170" y="180" width="510" height="26" rx="3"/>
+  <text class="t2" x="425.0" y="198" text-anchor="middle">shipping logs</text>
+  <text class="t2" x="130.0" y="198" text-anchor="middle">starting</text>
+  <rect class="hot" x="180" y="218" width="340" height="26" rx="3"/>
+  <rect class="w4" x="520" y="218" width="120" height="26" rx="3"/>
+  <text class="t2" x="350.0" y="236" text-anchor="middle">serving</text>
+  <text class="t2" x="580.0" y="236" text-anchor="middle">draining</text>
+  <text class="t2" x="100" y="272">app waits for the startup probe</text>
+  <text class="t2" x="470" y="272">shipper gets SIGTERM after the app exits</text>
+  <path class="axis dash" d="M520 174V248"/>
+  <text class="t2" x="526" y="168">SIGTERM to app</text>
+  <path class="edge" d="M90 296H700" marker-end="url(#da2)"/>
+  <text class="t2" x="90" y="316">time</text>
+  <rect class="f2" x="340" y="308" width="26" height="7" rx="1"/>
+  <text class="t2" x="374" y="316">app is writing logs that nobody ships</text>
+</svg>
+<figcaption>The two failure windows (solid orange bars) that native sidecars close. Durations are illustrative; the ordering is what Kubernetes guarantees.</figcaption>
+</figure>
 
 A native sidecar starts before the main containers, in declaration order with other init containers, restarts on failure, does not block Job completion, and is terminated only after the main containers have exited, so it can ship the application's last log lines or proxy its final requests.
 
@@ -129,7 +199,7 @@ An **ambassador** is a proxy that brokers the application's network connections.
 # compose.yaml
 services:
   envoy:
-    image: envoyproxy/envoy:v1.39-latest
+    image: envoyproxy/envoy:v1.40-latest
     volumes:
       - ./envoy.yaml:/etc/envoy/envoy.yaml:ro
     ports:
@@ -144,14 +214,8 @@ services:
 
 `network_mode: "service:envoy"` places the application in the proxy's network namespace; they share one loopback interface and one port space. When the app connects to `localhost:15432`, Envoy accepts the connection and forwards it to the real database, adding mutual TLS, connection pooling, and retries. Ports must be published on the service that owns the namespace (`envoy`), not on `app`.
 
-```mermaid
-flowchart LR
-    subgraph NS["shared network namespace"]
-        App["app"] -->|"localhost:15432"| Env["Envoy"]
-    end
-    Env -->|"mTLS, retries,<br/>discovery"| DB[("Database<br/>(any host)")]
-    Client((Client)) -->|":8080"| Env
-```
+> **The namespace owner is a single point of failure.** If the `envoy` container is recreated, `app` keeps pointing at the old, dead namespace and must be recreated too. In a Pod this cannot happen, because a separate infrastructure container (`pause`) owns the namespace.
+{: .warning }
 
 The ambassador decouples the application from the *topology* of its dependencies: moving the database, adding replicas, or enforcing mTLS changes proxy configuration, not the application. An inbound ambassador works the same way in reverse, terminating TLS and applying rate limits before passing plain HTTP to the app.
 
@@ -234,6 +298,8 @@ In Compose, the equivalent is a one-shot service plus `depends_on` conditions:
 services:
   db:
     image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: example
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -271,7 +337,7 @@ A **distroless** image contains the application and its runtime dependencies and
 
 ```dockerfile
 # syntax=docker/dockerfile:1
-FROM golang:1.26 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -285,15 +351,71 @@ ENTRYPOINT ["/app"]
 
 `CGO_ENABLED=0` produces a statically linked binary, so the runtime image needs no libc. The `:nonroot` tag already sets `USER` to UID 65532.
 
-Google's distroless images (currently based on Debian 13) are tiered by how much runtime the language needs:
+<figure class="fig">
+<svg viewBox="0 0 720 365" role="img" aria-label="Compressed download size of 13 common base images for linux/amd64, from 0.86 MB for distroless static to 414 MB for python:3.13.">
+  <defs><marker id="da3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <path class="grid" d="M226.0 22V355"/>
+  <text class="t2" x="226.0" y="14" text-anchor="middle">0</text>
+  <path class="grid" d="M331.0 22V355"/>
+  <text class="t2" x="331.0" y="14" text-anchor="middle">100 MB</text>
+  <path class="grid" d="M436.0 22V355"/>
+  <text class="t2" x="436.0" y="14" text-anchor="middle">200 MB</text>
+  <path class="grid" d="M541.0 22V355"/>
+  <text class="t2" x="541.0" y="14" text-anchor="middle">300 MB</text>
+  <path class="grid" d="M646.0 22V355"/>
+  <text class="t2" x="646.0" y="14" text-anchor="middle">400 MB</text>
+  <text class="tm" x="216" y="42" text-anchor="end">distroless/static-debian13</text>
+  <rect class="f3" x="226" y="28" width="1.5" height="18" rx="2"/>
+  <text class="t2" x="233.9" y="42">0.86 no shell</text>
+  <text class="tm" x="216" y="67" text-anchor="end">alpine:3.25</text>
+  <rect class="f1" x="226" y="53" width="4.1" height="18" rx="2"/>
+  <text class="t2" x="237.1" y="67">3.9</text>
+  <text class="tm" x="216" y="92" text-anchor="end">chainguard/wolfi-base</text>
+  <rect class="f1" x="226" y="78" width="8.6" height="18" rx="2"/>
+  <text class="t2" x="241.6" y="92">8.2</text>
+  <text class="tm" x="216" y="117" text-anchor="end">distroless/base-debian13</text>
+  <rect class="f3" x="226" y="103" width="10.0" height="18" rx="2"/>
+  <text class="t2" x="243.0" y="117">9.5 no shell</text>
+  <text class="tm" x="216" y="142" text-anchor="end">distroless/python3-debian13</text>
+  <rect class="f3" x="226" y="128" width="23.7" height="18" rx="2"/>
+  <text class="t2" x="256.7" y="142">22.6 no shell</text>
+  <text class="tm" x="216" y="167" text-anchor="end">debian:trixie-slim</text>
+  <rect class="f1" x="226" y="153" width="31.4" height="18" rx="2"/>
+  <text class="t2" x="264.4" y="167">29.9</text>
+  <text class="tm" x="216" y="192" text-anchor="end">ubuntu:26.04</text>
+  <rect class="f1" x="226" y="178" width="44.3" height="18" rx="2"/>
+  <text class="t2" x="277.3" y="192">42.2</text>
+  <text class="tm" x="216" y="217" text-anchor="end">python:3.13-slim</text>
+  <rect class="f1" x="226" y="203" width="45.3" height="18" rx="2"/>
+  <text class="t2" x="278.3" y="217">43.1</text>
+  <text class="tm" x="216" y="242" text-anchor="end">distroless/nodejs24-debian13</text>
+  <rect class="f3" x="226" y="228" width="58.5" height="18" rx="2"/>
+  <text class="t2" x="291.5" y="242">55.7 no shell</text>
+  <text class="tm" x="216" y="267" text-anchor="end">node:24-slim</text>
+  <rect class="f1" x="226" y="253" width="85.3" height="18" rx="2"/>
+  <text class="t2" x="318.3" y="267">81.3</text>
+  <text class="tm" x="216" y="292" text-anchor="end">golang:1.27</text>
+  <rect class="f1" x="226" y="278" width="332.9" height="18" rx="2"/>
+  <text class="t2" x="565.9" y="292">317.1</text>
+  <text class="tm" x="216" y="317" text-anchor="end">node:24</text>
+  <rect class="f1" x="226" y="303" width="430.9" height="18" rx="2"/>
+  <text class="t2" x="663.9" y="317">410.4</text>
+  <text class="tm" x="216" y="342" text-anchor="end">python:3.13</text>
+  <rect class="f1" x="226" y="328" width="435.2" height="18" rx="2"/>
+  <text class="t2" x="668.2" y="342">414.5</text>
+</svg>
+<figcaption>Compressed layer totals for <code>linux/amd64</code>, read from the registry manifests on 22 December 2026. The full language images carry a compiler toolchain. That is right for a build stage and wrong for the stage you ship.</figcaption>
+</figure>
+
+Google's [distroless images](https://github.com/GoogleContainerTools/distroless) (currently based on Debian 13) are tiered by how much runtime the language needs:
 
 | Image | Adds | For |
 |-------|------|-----|
 | `static-debian13` | CA certificates, tzdata, `/etc/passwd` | Static Go and Rust binaries |
 | `base-debian13` | glibc, OpenSSL | Dynamically linked native binaries |
 | `cc-debian13` | libgcc, libstdc++ | C/C++ and some Rust binaries |
-| `java21-debian13`, `java25-debian13` | A JRE | JVM applications |
-| `nodejs22-debian13`, `nodejs24-debian13` | Node.js | Node applications |
+| `java17-`, `java21-`, `java25-debian13` | A JRE | JVM applications |
+| `nodejs22-`, `nodejs24-`, `nodejs26-debian13` | Node.js | Node applications |
 | `python3-debian13` | CPython | Python applications (dependencies copied in from a build stage) |
 
 Each is published with `:latest`, `:nonroot`, `:debug`, and `:debug-nonroot` tags; the `debug` variants add a BusyBox shell for troubleshooting.
@@ -304,7 +426,7 @@ Distroless is one of several **minimal, hardened image** families:
 |--------|-----------------|
 | Google distroless | Debian packages, no shell; free |
 | Chainguard Images | Built on the Wolfi distribution, rebuilt continuously for low CVE counts; `-dev` variants include a shell and package manager |
-| Docker Hardened Images | Maintained by Docker on Debian and Alpine; non-root by default; signed SBOMs, VEX, and SLSA Build Level 3 provenance; the core catalog is free under Apache 2.0, with paid tiers for remediation SLAs |
+| [Docker Hardened Images](https://docs.docker.com/dhi/) | Maintained by Docker on Debian and Alpine; non-root by default; signed SBOMs, VEX, and SLSA Build Level 3 provenance; the core catalog is free under Apache 2.0, with paid tiers for remediation SLAs |
 | `scratch` | Empty; you supply everything (CA certificates and `/etc/passwd` included) |
 
 The build-and-runtime split of dev and runtime variants follows the multi-stage pattern in [Dockerfiles](dockerfiles.html#multi-stage-builds): compile in the variant with tools, ship the one without.
@@ -343,16 +465,7 @@ services:
 
 The Kubernetes equivalent is a `securityContext` with `runAsNonRoot: true`, `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, `capabilities: { drop: [ALL] }`, and `seccompProfile: { type: RuntimeDefault }`, which together satisfy the Pod Security Standards *restricted* profile.
 
-| Control | Blocks |
-|---------|--------|
-| Non-root UID | Writing to root-owned paths; many container-escape techniques |
-| Read-only root filesystem | Dropping and running payloads, tampering with binaries |
-| `cap_drop: ALL` | Raw sockets (`NET_RAW`), mounts and namespace tricks (`SYS_ADMIN`), ownership changes |
-| `no-new-privileges` | Escalation through setuid/setgid binaries |
-| Default seccomp profile | Rarely needed, dangerous syscalls |
-| User namespaces (rootless Docker, `userns-remap`, Kubernetes `hostUsers: false`) | Container root mapping to host root |
-
-Volume, secrets, and capability hardening are covered in more depth in [Storage &amp; Security](storage-security.html); user namespaces in [Container Runtimes](../container-runtimes.html#user-namespaces-and-rootless-containers).
+What each control blocks, and the default capability set, are covered in [Storage &amp; Security](storage-security.html#running-containers-securely); mapping container root to an unprivileged host user is in [Container Runtimes](../container-runtimes.html#user-namespaces-and-rootless-containers).
 
 ## Runtime Security Patterns
 
@@ -380,19 +493,11 @@ Hardening shrinks the attack surface; **runtime detection** catches what gets th
 
 `spawned_process` and `container` are macros from Falco's default ruleset. The rule fires when anything other than the expected processes starts in the web image, such as a shell spawned through a remote-code-execution bug. It pairs well with distroless images, where the legitimate process set is a single binary and any other process is anomalous by construction.
 
-Runtime detection is one layer in a chain of controls, each covering a different point in an image's life:
-
-```mermaid
-flowchart LR
-    B["Build<br/>minimal base,<br/>multi-stage"] --> S["Scan and attest<br/>Scout, Trivy, Grype;<br/>SBOM, provenance, signature"]
-    S --> A["Admit<br/>Kyverno, OPA Gatekeeper,<br/>Pod Security Admission"]
-    A --> R["Run<br/>non-root, read-only,<br/>no capabilities"]
-    R --> D["Detect and respond<br/>Falco, Tetragon"]
-    D -.->|findings feed back| B
-```
+Runtime detection is the last layer in a chain of controls, each covering a different point in an image's life:
 
 | Stage | Tools | Catches |
 |-------|-------|---------|
+| Build | Multi-stage builds, minimal bases | Tools and packages an attacker would use |
 | Scan and attest | Docker Scout, Trivy, Grype; SBOM and SLSA provenance; cosign or Notation signatures | Known CVEs; images of unknown origin |
 | Admission | Kyverno, OPA Gatekeeper, Pod Security Admission, signature-verification policies | Privileged, root, unsigned, or unapproved-registry workloads |
 | Runtime detection and enforcement | Falco, Tetragon (eBPF, can kill offending processes) | Exploitation of unknown bugs, attacker activity inside a container |
@@ -419,22 +524,10 @@ flowchart TB
 
 The init container ensures the schema exists before the app starts; the application image contains only the application and runs with least privilege; the ambassador handles encryption and discovery; the sidecar ships logs; and a node agent watches every container for anomalous behavior. Each component owns one concern.
 
-## See Also
+## See also
 
-- [Fundamentals](fundamentals.html) - Images, containers, and namespaces
-- [Dockerfiles &amp; CI/CD](dockerfiles.html) - Multi-stage builds and build-time secrets
-- [Networking](docker-networking.html) - Shared network namespaces and Compose networking
-- [Storage &amp; Security](storage-security.html) - Volumes, capabilities, and secrets
-- [Registries &amp; Supply Chain](registry.html) - Signing, SBOMs, and provenance
-- [Production Patterns](advanced.html) - Compose in production, Swarm, and reference architectures
-- [Container Runtimes](../container-runtimes.html) - Sandboxed runtimes and user namespaces
-- [Kubernetes](../kubernetes/) - Pods, init containers, and sidecars at scale
-
-## References
-
-- B. Burns and D. Oppenheimer, "Design Patterns for Container-based Distributed Systems," USENIX HotCloud 2016
-- [Kubernetes: Sidecar containers](https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/)
-- [Compose file reference: depends_on](https://docs.docker.com/reference/compose-file/services/#depends_on)
-- [Distroless container images](https://github.com/GoogleContainerTools/distroless)
-- [Docker Hardened Images](https://docs.docker.com/dhi/)
-- [Falco rules documentation](https://falco.org/docs/concepts/rules/)
+- [Production Patterns](advanced.html): Compose in production, Swarm and reference architectures
+- [Networking](docker-networking.html): shared network namespaces and Compose networking
+- [Registries &amp; Supply Chain](registry.html): signing, SBOMs and provenance
+- [Kubernetes: Workloads](../kubernetes/workloads.html): Pods, Jobs and init containers at scale
+- [Kubernetes documentation: sidecar containers](https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/)

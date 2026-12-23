@@ -1,15 +1,19 @@
 ---
 layout: docs
 title: "Statistical Mechanics: Phase Transitions & Graduate Formalism"
-description: "Phase transitions, Landau theory, critical exponents and universality, the renormalization group, exact solutions, linear response, stochastic thermodynamics, quantum thermalization, computational methods, and a graduate field-theory reference."
+description: "Why matter changes state abruptly, why different systems share the same critical exponents, and how to handle fluctuations out of equilibrium."
 permalink: /docs/physics/statistical-mechanics/phase-transitions-and-advanced.html
-toc: true
-toc_sticky: true
 ---
 
-[Statistical Mechanics](./)
+Heat a magnet and it loses its magnetization at a sharp temperature. Nothing in the force between two neighbouring spins hints at that number, or that the change should be sharp at all. Phase transitions are properties of the crowd. This page explains where they come from, why a boiling fluid and a magnet obey the same power laws near their critical points, and how to compute those laws. Its later sections cover fluctuations, systems out of equilibrium and simulation, and it ends with a compact [reference block](#graduate-level-reference) of field-theory methods. It assumes the [ensembles](./) and [mean-field theory](classical-and-quantum.html#mean-field-theory).
 
-This page covers the collective behaviour of interacting systems and statistical mechanics away from equilibrium. The first half treats phase transitions: classification, Landau theory, critical exponents, universality and the renormalization group, with the exactly solved models that anchor them. The second half covers fluctuations and linear response, non-equilibrium and stochastic thermodynamics, quantum thermalization, and computational methods. The page ends with a terse reference block of field-theoretic techniques. It assumes the ensembles from the [hub](./) and the mean-field and correlation-function material from [Classical & Quantum Statistical Mechanics](classical-and-quantum.html).
+The quickest introduction is to operate one. In the **Ising model** each site of a lattice carries a spin $s_i = \pm1$, and neighbours lower their energy by $J$ when they agree:
+
+$$H = -J \sum_{\langle ij \rangle} s_i s_j - h \sum_i s_i .$$
+
+{% include lab.html id="ising" title="The Ising model at its critical point" caption="A 128 × 128 lattice sampled with the real update rule. At 2.27 there are clusters of every size and the magnetization wanders slowly. Cool to 1.8 and press Randomize: domains grow and one side wins, or a stripe gets stuck. Heat to 3 and order vanishes within a few sweeps. Below the critical temperature, bring the field slowly through zero to see the magnetization hang on and then jump. Near the critical point, compare Metropolis with Wolff in the lower trace." %}
+
+At low temperature agreement wins, at high temperature entropy wins, and at $k_BT_c = 2.269\,J$ neither does. The rest of this page is largely about that one point.
 
 ## Phase transitions
 
@@ -30,46 +34,64 @@ The modern classification distinguishes transitions by whether a latent heat is 
 | Behaviour near $T_c$ | Non-universal | Universal power laws |
 | Examples | Melting, boiling below $T_c$, most structural transitions | Liquid–gas critical point, Curie point of a ferromagnet, superfluid λ transition, superconducting transition |
 
-A third type, the **infinite-order** Berezinskii–Kosterlitz–Thouless transition, has an essential singularity in which every derivative of $F$ is continuous (see [below](#low-dimensional-systems)). **Quantum phase transitions** occur at $T = 0$ as a non-thermal parameter, such as pressure, field or doping, is tuned. They are driven by quantum rather than thermal fluctuations and are treated in [Condensed Matter: Advanced Formalism](../condensed-matter/advanced-formalism.html).
+A third type, the **infinite-order** Berezinskii–Kosterlitz–Thouless transition, has an essential singularity in which every derivative of $F$ is continuous (see [below](#low-dimensional-systems)).
+
+**Quantum phase transitions** occur at $T = 0$ as pressure, field or doping passes a critical value, driven by quantum rather than thermal fluctuations. Imaginary time then acts like extra dimensions, $z$ of them, where $z$ relates time and length scales by $\xi_\tau \sim \xi^z$. A $d$-dimensional quantum critical point therefore often behaves like a classical one in $d + z$ dimensions. See [Condensed Matter: Advanced Formalism](../condensed-matter/advanced-formalism.html).
 
 ### Phase diagrams and coexistence
 
-<figure class="svg-figure">
-<svg viewBox="0 0 500 280" role="img" aria-label="Schematic pressure-temperature phase diagram with solid, liquid and gas regions, a triple point and a critical point" style="max-width: 520px; width: 100%; color: inherit;">
-<g fill="none" stroke="currentColor">
-<line x1="50" y1="240" x2="480" y2="240" stroke-width="1.5"/>
-<line x1="50" y1="240" x2="50" y2="15" stroke-width="1.5"/>
-<path stroke-width="2.5" d="M70 236 C110 230 140 215 170 185"/>
-<path stroke-width="2.5" d="M170 185 C200 150 300 105 390 70"/>
-<path stroke-width="2.5" d="M170 185 C178 140 186 80 192 20"/>
-<path stroke-width="1" stroke-dasharray="4 4" d="M390 70 L470 40"/>
-</g>
-<g fill="currentColor">
-<circle cx="170" cy="185" r="5"/>
-<circle cx="390" cy="70" r="5"/>
-</g>
-<g fill="currentColor" font-size="13">
-<text x="265" y="272" text-anchor="middle">temperature T</text>
-<text x="22" y="130" text-anchor="middle" transform="rotate(-90 22 130)">pressure P</text>
-<text x="95" y="120">Solid</text>
-<text x="255" y="60">Liquid</text>
-<text x="300" y="190">Gas</text>
-<text x="176" y="206">triple point</text>
-<text x="360" y="95">critical point</text>
-<text x="400" y="30">supercritical fluid</text>
-<text x="200" y="138" font-size="11">vaporization</text>
-<text x="196" y="40" font-size="11">melting</text>
-<text x="72" y="222" font-size="11">sublimation</text>
-</g>
+<figure class="fig">
+<svg viewBox="0 0 720 320" role="img" aria-label="Left: van der Waals vapour-pressure line ending at the critical point. Right: magnet field-temperature diagram with a first-order line at zero field ending at the Curie point">
+  <defs><marker id="pd-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <path class="grid" d="M54.0 262.0L344.0 262.0"/>
+  <text class="t2" x="46" y="266" text-anchor="end">0</text>
+  <path class="grid" d="M54.0 148.0L344.0 148.0"/>
+  <text class="t2" x="46" y="152" text-anchor="end">1</text>
+  <path class="grid" d="M54.0 34.0L344.0 34.0"/>
+  <text class="t2" x="46" y="38" text-anchor="end">2</text>
+  <path class="grid" d="M54.0 34.0L54.0 262.0"/>
+  <text class="t2" x="54" y="280" text-anchor="middle">0.6</text>
+  <path class="grid" d="M136.9 34.0L136.9 262.0"/>
+  <text class="t2" x="136.9" y="280" text-anchor="middle">0.8</text>
+  <path class="grid" d="M219.7 34.0L219.7 262.0"/>
+  <text class="t2" x="219.7" y="280" text-anchor="middle">1</text>
+  <path class="grid" d="M302.6 34.0L302.6 262.0"/>
+  <text class="t2" x="302.6" y="280" text-anchor="middle">1.2</text>
+  <path class="axis" d="M54 34V262H344"/>
+  <text class="t2" x="199" y="300" text-anchor="middle">T / T<tspan dy="4" font-size="11">c</tspan></text>
+  <text class="t2" x="20" y="24">P / P<tspan dy="4" font-size="11">c</tspan></text>
+  <path class="s1" d="M54.0 252.1L58.1 251.1L62.3 250.1L66.4 248.9L70.6 247.8L74.7 246.5L78.9 245.2L83.0 243.8L87.1 242.3L91.3 240.8L95.4 239.1L99.6 237.4L103.7 235.7L107.9 233.8L112.0 231.8L116.1 229.8L120.3 227.7L124.4 225.5L128.6 223.2L132.7 220.8L136.9 218.3L141.0 215.7L145.1 213.1L149.3 210.3L153.4 207.4L157.6 204.5L161.7 201.4L165.9 198.3L170.0 195.0L174.1 191.7L178.3 188.2L182.4 184.7L186.6 181.0L190.7 177.3L194.9 173.4L199.0 169.4L203.1 165.4L207.3 161.2L211.4 156.9L215.6 152.5L218.9 148.9L219.7 148.0"/>
+  <circle class="fa" cx="219.7" cy="148.0" r="5"/>
+  <text x="112" y="113.8" text-anchor="middle">liquid</text>
+  <text x="228" y="227.8" text-anchor="middle">gas</text>
+  <path class="edge dash" d="M137 137C199 23 344 68 261 216" marker-end="url(#pd-arrow)"/>
+  <path class="grid" d="M414.0 262.0L704.0 262.0"/>
+  <text class="t2" x="406" y="266" text-anchor="end">−</text>
+  <path class="grid" d="M414.0 148.0L704.0 148.0"/>
+  <text class="t2" x="406" y="152" text-anchor="end">0</text>
+  <path class="grid" d="M414.0 34.0L704.0 34.0"/>
+  <text class="t2" x="406" y="38" text-anchor="end">+</text>
+  <path class="grid" d="M414.0 34.0L414.0 262.0"/>
+  <text class="t2" x="414" y="280" text-anchor="middle">0</text>
+  <path class="grid" d="M496.9 34.0L496.9 262.0"/>
+  <text class="t2" x="496.9" y="280" text-anchor="middle">0.5</text>
+  <path class="grid" d="M579.7 34.0L579.7 262.0"/>
+  <text class="t2" x="579.7" y="280" text-anchor="middle">1</text>
+  <path class="grid" d="M662.6 34.0L662.6 262.0"/>
+  <text class="t2" x="662.6" y="280" text-anchor="middle">1.5</text>
+  <path class="axis" d="M414 34V262H704"/>
+  <text class="t2" x="559" y="300" text-anchor="middle">T / T<tspan dy="4" font-size="11">c</tspan></text>
+  <text class="t2" x="380" y="24">Field h</text>
+  <path class="s1" d="M414.0 148.0L579.7 148.0"/>
+  <circle class="fa" cx="579.7" cy="148.0" r="5"/>
+  <text x="496.9" y="102.4" text-anchor="middle">mostly up</text>
+  <text x="496.9" y="205" text-anchor="middle">mostly down</text>
+  <path class="edge dash" d="M538 114C596 34 696 91 638 159S588 216 555 199" marker-end="url(#pd-arrow)"/>
 </svg>
-<figcaption>Schematic $P$–$T$ phase diagram. Coexistence lines are first-order transitions. The liquid–gas line ends at a critical point, beyond which liquid and gas are not distinct phases. The critical point is a continuous transition in the 3D Ising universality class. For water the melting line slopes the other way, because ice is less dense than liquid water.</figcaption>
+<figcaption>The same diagram twice. Left: vapour pressure of a van der Waals fluid. Right: an Ising magnet in a field. Crossing the solid line is a first-order transition with a jump in density or magnetization. The jump shrinks along the line and vanishes at its end, the critical point. Going around the end (dashed) turns liquid into gas, or up into down, without any transition.</figcaption>
 </figure>
 
-Along a coexistence line the two phases have equal chemical potentials. Differentiating $\mu_1(T,P) = \mu_2(T,P)$ along the line gives the **Clausius–Clapeyron equation**
-
-$$\frac{dP}{dT} = \frac{L}{T\,\Delta v},$$
-
-where $L$ is the latent heat and $\Delta v$ the change of volume, both per particle. The Gibbs phase rule, $f = c - p + 2$ degrees of freedom for $c$ components and $p$ coexisting phases, explains why a pure substance has coexistence *lines* and isolated triple *points*.
+Coexistence lines follow the Clausius–Clapeyron relation, treated together with the phase diagram of water on the [Thermodynamics](../thermodynamics.html#phase-equilibrium) page. The end of the line is what concerns us here.
 
 ## Landau theory
 
@@ -77,34 +99,31 @@ Landau (1937) proposed that near a continuous transition the free-energy density
 
 $$f(m) = f_0 + a\, t\, m^2 + b\, m^4 - h\, m, \qquad t = \frac{T - T_c}{T_c}, \quad a, b > 0 .$$
 
-<figure class="svg-figure">
-<svg viewBox="0 0 530 200" role="img" aria-label="Landau free energy f(m) above, at and below Tc: single minimum at zero, flat quartic, and double well" style="max-width: 540px; width: 100%; color: inherit;">
-<g fill="none" stroke="currentColor">
-<line x1="20" y1="150" x2="170" y2="150" stroke-width="1" opacity="0.5"/>
-<line x1="190" y1="150" x2="340" y2="150" stroke-width="1" opacity="0.5"/>
-<line x1="360" y1="150" x2="510" y2="150" stroke-width="1" opacity="0.5"/>
-<line x1="95" y1="30" x2="95" y2="185" stroke-width="1" opacity="0.5"/>
-<line x1="265" y1="30" x2="265" y2="185" stroke-width="1" opacity="0.5"/>
-<line x1="435" y1="30" x2="435" y2="185" stroke-width="1" opacity="0.5"/>
-<path stroke-width="2.5" d="M46.3 40.1 L50.3 63.3 L54.4 82.6 L58.5 98.5 L62.5 111.5 L66.6 122.0 L70.6 130.4 L74.7 136.9 L78.8 141.9 L82.8 145.6 L86.9 148.1 L90.9 149.5 L95.0 150.0 L99.1 149.5 L103.1 148.1 L107.2 145.6 L111.2 141.9 L115.3 136.9 L119.4 130.4 L123.4 122.0 L127.5 111.5 L131.5 98.5 L135.6 82.6 L139.7 63.3 L143.7 40.1"/>
-<path stroke-width="2.5" d="M203.1 40.4 L208.2 72.6 L213.4 97.2 L218.5 115.3 L223.7 128.4 L228.9 137.3 L234.0 143.2 L239.2 146.7 L244.4 148.6 L249.5 149.6 L254.7 149.9 L259.8 150.0 L265.0 150.0 L270.2 150.0 L275.3 149.9 L280.5 149.6 L285.6 148.6 L290.8 146.7 L296.0 143.2 L301.1 137.3 L306.3 128.4 L311.5 115.3 L316.6 97.2 L321.8 72.6 L326.9 40.4"/>
-<path stroke-width="2.5" d="M360.6 80.3 L363.7 103.1 L366.8 122.0 L369.9 137.6 L373.0 150.0 L376.1 159.7 L379.2 166.9 L382.3 172.1 L385.4 175.3 L388.5 177.1 L391.6 177.5 L394.7 176.8 L397.8 175.3 L400.9 173.2 L404.0 170.6 L407.1 167.8 L410.2 164.8 L413.3 161.8 L416.4 159.0 L419.5 156.4 L422.6 154.2 L425.7 152.4 L428.8 151.1 L431.9 150.3 L435.0 150.0 L438.1 150.3 L441.2 151.1 L444.3 152.4 L447.4 154.2 L450.5 156.4 L453.6 159.0 L456.7 161.8 L459.8 164.8 L462.9 167.8 L466.0 170.6 L469.1 173.2 L472.2 175.3 L475.3 176.8 L478.4 177.5 L481.5 177.1 L484.6 175.3 L487.7 172.1 L490.8 166.9 L493.9 159.7 L497.0 150.0 L500.1 137.6 L503.2 122.0 L506.3 103.1 L509.4 80.3"/>
-</g>
-<g fill="currentColor">
-<circle cx="391.2" cy="177.5" r="4"/>
-<circle cx="478.8" cy="177.5" r="4"/>
-</g>
-<g fill="currentColor" font-size="13" text-anchor="middle">
-<text x="95" y="20">T &gt; T_c</text>
-<text x="265" y="20">T = T_c</text>
-<text x="435" y="20">T &lt; T_c</text>
-<text x="165" y="165" font-size="11">m</text>
-<text x="335" y="165" font-size="11">m</text>
-<text x="505" y="195" font-size="11">m</text>
-<text x="435" y="197" font-size="11">±m₀</text>
-</g>
+<figure class="fig">
+<svg viewBox="0 0 720 260" role="img" aria-label="Landau free energy above, at and below the critical temperature: single well, flat quartic well, double well">
+  <path class="axis" d="M20.0 173.7L230.0 173.7"/>
+  <path class="grid" d="M125.0 40.0L125.0 220.0"/>
+  <path class="s1" d="M59.0 48.3L60.5 56.6L62.0 64.4L63.5 71.9L65.0 78.9L66.5 85.6L68.0 91.9L69.5 97.8L71.0 103.4L72.5 108.7L74.0 113.7L75.5 118.4L77.0 122.8L78.5 126.9L80.0 130.8L81.5 134.4L83.0 137.8L84.5 141.0L86.0 143.9L87.5 146.7L89.0 149.3L90.5 151.7L92.0 153.9L93.5 156.0L95.0 157.9L96.5 159.7L98.0 161.3L99.5 162.8L101.0 164.2L102.5 165.5L104.0 166.6L105.5 167.7L107.0 168.6L108.5 169.5L110.0 170.3L111.5 170.9L113.0 171.5L114.5 172.1L116.0 172.5L117.5 172.9L119.0 173.2L120.5 173.4L122.0 173.6L123.5 173.7L125.0 173.7L126.5 173.7L128.0 173.6L129.5 173.4L131.0 173.2L132.5 172.9L134.0 172.5L135.5 172.1L137.0 171.5L138.5 170.9L140.0 170.3L141.5 169.5L143.0 168.6L144.5 167.7L146.0 166.6L147.5 165.5L149.0 164.2L150.5 162.8L152.0 161.3L153.5 159.7L155.0 157.9L156.5 156.0L158.0 153.9L159.5 151.7L161.0 149.3L162.5 146.7L164.0 143.9L165.5 141.0L167.0 137.8L168.5 134.4L170.0 130.8L171.5 126.9L173.0 122.8L174.5 118.4L176.0 113.7L177.5 108.7L179.0 103.4L180.5 97.8L182.0 91.9L183.5 85.6L185.0 78.9L186.5 71.9L188.0 64.4L189.5 56.6L191.0 48.3"/>
+  <text class="th" x="125" y="26" text-anchor="middle">T &gt; T<tspan dy="4" font-size="11">c</tspan></text>
+  <text class="ti" x="226" y="191.7" text-anchor="end">m</text>
+  <circle class="fa" cx="125.0" cy="173.7" r="5"/>
+  <path class="axis" d="M255.0 173.7L465.0 173.7"/>
+  <path class="grid" d="M360.0 40.0L360.0 220.0"/>
+  <path class="s1" d="M280.5 43.9L282.0 53.4L283.5 62.4L285.0 70.9L286.5 78.8L288.0 86.4L289.5 93.4L291.0 100.0L292.5 106.2L294.0 112.0L295.5 117.5L297.0 122.5L298.5 127.2L300.0 131.6L301.5 135.6L303.0 139.4L304.5 142.9L306.0 146.1L307.5 149.0L309.0 151.7L310.5 154.2L312.0 156.5L313.5 158.5L315.0 160.4L316.5 162.1L318.0 163.6L319.5 165.0L321.0 166.2L322.5 167.3L324.0 168.3L325.5 169.1L327.0 169.9L328.5 170.5L330.0 171.1L331.5 171.6L333.0 172.0L334.5 172.3L336.0 172.6L337.5 172.9L339.0 173.1L340.5 173.2L342.0 173.4L343.5 173.5L345.0 173.5L346.5 173.6L348.0 173.6L349.5 173.7L351.0 173.7L352.5 173.7L354.0 173.7L355.5 173.7L357.0 173.7L358.5 173.7L360.0 173.7L361.5 173.7L363.0 173.7L364.5 173.7L366.0 173.7L367.5 173.7L369.0 173.7L370.5 173.7L372.0 173.6L373.5 173.6L375.0 173.5L376.5 173.5L378.0 173.4L379.5 173.2L381.0 173.1L382.5 172.9L384.0 172.6L385.5 172.3L387.0 172.0L388.5 171.6L390.0 171.1L391.5 170.5L393.0 169.9L394.5 169.1L396.0 168.3L397.5 167.3L399.0 166.2L400.5 165.0L402.0 163.6L403.5 162.1L405.0 160.4L406.5 158.5L408.0 156.5L409.5 154.2L411.0 151.7L412.5 149.0L414.0 146.1L415.5 142.9L417.0 139.4L418.5 135.6L420.0 131.6L421.5 127.2L423.0 122.5L424.5 117.5L426.0 112.0L427.5 106.2L429.0 100.0L430.5 93.4L432.0 86.4L433.5 78.8L435.0 70.9L436.5 62.4L438.0 53.4L439.5 43.9"/>
+  <text class="th" x="360" y="26" text-anchor="middle">T = T<tspan dy="4" font-size="11">c</tspan></text>
+  <text class="ti" x="461" y="191.7" text-anchor="end">m</text>
+  <circle class="fa" cx="360.0" cy="173.7" r="5"/>
+  <path class="axis" d="M490.0 173.7L700.0 173.7"/>
+  <path class="grid" d="M595.0 40.0L595.0 220.0"/>
+  <path class="s1" d="M493.0 50.1L494.5 63.7L496.0 76.5L497.5 88.5L499.0 99.8L500.5 110.4L502.0 120.3L503.5 129.6L505.0 138.2L506.5 146.2L508.0 153.6L509.5 160.4L511.0 166.7L512.5 172.5L514.0 177.7L515.5 182.5L517.0 186.9L518.5 190.8L520.0 194.3L521.5 197.4L523.0 200.1L524.5 202.5L526.0 204.5L527.5 206.2L529.0 207.6L530.5 208.7L532.0 209.6L533.5 210.2L535.0 210.6L536.5 210.7L538.0 210.7L539.5 210.5L541.0 210.1L542.5 209.5L544.0 208.8L545.5 208.0L547.0 207.0L548.5 206.0L550.0 204.8L551.5 203.6L553.0 202.3L554.5 201.0L556.0 199.6L557.5 198.1L559.0 196.7L560.5 195.2L562.0 193.8L563.5 192.3L565.0 190.8L566.5 189.4L568.0 188.0L569.5 186.6L571.0 185.3L572.5 184.0L574.0 182.8L575.5 181.6L577.0 180.5L578.5 179.4L580.0 178.5L581.5 177.6L583.0 176.8L584.5 176.1L586.0 175.5L587.5 174.9L589.0 174.5L590.5 174.2L592.0 173.9L593.5 173.8L595.0 173.7L596.5 173.8L598.0 173.9L599.5 174.2L601.0 174.5L602.5 174.9L604.0 175.5L605.5 176.1L607.0 176.8L608.5 177.6L610.0 178.5L611.5 179.4L613.0 180.5L614.5 181.6L616.0 182.8L617.5 184.0L619.0 185.3L620.5 186.6L622.0 188.0L623.5 189.4L625.0 190.8L626.5 192.3L628.0 193.8L629.5 195.2L631.0 196.7L632.5 198.1L634.0 199.6L635.5 201.0L637.0 202.3L638.5 203.6L640.0 204.8L641.5 206.0L643.0 207.0L644.5 208.0L646.0 208.8L647.5 209.5L649.0 210.1L650.5 210.5L652.0 210.7L653.5 210.7L655.0 210.6L656.5 210.2L658.0 209.6L659.5 208.7L661.0 207.6L662.5 206.2L664.0 204.5L665.5 202.5L667.0 200.1L668.5 197.4L670.0 194.3L671.5 190.8L673.0 186.9L674.5 182.5L676.0 177.7L677.5 172.5L679.0 166.7L680.5 160.4L682.0 153.6L683.5 146.2L685.0 138.2L686.5 129.6L688.0 120.3L689.5 110.4L691.0 99.8L692.5 88.5L694.0 76.5L695.5 63.7L697.0 50.1"/>
+  <text class="th" x="595" y="26" text-anchor="middle">T &lt; T<tspan dy="4" font-size="11">c</tspan></text>
+  <text class="ti" x="696" y="191.7" text-anchor="end">m</text>
+  <circle class="fa" cx="653.1" cy="210.7" r="5"/>
+  <text x="653.1" y="232.7" text-anchor="middle">+m<tspan dy="4" font-size="11">0</tspan></text>
+  <circle class="fa" cx="536.9" cy="210.7" r="5"/>
+  <text x="536.9" y="232.7" text-anchor="middle">−m<tspan dy="4" font-size="11">0</tspan></text>
 </svg>
-<figcaption>Landau free energy at $h = 0$. Above $T_c$ the only minimum is $m = 0$. At $T_c$ the curvature vanishes: the quartic well is flat, and this is why fluctuations become large. Below $T_c$ the symmetric point becomes a maximum and the system picks one of two equivalent minima $\pm m_0$, spontaneously breaking the $m \to -m$ symmetry.</figcaption>
+<figcaption>Landau free energy at $h = 0$, plotted from $f = a t m^2 + b m^4$. Above $T_c$ the only minimum is $m = 0$. At $T_c$ the curvature vanishes, so restoring forces are weak and fluctuations grow. Below $T_c$ the symmetric point is a maximum and the system must choose one of two equivalent minima, breaking the $m \to -m$ symmetry.</figcaption>
 </figure>
 
 Minimizing $f$ gives the **mean-field (Landau) exponents**. These are the same as those of Weiss mean-field theory:
@@ -118,7 +137,7 @@ Minimizing $f$ gives the **mean-field (Landau) exponents**. These are the same a
 
 **First-order transitions** in Landau theory arise in two ways:
 
-- **A cubic invariant.** Symmetry may allow a term $c\,m^3$, as for the three-state Potts model, the nematic–isotropic transition of liquid crystals, or crystallization. The minimum then jumps discontinuously.
+- **A cubic invariant.** Symmetry may allow a term $c\,m^3$, as for the three-state Potts model in 3D, the nematic–isotropic transition of liquid crystals, or crystallization. The minimum then jumps discontinuously.
 - **A negative quartic coefficient.** If $b < 0$, a stabilizing $m^6$ term is required and the transition is first order. The point where $b$ changes sign is a **tricritical point**. An example is the $^3$He–$^4$He mixture.
 
 **Ginzburg–Landau theory** makes $m$ a field $m(\mathbf{r})$ and adds a gradient term $\tfrac{\kappa}{2}(\nabla m)^2$. This gives the Ornstein–Zernike correlations and a correlation length $\xi \propto \lvert t\rvert^{-1/2}$, so $\nu = 1/2$ and $\eta = 0$.
@@ -127,7 +146,7 @@ Minimizing $f$ gives the **mean-field (Landau) exponents**. These are the same a
 
 Landau theory neglects fluctuations. It is self-consistent only if fluctuations of $m$ within a correlation volume are small compared with $m$ itself. Comparing $\langle \delta m^2 \rangle$ over a volume $\xi^d$ with $m_0^2$ gives the **Ginzburg criterion**. Mean-field theory holds for
 
-$$\lvert t \rvert^{(4-d)/2} \gg \text{Gi}, \qquad \text{Gi} \sim \left(\frac{k_B}{\Delta C\, \xi_0^d}\right)^{2/(4-d)}$$
+$$\lvert t \rvert \gg \text{Gi}, \qquad \text{Gi} \sim \left(\frac{k_B}{\Delta C\, \xi_0^d}\right)^{2/(4-d)}$$
 
 where $\xi_0$ is the microscopic correlation length. Two conclusions follow:
 
@@ -150,16 +169,73 @@ Near a continuous transition, observables follow power laws in $t = (T - T_c)/T_
 | $\eta$ | $G(r) \sim r^{-(d-2+\eta)}$ | $t = 0$ |
 | $z$ | relaxation time $\tau \sim \xi^{z}$ | dynamics |
 
+<figure class="fig">
+<svg viewBox="0 0 720 340" role="img" aria-label="Spontaneous magnetization against reduced temperature for mean field, 3D Ising and 2D Ising; the 2D curve is flattest and drops most abruptly">
+  <path class="grid" d="M54.0 280.0L384.0 280.0"/>
+  <text class="t2" x="46" y="284" text-anchor="end">0</text>
+  <path class="grid" d="M54.0 157.0L384.0 157.0"/>
+  <text class="t2" x="46" y="161" text-anchor="end">0.5</text>
+  <path class="grid" d="M54.0 34.0L384.0 34.0"/>
+  <text class="t2" x="46" y="38" text-anchor="end">1</text>
+  <path class="grid" d="M54.0 34.0L54.0 280.0"/>
+  <text class="t2" x="54" y="298" text-anchor="middle">0.75</text>
+  <path class="grid" d="M115.1 34.0L115.1 280.0"/>
+  <text class="t2" x="115.1" y="298" text-anchor="middle">0.8</text>
+  <path class="grid" d="M176.2 34.0L176.2 280.0"/>
+  <text class="t2" x="176.2" y="298" text-anchor="middle">0.85</text>
+  <path class="grid" d="M237.3 34.0L237.3 280.0"/>
+  <text class="t2" x="237.3" y="298" text-anchor="middle">0.9</text>
+  <path class="grid" d="M298.4 34.0L298.4 280.0"/>
+  <text class="t2" x="298.4" y="298" text-anchor="middle">0.95</text>
+  <path class="grid" d="M359.6 34.0L359.6 280.0"/>
+  <text class="t2" x="359.6" y="298" text-anchor="middle">1</text>
+  <path class="axis" d="M54 34V280H384"/>
+  <text class="t2" x="219" y="318" text-anchor="middle">T / T<tspan dy="4" font-size="11">c</tspan></text>
+  <text class="t2" x="20" y="24">Magnetization</text>
+  <path class="s1" d="M54.0 41.4L58.4 41.6L62.7 41.9L67.0 42.1L71.3 42.4L75.6 42.6L79.8 42.8L84.0 43.1L88.2 43.4L92.3 43.6L96.4 43.9L100.4 44.2L104.5 44.4L108.5 44.7L112.5 45.0L116.4 45.3L120.3 45.6L124.2 45.9L128.0 46.2L131.8 46.5L135.6 46.9L139.4 47.2L143.1 47.5L146.8 47.8L150.4 48.2L154.0 48.5L157.6 48.9L161.2 49.2L164.7 49.6L168.2 50.0L171.7 50.3L175.1 50.7L178.5 51.1L181.9 51.5L185.2 51.9L188.5 52.3L191.8 52.7L195.0 53.1L198.2 53.5L201.4 53.9L204.6 54.4L207.7 54.8L210.8 55.3L213.8 55.7L216.8 56.2L219.8 56.6L222.8 57.1L225.7 57.6L228.6 58.1L231.5 58.5L234.3 59.0L237.1 59.6L239.9 60.1L242.6 60.6L245.3 61.1L248.0 61.7L250.6 62.2L253.2 62.7L255.8 63.3L258.3 63.9L260.9 64.5L263.3 65.0L265.8 65.6L268.2 66.2L270.6 66.8L273.0 67.5L275.3 68.1L277.6 68.7L279.8 69.4L282.1 70.0L284.3 70.7L286.4 71.4L288.6 72.1L290.7 72.8L292.7 73.5L294.8 74.2L296.8 74.9L298.8 75.7L300.7 76.4L302.6 77.2L304.5 78.0L306.4 78.8L308.2 79.6L310.0 80.4L311.7 81.2L313.4 82.1L315.1 82.9L316.8 83.8L318.4 84.7L320.0 85.6L321.6 86.5L323.1 87.5L324.6 88.4L326.1 89.4L327.5 90.4L328.9 91.4L330.3 92.4L331.7 93.5L333.0 94.6L334.3 95.7L335.5 96.8L336.7 97.9L337.9 99.1L339.1 100.3L340.2 101.5L341.3 102.8L342.3 104.1L343.4 105.4L344.4 106.7L345.3 108.1L346.3 109.5L347.2 111.0L348.0 112.5L348.9 114.0L349.7 115.6L350.4 117.3L351.2 119.0L351.9 120.7L352.6 122.6L353.2 124.4L353.8 126.4L354.4 128.5L355.0 130.6L355.5 132.8L356.0 135.2L356.5 137.6L356.9 140.2L357.3 143.0L357.6 145.9L358.0 149.1L358.3 152.5L358.5 156.2L358.8 160.2L359.0 164.8L359.2 169.9L359.3 175.9L359.4 183.1L359.5 192.4L359.5 206.4L359.6 280.0L359.6 280.0L384.0 280.0"/>
+  <path class="s2" d="M54.0 58.7L58.4 59.3L62.7 59.9L67.0 60.5L71.3 61.2L75.6 61.8L79.8 62.5L84.0 63.1L88.2 63.8L92.3 64.5L96.4 65.2L100.4 65.9L104.5 66.6L108.5 67.3L112.5 68.0L116.4 68.7L120.3 69.5L124.2 70.2L128.0 71.0L131.8 71.7L135.6 72.5L139.4 73.3L143.1 74.1L146.8 74.9L150.4 75.7L154.0 76.5L157.6 77.4L161.2 78.2L164.7 79.0L168.2 79.9L171.7 80.8L175.1 81.6L178.5 82.5L181.9 83.4L185.2 84.3L188.5 85.2L191.8 86.2L195.0 87.1L198.2 88.0L201.4 89.0L204.6 89.9L207.7 90.9L210.8 91.9L213.8 92.9L216.8 93.9L219.8 94.9L222.8 95.9L225.7 96.9L228.6 98.0L231.5 99.0L234.3 100.1L237.1 101.1L239.9 102.2L242.6 103.3L245.3 104.4L248.0 105.5L250.6 106.6L253.2 107.8L255.8 108.9L258.3 110.1L260.9 111.2L263.3 112.4L265.8 113.6L268.2 114.8L270.6 116.0L273.0 117.2L275.3 118.4L277.6 119.7L279.8 120.9L282.1 122.2L284.3 123.5L286.4 124.8L288.6 126.1L290.7 127.4L292.7 128.7L294.8 130.1L296.8 131.4L298.8 132.8L300.7 134.2L302.6 135.6L304.5 137.0L306.4 138.4L308.2 139.9L310.0 141.3L311.7 142.8L313.4 144.3L315.1 145.8L316.8 147.3L318.4 148.8L320.0 150.4L321.6 151.9L323.1 153.5L324.6 155.1L326.1 156.7L327.5 158.3L328.9 160.0L330.3 161.7L331.7 163.3L333.0 165.0L334.3 166.8L335.5 168.5L336.7 170.3L337.9 172.1L339.1 173.9L340.2 175.7L341.3 177.6L342.3 179.5L343.4 181.4L344.4 183.3L345.3 185.3L346.3 187.3L347.2 189.3L348.0 191.3L348.9 193.4L349.7 195.5L350.4 197.7L351.2 199.9L351.9 202.1L352.6 204.4L353.2 206.7L353.8 209.0L354.4 211.4L355.0 213.9L355.5 216.4L356.0 219.0L356.5 221.6L356.9 224.4L357.3 227.2L357.6 230.0L358.0 233.0L358.3 236.1L358.5 239.3L358.8 242.7L359.0 246.3L359.2 250.0L359.3 254.1L359.4 258.5L359.5 263.5L359.5 269.5L359.6 280.0L359.6 280.0L384.0 280.0"/>
+  <path class="s3" d="M54.0 89.2L58.4 90.3L62.7 91.3L67.0 92.4L71.3 93.4L75.6 94.5L79.8 95.6L84.0 96.7L88.2 97.8L92.3 98.9L96.4 100.0L100.4 101.1L104.5 102.2L108.5 103.3L112.5 104.5L116.4 105.6L120.3 106.8L124.2 107.9L128.0 109.1L131.8 110.2L135.6 111.4L139.4 112.6L143.1 113.8L146.8 115.0L150.4 116.2L154.0 117.4L157.6 118.6L161.2 119.8L164.7 121.0L168.2 122.3L171.7 123.5L175.1 124.7L178.5 126.0L181.9 127.2L185.2 128.5L188.5 129.7L191.8 131.0L195.0 132.3L198.2 133.6L201.4 134.8L204.6 136.1L207.7 137.4L210.8 138.7L213.8 140.0L216.8 141.3L219.8 142.6L222.8 144.0L225.7 145.3L228.6 146.6L231.5 147.9L234.3 149.3L237.1 150.6L239.9 152.0L242.6 153.3L245.3 154.7L248.0 156.0L250.6 157.4L253.2 158.8L255.8 160.1L258.3 161.5L260.9 162.9L263.3 164.3L265.8 165.7L268.2 167.0L270.6 168.4L273.0 169.8L275.3 171.2L277.6 172.6L279.8 174.1L282.1 175.5L284.3 176.9L286.4 178.3L288.6 179.7L290.7 181.1L292.7 182.6L294.8 184.0L296.8 185.4L298.8 186.9L300.7 188.3L302.6 189.8L304.5 191.2L306.4 192.7L308.2 194.1L310.0 195.6L311.7 197.0L313.4 198.5L315.1 200.0L316.8 201.4L318.4 202.9L320.0 204.4L321.6 205.8L323.1 207.3L324.6 208.8L326.1 210.3L327.5 211.8L328.9 213.2L330.3 214.7L331.7 216.2L333.0 217.7L334.3 219.2L335.5 220.7L336.7 222.2L337.9 223.7L339.1 225.2L340.2 226.7L341.3 228.2L342.3 229.7L343.4 231.2L344.4 232.7L345.3 234.2L346.3 235.7L347.2 237.3L348.0 238.8L348.9 240.3L349.7 241.8L350.4 243.3L351.2 244.8L351.9 246.4L352.6 247.9L353.2 249.4L353.8 250.9L354.4 252.5L355.0 254.0L355.5 255.5L356.0 257.0L356.5 258.6L356.9 260.1L357.3 261.6L357.6 263.2L358.0 264.7L358.3 266.2L358.5 267.7L358.8 269.3L359.0 270.8L359.2 272.3L359.3 273.9L359.4 275.4L359.5 276.9L359.5 278.5L359.6 280.0L359.6 280.0L384.0 280.0"/>
+  <text class="t2" x="115.1" y="30"></text>
+  <text x="335.2" y="68.44" text-anchor="end">2D</text>
+  <text x="304.6" y="157" text-anchor="end">3D</text>
+  <text x="190.9" y="166.8" text-anchor="middle">mean field</text>
+  <path class="grid" d="M452.0 280.0L646.0 280.0"/>
+  <text class="t2" x="444" y="284" text-anchor="end">0.01</text>
+  <path class="grid" d="M452.0 157.0L646.0 157.0"/>
+  <text class="t2" x="444" y="161" text-anchor="end">0.1</text>
+  <path class="grid" d="M452.0 34.0L646.0 34.0"/>
+  <text class="t2" x="444" y="38" text-anchor="end">1</text>
+  <path class="grid" d="M452.0 34.0L452.0 280.0"/>
+  <text class="t2" x="452" y="298" text-anchor="middle">10⁻⁴</text>
+  <path class="grid" d="M516.7 34.0L516.7 280.0"/>
+  <text class="t2" x="516.7" y="298" text-anchor="middle">10⁻³</text>
+  <path class="grid" d="M581.3 34.0L581.3 280.0"/>
+  <text class="t2" x="581.3" y="298" text-anchor="middle">0.01</text>
+  <path class="grid" d="M646.0 34.0L646.0 280.0"/>
+  <text class="t2" x="646" y="298" text-anchor="middle">0.1</text>
+  <path class="axis" d="M452 34V280H646"/>
+  <text class="t2" x="549" y="318" text-anchor="middle">1 − T / T<tspan dy="4" font-size="11">c</tspan></text>
+  <text class="t2" x="418" y="24">Magnetization</text>
+  <path class="s1" d="M452.0 84.8L455.3 84.0L458.6 83.2L461.9 82.4L465.2 81.6L468.4 80.9L471.7 80.1L475.0 79.3L478.3 78.5L481.6 77.7L484.9 77.0L488.2 76.2L491.5 75.4L494.7 74.6L498.0 73.8L501.3 73.1L504.6 72.3L507.9 71.5L511.2 70.7L514.5 69.9L517.8 69.1L521.1 68.4L524.3 67.6L527.6 66.8L530.9 66.0L534.2 65.3L537.5 64.5L540.8 63.7L544.1 62.9L547.4 62.1L550.6 61.4L553.9 60.6L557.2 59.8L560.5 59.0L563.8 58.3L567.1 57.5L570.4 56.7L573.7 55.9L576.9 55.2L580.2 54.4L583.5 53.6L586.8 52.9L590.1 52.1L593.4 51.3L596.7 50.6L600.0 49.8L603.3 49.1L606.5 48.3L609.8 47.6L613.1 46.8L616.4 46.1L619.7 45.4L623.0 44.7L626.3 43.9L629.6 43.2L632.8 42.5L636.1 41.8L639.4 41.2L642.7 40.5L646.0 39.9"/>
+  <path class="s2" d="M452.0 166.9L455.3 164.8L458.6 162.8L461.9 160.8L465.2 158.7L468.4 156.7L471.7 154.6L475.0 152.6L478.3 150.6L481.6 148.5L484.9 146.5L488.2 144.5L491.5 142.4L494.7 140.4L498.0 138.4L501.3 136.3L504.6 134.3L507.9 132.3L511.2 130.3L514.5 128.2L517.8 126.2L521.1 124.2L524.3 122.2L527.6 120.2L530.9 118.1L534.2 116.1L537.5 114.1L540.8 112.1L544.1 110.1L547.4 108.1L550.6 106.1L553.9 104.1L557.2 102.1L560.5 100.1L563.8 98.1L567.1 96.1L570.4 94.1L573.7 92.1L576.9 90.2L580.2 88.2L583.5 86.2L586.8 84.3L590.1 82.3L593.4 80.4L596.7 78.4L600.0 76.5L603.3 74.6L606.5 72.7L609.8 70.8L613.1 68.9L616.4 67.0L619.7 65.2L623.0 63.3L626.3 61.5L629.6 59.7L632.8 57.9L636.1 56.2L639.4 54.4L642.7 52.7L646.0 51.1"/>
+  <path class="s3" d="M452.0 250.7L455.3 247.5L458.6 244.4L461.9 241.3L465.2 238.2L468.4 235.0L471.7 231.9L475.0 228.8L478.3 225.6L481.6 222.5L484.9 219.4L488.2 216.3L491.5 213.1L494.7 210.0L498.0 206.9L501.3 203.8L504.6 200.6L507.9 197.5L511.2 194.4L514.5 191.3L517.8 188.1L521.1 185.0L524.3 181.9L527.6 178.8L530.9 175.6L534.2 172.5L537.5 169.4L540.8 166.3L544.1 163.2L547.4 160.0L550.6 156.9L553.9 153.8L557.2 150.7L560.5 147.6L563.8 144.4L567.1 141.3L570.4 138.2L573.7 135.1L576.9 132.0L580.2 128.9L583.5 125.8L586.8 122.7L590.1 119.6L593.4 116.5L596.7 113.4L600.0 110.4L603.3 107.3L606.5 104.2L609.8 101.2L613.1 98.1L616.4 95.1L619.7 92.0L623.0 89.0L626.3 86.0L629.6 83.0L632.8 80.0L636.1 77.1L639.4 74.2L642.7 71.3L646.0 68.4"/>
+  <text x="482.9" y="58.34">1/8</text>
+  <text x="490.9" y="133" text-anchor="end">0.326</text>
+  <text x="502.3" y="221.3">1/2</text>
+</svg>
+<figcaption>Spontaneous magnetization near $T_c$: mean field (solved numerically), the 3D simple-cubic Ising model (the Talapov–Blöte fit to Monte Carlo data) and the 2D square lattice (Yang’s exact result). Fewer dimensions mean stronger fluctuations, a smaller $\beta$ and a more abrupt fall. Right: on logarithmic axes each curve becomes a line of slope $\beta$.</figcaption>
+</figure>
+
 ### Values for the main universality classes
 
 | Class | $\alpha$ | $\beta$ | $\gamma$ | $\delta$ | $\nu$ | $\eta$ |
 |---|---|---|---|---|---|---|
 | Mean field ($d \geq 4$) | 0 (jump) | 1/2 | 1 | 3 | 1/2 | 0 |
 | 2D Ising (exact) | 0 (log) | 1/8 | 7/4 | 15 | 1 | 1/4 |
-| 3D Ising | 0.11009 | 0.32642 | 1.23708 | 4.7898 | 0.62997 | 0.03630 |
+| 3D Ising | 0.11009 | 0.32642 | 1.23708 | 4.78984 | 0.62997 | 0.03630 |
 | 3D XY, $n = 2$ | −0.0153 | 0.3487 | 1.3179 | 4.779 | 0.6718 | 0.0382 |
 
-The 3D values come from the **conformal bootstrap**. For 3D Ising they follow from the scaling dimensions $\Delta_\sigma = 0.5181489(10)$ and $\Delta_\epsilon = 1.412625(10)$ (Kos, Poland, Simmons-Duffin and Vichi, 2016), via $\nu = 1/(3 - \Delta_\epsilon)$ and $\eta = 2\Delta_\sigma - 1$. The 3D XY values are from Chester *et al.* (2019), and agree with the best Monte Carlo simulations.
+The 3D values come from the **conformal bootstrap**. For 3D Ising they follow from the scaling dimensions $\Delta_\sigma = 0.518148806(24)$ and $\Delta_\epsilon = 1.41262528(29)$ (Chang *et al.*, 2025), via $\nu = 1/(3 - \Delta_\epsilon)$ and $\eta = 2\Delta_\sigma - 1$. The 3D XY values are from Chester *et al.* (2019), and agree with the best Monte Carlo simulations.
 
 **The λ-point puzzle.** The superfluid transition of $^4$He is the best experimental realization of the 3D XY class. A 1992 microgravity measurement aboard the Space Shuttle (Lipa *et al.*, reanalysed in 2003) found $\alpha = -0.0127(3)$. Bootstrap and Monte Carlo agree on $\alpha \approx -0.0153$. The resulting roughly 8σ discrepancy between theory and experiment remains unresolved.
 
@@ -224,14 +300,9 @@ These relations imply all four scaling laws above. Experimentally, the homogenei
 
 Wilson (1971) turned Kadanoff's picture into a calculational method. One RG step maps the set of couplings $K = (K_1, K_2, \dots)$ of a Hamiltonian to new couplings $K' = R_b(K)$:
 
-```mermaid
-flowchart LR
-    A["Hamiltonian with couplings K<br/>cutoff Λ"] --> B["1. Coarse-grain<br/>integrate out modes<br/>with Λ/b ≤ k ≤ Λ"]
-    B --> C["2. Rescale lengths<br/>x → x / b<br/>restores cutoff Λ"]
-    C --> D["3. Renormalize fields<br/>φ → b^(Δ) φ"]
-    D --> E["Hamiltonian with<br/>couplings K′ = R_b(K)"]
-    E -. "iterate" .-> B
-```
+1. **Coarse-grain**: integrate out the shortest-wavelength modes, $\Lambda/b \leq k \leq \Lambda$. This is like viewing the lattice through slightly blurred glasses.
+2. **Rescale** lengths by $x \to x/b$, so that the cutoff returns to $\Lambda$.
+3. **Renormalize** the fields to restore the size of the gradient term.
 
 Under repeated steps the couplings flow. The correlation length shrinks, $\xi' = \xi / b$, so a **fixed point** $K^\ast = R_b(K^\ast)$ has $\xi = 0$ or $\xi = \infty$. Critical points correspond to the second case. Linearizing the flow about $K^\ast$ gives scaling eigenvalues $y_i$. The corresponding scaling fields fall into three classes:
 
@@ -243,7 +314,7 @@ Under repeated steps the couplings flow. The correlation length shrinks, $\xi' =
 
 Universality follows directly. All Hamiltonians in the basin of attraction of the same fixed point share its relevant eigenvalues, and hence its exponents.
 
-### The $\varepsilon$ expansion
+### The epsilon expansion {#the-varepsilon-expansion}
 
 For the $O(n)$ Landau–Ginzburg–Wilson action
 
@@ -257,6 +328,54 @@ There are two fixed points:
 
 - the **Gaussian** fixed point $(r^\ast, u^\ast) = (0, 0)$, stable for $d > 4$;
 - the **Wilson–Fisher** fixed point $u^\ast = 6\varepsilon/(n+8)$, $r^\ast = -\tfrac{n+2}{2(n+8)}\varepsilon$, stable for $d < 4$.
+
+<figure class="fig">
+<svg viewBox="0 0 720 390" role="img" aria-label="Renormalization-group flow in the plane of mass parameter r and quartic coupling u, with Gaussian and Wilson-Fisher fixed points and the critical line between them">
+  <defs><marker id="rg-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f1" d="M0 0L10 5L0 10z"/></marker></defs>
+  <defs><marker id="rg-crit" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f2" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="t2" x="46" y="334" text-anchor="end">0</text>
+  <text class="t2" x="46" y="220.2" text-anchor="end">0.5</text>
+  <text class="t2" x="46" y="106.3" text-anchor="end">1</text>
+  <text class="t2" x="54" y="348" text-anchor="middle">−1</text>
+  <text class="t2" x="230.7" y="348" text-anchor="middle">−0.5</text>
+  <text class="t2" x="407.3" y="348" text-anchor="middle">0</text>
+  <text class="t2" x="584" y="348" text-anchor="middle">0.5</text>
+  <path class="axis" d="M54 34V330H690"/>
+  <text class="t2" x="372" y="368" text-anchor="middle">Mass parameter r (temperature)</text>
+  <text class="t2" x="20" y="24">Coupling u</text>
+  <path class="s1" d="M398.0 318.6L394.6 315.0L390.9 311.5L387.1 308.1L383.1 304.9L379.0 302.0L374.8 299.2L370.4 296.6L366.0 294.1L361.3 291.8L356.6 289.5L351.9 287.5L347.1 285.5L342.4 283.7L337.6 282.0L332.5 280.3L327.4 278.7L322.3 277.2L317.4 275.8L312.1 274.4L307.1 273.1L301.8 271.8L296.7 270.7L291.5 269.5L285.9 268.4L280.8 267.3L275.4 266.3L269.8 265.3L264.8 264.4L259.5 263.5L254.1 262.6L248.4 261.7L242.5 260.8L237.4 260.0L232.1 259.3L226.7 258.5L221.0 257.8L215.2 257.0L209.2 256.2L204.2 255.6L199.1 255.0L193.8 254.4L188.4 253.8L182.9 253.2L177.2 252.6" marker-end="url(#rg-arrow)"/>
+  <path class="s1" d="M177.2 252.6L171.3 252.0L165.3 251.4L159.1 250.8L152.7 250.2L146.2 249.6L141.2 249.1L136.1 248.7L130.9 248.2L125.5 247.8L120.1 247.3L114.5 246.9L108.9 246.4L103.1 245.9L97.2 245.5L91.1 245.0L85.0 244.6L78.7 244.2L72.3 243.7L65.7 243.3L59.1 242.8"/>
+  <path class="s1" d="M400.9 318.6L399.5 313.8L399.0 308.8L399.6 303.7L401.4 299.0L404.1 294.8L407.5 291.1L411.4 287.7L415.6 284.9L420.1 282.3L424.6 280.0L429.2 278.0L434.1 276.1L439.1 274.3L444.3 272.6L449.6 271.0L454.8 269.5L459.8 268.2L465.3 266.9L470.5 265.7L476.0 264.5L481.1 263.5L486.6 262.4L492.3 261.4L497.5 260.5L502.9 259.6L508.5 258.7L514.5 257.8L519.6 257.0L525.0 256.2L530.6 255.5L536.4 254.7L542.4 254.0L547.4 253.4L552.5 252.7L557.8 252.1L563.3 251.5L568.9 250.9L574.7 250.3L580.6 249.7" marker-end="url(#rg-arrow)"/>
+  <path class="s1" d="M580.6 249.7L586.8 249.1L593.1 248.5L599.6 247.9L604.6 247.5L609.8 247.0L615.0 246.5L620.4 246.1L625.9 245.6L631.5 245.2L637.2 244.8L643.1 244.3L649.0 243.9L655.2 243.4L661.4 243.0L667.8 242.5L674.4 242.1L681.0 241.6L687.9 241.2"/>
+  <path class="s1" d="M487.8 318.6L493.3 318.3L498.5 318.0L503.9 317.7L509.7 317.3L514.9 317.1L520.4 316.8L526.1 316.5L532.1 316.2L537.3 315.9L542.8 315.7L548.4 315.4L554.3 315.1L560.5 314.9L565.6 314.6L570.8 314.4" marker-end="url(#rg-arrow)"/>
+  <path class="s1" d="M570.8 314.4L576.2 314.2L581.8 314.0L587.6 313.7L593.6 313.5L599.7 313.3L606.1 313.0L612.6 312.8L617.7 312.6L622.8 312.4L628.1 312.2L633.6 312.0L639.1 311.8L644.8 311.7L650.6 311.5L656.6 311.3L662.7 311.1L669.0 310.9L675.4 310.7L681.9 310.5L688.6 310.3"/>
+  <path class="s1" d="M311.1 318.6L305.9 318.3L300.4 318.0L294.6 317.7L289.4 317.4L283.9 317.1L278.2 316.9L272.2 316.6L266.9 316.3L261.5 316.1L255.9 315.8L250.0 315.6L243.9 315.3L238.9 315.1L233.7 314.9L228.4 314.6L222.8 314.4L217.1 314.2L211.3 314.0L205.2 313.7" marker-end="url(#rg-arrow)"/>
+  <path class="s1" d="M205.2 313.7L199.0 313.5L192.5 313.3L185.9 313.0L180.8 312.8L175.5 312.7L170.2 312.5L164.7 312.3L159.1 312.1L153.3 311.9L147.5 311.7L141.4 311.5L135.3 311.3L129.0 311.1L122.6 310.9L116.0 310.7L109.2 310.5L102.3 310.3L95.3 310.1L88.0 309.9L80.7 309.7L75.6 309.6L70.5 309.4L65.3 309.3L60.1 309.1L54.8 309.0"/>
+  <path class="s1" d="M293.4 40.8L294.7 45.9L296.2 51.7L297.7 57.1L299.0 62.1L300.5 67.7L301.9 72.8L303.2 77.7L304.6 82.8L306.1 88.2L307.4 93.2L308.8 98.3L310.2 103.4L311.5 108.5L312.8 113.6L314.1 118.5L315.3 123.5L316.5 128.5L317.6 133.5L318.5 138.4L319.2 143.4L319.5 148.4L319.1 153.4L317.4 158.2L314.2 162.1L309.9 164.8L305.1 166.5L300.2 167.8L295.2 168.8L290.0 169.6L285.1 170.2L279.8 170.7L274.7 171.1L269.5 171.5L264.2 171.8L259.0 172.1L254.0 172.3L248.5 172.6L243.3 172.8L237.8 173.0L232.5 173.2L227.0 173.3L221.9 173.5L216.6 173.6L211.0 173.7L205.2 173.9L200.0 174.0L194.5 174.1L188.8 174.2L182.9 174.3" marker-end="url(#rg-arrow)"/>
+  <path class="s1" d="M182.9 174.3L177.8 174.3L172.5 174.4L167.1 174.5L161.4 174.6L155.6 174.6L149.5 174.7L143.3 174.8L138.1 174.8L132.8 174.9L127.4 175.0L121.8 175.0L116.1 175.1L110.2 175.1L104.2 175.2L97.9 175.2L91.6 175.3L85.0 175.3L80.0 175.3L74.8 175.4L69.6 175.4L64.3 175.4L58.8 175.5"/>
+  <path class="s1" d="M296.2 40.8L297.6 45.9L299.0 50.7L300.5 56.2L302.0 61.3L303.4 66.1L305.0 71.4L306.4 76.3L308.0 81.6L309.5 86.5L311.1 91.6L312.8 96.8L314.3 101.6L316.0 106.4L317.6 111.3L319.3 116.1L321.1 121.0L322.9 125.8L324.8 130.6L326.8 135.3L329.0 140.0L331.4 144.5L334.0 148.9L337.0 153.0L340.4 156.6L344.3 159.8L348.7 162.4L353.3 164.4L358.1 166.0L363.1 167.2L368.1 168.2L373.3 169.0L378.5 169.7L383.7 170.3L389.1 170.7L394.1 171.1L399.2 171.5L404.2 171.8L409.6 172.1L414.8 172.3L420.3 172.6L425.7 172.8L430.7 172.9L435.9 173.1L441.5 173.3L446.6 173.4L451.9 173.6L457.5 173.7L462.5 173.8L467.7 173.9L473.2 174.0L478.8 174.1L484.7 174.2L489.7 174.3L495.0 174.4L500.4 174.5L506.0 174.5L511.7 174.6L517.7 174.7L523.9 174.7L529.0 174.8" marker-end="url(#rg-arrow)"/>
+  <path class="s1" d="M529.0 174.8L534.2 174.9L539.6 174.9L545.1 175.0L550.7 175.0L556.5 175.1L562.5 175.1L568.6 175.2L574.9 175.2L581.4 175.3L588.0 175.3L593.1 175.4L598.3 175.4L603.6 175.4L609.0 175.5L614.5 175.5L620.1 175.5L625.9 175.6L631.7 175.6L637.7 175.6L643.8 175.6L650.0 175.7L656.3 175.7L662.8 175.7L669.4 175.8L676.1 175.8L683.0 175.8L690.0 175.9"/>
+  <path class="s1" d="M277.1 40.8L278.0 45.9L279.0 51.7L279.8 57.1L280.6 62.1L281.3 67.7L281.9 72.8L282.4 78.3L282.8 83.5L283.1 88.8L283.2 94.2L283.0 99.2L282.6 104.3L281.8 109.3L280.7 114.3L279.0 119.1L276.7 123.8L273.9 128.0L270.6 131.8L266.7 135.3L262.5 138.2L258.1 140.8L253.6 142.9L248.6 144.9L243.5 146.7L238.6 148.2" marker-end="url(#rg-arrow)"/>
+  <path class="s1" d="M238.6 148.2L233.2 149.6L228.0 150.8L223.1 151.8L217.9 152.7L212.4 153.7L207.3 154.5L201.9 155.2L196.2 155.9L191.2 156.5L185.9 157.1L180.4 157.7L174.7 158.2L168.7 158.8L163.5 159.2L158.1 159.6L152.6 160.0L146.8 160.4L140.9 160.8L134.7 161.2L129.6 161.5L124.4 161.8L119.0 162.1L113.5 162.4L107.9 162.7L102.0 162.9L96.0 163.2L89.9 163.5L83.6 163.7L77.1 164.0L70.4 164.2L65.3 164.4L60.1 164.6L54.7 164.8"/>
+  <path class="s1" d="M312.4 40.8L314.3 45.9L316.1 50.7L318.3 56.2L320.4 61.3L322.4 66.1L324.7 71.4L327.0 76.3L329.3 80.9L331.8 85.9L334.3 90.5L337.1 95.3L339.9 99.7L342.7 103.8L345.9 108.1L349.1 112.1L352.7 116.1L356.3 119.8L360.1 123.2L364.0 126.4L368.1 129.3L372.4 132.1L376.8 134.6L381.5 137.0L386.4 139.2L391.1 141.1L396.1 142.9L401.3 144.6L406.3 146.1L411.5 147.4L417.0 148.7L422.1 149.8L427.4 150.9L433.1 151.9L438.2 152.7" marker-end="url(#rg-arrow)"/>
+  <path class="s1" d="M438.2 152.7L443.5 153.6L449.1 154.3L454.1 155.0L459.3 155.6L464.6 156.2L470.2 156.8L476.0 157.4L481.0 157.9L486.1 158.3L491.4 158.8L496.9 159.2L502.5 159.6L508.4 160.0L514.4 160.4L520.6 160.8L525.7 161.1L531.0 161.4L536.3 161.7L541.9 162.0L547.5 162.3L553.3 162.6L559.3 162.9L565.4 163.1L571.7 163.4L578.2 163.7L584.8 163.9L589.9 164.1L595.0 164.3L600.3 164.5L605.7 164.6L611.2 164.8L616.8 165.0L622.5 165.2L628.3 165.3L634.3 165.5L640.3 165.7L646.5 165.8L652.8 166.0L659.2 166.1L665.8 166.3L672.4 166.4L679.2 166.6L686.2 166.7"/>
+  <path class="s1" d="M365.4 40.8L368.8 45.9L372.1 50.7L375.5 55.3L378.9 59.6L382.3 63.8L385.7 67.7L389.2 71.4L393.4 75.6L397.7 79.7L402.1 83.5L406.5 87.1L411.1 90.5L415.7 93.7L420.5 96.8L425.4 99.7L430.4 102.5L435.5 105.2L440.8 107.7L446.2 110.1L450.9 112.1L455.6 113.9L460.5 115.7L465.5 117.4L470.7 119.1L476.0 120.7L481.4 122.3" marker-end="url(#rg-arrow)"/>
+  <path class="s1" d="M481.4 122.3L487.0 123.8L492.7 125.2L498.6 126.7L504.7 128.0L509.7 129.1L514.8 130.1L520.0 131.1L525.4 132.1L530.9 133.0L536.5 133.9L542.2 134.8L548.1 135.7L554.1 136.6L560.3 137.4L566.6 138.2L573.1 139.0L578.1 139.6L583.2 140.2L588.3 140.8L593.6 141.3L598.9 141.9L604.4 142.4L609.9 142.9L615.6 143.4L621.3 144.0L627.2 144.5L633.2 144.9L639.3 145.4L645.5 145.9L651.9 146.4L658.3 146.8L664.9 147.3L671.6 147.7L678.4 148.2L685.4 148.6"/>
+  <path class="s1" d="M224.1 40.8L223.5 45.9L222.7 51.7L221.6 57.1L220.3 62.1L218.6 67.7L216.7 72.8L214.5 77.7L212.0 82.2L209.3 86.5L205.9 91.0L202.2 95.3L198.1 99.2L194.2 102.5L190.1 105.6L185.6 108.5L180.9 111.3L175.8 113.9" marker-end="url(#rg-arrow)"/>
+  <path class="s1" d="M175.8 113.9L171.3 116.1L166.5 118.1L161.4 120.1L156.1 122.0L150.6 123.8L145.7 125.2L140.7 126.7L135.5 128.0L130.0 129.3L124.4 130.6L118.5 131.8L112.5 133.0L107.4 133.9L102.3 134.8L96.9 135.7L91.5 136.6L85.8 137.4L80.0 138.2L74.0 139.0L67.9 139.8L61.6 140.6L55.1 141.3"/>
+  <path class="s2" d="M293.1 34.5L294.5 40.0L295.9 45.1L297.3 50.0L298.8 55.5L300.2 60.6L301.6 65.5L303.1 70.8L304.5 75.8L306.0 81.1L307.4 86.0L308.9 91.1L310.5 96.4L311.9 101.2" marker-end="url(#rg-crit)"/>
+  <path class="s2" d="M311.9 101.2L313.4 106.1L314.8 111.0L316.3 115.8L317.8 120.8L319.3 125.6L320.8 130.4L322.4 135.3L324.0 140.2L325.5 145.1L327.1 150.0L328.7 154.8L330.3 159.6L331.9 164.3L333.5 169.1L335.2 173.8"/>
+  <path class="s2" d="M407.2 329.9L404.3 325.8L401.5 321.7L398.7 317.5L396.1 313.3L393.5 308.9L391.0 304.5L388.5 300.1L386.1 295.6L383.7 291.2L381.4 286.6L379.1 282.0L376.9 277.4L374.7 272.8L372.5 268.2L370.4 263.6L368.3 258.9" marker-end="url(#rg-crit)"/>
+  <path class="s2" d="M368.3 258.9L366.2 254.2L364.2 249.5L362.2 244.9L360.2 240.1L358.3 235.5L356.3 230.7L354.4 226.0L352.6 221.3L350.7 216.6L348.9 211.8L347.1 207.1L345.4 202.4L343.6 197.6L341.9 192.9L340.2 188.1L338.5 183.4L336.8 178.7"/>
+  <circle class="f2" cx="407.3" cy="330.0" r="6"/>
+  <circle class="f2" cx="336.7" cy="178.2" r="6"/>
+  <text class="th" x="419.3" y="323">Gaussian</text>
+  <text class="th" x="352.7" y="200.2">Wilson–Fisher</text>
+  <text x="124.7" y="56.77" text-anchor="middle">ordered</text>
+  <text x="626.4" y="56.77" text-anchor="middle">disordered</text>
+</svg>
+<figcaption>One-loop flow for the Ising case at $\varepsilon = 1$, from the equations above expanded to first order in $r$. Every starting point on the critical line (orange) runs into the Wilson–Fisher point, whatever its $u$: that is universality. A system slightly off the line approaches the fixed point, lingers, and is then swept away along the one relevant direction, to the disordered phase on the right or the ordered phase on the left.</figcaption>
+</figure>
 
 Linearizing about Wilson–Fisher gives
 
@@ -317,7 +436,7 @@ with integer or half-integer quantum numbers $I_j$. For the antiferromagnet ($J 
 
 $$\frac{E_0}{N} = J\left(\frac14 - \ln 2\right) \approx -0.4431\, J .$$
 
-The elementary excitations are spin-½ **spinons**, not spin-1 magnons, as confirmed by neutron scattering on quasi-1D magnets such as KCuF$_3$. Integrable models of this kind do not thermalize to a Gibbs state. They relax instead to a **generalized Gibbs ensemble** (see [Quantum thermalization](#quantum-thermalization)), whose large-scale dynamics is described by *generalized hydrodynamics* (2016 onward).
+The elementary excitations are spin-½ **spinons**, not spin-1 magnons, as confirmed by neutron scattering on quasi-1D magnets such as KCuF₃. Integrable models of this kind do not thermalize to a Gibbs state. They relax instead to a **generalized Gibbs ensemble** (see [Quantum thermalization](#quantum-thermalization)), whose large-scale dynamics is described by *generalized hydrodynamics* (2016 onward).
 
 ## Fluctuations and linear response
 
@@ -379,17 +498,7 @@ and its stationary solution is the Boltzmann distribution $P \propto e^{-\beta U
 
 ### Stochastic thermodynamics and fluctuation theorems
 
-For small systems such as molecular motors, colloids and nanoscale circuits, work, heat and entropy production are themselves fluctuating quantities along individual trajectories. Since the late 1990s, exact **fluctuation theorems** have been found. They hold arbitrarily far from equilibrium:
-
-| Result | Statement | Meaning |
-|---|---|---|
-| Jarzynski equality (1997) | $\left\langle e^{-\beta W} \right\rangle = e^{-\beta \Delta F}$ | Equilibrium free-energy differences from non-equilibrium work measurements |
-| Crooks theorem (1999) | $\dfrac{P_F(W)}{P_R(-W)} = e^{\beta(W - \Delta F)}$ | Forward and reverse work distributions cross at $W = \Delta F$ |
-| Second law (from Jensen's inequality) | $\langle W \rangle \geq \Delta F$ | Recovered as an average statement; individual trajectories may violate it |
-| Thermodynamic uncertainty relation (Barato and Seifert, 2015) | $\dfrac{\mathrm{Var}(J)}{\langle J \rangle^2} \geq \dfrac{2 k_B}{\Sigma}$ | Precision of any current $J$ costs total entropy production $\Sigma$ |
-| Landauer bound (1961) | Erasing one bit dissipates at least $k_B T \ln 2$ of heat | The thermodynamic cost of information, which resolves Maxwell's demon |
-
-These results have been confirmed experimentally. Examples include Crooks' theorem in RNA hairpin unfolding with optical tweezers (Collin *et al.*, 2005) and Landauer's bound in a colloidal particle in a double-well trap (Bérut *et al.*, 2012). The TUR is now used to bound the efficiency of molecular motors and to infer hidden dissipation from measured fluctuations.
+In systems as small as a molecular motor or a trapped colloid, work and entropy production fluctuate from one run to the next. Exact fluctuation theorems govern those fluctuations arbitrarily far from equilibrium. The best known are Jarzynski's equality, $\langle e^{-\beta W}\rangle = e^{-\beta\Delta F}$, and Crooks's relation, $P_F(W)/P_R(-W) = e^{\beta(W - \Delta F)}$. They are treated with an interactive experiment, together with the thermodynamic uncertainty relation and Landauer's bound, under [stochastic thermodynamics](../thermodynamics-advanced.html#stochastic-thermodynamics).
 
 ### Active matter
 
@@ -414,7 +523,7 @@ $$\langle E_n \vert \hat O \vert E_m \rangle = O(\bar E)\, \delta_{nm} + e^{-S(\
 where $O(\bar E)$ is the microcanonical value, $S$ the thermodynamic entropy and $R_{nm}$ an erratic variable of unit variance. Each individual eigenstate then already looks thermal to local measurements. Systems that escape ETH include:
 
 - **Integrable systems.** Extensively many conserved quantities $\hat Q_k$ constrain the dynamics, and the system relaxes to a **generalized Gibbs ensemble** $\hat\rho \propto \exp\left(-\sum_k \lambda_k \hat Q_k\right)$. Absence of thermalization in nearly integrable 1D Bose gases was seen in the "quantum Newton's cradle" experiment (2006), and a GGE was observed directly in 2015.
-- **Many-body localization (MBL).** Strong disorder can produce emergent local integrals of motion (l-bits), area-law eigenstates and logarithmic entanglement growth. Whether MBL survives as a true phase in the thermodynamic limit is actively debated. Numerical work since 2019–2020 suggests that the critical disorder drifts upward with system size, and "avalanche" instabilities, seeded by rare thermal regions, are expected to destabilize MBL in $d > 1$. What experiments on trapped ions and cold atoms observe is at least long-lived, finite-size or prethermal localization.
+- **Many-body localization (MBL).** Strong disorder can produce emergent local integrals of motion (l-bits), area-law eigenstates and logarithmic entanglement growth. Whether MBL survives as a true phase in the thermodynamic limit remains unsettled as of 2026. Numerical work since 2019–2020 suggests that the critical disorder drifts upward with system size, and "avalanche" instabilities, seeded by rare thermal regions, are expected to destabilize MBL in $d > 1$. What experiments on trapped ions and cold atoms observe is at least long-lived, finite-size or prethermal localization.
 - **Quantum many-body scars.** Special non-thermal eigenstates embedded in an otherwise thermal spectrum. They were discovered through persistent revivals in a 51-atom Rydberg-array quantum simulator (Bernien *et al.*, 2017).
 - **Hilbert-space fragmentation.** Kinetic constraints, such as dipole conservation, split the Hilbert space into exponentially many disconnected sectors.
 
@@ -455,7 +564,7 @@ import numpy as np
 def ising_metropolis(L=64, T=2.269, sweeps=2000, J=1.0, seed=None):
     """Checkerboard Metropolis for the 2D Ising model (k_B = 1, periodic, L even)."""
     rng = np.random.default_rng(seed)
-    s = rng.choice(np.array([-1, 1]), size=(L, L))
+    s = np.ones((L, L), dtype=int)   # ordered: a random start can freeze into stripes below T_c
     ii, jj = np.indices((L, L))
     sublattices = [(ii + jj) % 2 == 0, (ii + jj) % 2 == 1]
     mag = np.empty(sweeps)
@@ -473,7 +582,7 @@ spins, m = ising_metropolis(T=2.0)
 print(f"<|m|> = {m[500:].mean():.3f}")   # Onsager: m = 0.911 at T = 2.0
 ```
 
-Near $T_c$, successive configurations become strongly correlated. Error bars must account for the integrated autocorrelation time, and the Wolff cluster algorithm is far more efficient there. Finite-size scaling of quantities such as the Binder cumulant $U_4 = 1 - \langle m^4 \rangle / (3\langle m^2 \rangle^2)$ locates $T_c$ and the exponents. For more on simulation practice, see [Monte Carlo and Molecular Dynamics](../computational-physics/monte-carlo-and-md.html) and [Machine Learning for Physics](../computational-physics/ml-for-physics.html).
+The [Ising lab](#lab-ising) at the top of the page runs this rule. Near $T_c$, successive configurations become strongly correlated. Error bars must account for the integrated autocorrelation time, and the Wolff cluster algorithm is far more efficient there. Finite-size scaling of quantities such as the Binder cumulant $U_4 = 1 - \langle m^4 \rangle / (3\langle m^2 \rangle^2)$ locates $T_c$ and the exponents. For more on simulation practice, see [Monte Carlo and Molecular Dynamics](../computational-physics/monte-carlo-and-md.html) and [Machine Learning for Physics](../computational-physics/ml-for-physics.html).
 
 ## Graduate-level reference
 
@@ -571,7 +680,7 @@ $$H = \frac{\hbar u}{2\pi}\int dx \left[K\, (\partial_x\theta)^2 + \frac{1}{K}(\
 
 with velocity $u$ and **Luttinger parameter** $K$. $K < 1$ for repulsive interactions, $K > 1$ for attractive ones and $K = 1$ for free fermions. Correlations decay as power laws with interaction-dependent exponents:
 
-$$\langle \psi^\dagger(x)\psi(0) \rangle \sim \frac{\cos(k_F x)}{\lvert x\rvert^{(K + K^{-1})/2}}, \qquad \langle \rho(x)\rho(0) \rangle_{2k_F} \sim \frac{\cos(2k_F x)}{\lvert x\rvert^{2K}} .$$
+$$\langle \psi^\dagger(x)\psi(0) \rangle \sim \frac{\sin(k_F \lvert x\rvert)}{\lvert x\rvert^{(K + K^{-1})/2}}, \qquad \langle \rho(x)\rho(0) \rangle_{2k_F} \sim \frac{\cos(2k_F x)}{\lvert x\rvert^{2K}} .$$
 
 There is no quasiparticle pole and no jump in the momentum distribution at $k_F$. With spin included, spin and charge propagate at different velocities (**spin–charge separation**). Luttinger-liquid behaviour has been observed in carbon nanotubes, quantum wires, edge states and 1D cold-atom gases.
 
@@ -618,17 +727,13 @@ optimized by variational Monte Carlo. Current practice uses deeper architectures
 
 **Key results cited**
 
-- F. Kos, D. Poland, D. Simmons-Duffin and A. Vichi, "Precision islands in the Ising and O(N) models," *JHEP* 08 (2016) 036.
+- C.-H. Chang *et al.*, "Bootstrapping the 3d Ising stress tensor," *JHEP* 03 (2025) 136.
 - S. M. Chester *et al.*, "Carving out OPE space and precise O(2) model critical exponents," *JHEP* 06 (2020) 142.
 
 ## See also
 
-- [Statistical Mechanics Hub](./) — microstates, entropy, ensembles and the partition function.
-- [Classical & Quantum Statistical Mechanics](classical-and-quantum.html) — quantum statistics, ideal gases and mean-field theory.
-- [Renormalization](../renormalization.html) — the renormalization group in quantum field theory.
-- [Condensed Matter Physics](../condensed-matter/) — magnetism, superconductivity and topological phases.
-- [Condensed Matter: Disorder and Localization](../condensed-matter/disorder-and-localization.html) — Anderson localization and disordered systems.
-- [Quantum Field Theory](../quantum-field-theory.html) — finite-temperature field theory and the path-integral link.
-- [Computational Physics](../computational-physics/) — simulation methods in practice.
-
-**Previous:** ← [Classical & Quantum Statistical Mechanics](classical-and-quantum.html)
+- [Classical and Quantum Statistics](classical-and-quantum.html): ideal gases and the mean-field starting point.
+- [Advanced Thermodynamics](../thermodynamics-advanced.html): stability, stochastic thermodynamics and free-energy methods.
+- [Renormalization](../renormalization.html): the renormalization group in quantum field theory.
+- [Metals & Magnetism](../condensed-matter/metals-and-magnetism.html): magnetic order in real materials.
+- [Monte Carlo and Molecular Dynamics](../computational-physics/monte-carlo-and-md.html): simulation in practice.

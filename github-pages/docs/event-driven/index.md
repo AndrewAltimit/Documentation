@@ -1,18 +1,11 @@
 ---
 layout: docs
 title: "Event-Driven Architecture"
-description: "Events vs. commands, choreography vs. orchestration, asynchronous decoupling, and routes into message brokers and event-driven patterns."
+description: "Events and commands, choreography and orchestration, and what asynchronous decoupling buys and costs."
 permalink: /docs/event-driven/
-toc: false
-hide_title: true
 ---
 
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">Event-Driven Architecture</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">Building systems that react to facts — events, brokers, choreography, and the patterns that keep async systems sane</p>
-</div>
-
-In an **event-driven architecture (EDA)**, components communicate by announcing that *something happened* rather than by calling each other to *make something happen*. A producer publishes an event such as "order placed" or "payment captured" to a broker, and any number of consumers react on their own schedule without the producer knowing who they are. That inversion is the source of EDA's decoupling, elasticity, and resilience, and also of its hardest problems: eventual consistency, duplicate and out-of-order delivery, and flows that no single service owns. This hub defines the core concepts (events versus commands, the kinds of event, choreography versus orchestration, and what asynchrony buys and costs) and links to the detailed pages on [message brokers](message-brokers.html) and [event-driven patterns](patterns.html).
+In an **event-driven architecture (EDA)**, components communicate by announcing that *something happened* rather than by calling each other to *make something happen*. A producer publishes an event such as "order placed" or "payment captured" to a broker, and any number of consumers react on their own schedule without the producer knowing who they are. That inversion is the source of EDA's decoupling, elasticity, and resilience, and also of its hardest problems: eventual consistency, duplicate and out-of-order delivery, and flows that no single service owns. This page gives you the vocabulary and the trade-offs; [message brokers](message-brokers.html) and [event-driven patterns](patterns.html) go into the machinery.
 
 ## Request-Driven vs. Event-Driven
 
@@ -35,7 +28,7 @@ flowchart LR
     end
 ```
 
-In the call chain, an outage in Email fails the whole order and every added step adds latency. In the event-driven version, Order returns as soon as the event is durably stored, and a failed Email service only delays emails.
+In the call chain, an outage in Email fails the whole order and every added step adds latency. Availability multiplies: four services that are each up 99.9% of the time give a chain that is up $0.999^4 = 99.6\%$, about 2.9 hours of failed orders in a 30-day month instead of 43 minutes. In the event-driven version, Order returns as soon as the event is durably stored, and a failed Email service only delays emails.
 
 ## Events vs. Commands
 
@@ -80,52 +73,107 @@ When a business process spans several services (place order, charge card, reserv
 
 **Orchestration** introduces a coordinator that holds the process definition explicitly. It sends commands, waits for replies, and decides what happens next, including **compensating** earlier steps when a later one fails. The flow lives in one place where it can be read and monitored, at the cost of a central component coupled to every step. **Durable execution** engines such as Temporal, Restate, and AWS Step Functions have made orchestration much cheaper to build correctly, because they persist the workflow's progress and resume it after crashes; see [Durable Execution](../distributed-systems/microservices-and-event-driven.html#durable-execution).
 
-```mermaid
-sequenceDiagram
-    participant O as Order
-    participant C as Saga coordinator
-    participant P as Payment
-    participant W as Warehouse
-    Note over O,W: Orchestration, with a compensation on failure
-    O->>C: start PlaceOrder
-    C->>P: ChargeCard (command)
-    P-->>C: CardCharged
-    C->>W: ReserveStock (command)
-    W-->>C: OutOfStock
-    C->>P: RefundCard (compensation)
-    P-->>C: CardRefunded
-    C-->>O: OrderRejected
-```
+<figure class="fig">
+<svg viewBox="0 0 720 290" role="img" aria-label="The same order process choreographed through a broker and driven by an orchestrator">
+  <defs><marker id="ar-ed-topologies" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0 10 5 0 10z"/></marker></defs>
+  <text x="170" y="16" class="th" text-anchor="middle">Choreography: events</text>
+  <text x="545" y="16" class="th" text-anchor="middle">Orchestration: commands and replies</text>
+  <path class="grid" d="M360 0V290"/>
+  <rect class="hot" x="20" y="128" width="310" height="34" rx="5"/>
+  <text x="175" y="150" class="th" text-anchor="middle">Broker</text>
+  <rect class="w1" x="20" y="40" width="100" height="34" rx="5"/>
+  <text x="70" y="62" text-anchor="middle">Order</text>
+  <path class="edge" d="M52 76V126" marker-end="url(#ar-ed-topologies)"/>
+  <rect class="w1" x="125" y="40" width="100" height="34" rx="5"/>
+  <text x="175" y="62" text-anchor="middle">Payment</text>
+  <path class="edge" d="M157 76V126" marker-end="url(#ar-ed-topologies)"/>
+  <path class="edge dash" d="M197 128V78" marker-end="url(#ar-ed-topologies)"/>
+  <rect class="w1" x="230" y="40" width="100" height="34" rx="5"/>
+  <text x="280" y="62" text-anchor="middle">Warehouse</text>
+  <path class="edge" d="M262 76V126" marker-end="url(#ar-ed-topologies)"/>
+  <path class="edge dash" d="M302 128V78" marker-end="url(#ar-ed-topologies)"/>
+  <text x="20" y="182" class="t2">OrderPlaced</text>
+  <text x="125" y="182" class="t2">CardCharged</text>
+  <text x="230" y="182" class="t2">StockReserved</text>
+  <text x="20" y="200" class="t2">published in this order, left to right</text>
+  <rect class="box" x="70" y="238" width="100" height="34" rx="5"/>
+  <text x="120" y="260" text-anchor="middle">Email</text>
+  <path class="edge dash" d="M120 206V236" marker-end="url(#ar-ed-topologies)"/>
+  <rect class="box" x="190" y="238" width="100" height="34" rx="5"/>
+  <text x="240" y="260" text-anchor="middle">Analytics</text>
+  <path class="edge dash" d="M240 206V236" marker-end="url(#ar-ed-topologies)"/>
+  <rect class="hot" x="480" y="122" width="130" height="46" rx="5"/>
+  <text x="545" y="142" class="th" text-anchor="middle">Coordinator</text>
+  <text x="545" y="159" class="t2" text-anchor="middle">holds the flow</text>
+  <rect class="w1" x="385" y="50" width="100" height="34" rx="5"/>
+  <text x="435" y="72" text-anchor="middle">Payment</text>
+  <path class="edge" d="M500 122 460 86" marker-end="url(#ar-ed-topologies)"/>
+  <path class="edge dash" d="M476 86 516 119" marker-end="url(#ar-ed-topologies)"/>
+  <text x="435" y="43" class="t2" text-anchor="middle">1 ChargeCard</text>
+  <rect class="w1" x="605" y="50" width="100" height="34" rx="5"/>
+  <text x="655" y="72" text-anchor="middle">Warehouse</text>
+  <path class="edge" d="M590 122 630 86" marker-end="url(#ar-ed-topologies)"/>
+  <path class="edge dash" d="M646 86 606 119" marker-end="url(#ar-ed-topologies)"/>
+  <text x="655" y="43" class="t2" text-anchor="middle">2 ReserveStock</text>
+  <rect class="w1" x="385" y="220" width="100" height="34" rx="5"/>
+  <text x="435" y="242" text-anchor="middle">Shipping</text>
+  <path class="edge" d="M500 168 460 218" marker-end="url(#ar-ed-topologies)"/>
+  <path class="edge dash" d="M476 218 516 171" marker-end="url(#ar-ed-topologies)"/>
+  <text x="435" y="272" class="t2" text-anchor="middle">3 BookShipment</text>
+  <rect class="w1" x="605" y="220" width="100" height="34" rx="5"/>
+  <text x="655" y="242" text-anchor="middle">Order</text>
+  <path class="edge" d="M590 168 630 218" marker-end="url(#ar-ed-topologies)"/>
+  <path class="edge dash" d="M646 218 606 171" marker-end="url(#ar-ed-topologies)"/>
+  <text x="655" y="272" class="t2" text-anchor="middle">4 ConfirmOrder</text>
+</svg>
+<figcaption>The same process, two shapes. On the left no component knows the whole flow; it exists only in who subscribes to what. On the right the coordinator holds the flow, sees every reply and runs the undo steps, and is coupled to every participant.</figcaption>
+</figure>
 
-In the choreographed version of the same flow, Payment reacts to `OrderPlaced`, Warehouse reacts to `CardCharged`, and on failure Warehouse emits `StockReservationFailed`, to which Payment reacts by refunding. Every service must know which failure events concern it, which is manageable for two steps and hard to follow for ten.
+When the warehouse is out of stock, the orchestrator simply sends `RefundCard`. In the choreographed version, Payment reacts to `OrderPlaced`, Warehouse reacts to `CardCharged`, and on failure Warehouse emits `StockReservationFailed`, to which Payment reacts by refunding. Every service must know which failure events concern it, which is manageable for two steps and hard to follow for ten.
 
-| | Choreography | Orchestration |
-|--|--------------|---------------|
-| **Control** | Distributed; each service decides | Centralized in a coordinator |
-| **Messages** | Events | Commands and replies |
-| **Coupling** | Lowest; no service knows the whole flow | Coordinator coupled to every step |
-| **Visibility** | Implicit; reconstructed from traces | Explicit; the workflow definition |
-| **Adding a step** | Subscribe a new consumer | Change the coordinator |
-| **Failure handling** | Each service compensates on failure events | Coordinator runs compensations |
-| **Best for** | Independent side effects, few steps | Long-running, multi-step transactions with ordering and timeouts |
-
-A useful rule of thumb is **choreograph the simple, orchestrate the complex**. Independent side effects ("when an order is placed, update analytics and send a receipt") suit choreography. A distributed transaction with ordering, timeouts, and compensation, the [saga](patterns.html#the-saga-pattern), is usually clearer as an orchestration. Many systems use both: choreography between bounded contexts, orchestration for the critical path inside one.
+A useful rule of thumb is **choreograph the simple, orchestrate the complex**. Independent side effects ("when an order is placed, update analytics and send a receipt") suit choreography. A distributed transaction with ordering, timeouts, and compensation, the [saga](patterns.html#the-saga-pattern), is usually clearer as an orchestration; the patterns page [compares the two in detail](patterns.html#choreography-vs-orchestration). Many systems use both: choreography between bounded contexts, orchestration for the critical path inside one.
 
 ## Asynchronous Decoupling
 
 The central benefit of event-driven design is **temporal decoupling**: producer and consumer need not be available at the same time. A synchronous caller is coupled to its callee in time, availability, and throughput. With a broker in between, the producer writes an event and returns; the broker holds it durably; the consumer processes it when ready, possibly after recovering from a crash.
 
-```mermaid
-flowchart LR
-    Prod["Producer<br/>(returns immediately)"] --> Q[("Broker or log<br/>durable buffer")]
-    Q --> C1["Consumer A<br/>(keeping up)"]
-    Q --> C2["Consumer B<br/>(was offline, catching up)"]
-    Q --> C3["Consumer C<br/>(new, replaying history)"]
-```
+<figure class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-label="Arrival rate, consumer rate and queue backlog during a sixty second traffic spike">
+  <path class="grid" d="M70 130H690"/>
+  <text x="62" y="134" class="t2" text-anchor="end">0</text>
+  <path class="grid" d="M70 90H690"/>
+  <text x="62" y="94" class="t2" text-anchor="end">400</text>
+  <path class="grid" d="M70 30H690"/>
+  <text x="62" y="34" class="t2" text-anchor="end">1,000</text>
+  <text x="0" y="16" class="th">Messages per second</text>
+  <path class="s1" d="M70 110H173.333V30H276.667V110H690"/>
+  <path class="s3" d="M70 107H173.333V90H586.667V107H690"/>
+  <text x="283.556" y="48">arriving</text>
+  <text x="380" y="83">processed: capped at 400</text>
+  <text x="0" y="170" class="th">Backlog (messages)</text>
+  <path class="grid" d="M70 284H690"/>
+  <text x="62" y="288" class="t2" text-anchor="end">0</text>
+  <path class="grid" d="M70 234H690"/>
+  <text x="62" y="238" class="t2" text-anchor="end">18,000</text>
+  <path class="grid" d="M70 184H690"/>
+  <text x="62" y="188" class="t2" text-anchor="end">36,000</text>
+  <path class="w4" d="M173.333 284L276.667 184L586.667 284Z"/>
+  <text x="328.333" y="186">36,000 at the end of the spike</text>
+  <text x="70" y="304" class="t2" text-anchor="middle">0</text>
+  <text x="173.333" y="304" class="t2" text-anchor="middle">60</text>
+  <text x="276.667" y="304" class="t2" text-anchor="middle">120</text>
+  <text x="380" y="304" class="t2" text-anchor="middle">180</text>
+  <text x="483.333" y="304" class="t2" text-anchor="middle">240</text>
+  <text x="586.667" y="304" class="t2" text-anchor="middle">300</text>
+  <text x="690" y="304" class="t2" text-anchor="middle">360</text>
+  <text x="380" y="324" class="t2" text-anchor="middle">seconds</text>
+</svg>
+<figcaption>A spike of 1,000 msg/s for 60 s against consumers that handle 400 msg/s. The backlog peaks at (1000 - 400) x 60 = 36,000 messages, then drains at 400 - 200 = 200 msg/s, which takes 180 s. A message that joins at the peak waits 36,000 / 400 = 90 s. A synchronous callee would have had to refuse or time out 60% of the spike.</figcaption>
+</figure>
 
 That change yields several properties:
 
-1. **Load leveling.** A traffic spike lengthens the queue instead of overwhelming the downstream service, which drains it at a sustainable rate.
+1. **Load leveling.** A traffic spike lengthens the queue instead of overwhelming the downstream service, which drains it at a sustainable rate. The figure also shows the limit: buffering turns overload into delay, and if the arrival rate never drops below capacity the delay never stops growing.
 2. **Failure isolation.** A crashed consumer does not affect the producer; events accumulate until it returns.
 3. **Independent scaling.** Producers and consumers scale separately, and consumers can autoscale on backlog.
 4. **Cheap fan-out.** New consumers attach without any change to the producer.
@@ -148,28 +196,10 @@ Event-driven architecture is a tool, not a default. It fits well when there are 
 
 It is a poor fit when the caller needs an **immediate answer** (a price quote, an authorization decision), when **read-your-writes consistency** is required across services, or when the system is small enough that a direct call is simply clearer. A common, sound design is synchronous requests at the edge for queries and user-facing decisions, with events carrying state changes between services behind it.
 
-## Topics in This Section
+## See also
 
-| Page | What it covers |
-|------|----------------|
-| [Message Brokers & Streaming](message-brokers.html) | Queue vs. log storage; Apache Kafka 4.x (KRaft, share groups, transactions), RabbitMQ 4.x (quorum queues, streams), NATS JetStream, Pulsar; SQS, SNS, EventBridge, Kinesis, and Google Pub/Sub; ordering, delivery semantics, exactly-once, backpressure, and dead-letter queues |
-| [Event-Driven Patterns](patterns.html) | Event sourcing, CQRS, projections, choreographed and orchestrated sagas, the transactional outbox and inbox, idempotent consumers, schema versioning, and eventual consistency |
-
-A suggested reading order is this page for vocabulary, then [Message Brokers](message-brokers.html) for the infrastructure and its delivery guarantees, then [Event-Driven Patterns](patterns.html) for the techniques that make event-driven systems correct.
-
-## See Also
-
-- **[Microservices & Event-Driven](../distributed-systems/microservices-and-event-driven.html)**: event-driven messaging within a microservice architecture, including durable execution and the outbox pattern
-- **[Async & Event-Driven APIs](../api-design/async-and-events.html)**: webhooks, server-sent events, CloudEvents, and AsyncAPI at the API boundary
-- **[Resilience Patterns](../distributed-systems/resilience-patterns.html)**: retries, backoff, idempotency, and sagas with compensation
-- **[Testing Distributed Systems](../distributed-systems/testing-distributed-systems.html)**: fault injection and consistency checking for asynchronous systems
-- **[Distributed Systems](../distributed-systems/)**: consistency models, partial failure, and coordination limits
-- **[Database Design](../technology/database-design/)**: the stores events project into and the outbox table that bridges writes to the broker
-
-### Further Reading
-
-- Martin Kleppmann, *Designing Data-Intensive Applications*: logs, streams, and derived data
-- Adam Bellemare, *Building Event-Driven Microservices*
-- Gregor Hohpe and Bobby Woolf, *Enterprise Integration Patterns*: the canonical messaging-pattern catalog
-- [Martin Fowler, "What do you mean by 'Event-Driven'?"](https://martinfowler.com/articles/201701-event-driven.html)
-- [Jay Kreps, "The Log: What every software engineer should know about real-time data's unifying abstraction"](https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying)
+- [Message Brokers and Streaming](message-brokers.html): Kafka, RabbitMQ and cloud services, with ordering, delivery guarantees and lag. Read this next.
+- [Sagas, CQRS and Event Sourcing](patterns.html): the techniques that keep event-driven systems correct.
+- [Async and Event APIs](../api-design/async-and-events.html): webhooks, server-sent events, CloudEvents and AsyncAPI at the API boundary.
+- [Microservices](../distributed-systems/microservices-and-event-driven.html): where events fit in a service architecture, including durable execution.
+- [Martin Fowler, "What do you mean by 'Event-Driven'?"](https://martinfowler.com/articles/201701-event-driven.html) and [Jay Kreps, "The Log"](https://web.archive.org/web/20250105192530/https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying): the two essays behind most of this vocabulary.

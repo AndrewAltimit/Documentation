@@ -1,0 +1,39 @@
+---
+layout: home
+title: Andrew's Notebook
+description: A reference wiki for software infrastructure, AI, physics and theoretical computer science, with interactive figures you can take apart.
+---
+<div class="hero">
+  <div>
+    <h1>Andrew's Notebook</h1>
+    <p>Working notes on infrastructure, software, AI, physics and theory. Each topic starts from first principles, goes as deep as the research, and lets you move the parts.</p>
+    <div class="hero__go"><a class="btn btn--primary" href="{{ '/docs/index.html' | relative_url }}">Browse all pages</a><a class="btn" href="{{ '/docs/labs.html' | relative_url }}">Try the {{ site.data.labs | size }} labs</a></div>
+  </div>
+  <figure class="hero__art" data-lab="light-bending" data-section="physics">
+    <div class="lab__stage"></div>
+    <figcaption>Light passing a black hole, solved live. Move the hole. Rays aimed closer than 5.2 GM/c² to its centre are captured. <a href="{{ '/docs/physics/relativity/black-holes.html' | relative_url }}">Why?</a></figcaption>
+  </figure>
+</div>
+
+<div class="fields">
+{%- for s in site.data.nav %}
+  <section class="field" data-section="{{ s.id }}">
+    <h3>{% include icon.html name=s.icon px=24 %}<a href="{{ s.url | relative_url }}">{{ s.title }}</a></h3>
+    <p>{{ s.blurb }}</p>
+    <ul>{%- for g in s.groups -%}{%- for t in g.topics -%}<li><a href="{{ t.url | relative_url }}">{{ t.title }}</a></li>{%- endfor -%}{%- endfor -%}</ul>
+  </section>
+{%- endfor %}
+</div>
+
+<h2>Figures you can operate</h2>
+<p>Simulations and algorithm walkthroughs that run in the page, each set inside the text that explains it.</p>
+<ul class="lablist">
+{%- assign featured = "double-pendulum,raft,attention,spacetime,ising,btree,diffusion,qubit,consistent-hashing" | split: "," -%}
+{%- for f in featured -%}{%- assign l = site.data.labs | where: "id", f | first -%}{%- if l %}
+  <li data-section="{{ l.section }}"><a href="{{ l.url | relative_url }}"><b>{{ l.title }}</b><span>{{ l.page | split: ': ' | last }}</span></a></li>
+{%- endif -%}{%- endfor %}
+</ul>
+<p><a href="{{ '/docs/labs.html' | relative_url }}">All labs</a></p>
+
+<h2>Where to start</h2>
+<p><a href="{{ '/getting-started.html' | relative_url }}">Getting Started</a> explains how the notebook is organised. The <a href="{{ '/docs/topic-map.html' | relative_url }}">topic map</a> shows what depends on what. The <a href="{{ '/docs/reference/' | relative_url }}">quick reference</a> has the commands, constants and formulas. To find anything else, press <kbd>/</kbd>.</p>

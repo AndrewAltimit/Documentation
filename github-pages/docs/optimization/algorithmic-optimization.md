@@ -1,70 +1,30 @@
 ---
 layout: docs
 title: "Optimization: Algorithmic Optimization"
+description: "Finding and removing excess work: nested searches, spatial partitioning, caching, and the latency spikes hidden inside good averages."
 permalink: /docs/optimization/algorithmic-optimization.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-# Algorithmic Optimization
-
-[Performance Optimization](./) &raquo; Algorithmic Optimization
-
-The most valuable optimization is usually a better algorithm, not a faster line of code. Replacing an $O(n^2)$ pass with an $O(n \log n)$ one turns a million-element job from roughly $10^{12}$ operations into about $2 \times 10^7$, a gap no amount of constant-factor tuning can close. This page covers complexity analysis as it plays out on real hardware, choosing data structures by their operation profile, spatial partitioning, caching and memoization, probabilistic data structures, and amortized analysis. Constant-factor and hardware-level work that comes after the algorithm is right is covered in [CPU Optimization](./cpu-optimization.html) and [Memory Optimization](./memory-optimization.html); the theory behind complexity classes is in [Complexity Theory](../advanced/complexity-theory/).
+The cheapest operation is the one that is not executed. This page is about finding excess work in real programs: searches inside loops, all-pairs tests, repeated computation, and full scans that only need the top few results. The theory of growth rates and the structures themselves are in [Algorithms & Data Structures](../algorithms/). Once the amount of work is right, [CPU](./cpu-optimization.html) and [memory](./memory-optimization.html) tuning make each step cheaper.
 
 ## Complexity Analysis in Practice
 
-### Why Growth Rate Dominates
+At $10^9$ simple operations per second, a million items cost about 20 ms with an $n \log_2 n$ method and 17 minutes with an $n^2$ method. Making the quadratic version twice as fast still leaves it 25,000 times behind. That is why the algorithm comes first.
 
-Asymptotic complexity describes how cost grows with input size $n$, ignoring constant factors and lower-order terms. It predicts which algorithm wins as the problem scales, and production inputs nearly always grow.
+### Worked example: a search inside a loop
 
-| $n$ | $\log_2 n$ | $n$ | $n \log_2 n$ | $n^2$ | $2^n$ |
-|------|----------|------|------------|--------|--------|
-| 16 | 4 | 16 | 64 | 256 | 65,536 |
-| 1,024 | 10 | 1,024 | ~10,240 | ~$1.05 \times 10^6$ | ~$1.8 \times 10^{308}$ |
-| $10^6$ | ~20 | $10^6$ | ~$2 \times 10^7$ | $10^{12}$ | astronomically large |
-
-At roughly $10^9$ simple operations per second per core, the $n \log n$ column for a million items is about 20 ms; the $n^2$ column is about 17 minutes. A 2x constant-factor improvement to the quadratic version still leaves it more than four orders of magnitude behind. **Fix the complexity class before tuning constants.**
-
-Common upgrades, usually spotted as hot spots in a profile:
-
-| Operation | Naive | Better | Notes |
-|-----------|-------|--------|-------|
-| Lookup by key | $O(n)$ linear scan | $O(1)$ average hash table | Or $O(\log n)$ binary search on a sorted array |
-| Sort | $O(n^2)$ insertion/bubble | $O(n \log n)$ comparison sort | Radix sort is $O(n \cdot w)$ for $w$-digit fixed-width keys |
-| Repeated membership test | $O(n)$ per query | $O(1)$ hash set, or a Bloom filter when approximate is acceptable | |
-| Nearest neighbor (low dimensions) | $O(n)$ per query | ~$O(\log n)$ k-d tree, BVH, or grid | Tree methods degrade toward $O(n)$ as dimensions grow |
-| Nearest neighbor (high dimensions) | $O(n d)$ brute force | Approximate search (HNSW, IVF) | Trades exact recall for sub-linear queries |
-| Shortest path (non-negative weights) | Repeated relaxation, $O(VE)$ (Bellman-Ford) | $O((V + E) \log V)$ Dijkstra with a binary heap | A* adds a heuristic that usually explores far fewer nodes |
-| Collision detection | $O(n^2)$ all pairs | ~$O(n \log n)$ broad phase | See [Spatial Data Structures](#spatial-data-structures) |
-| Range sum/min over a changing array | $O(n)$ per query | $O(\log n)$ Fenwick or segment tree | Prefix sums give $O(1)$ if the array is static |
-| Top-$k$ of $n$ | $O(n \log n)$ full sort | $O(n \log k)$ bounded heap, or $O(n)$ average selection | `std::partial_sort`, `std::nth_element`, `heapq.nlargest` |
-
-### When Big O Misleads
-
-Asymptotics are necessary but not sufficient. Three effects decide whether the theoretically faster algorithm wins on real hardware.
-
-1. **Small $n$ favors simple algorithms.** Insertion sort beats quicksort on arrays of a few dozen elements because its inner loop is tiny and branch- and cache-friendly. Production sorts are hybrids for exactly this reason: `std::sort` implementations use introsort or pattern-defeating quicksort (pdqsort) with an insertion-sort cutoff; Python's list sort is a merge-based adaptive sort (Timsort, with the Powersort merge policy since Python 3.11); Rust's standard library switched to the driftsort and ipnsort hybrids in Rust 1.81.
-2. **Memory access is a hidden constant.** Big O counts operations, not cache misses. A miss to main memory costs on the order of 100 ns, hundreds of cycles, so a linear scan of a contiguous array can outrun a pointer-chasing tree or linked list for surprisingly large $n$. See [Memory Optimization](./memory-optimization.html).
-3. **Average, amortized, and worst case are different guarantees.** A hash insert that is $O(1)$ amortized can stall for $O(n)$ during a resize, and a hash lookup that is $O(1)$ on average can be $O(n)$ under adversarial keys. Which bound matters depends on whether you care about throughput or tail latency (see [Amortized Analysis](#amortized-analysis)).
-
-The practical rule: use complexity analysis to pick the candidates, then benchmark them on realistic data sizes and distributions.
-
-### Worked Example: Removing a Nested Search
-
-A frequent accidental $O(n \cdot m)$ pattern is "for each item, search a list for its match":
+The most common accidental quadratic is "for each item, search a list for its match":
 
 ```cpp
 // O(n * m): for each event, linearly search for its handler
-for (const Event& e : events) {            // n events
-    for (Handler& h : handlers) {          // m handlers
+for (const Event& e : events) {
+    for (Handler& h : handlers) {
         if (h.id == e.target_id) { h.process(e); break; }
     }
 }
 ```
 
-Building an index once makes each lookup $O(1)$ on average and the whole pass $O(n + m)$:
+Build an index once, and the pass becomes $O(n + m)$ on average:
 
 ```cpp
 // O(n + m): index handlers by id once, then look up directly
@@ -78,89 +38,243 @@ for (const Event& e : events) {
 }
 ```
 
-The same pattern hides in SQL (a query per row, the "N+1 queries" problem), in nested list comprehensions, and in `list.index()` or `x in list` inside a loop. **When a search sits inside a loop, ask whether the searched collection can be indexed first**: a hash map, a sorted array for binary search, or a spatial structure.
+<figure class="fig">
+<svg viewBox="0 0 720 340" role="img" aria-label="Log-log chart of measured time to match n events to n handlers by nested search and by building a hash index">
+  <path class="grid" d="M64 280L560 280"/>
+  <text class="t2" x="56" y="284" text-anchor="end">1 µs</text>
+  <path class="grid" d="M64 166.1L560 166.1"/>
+  <text class="t2" x="56" y="170.1" text-anchor="end">1 ms</text>
+  <path class="grid" d="M64 52.1L560 52.1"/>
+  <text class="t2" x="56" y="56.1" text-anchor="end">1 s</text>
+  <path class="axis" d="M80.7 280L80.7 285"/>
+  <text class="t2" x="80.7" y="300" text-anchor="middle">128</text>
+  <path class="axis" d="M221.8 280L221.8 285"/>
+  <text class="t2" x="221.8" y="300" text-anchor="middle">1,024</text>
+  <path class="axis" d="M362.8 280L362.8 285"/>
+  <text class="t2" x="362.8" y="300" text-anchor="middle">8,192</text>
+  <path class="axis" d="M503.8 280L503.8 285"/>
+  <text class="t2" x="503.8" y="300" text-anchor="middle">65,536</text>
+  <path class="axis" d="M64 34V280H560"/>
+  <text class="t2" x="312" y="320" text-anchor="middle">events and handlers, n (log scale)</text>
+  <text class="t2" x="18" y="22">total time (log scale)</text>
+  <path class="s2" d="M80.7 267.8L127.8 244.9L174.8 223.3L221.8 201.3L268.8 179.1L315.8 156.5L362.8 133.8L409.8 110.8L456.8 88L503.8 65.2L550.9 42.2"/>
+  <path class="s1" d="M80.7 256.7L127.8 245.3L174.8 229.2L221.8 217.8L268.8 204.9L315.8 192.1L362.8 180L409.8 169.6L456.8 155.5L503.8 142.4L550.9 129.6"/>
+  <path class="edge dash" d="M64 119.7L560 119.7"/>
+  <text class="t2" x="72" y="113.7">one 60 Hz frame</text>
+  <text class="th" x="568" y="46.2">nested search</text>
+  <text class="t2" x="568" y="64.2">1.8 s</text>
+  <text class="th" x="568" y="133.6">index first</text>
+  <text class="t2" x="568" y="151.6">9.1 ms</text>
+</svg>
+<figcaption>Measured time for the whole job, including building the index (GCC 14, -O2, <code>std::unordered_map</code>, one core of a Ryzen 9 7950X3D, best of several runs). The lines cross near 250 items. Below that the scan wins, because it reads a few cache lines in order. Every doubling after it costs the scan four times as much and the index about twice. At 131,072 the ratio is 200.</figcaption>
+</figure>
+
+This is how such code reaches production. In development there are 50 handlers and the scan is the faster choice. At 1,000 it costs a tenth of a millisecond and nobody looks. At 20,000 it is more than two frames long.
+
+The same shape hides behind innocent syntax: `x in some_list` or `list.index(x)` inside a Python loop, `s = s + piece` on a long immutable string, a database query per row (the [N+1 problem](../technology/database-design/orm-patterns.html)), or `erase` from the front of a `std::vector`. Profilers show these as one hot leaf function called an absurd number of times.
+
+### Common upgrades
+
+| Pattern in the profile | Replace with | Cost before and after |
+|-----------|--------|-------|
+| Lookup by scanning | Hash table, or binary search in a sorted array | $O(n)$ to $O(1)$ average or $O(\log n)$ |
+| Sorting to take the first few | Bounded heap or selection: `std::partial_sort`, `std::nth_element`, `heapq.nlargest` | $O(n \log n)$ to $O(n \log k)$, or $O(n)$ average for selection |
+| Re-sorting after each insertion | Heap, B-tree, or one sort at the end | $O(n^2 \log n)$ to $O(n \log n)$ in total |
+| Range sums over data that never changes | Prefix sums | $O(n)$ to $O(1)$ per query |
+| Range sums or minima over changing data | Fenwick or segment tree | $O(n)$ to $O(\log n)$ per query |
+| Testing all pairs for proximity | [Grid or tree](#spatial-data-structures) | $O(n^2)$ to about $O(n)$ or $O(n \log n)$ |
+| Recomputing everything after a small change | Incremental update, dirty flags | $O(n)$ to $O(\text{changes})$ |
+| Nearest neighbors in high dimensions | Approximate index (HNSW, IVF); see [Retrieval & RAG](../llm/retrieval.html) | Sub-linear queries, recall below 100% |
+
+### When Big O misleads
+
+1. **Small inputs favor simple methods.** The figure above has its crossover near 250. Library sorts use the same fact and switch to insertion sort for short ranges.
+2. **Memory access is a hidden constant.** Two $O(\log n)$ lookups can differ by a factor of four at large sizes because one follows pointers and the other stays in one block. The [measured comparison](../algorithms/data-structures.html#trees-against-hash-tables-measured) shows it.
+3. **Average, amortized and worst case are different promises.** An insertion that is $O(1)$ amortized can stop for a full copy, and a hash lookup is $O(n)$ when the keys are chosen by an attacker. See [amortized cost and latency](#amortized-analysis).
+
+Use the analysis to choose candidates, then time them at the sizes and distributions you will really have.
 
 ## Choosing Data Structures
 
-A data structure is a contract over operations and their costs, so choosing one is often the entire optimization. Start from the access pattern: mostly lookups by key, in-order iteration, range queries, repeated extraction of the minimum, or inserts and removals in the middle?
+Start from the operations the hot path performs.
 
-| Structure | Lookup | Insert | Delete | Ordered | Typical use |
-|-----------|--------|--------|--------|---------|-------------|
-| Dynamic array (`std::vector`, `Vec`, `list`) | $O(1)$ by index, $O(n)$ by value | $O(1)$ amortized at end | $O(n)$ in middle | If kept sorted | Default choice; best locality |
-| Sorted array + binary search | $O(\log n)$ | $O(n)$ | $O(n)$ | Yes | Build once, query many times |
-| Open-addressing hash map (Swiss table) | $O(1)$ avg | $O(1)$ amortized | $O(1)$ avg | No | General key lookup |
-| Node-based hash map (`std::unordered_map`) | $O(1)$ avg | $O(1)$ amortized | $O(1)$ avg | No | When stable element addresses are required |
-| Balanced BST (`std::map`, `TreeMap`) | $O(\log n)$ | $O(\log n)$ | $O(\log n)$ | Yes | Ordered data with frequent updates |
-| B-tree / B+ tree (`BTreeMap`, database indexes) | $O(\log n)$ | $O(\log n)$ | $O(\log n)$ | Yes | Ordered data; cache- and page-friendly |
-| Binary heap | $O(1)$ peek min | $O(\log n)$ | $O(\log n)$ pop min | No | Priority queues, schedulers, Dijkstra/A* frontier |
-| Linked list | $O(n)$ | $O(1)$ at a known node | $O(1)$ at a known node | Insertion order | Intrusive lists, splicing; rarely otherwise |
-| Bitset | $O(1)$ | $O(1)$ | $O(1)$ | Yes | Dense sets of small integers |
+| The hot path mostly... | Use | Because |
+|---|---|---|
+| walks everything, appends at the end | Dynamic array | Contiguous, prefetched, vectorizable |
+| looks up by key, order irrelevant | Open-addressing hash table | One or two cache lines per lookup |
+| looks up by key in a table built once | Sorted array | No pointers, half the memory, and ranges for free |
+| looks up and inserts, needs order or ranges | B-tree | Many keys per cache line or page |
+| takes the smallest item, repeatedly | Binary heap | $O(\log n)$ in a flat array |
+| tests small integers for membership | Bit set | One bit per element, 512 per cache line |
 
-```mermaid
-flowchart TD
-    A["What dominates the workload?"] --> B{"Lookup by key?"}
-    B -->|"yes, order irrelevant"| H["Hash map / hash set<br/>(open addressing)"]
-    B -->|"yes, need order or ranges"| C{"Mostly static?"}
-    C -->|"yes"| S["Sorted array +<br/>binary search"]
-    C -->|"no"| T["B-tree or balanced BST"]
-    A --> D{"Repeatedly take<br/>the smallest or largest?"}
-    D -->|"yes"| P["Binary heap"]
-    A --> E{"Iterate everything,<br/>append at end?"}
-    E -->|"yes"| V["Dynamic array"]
-    A --> F{"Small integer keys?"}
-    F -->|"yes"| BS["Bitset or<br/>direct-indexed array"]
-```
+Three rules cover most of the rest:
 
-### Heuristics
-
-- **Default to a contiguous array.** Its locality wins so often that a node-based structure needs a reason. Linear search over a small packed array frequently beats a tree or even a hash map.
-- **Prefer open-addressing hash tables for lookups.** "Swiss table" designs (Abseil `flat_hash_map`, `boost::unordered_flat_map`, Rust's standard `HashMap`, which is built on hashbrown) store entries inline and probe groups of control bytes with SIMD, and are typically several times faster than node-based `std::unordered_map`. The standard container's API requires stable element addresses, which forces a node per element.
-- **Reserve capacity when the size is known** (`reserve(n)`, `with_capacity(n)`) to avoid repeated rehashing or reallocation.
-- **Use ordered structures only when you need order.** For build-once, query-many data, a sorted vector with `std::lower_bound` beats `std::map` because it stays contiguous. For ordered data under frequent updates, B-trees generally beat red-black trees in memory because each node holds many keys and fills whole cache lines.
-- **Mind adversarial input.** Hash tables keyed by untrusted data need a keyed or randomized hash (SipHash in Rust and Python) to resist collision-flooding denial of service.
-- **Match the structure to the storage tier.** On disk or SSD, cost is counted in page reads, which is why [databases](../technology/database-design/) index with B+ trees and LSM trees rather than hash maps or binary trees.
-
-### The Cost of Indirection
-
-Two structures with identical Big O can differ by an order of magnitude in wall-clock time. `std::map` and a sorted `std::vector` are both $O(\log n)$ for lookup, but the map follows a pointer to a separately allocated node at every level, often missing cache each time, while binary search over the vector touches one contiguous block. When asymptotics tie, **prefer the structure with better locality**. This is the bridge from algorithmic work into data-oriented design ([CPU Optimization](./cpu-optimization.html#data-oriented-design-aos-vs-soa)).
+- **Default to an array**, and require a reason for anything with pointers in it.
+- **Prefer open addressing.** Abseil's `flat_hash_map`, `boost::unordered_flat_map` and Rust's `HashMap` store entries inline and probe groups of control bytes with SIMD. `std::unordered_map` promises that elements never move, which forces one heap node per element. Reserve capacity when you know the size.
+- **Use a keyed hash for untrusted keys** (SipHash is the default in Rust and Python), or an attacker can choose keys that all collide.
 
 ## Spatial Data Structures
 
-Many performance problems reduce to "find the objects near a point or region": collision detection, view-frustum culling, ray casting, nearest-neighbor queries, AI perception. Done naively this is $O(n)$ per query, or $O(n^2)$ to test every pair. Spatial structures partition space so that a query examines only nearby candidates.
+Collision detection, view culling, ray casting, neighbor search in simulations and AI perception all ask "what is near this?" Testing every pair of 20,000 objects takes 200 million tests. Partitioning space turns the global question into a local one.
 
-| Structure | Build | Handles | Strengths | Typical use |
-|-----------|-------|---------|-----------|-------------|
-| Uniform grid / spatial hash | $O(n)$, cheap to rebuild every frame | Similar-sized, evenly spread objects | Simplest; constant-time cell lookup | Particles, crowds, tile games |
-| Quadtree / octree | $O(n \log n)$ | Uneven density | Adapts depth to detail | Static or slowly changing worlds |
-| Loose octree | $O(n \log n)$ | Moving objects that straddle cells | Objects need not be split across cells | Dynamic scenes |
-| BVH (bounding volume hierarchy) | $O(n \log n)$; can be refit in $O(n)$ | Arbitrary objects | Excellent ray and query pruning | Ray tracing, physics broad phase |
-| k-d tree | $O(n \log n)$ | Points | Exact nearest neighbor in low dimensions | Point clouds, low-dimensional search |
-| R-tree | $O(n \log n)$ | Rectangles, polygons | Disk-friendly, balanced | Spatial databases (PostGIS), GIS |
-| BSP tree | Expensive, offline | Static polygons | Exact visibility ordering | Classic level geometry |
+<figure class="fig">
+<svg viewBox="0 0 720 340" role="img" aria-label="A point set divided into square cells; a query inspects only the nine cells around it">
+  <rect class="hot" x="181" y="75" width="165" height="165"/>
+  <path class="grid" d="M16 20L16 320"/>
+  <path class="grid" d="M71 20L71 320"/>
+  <path class="grid" d="M126 20L126 320"/>
+  <path class="grid" d="M181 20L181 320"/>
+  <path class="grid" d="M236 20L236 320"/>
+  <path class="grid" d="M291 20L291 320"/>
+  <path class="grid" d="M346 20L346 320"/>
+  <path class="grid" d="M401 20L401 320"/>
+  <path class="grid" d="M456 20L456 320"/>
+  <path class="grid" d="M16 20L456 20"/>
+  <path class="grid" d="M16 75L456 75"/>
+  <path class="grid" d="M16 130L456 130"/>
+  <path class="grid" d="M16 185L456 185"/>
+  <path class="grid" d="M16 240L456 240"/>
+  <path class="grid" d="M16 295L456 295"/>
+  <path class="edge" d="M16 20H456V320H16Z"/>
+  <circle class="box" cx="123" cy="55.7" r="3.6"/>
+  <circle class="box" cx="191.5" cy="70.6" r="3.6"/>
+  <circle class="box" cx="50.5" cy="141.7" r="3.6"/>
+  <circle class="box" cx="414.9" cy="256.5" r="3.6"/>
+  <circle class="box" cx="349.5" cy="89.9" r="3.6"/>
+  <circle class="f2" cx="251.7" cy="105.7" r="3.6"/>
+  <circle class="box" cx="95.9" cy="56.6" r="3.6"/>
+  <circle class="box" cx="113.8" cy="293.1" r="3.6"/>
+  <circle class="box" cx="376.8" cy="258.3" r="3.6"/>
+  <circle class="box" cx="364.6" cy="81.7" r="3.6"/>
+  <circle class="box" cx="154.6" cy="206.6" r="3.6"/>
+  <circle class="box" cx="335.3" cy="272.1" r="3.6"/>
+  <circle class="box" cx="398.7" cy="51" r="3.6"/>
+  <circle class="f1" cx="281.3" cy="219.5" r="3.6"/>
+  <circle class="f2" cx="238.5" cy="77.2" r="3.6"/>
+  <circle class="box" cx="224.7" cy="51.7" r="3.6"/>
+  <circle class="box" cx="422" cy="275.3" r="3.6"/>
+  <circle class="f2" cx="256.4" cy="112.5" r="3.6"/>
+  <circle class="box" cx="411" cy="190.8" r="3.6"/>
+  <circle class="box" cx="399.6" cy="270.2" r="3.6"/>
+  <circle class="f1" cx="239.6" cy="145.2" r="3.6"/>
+  <circle class="f1" cx="278.3" cy="150.1" r="3.6"/>
+  <circle class="box" cx="91" cy="113.9" r="3.6"/>
+  <circle class="box" cx="369.8" cy="38.5" r="3.6"/>
+  <circle class="box" cx="41.8" cy="206.4" r="3.6"/>
+  <circle class="box" cx="142" cy="180" r="3.6"/>
+  <circle class="f2" cx="223.7" cy="124.7" r="3.6"/>
+  <circle class="box" cx="448.8" cy="82.3" r="3.6"/>
+  <circle class="f2" cx="198.7" cy="84.4" r="3.6"/>
+  <circle class="f2" cx="292.8" cy="105.6" r="3.6"/>
+  <circle class="box" cx="174.3" cy="241.1" r="3.6"/>
+  <circle class="box" cx="159.2" cy="186.9" r="3.6"/>
+  <circle class="box" cx="409" cy="55.1" r="3.6"/>
+  <circle class="box" cx="48.4" cy="91.9" r="3.6"/>
+  <circle class="box" cx="349.5" cy="203.2" r="3.6"/>
+  <circle class="box" cx="123.6" cy="121.3" r="3.6"/>
+  <circle class="box" cx="98" cy="158.2" r="3.6"/>
+  <circle class="box" cx="40.3" cy="226.8" r="3.6"/>
+  <circle class="box" cx="405.5" cy="301" r="3.6"/>
+  <circle class="box" cx="336.5" cy="302.4" r="3.6"/>
+  <circle class="box" cx="29.8" cy="109.2" r="3.6"/>
+  <circle class="box" cx="435.5" cy="249.3" r="3.6"/>
+  <circle class="box" cx="197.7" cy="297.7" r="3.6"/>
+  <circle class="box" cx="287.6" cy="261.6" r="3.6"/>
+  <circle class="box" cx="147.6" cy="81.1" r="3.6"/>
+  <circle class="box" cx="212.1" cy="65.3" r="3.6"/>
+  <circle class="box" cx="185.3" cy="303" r="3.6"/>
+  <circle class="box" cx="163.8" cy="28.7" r="3.6"/>
+  <circle class="box" cx="41.2" cy="74.8" r="3.6"/>
+  <circle class="box" cx="357.4" cy="130.5" r="3.6"/>
+  <circle class="box" cx="146.3" cy="54" r="3.6"/>
+  <circle class="box" cx="442.2" cy="148.1" r="3.6"/>
+  <circle class="box" cx="111" cy="43.1" r="3.6"/>
+  <circle class="box" cx="45.7" cy="74.6" r="3.6"/>
+  <circle class="box" cx="311.7" cy="69.1" r="3.6"/>
+  <circle class="box" cx="39.5" cy="167.3" r="3.6"/>
+  <circle class="box" cx="128.6" cy="313.3" r="3.6"/>
+  <circle class="box" cx="74.3" cy="178.4" r="3.6"/>
+  <circle class="box" cx="353.2" cy="143.9" r="3.6"/>
+  <circle class="box" cx="444.7" cy="163.6" r="3.6"/>
+  <circle class="box" cx="125.5" cy="144.3" r="3.6"/>
+  <circle class="box" cx="37.8" cy="147.3" r="3.6"/>
+  <circle class="box" cx="128.4" cy="282.1" r="3.6"/>
+  <circle class="box" cx="377.7" cy="169.6" r="3.6"/>
+  <circle class="box" cx="35.5" cy="99.3" r="3.6"/>
+  <circle class="box" cx="125.7" cy="85.9" r="3.6"/>
+  <circle class="box" cx="121.1" cy="276.5" r="3.6"/>
+  <circle class="box" cx="82.6" cy="40.8" r="3.6"/>
+  <circle class="box" cx="419.2" cy="188.8" r="3.6"/>
+  <circle class="box" cx="446" cy="142.1" r="3.6"/>
+  <circle class="box" cx="407.6" cy="214.3" r="3.6"/>
+  <circle class="box" cx="360.5" cy="240.5" r="3.6"/>
+  <circle class="box" cx="233.6" cy="52.8" r="3.6"/>
+  <circle class="box" cx="112.3" cy="277.7" r="3.6"/>
+  <circle class="box" cx="407.1" cy="292.3" r="3.6"/>
+  <circle class="box" cx="166.1" cy="215.2" r="3.6"/>
+  <circle class="box" cx="364.2" cy="211" r="3.6"/>
+  <circle class="box" cx="370.7" cy="178.1" r="3.6"/>
+  <circle class="f2" cx="302.2" cy="223.6" r="3.6"/>
+  <circle class="box" cx="136.8" cy="291.8" r="3.6"/>
+  <circle class="box" cx="431.3" cy="47.4" r="3.6"/>
+  <circle class="box" cx="437.6" cy="303" r="3.6"/>
+  <circle class="box" cx="308.1" cy="38.8" r="3.6"/>
+  <circle class="box" cx="406.8" cy="62.8" r="3.6"/>
+  <circle class="box" cx="436.5" cy="218.2" r="3.6"/>
+  <circle class="box" cx="47.9" cy="74.2" r="3.6"/>
+  <circle class="f1" cx="293.9" cy="189.9" r="3.6"/>
+  <circle class="box" cx="341.5" cy="293.1" r="3.6"/>
+  <circle class="box" cx="115.5" cy="26.9" r="3.6"/>
+  <circle class="box" cx="416.8" cy="29.8" r="3.6"/>
+  <circle class="box" cx="397.1" cy="59.4" r="3.6"/>
+  <circle class="box" cx="368.6" cy="251.5" r="3.6"/>
+  <circle class="box" cx="397.7" cy="184.6" r="3.6"/>
+  <circle class="box" cx="398.1" cy="84.1" r="3.6"/>
+  <circle class="f2" cx="309.4" cy="121.2" r="3.6"/>
+  <circle class="box" cx="403.7" cy="248.8" r="3.6"/>
+  <circle class="f1" cx="223.8" cy="177.6" r="3.6"/>
+  <circle class="box" cx="33.3" cy="35.8" r="3.6"/>
+  <circle class="box" cx="392.1" cy="201.1" r="3.6"/>
+  <circle class="box" cx="81.4" cy="130.4" r="3.6"/>
+  <circle class="box" cx="350.5" cy="176.6" r="3.6"/>
+  <circle class="box" cx="26.5" cy="267.3" r="3.6"/>
+  <circle class="box" cx="376.2" cy="50.5" r="3.6"/>
+  <circle class="f1" cx="254.6" cy="135.8" r="3.6"/>
+  <circle class="box" cx="359" cy="115.6" r="3.6"/>
+  <circle class="box" cx="122" cy="166.2" r="3.6"/>
+  <circle class="box" cx="435.6" cy="53.4" r="3.6"/>
+  <circle class="box" cx="71" cy="204.8" r="3.6"/>
+  <circle class="box" cx="400.9" cy="173.6" r="3.6"/>
+  <circle class="s1" cx="276.4" cy="166.8" r="55"/>
+  <circle class="fa" cx="276.4" cy="166.8" r="5.5"/>
+  <text class="th" x="480" y="60">Query</text>
+  <text class="t2" x="480" y="80">everything within one cell width</text>
+  <text class="t2" x="480" y="98">of the center point</text>
+  <circle class="box" cx="487" cy="132" r="4.5"/>
+  <text x="502" y="137">95 never looked at</text>
+  <circle class="f2" cx="487" cy="160" r="4.5"/>
+  <text x="502" y="165">8 tested, too far</text>
+  <circle class="f1" cx="487" cy="188" r="4.5"/>
+  <text x="502" y="193">6 tested, in range</text>
+  <text class="t2" x="480" y="240">If the cell is at least as wide as</text>
+  <text class="t2" x="480" y="258">the search radius, nine cells are</text>
+  <text class="t2" x="480" y="276">always enough.</text>
+</svg>
+<figcaption>A uniform grid with 110 random points. The query computes its own cell from its coordinates and examines the 3 x 3 block around it: 14 distance tests where a scan needs 109. The cost now depends on local density and not on the total number of objects.</figcaption>
+</figure>
 
-### Broad Phase and Narrow Phase
+### Uniform spatial hashing
 
-Collision detection uses spatial structures in two stages instead of testing all $\binom{n}{2}$ pairs:
-
-```mermaid
-flowchart LR
-    A["n objects"] --> B["Broad phase<br/>grid, BVH, or sweep-and-prune<br/>compares bounding boxes"]
-    B --> C["Candidate pairs<br/>(overlapping bounds)"]
-    C --> D["Narrow phase<br/>exact shape tests<br/>(GJK, SAT)"]
-    D --> E["Contacts"]
-```
-
-The broad phase cheaply discards pairs whose bounding volumes cannot touch, cutting the work to roughly $O(n \log n)$ (or near $O(n)$ with a well-tuned grid); the expensive exact tests run only on the few candidate pairs that remain.
-
-### Uniform Spatial Hashing
-
-For evenly distributed, similarly sized objects, a spatial hash is the simplest fast option. Each position maps to an integer cell; cells live in a hash map; a neighbor query inspects the object's cell and its 8 (2D) or 26 (3D) neighbors.
+For objects of similar size that are spread fairly evenly, a hashed grid is the simplest fast option. Rebuilding it every frame is $O(n)$ and usually cheaper than updating it.
 
 ```cpp
 #include <cmath>
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
+
+struct Vec3   { float x, y, z; };
+struct Object { Vec3 position; };
 
 struct CellKey {
     int32_t x, y, z;
@@ -169,7 +283,7 @@ struct CellKey {
 
 struct CellHash {
     size_t operator()(const CellKey& k) const noexcept {
-        // Multiply in unsigned arithmetic: signed overflow would be undefined behavior.
+        // Unsigned arithmetic: signed overflow would be undefined behavior.
         uint64_t h = uint64_t(uint32_t(k.x)) * 73856093u
                    ^ uint64_t(uint32_t(k.y)) * 19349663u
                    ^ uint64_t(uint32_t(k.z)) * 83492791u;
@@ -181,7 +295,7 @@ class SpatialHash {
     float cell_size_;
     std::unordered_map<CellKey, std::vector<Object*>, CellHash> cells_;
 
-    CellKey key_of(const Vector3& p) const {
+    CellKey key_of(const Vec3& p) const {
         return { int32_t(std::floor(p.x / cell_size_)),
                  int32_t(std::floor(p.y / cell_size_)),
                  int32_t(std::floor(p.z / cell_size_)) };
@@ -190,11 +304,11 @@ class SpatialHash {
 public:
     explicit SpatialHash(float cell_size) : cell_size_(cell_size) {}
 
-    void clear() { cells_.clear(); }                    // rebuild each frame
+    void clear() { for (auto& [key, list] : cells_) list.clear(); }   // keep the memory
     void insert(Object* o) { cells_[key_of(o->position)].push_back(o); }
 
-    // Append candidates from the object's cell and its 26 neighbors to `out`.
-    void query_neighbors(const Vector3& p, std::vector<Object*>& out) const {
+    // Append candidates from the point's cell and its 26 neighbors.
+    void query(const Vec3& p, std::vector<Object*>& out) const {
         const CellKey c = key_of(p);
         for (int dz = -1; dz <= 1; ++dz)
         for (int dy = -1; dy <= 1; ++dy)
@@ -205,157 +319,154 @@ public:
 };
 ```
 
-`cell_size` is the tuning knob. Too large and each cell holds many objects, sliding back toward $O(n^2)$; too small and objects span many cells and queries touch many empty ones. Start near the diameter of a typical object. Passing the output vector in by reference lets callers reuse its allocation across queries.
+The cell size is the one parameter, and it has a clear optimum:
 
-### Hierarchical Structures
+<figure class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-label="Log-log chart of cells visited and distance tests per query against cell size">
+  <path class="grid" d="M64 270L540 270"/>
+  <text class="t2" x="56" y="274" text-anchor="end">1</text>
+  <path class="grid" d="M64 215.1L540 215.1"/>
+  <text class="t2" x="56" y="219.1" text-anchor="end">10</text>
+  <path class="grid" d="M64 160.3L540 160.3"/>
+  <text class="t2" x="56" y="164.3" text-anchor="end">100</text>
+  <path class="grid" d="M64 105.4L540 105.4"/>
+  <text class="t2" x="56" y="109.4" text-anchor="end">1,000</text>
+  <path class="grid" d="M64 50.5L540 50.5"/>
+  <text class="t2" x="56" y="54.5" text-anchor="end">10,000</text>
+  <path class="axis" d="M64 270L64 275"/>
+  <text class="t2" x="64" y="290" text-anchor="middle">¼</text>
+  <path class="axis" d="M135.6 270L135.6 275"/>
+  <text class="t2" x="135.6" y="290" text-anchor="middle">½</text>
+  <path class="axis" d="M207.3 270L207.3 275"/>
+  <text class="t2" x="207.3" y="290" text-anchor="middle">1</text>
+  <path class="axis" d="M278.9 270L278.9 275"/>
+  <text class="t2" x="278.9" y="290" text-anchor="middle">2</text>
+  <path class="axis" d="M350.6 270L350.6 275"/>
+  <text class="t2" x="350.6" y="290" text-anchor="middle">4</text>
+  <path class="axis" d="M422.2 270L422.2 275"/>
+  <text class="t2" x="422.2" y="290" text-anchor="middle">8</text>
+  <path class="axis" d="M493.9 270L493.9 275"/>
+  <text class="t2" x="493.9" y="290" text-anchor="middle">16</text>
+  <path class="axis" d="M64 34V270H540"/>
+  <text class="t2" x="302" y="310" text-anchor="middle">cell width in search radii (log scale)</text>
+  <text class="t2" x="18" y="22">count per query (log scale)</text>
+  <path class="s2" d="M64 165.3L93.7 177.3L135.6 193.3L207.3 217.6L249.2 217.6L278.9 217.6L320.8 217.6L350.6 217.6L392.5 217.6L422.2 217.6L464.1 217.6L493.9 217.6L540 217.6"/>
+  <path class="s1" d="M64 215.1L93.7 213.4L135.6 210.1L207.3 201.5L249.2 182.3L278.9 168.7L320.8 149.8L350.6 136.3L392.5 117.9L422.2 105L464.1 87.2L493.9 74.9L540 56.3"/>
+  <path class="edge dash" d="M207.3 34L207.3 270"/>
+  <text class="t2" x="213.3" y="48">cell = radius</text>
+  <text class="th" x="548" y="60.3">distance tests</text>
+  <text class="th" x="548" y="221.6">cells looked up</text>
+</svg>
+<figcaption>Counted for 20,000 random points in a square, search radius 1/100 of its side. Small cells waste hash lookups on mostly empty cells; large cells drag in distant points, and the tests grow with the square of the width. With the cell equal to the radius a query looks at 9 cells and tests 18 points, of which 6.3 on average are in range.</figcaption>
+</figure>
 
-When density is uneven, with clusters of detail in mostly empty space, a flat grid wastes memory on empty cells or overloads dense ones. Hierarchies adapt:
+Set the cell width to the query radius, or to the diameter of the largest common object when testing for overlap. If a few objects are much larger than the rest, keep them in a separate list or use a hierarchy.
 
-- **Quadtrees and octrees** subdivide a square or cube into four or eight children only where objects exist, giving roughly $O(\log n)$ depth in reasonably balanced scenes.
-- **BVHs** wrap objects in nested bounding boxes forming a tree. A ray or query descends only into boxes it intersects, pruning whole subtrees. BVHs are the acceleration structure behind hardware ray tracing (the DXR and Vulkan ray-tracing APIs build them for you), and they can be **refit** cheaply (recompute bounds bottom-up without restructuring) when objects move a little. See [3D Graphics and Rendering](../graphics/3d-rendering.html).
+### Hierarchies
 
-The common idea: turn a global "test everything" into a local "test only what is nearby" by exploiting spatial coherence.
+A grid has one resolution. When density varies widely, use a structure that adapts:
 
-### High-Dimensional Search
+| Structure | Build | Good at | Typical use |
+|-----------|-------|---------|-------------|
+| Quadtree, octree | $O(n \log n)$ | Uneven density in a bounded world | Static or slowly changing scenes |
+| BVH (nested bounding boxes) | $O(n \log n)$, refit in $O(n)$ | Objects of any shape and size; rays | Ray tracing, physics engines |
+| k-d tree | $O(n \log n)$ | Exact nearest neighbor of points in low dimensions | Point clouds |
+| R-tree | $O(n \log n)$ | Rectangles and polygons, in disk pages | Spatial databases such as PostGIS |
 
-Space-partitioning trees stop helping as dimensionality grows: beyond a few dozen dimensions nearly every partition must be visited (the curse of dimensionality). Similarity search over embeddings, which have hundreds or thousands of dimensions, therefore uses **approximate nearest neighbor** (ANN) indexes. **HNSW** (hierarchical navigable small-world graphs) and **IVF** (inverted file with clustering, often combined with product quantization) answer queries in sub-linear time at a recall below 100%, tunable against speed and memory. Libraries such as FAISS and the vector indexes built into PostgreSQL (pgvector) and search engines implement these.
+A **bounding volume hierarchy** descends only into boxes the query touches. When objects move a little, its boxes can be recomputed bottom-up without rebuilding the tree, which is why it suits physics and [ray tracing](../graphics/3d-rendering.html#acceleration-structures).
+
+All of these lose their power as dimensions grow. Beyond a few dozen dimensions nearly every partition intersects the query region and the search degrades to a scan, which is why embedding search uses approximate graphs instead.
+
+### Broad phase and narrow phase
+
+Physics engines split collision detection in two. A **broad phase** compares only bounding boxes, using a grid, a BVH or a sorted sweep along one axis, and returns candidate pairs. A **narrow phase** runs the exact shape test (GJK, separating axes) on those few. The pattern is general: a cheap test that never misses a true match, followed by an expensive exact one. A [Bloom filter](../algorithms/probabilistic-structures.html#bloom-filters) in front of a disk read is the same idea.
 
 ## Caching and Memoization
 
-When the same expensive computation recurs with the same inputs, store the result and return it next time. This trades memory for time, and it is most effective when the function is **pure** (its output depends only on its inputs) and recomputation is expensive relative to a lookup.
-
-### Memoizing a Pure Function
-
-```cpp
-class ExpensiveComputation {
-    mutable std::unordered_map<Key, Result, KeyHash> cache_;
-
-public:
-    const Result& compute(const Key& key) const {
-        if (auto it = cache_.find(key); it != cache_.end())
-            return it->second;                       // hit: O(1) average
-        auto [it, _] = cache_.emplace(key, expensive_calculation(key));
-        return it->second;                           // miss: full cost, once
-    }
-
-    void invalidate() { cache_.clear(); }
-};
-```
-
-This version is not thread-safe; a cache shared between threads needs a lock, sharding, or a concurrent map. Most languages ship a memoization helper: `functools.cache` and `functools.lru_cache` in Python, `computeIfAbsent` on a Java `ConcurrentHashMap`, `useMemo` in React.
-
-### Memoization and Dynamic Programming
-
-Memoization is the top-down form of dynamic programming. A recursive solution that recomputes overlapping subproblems becomes polynomial once each subproblem is cached. Fibonacci shows the effect: naive recursion makes $O(\varphi^n)$ calls (with $\varphi \approx 1.618$), memoized recursion makes $O(n)$.
+If the same expensive computation recurs with the same inputs, store the result. The value of a cache depends almost entirely on its hit ratio $h$:
 
 $$
-F(n) = F(n-1) + F(n-2), \qquad F(0) = 0, \quad F(1) = 1
+t_{\text{avg}} = t_{\text{lookup}} + (1 - h)\, t_{\text{miss}}
 $$
 
-```cpp
-#include <cstdint>
-#include <vector>
+Take a 1 ms lookup in front of a 50 ms query. At a 90% hit ratio the average is 6 ms; at 99% it is 1.5 ms. The step from 90% to 99% cuts the load on the database by ten, and it works in reverse too: a service sized for 99% hits receives ten times its usual load when the ratio drops to 90%, for example after a cache restart.
 
-// memo must have size n + 1, initialized to -1
-int64_t fib(int n, std::vector<int64_t>& memo) {
-    if (n < 2) return n;
-    if (memo[n] != -1) return memo[n];
-    return memo[n] = fib(n - 1, memo) + fib(n - 2, memo);
-}
-```
+<figure class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-label="Hit ratio against cache size for three access patterns">
+  <path class="grid" d="M64 270L520 270"/>
+  <text class="t2" x="56" y="274" text-anchor="end">0</text>
+  <path class="grid" d="M64 211L520 211"/>
+  <text class="t2" x="56" y="215" text-anchor="end">25%</text>
+  <path class="grid" d="M64 152L520 152"/>
+  <text class="t2" x="56" y="156" text-anchor="end">50%</text>
+  <path class="grid" d="M64 93L520 93"/>
+  <text class="t2" x="56" y="97" text-anchor="end">75%</text>
+  <path class="grid" d="M64 34L520 34"/>
+  <text class="t2" x="56" y="38" text-anchor="end">100%</text>
+  <path class="axis" d="M123.7 270L123.7 275"/>
+  <text class="t2" x="123.7" y="290" text-anchor="middle">100</text>
+  <path class="axis" d="M321.8 270L321.8 275"/>
+  <text class="t2" x="321.8" y="290" text-anchor="middle">1,000</text>
+  <path class="axis" d="M520 270L520 275"/>
+  <text class="t2" x="520" y="290" text-anchor="middle">10,000</text>
+  <path class="axis" d="M64 34V270H520"/>
+  <text class="t2" x="292" y="310" text-anchor="middle">entries the cache can hold (log scale)</text>
+  <text class="t2" x="18" y="22">hit ratio</text>
+  <path class="s1" d="M64 225.1L123.7 208.6L183.3 190.1L243 170L291.1 151.6L321.8 139.2L356.7 123.9L377.1 114.5L381.5 112.4L385.7 110.5L416.4 95.5L460.3 73.3L489.3 59L520 49.4"/>
+  <path class="s2" d="M64 246.4L123.7 236.4L183.3 225.6L243 213.5L291.1 203.2L321.8 196.1L356.7 187.8L377.1 182.8L381.5 181.6L385.7 180.6L416.4 172.7L460.3 161.1L489.3 153.5L520 145.8"/>
+  <path class="s3" d="M64 221.1L123.7 209.6L183.3 199.9L243 188.5L291.1 179.1L321.8 173L356.7 166.1L377.1 161.7L381.5 160.8L385.7 160L416.4 153.6L460.3 144.6L489.3 139.1L520 134.2"/>
+  <path class="s4 dash" d="M64 270L381.4 270L381.5 41.9L520 41.9"/>
+  <text class="th" x="528" y="33.9">LRU, loop over 2,000 keys</text>
+  <text class="th" x="528" y="61.4">LRU, popular keys (Zipf)</text>
+  <text class="th" x="528" y="159.8">LRU, with one-off keys</text>
+  <text class="th" x="528" y="128.2">SIEVE, same trace</text>
+</svg>
+<figcaption>Simulated on 10,000 keys with Zipf(0.9) popularity, starting from an empty cache. A small cache already catches the popular keys. If a third of the requests are for keys that never recur, LRU spends most of its space on them, and SIEVE, which evicts unvisited entries early, does better, by a factor of two at small sizes. A cyclic scan is the worst case for LRU: nothing hits until the whole loop fits.</figcaption>
+</figure>
 
-The bottom-up form fills a table in dependency order and avoids recursion depth limits; when each state depends only on the previous few, the table shrinks to a few variables (Fibonacci needs two). The same move, identifying overlapping subproblems and caching them, turns exponential search into polynomial time for edit distance, sequence alignment, knapsack with integer weights, and shortest paths in DAGs.
+### Eviction
 
-### Invalidation and Eviction
-
-The two hard parts of caching are deciding when a stored result stops being valid and what to discard when the cache is full.
-
-- **Invalidation.** A cached result is correct only while its inputs are unchanged. Pure functions of immutable inputs never need invalidation; caches over mutable state must be cleared, versioned, or given a time-to-live. Stale-cache bugs are notorious because the wrong answer arrives quickly and silently.
-- **Eviction.** An unbounded cache is a memory leak. Bounded caches evict under a policy:
-
-| Policy | Evicts | Good for | Weakness |
+| Policy | Evicts | Works well for | Weakness |
 |--------|--------|----------|----------|
-| LRU | Least recently used | Temporal locality | A single large scan flushes the whole cache |
-| LFU | Least frequently used | Persistently hot keys | Slow to adapt; needs frequency aging |
-| FIFO / random | Oldest or random entry | Very cheap bookkeeping | Ignores access pattern |
-| W-TinyLFU (Caffeine) | Admits new entries only if estimated to be hotter than the victim | Mixed workloads | More complex |
-| S3-FIFO, SIEVE | FIFO queues with a small probationary queue or a "visited" bit | Web and CDN caches with many one-hit keys | Newer; less tooling |
+| LRU | Least recently used | Temporal locality | Scans and one-off keys flush it |
+| LFU | Least frequently used | Stable popular keys | Slow to forget; needs aging |
+| W-TinyLFU (Caffeine) | Admits a newcomer only if it is estimated to be hotter than the victim | Mixed workloads | More bookkeeping |
+| S3-FIFO, SIEVE | FIFO order, with a second chance for entries that were hit | Web and CDN traffic with many one-hit keys | Weaker on some block workloads with loops |
 
-Measure hit rate on real traces; the best policy is workload-specific.
+Replay a trace of your own keys through a simulator before choosing; the ranking depends on the workload.
 
-### Caching Across the Stack
+### Invalidation
 
-The same principle recurs at every scale: CPU caches hold recently used memory lines, operating systems keep a page cache, [databases](../technology/database-design/) cache pages and query plans, CDNs and HTTP caches hold responses, and applications memoize functions. Each level keeps a small, fast copy of data whose authoritative home is larger and slower.
+A cached result is correct only while its inputs are unchanged. In order of preference:
 
-## Probabilistic Data Structures
+1. **Make the key contain everything the result depends on**, including a version or a content hash. Nothing ever needs invalidating, and old entries age out.
+2. **Give entries a time to live** and accept staleness up to that limit.
+3. **Delete on write.** This needs every writer to cooperate, and races between a slow reader and a writer can still store an old value.
 
-When an exact answer is unnecessary, a probabilistic structure can answer in constant time and a small, fixed amount of memory, with a bounded error.
+Two failure modes deserve a guard from the start. When a popular key expires, every request misses at once and recomputes it (a **stampede**): let one request compute while the others wait or serve the old value. When many keys were loaded at the same time, they expire together: add random jitter to the lifetime.
 
-| Structure | Answers | Error | Memory |
-|-----------|---------|-------|--------|
-| **Bloom filter** | "Is $x$ in the set?" | False positives possible, no false negatives | ~9.6 bits per element at 1% false-positive rate |
-| **Cuckoo / xor filter** | Membership, like Bloom | Same one-sided error; cuckoo filters support deletion | Often smaller than Bloom at low error rates |
-| **HyperLogLog** | "How many distinct items?" | Relative standard error $\approx 1.04/\sqrt{m}$ for $m$ registers | ~12 KB estimates billions of distinct items to within ~1% |
-| **Count-Min sketch** | "How often has $x$ appeared?" | Overestimates only, by a bounded amount | Fixed, independent of stream length |
+### Memoization and dynamic programming
 
-A Bloom filter with $m$ bits, $k$ hash functions, and $n$ inserted elements has false-positive probability
-
-$$
-p \approx \left(1 - e^{-kn/m}\right)^{k},
-$$
-
-minimized at $k = (m/n) \ln 2$, which gives $m/n = -\ln p / (\ln 2)^2$ bits per element. The typical use is a cheap pre-check in front of an expensive lookup: LSM-tree databases (RocksDB, Cassandra) keep a Bloom filter per file so most reads for absent keys never touch disk.
+Caching the results of a recursive function turns exponential work into polynomial work when the subproblems overlap. Language helpers make it a one-line change (`functools.cache` in Python). The design method, with worked problems, is in [Dynamic programming](../algorithms/design-techniques.html#dynamic-programming).
 
 ## Amortized Analysis
 
-Some operations are usually cheap and occasionally expensive. **Amortized analysis** bounds the average cost per operation over any sequence of operations, showing that the rare expensive step is paid for by the many cheap ones. Unlike average-case analysis it makes no assumption about input distribution.
+Amortized $O(1)$ means that the *total* cost of $n$ operations is $O(n)$. It says nothing about any single one. The [derivation for growing arrays](../algorithms/#amortised-analysis) shows why the average is constant; this section is about the operation that pays for everyone else.
 
-### Dynamic Array Growth
+Appending 100 million 8-byte items to a doubling array costs a few nanoseconds each on average. The last resize allocates about a gigabyte and copies half of that, which takes on the order of 100 ms. A server's mean request time will not show it. A game drops several frames, and an audio callback misses its deadline. Hash-table growth, log compaction and garbage collection have the same shape.
 
-Appending to a dynamic array usually writes to the next free slot in $O(1)$. When the array is full, it allocates a larger buffer and copies every element, an $O(n)$ step. Growing the capacity by a constant **factor** keeps the total cost linear. With doubling, starting at capacity 1 and appending $n = 2^j$ elements, the copies across all resizes total
+Defenses:
 
-$$
-1 + 2 + 4 + \cdots + 2^{j-1} = 2^{j} - 1 = n - 1 = O(n),
-$$
+- **Reserve** when the final size is known. The hot path then never grows anything.
+- **Spread the work.** Redis keeps two hash tables during growth and moves a few buckets with each operation. Incremental collectors do the same for garbage.
+- **Do it deliberately** at a time you choose: during a loading screen, or on a background thread that prepares the larger copy and then swaps a pointer.
+- **Use fixed-capacity structures** on hard real-time paths: ring buffers, [pools and arenas](./memory-optimization.html#allocation-strategies).
 
-so each append costs $O(1)$ amortized. Growing by a constant *amount* $c$ instead makes the total $c + 2c + 3c + \cdots = O(n^2/c)$, or $O(n)$ per append. Real implementations use factors between 1.5 (MSVC, folly) and 2 (libstdc++, libc++); smaller factors waste less memory and can reuse freed blocks. Calling `reserve()` when the final size is known removes all intermediate copies.
+When you choose a library structure for a latency-critical path, look up which of the three promises it makes: worst case, amortized, or average over random inputs.
 
-```mermaid
-flowchart LR
-    A["cap 4, full"] -->|"append: allocate 8,<br/>copy 4"| B["cap 8"]
-    B -->|"4 cheap appends"| C["cap 8, full"]
-    C -->|"append: allocate 16,<br/>copy 8"| D["cap 16"]
-    D -->|"8 cheap appends"| E["cap 16, full"]
-```
+## See also
 
-Each resize copies as many elements as there were cheap appends since the previous resize, which is why the copying cost averages out to a constant per append.
-
-### Throughput Versus Latency
-
-Amortized $O(1)$ is a statement about throughput. It says nothing about a single operation's latency: the append that triggers a resize still takes $O(n)$. That is invisible in a server's mean request time but can blow a 16.7 ms frame budget in a game or a deadline in a real-time controller. Hash-table rehashing and garbage-collection pauses have the same shape.
-
-The defenses:
-
-- **Pre-size** structures when the final size is known, so growth never happens on the hot path.
-- **Do the expensive work deliberately**: during a loading screen, at idle, or spread incrementally across frames. Some hash tables and garbage collectors resize or collect incrementally for this reason.
-- **Use worst-case-bounded structures** on hard real-time paths: fixed-capacity pools, ring buffers, and arena allocators never resize. See [Memory Optimization](./memory-optimization.html#allocation-strategies).
-
-### Proof Techniques
-
-Amortized bounds are proved in one of three equivalent ways:
-
-1. **Aggregate method.** Bound the total cost of $n$ operations, then divide by $n$ (the doubling sum above).
-2. **Accounting (banker's) method.** Charge each cheap operation a small surplus that prepays future expensive ones. If the stored credit never goes negative, the charge is a valid amortized bound. For doubling arrays, charging 3 per append suffices: 1 for the write, 2 banked toward future copies.
-3. **Potential method.** Define a potential $\Phi \ge 0$ on the data structure's state, with $\Phi_0 = 0$. The amortized cost of operation $i$ is $\hat{c}_i = c_i + \Phi_i - \Phi_{i-1}$, and summing gives $\sum_i \hat{c}_i \ge \sum_i c_i$. For doubling arrays, $\Phi = 2 \cdot \text{size} - \text{capacity}$ (floored at 0) works.
-
-You rarely write these proofs in practice, but knowing whether a structure's guarantee is worst-case, average, or amortized is what lets you choose correctly between throughput-bound and latency-bound code.
-
-## See Also
-
-- [Performance Optimization Hub](./): the optimization section index and process
-- [CPU Optimization](./cpu-optimization.html): profiling, cache-aware layout, SIMD, and threading that make a good algorithm fast
-- [Memory Optimization](./memory-optimization.html): the memory hierarchy and allocators behind the hidden constants
-- [Profiling tools](./cpu-optimization.html#profiling-tools): measure before optimizing so you target the algorithm that actually dominates
-- [Complexity Theory](../advanced/complexity-theory/) and [Approximation Algorithms](../advanced/approximation-algorithms/): the theory of what can be computed efficiently, and what to do when it cannot
-- [Database Design](../technology/database-design/): B-tree and LSM indexes, query planning, and page caching
-- [3D Graphics and Rendering](../graphics/3d-rendering.html): BVHs and spatial structures in culling and ray tracing
+- [CPU Profiling & Tuning](./cpu-optimization.html): how to find the function that does the excess work
+- [Core Data Structures](../algorithms/data-structures.html): how the structures work, with measurements
+- [Probabilistic Data Structures](../algorithms/probabilistic-structures.html): approximate answers in a small, fixed amount of memory
+- [Indexing & Queries](../technology/database-design/indexing-and-queries.html): the same ideas where each step is a page read

@@ -1,28 +1,15 @@
 ---
 layout: docs
 title: "API Design: GraphQL"
-description: "GraphQL schemas, operations, resolver execution, the N+1 problem and DataLoader, federation and composite schemas, pagination, caching, trusted documents, security, and tradeoffs against REST."
+description: "GraphQL schemas, resolver execution, the N+1 problem, federation, caching, security, and when it beats REST."
 permalink: /docs/api-design/graphql.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-[API Design](./) &raquo; GraphQL
-
-**GraphQL** is a query language for APIs and a runtime for executing those queries. The server publishes one strongly typed **schema** describing every type and field it can return. Clients send documents to a single endpoint and select exactly the fields they need, and the response has the same shape as the query. Over-fetching and under-fetching go away, many round trips collapse into one, and the schema documents itself. The server pays for this: it implements a **resolver** per field, has to defend against the N+1 query explosion that field-by-field execution invites, and gives up the HTTP caching REST gets from URLs. This page covers the type system, the three operation types, execution and resolvers, DataLoader, federation, pagination, caching and trusted documents, the HTTP transport, security, and when GraphQL is worth it.
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
-
----
+**GraphQL** is a query language for APIs and a runtime for executing those queries. The server publishes one strongly typed **schema** describing every type and field it can return. Clients send documents to a single endpoint and select exactly the fields they need, and the response has the same shape as the query. Over-fetching and under-fetching go away, many round trips collapse into one, and the schema documents itself. The server pays for this: it implements a **resolver** per field, has to defend against the N+1 query explosion that field-by-field execution invites, and gives up the HTTP caching REST gets from URLs.
 
 ## Overview
 
-GraphQL was built at Facebook in 2012 for mobile clients that needed many related objects in one round trip over slow networks. It was open-sourced in 2015 and moved to the vendor-neutral **GraphQL Foundation** (Linux Foundation) in 2019. The specification is published in dated editions. The **September 2025 edition** was the first new edition since October 2021. It added **OneOf input objects**, **schema coordinates**, descriptions on operations and fragments, and full Unicode support. The reference implementation, **GraphQL.js v17**, was released in June 2026.
+GraphQL was built at Facebook in 2012 for mobile clients that needed many related objects in one round trip over slow networks. It was open-sourced in 2015 and moved to the vendor-neutral **GraphQL Foundation** (Linux Foundation) in 2019. The [specification](https://spec.graphql.org/) is published in dated editions. The **September 2025 edition** was the first new edition since October 2021. It added **OneOf input objects**, **schema coordinates**, descriptions on operations and fragments, and full Unicode support. The reference implementation, **GraphQL.js v17**, was released in June 2026.
 
 The defining properties:
 
@@ -99,16 +86,48 @@ type Post {
 
 If a resolver fails or returns `null` for a non-null field, the executor records an error and **propagates the null upward** to the nearest nullable ancestor, discarding that whole subtree:
 
-```mermaid
-flowchart TD
-    Q["query"] --> U["user (nullable)"]
-    U --> N["name: String!"]
-    U --> P["posts: [Post!]!"]
-    P --> P1["post 1"]
-    P --> P2["post 2: title: String! resolver throws"]
-    P2 -. "null bubbles up past non-null posts" .-> U
-    U -. "user becomes null, error added to errors[]" .-> Q
-```
+<figure class="fig">
+<svg viewBox="0 0 720 300" role="img" aria-label="A null in a non-null field removes every ancestor up to the nearest nullable field">
+  <defs><marker id="ar-gql-null" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0 10 5 0 10z"/></marker></defs>
+  <text x="230" y="16" class="th" text-anchor="middle">What the resolvers produced</text>
+  <text x="590" y="16" class="th" text-anchor="middle">What the client receives</text>
+  <rect class="hot" x="160" y="30" width="140" height="44" rx="5"/>
+  <text x="230" y="49" class="tm" text-anchor="middle">user: User</text>
+  <text x="230" y="66" class="t2" text-anchor="middle">nullable: stops here</text>
+  <rect class="w3" x="20" y="110" width="130" height="44" rx="5"/>
+  <text x="85" y="129" class="tm" text-anchor="middle">name: String!</text>
+  <text x="85" y="146" class="t2" text-anchor="middle">"Ada"</text>
+  <rect class="w2" x="200" y="110" width="190" height="44" rx="5"/>
+  <text x="295" y="129" class="tm" text-anchor="middle">posts: [Post!]!</text>
+  <text x="295" y="146" class="t2" text-anchor="middle">cannot be null</text>
+  <rect class="w3" x="170" y="184" width="110" height="44" rx="5"/>
+  <text x="225" y="203" class="tm" text-anchor="middle">Post!</text>
+  <text x="225" y="220" class="t2" text-anchor="middle">ok</text>
+  <rect class="w2" x="310" y="184" width="110" height="44" rx="5"/>
+  <text x="365" y="203" class="tm" text-anchor="middle">Post!</text>
+  <text x="365" y="220" class="t2" text-anchor="middle">cannot be null</text>
+  <rect class="w3" x="160" y="254" width="130" height="44" rx="5"/>
+  <text x="225" y="273" class="tm" text-anchor="middle">title: String!</text>
+  <text x="225" y="290" class="t2" text-anchor="middle">"Note G"</text>
+  <rect class="w2" x="305" y="254" width="120" height="44" rx="5"/>
+  <text x="365" y="273" class="tm" text-anchor="middle">title: String!</text>
+  <text x="365" y="290" class="t2" text-anchor="middle">threw an error</text>
+  <path class="edge" d="M210 74 95 110M250 74 285 110M275 154 230 184M315 154 355 184M225 228V254"/>
+  <path class="s2" d="M385 254V228" marker-end="url(#ar-gql-null)"/>
+  <path class="s2" d="M385 184 340 156" marker-end="url(#ar-gql-null)"/>
+  <path class="s2" d="M320 110 285 76" marker-end="url(#ar-gql-null)"/>
+  <rect class="box" x="462" y="30" width="256" height="214" rx="6"/>
+  <text x="474" y="56" class="tm">{</text>
+  <text x="474" y="80" class="tm">&#160;&#160;"data": { "user": null },</text>
+  <text x="474" y="104" class="tm">&#160;&#160;"errors": [{</text>
+  <text x="474" y="128" class="tm">&#160;&#160;&#160;&#160;"message": "timeout",</text>
+  <text x="474" y="152" class="tm">&#160;&#160;&#160;&#160;"path": ["user","posts",</text>
+  <text x="474" y="176" class="tm">&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160; 1,"title"]</text>
+  <text x="474" y="200" class="tm">&#160;&#160;}]</text>
+  <text x="474" y="224" class="tm">}</text>
+</svg>
+<figcaption>One resolver fails. <code>title</code> may not be null, so its <code>Post</code> cannot exist; the list may not hold a null, so the list cannot exist; <code>posts</code> may not be null either. The null stops at <code>user</code>, the first nullable field, and a name that resolved correctly is lost with it.</figcaption>
+</figure>
 
 One failing field can erase a large part of the response. Mark fields non-null only when the server can really guarantee them. Fields that depend on other services should stay nullable. The GraphQL Nullability working group is exploring ways for clients to turn off this propagation, but none of that is in a published spec edition yet.
 
@@ -308,6 +327,75 @@ query {
 
 A list of *N* items, each resolving a related entity, costs **1 + N** round trips. Each extra level of nesting multiplies it. The client's query looks harmless, and the cost is hidden in the resolver tree. Eagerly joining everything in the top-level resolver over-fetches on every request, which defeats the reason for using GraphQL.
 
+<figure class="fig">
+<svg viewBox="0 0 720 268" role="img" aria-label="Database queries over time for ten posts with authors and companies, resolved naively and with DataLoader">
+  <path class="grid" d="M170 24V240"/>
+  <path class="grid" d="M275 24V240"/>
+  <path class="grid" d="M380 24V240"/>
+  <path class="grid" d="M485 24V240"/>
+  <path class="grid" d="M590 24V240"/>
+  <path class="grid" d="M695 24V240"/>
+  <text x="432" y="260" class="t2" text-anchor="middle">time, one column per round trip</text>
+  <text x="0" y="90" class="th">One query</text>
+  <text x="0" y="108" class="th">per resolver</text>
+  <text x="0" y="206" class="th">DataLoader</text>
+  <rect class="w1" x="175" y="76" width="95" height="19" rx="3"/>
+  <text x="222" y="90" class="t2" text-anchor="middle">posts</text>
+  <rect class="w3" x="280" y="28" width="95" height="19" rx="3"/>
+  <text x="327" y="42" class="t2" text-anchor="middle">author</text>
+  <rect class="w3" x="280" y="52" width="95" height="19" rx="3"/>
+  <text x="327" y="66" class="t2" text-anchor="middle">author</text>
+  <rect class="w3" x="280" y="76" width="95" height="19" rx="3"/>
+  <text x="327" y="90" class="t2" text-anchor="middle">author</text>
+  <rect class="w3" x="280" y="100" width="95" height="19" rx="3"/>
+  <text x="327" y="114" class="t2" text-anchor="middle">author</text>
+  <rect class="w3" x="280" y="124" width="95" height="19" rx="3"/>
+  <text x="327" y="138" class="t2" text-anchor="middle">author</text>
+  <rect class="w3" x="385" y="28" width="95" height="19" rx="3"/>
+  <text x="432" y="42" class="t2" text-anchor="middle">author</text>
+  <rect class="w3" x="385" y="52" width="95" height="19" rx="3"/>
+  <text x="432" y="66" class="t2" text-anchor="middle">author</text>
+  <rect class="w3" x="385" y="76" width="95" height="19" rx="3"/>
+  <text x="432" y="90" class="t2" text-anchor="middle">author</text>
+  <rect class="w3" x="385" y="100" width="95" height="19" rx="3"/>
+  <text x="432" y="114" class="t2" text-anchor="middle">author</text>
+  <rect class="w3" x="385" y="124" width="95" height="19" rx="3"/>
+  <text x="432" y="138" class="t2" text-anchor="middle">author</text>
+  <rect class="w4" x="490" y="28" width="95" height="19" rx="3"/>
+  <text x="537" y="42" class="t2" text-anchor="middle">company</text>
+  <rect class="w4" x="490" y="52" width="95" height="19" rx="3"/>
+  <text x="537" y="66" class="t2" text-anchor="middle">company</text>
+  <rect class="w4" x="490" y="76" width="95" height="19" rx="3"/>
+  <text x="537" y="90" class="t2" text-anchor="middle">company</text>
+  <rect class="w4" x="490" y="100" width="95" height="19" rx="3"/>
+  <text x="537" y="114" class="t2" text-anchor="middle">company</text>
+  <rect class="w4" x="490" y="124" width="95" height="19" rx="3"/>
+  <text x="537" y="138" class="t2" text-anchor="middle">company</text>
+  <rect class="w4" x="595" y="28" width="95" height="19" rx="3"/>
+  <text x="642" y="42" class="t2" text-anchor="middle">company</text>
+  <rect class="w4" x="595" y="52" width="95" height="19" rx="3"/>
+  <text x="642" y="66" class="t2" text-anchor="middle">company</text>
+  <rect class="w4" x="595" y="76" width="95" height="19" rx="3"/>
+  <text x="642" y="90" class="t2" text-anchor="middle">company</text>
+  <rect class="w4" x="595" y="100" width="95" height="19" rx="3"/>
+  <text x="642" y="114" class="t2" text-anchor="middle">company</text>
+  <rect class="w4" x="595" y="124" width="95" height="19" rx="3"/>
+  <text x="642" y="138" class="t2" text-anchor="middle">company</text>
+  <rect class="w1" x="175" y="186" width="95" height="30" rx="3"/>
+  <text x="222" y="206" class="t2" text-anchor="middle">posts</text>
+  <rect class="w3" x="280" y="186" width="95" height="30" rx="3"/>
+  <text x="327" y="206" class="t2" text-anchor="middle">10 authors</text>
+  <rect class="w4" x="385" y="186" width="95" height="30" rx="3"/>
+  <text x="432" y="206" class="t2" text-anchor="middle">10 companies</text>
+  <path class="grid" d="M0 166H720"/>
+  <text x="0" y="130" class="t2">21 queries</text>
+  <text x="495" y="206" class="th">3 queries, two round trips sooner</text>
+</svg>
+<figcaption>Ten posts, each with an author, each author with a company; one block is one query taking one round trip, and the connection pool allows five at a time. Field-by-field resolution issues 1 + 10 + 10 = 21 queries. Batching issues one per level, 3 in all, and frees the pool for other requests.</figcaption>
+</figure>
+
+What each extra query costs depends on the network between the server and its database. The [ORM page](../technology/database-design/orm-patterns.html) has an interactive version of the same trade-off.
+
 ## DataLoader: Batching and Caching per Request
 
 The standard fix is the **DataLoader** pattern: a small library, originally from Facebook, now available in most languages. It does two things:
@@ -351,7 +439,7 @@ const resolvers = {
 
 A batch function has two rules. It **must return results in the same order and number as the input keys**, because DataLoader matches them by position. And you must **create fresh loaders for every request**, so memoized values never leak between users or go stale over the life of the process.
 
-DataLoader reduces N+1 to one batched query per nesting level. Related techniques:
+DataLoader reduces N+1 to one batched query per loader and nesting level. Related techniques:
 
 - **Lookahead and projection.** Inspect `info` to fetch only the columns and joins the selection needs. Tools that compile GraphQL to SQL, such as Hasura, PostGraphile and Grafast, build one query from the whole document.
 - **Caching behind loaders.** Point the batch function at Redis for hot, read-mostly entities.
@@ -408,7 +496,7 @@ sequenceDiagram
     R-->>C: merged response
 ```
 
-**The ecosystem in 2026.** Apollo's runtime is the Rust **Apollo Router**; the older JavaScript `@apollo/gateway` is legacy. Alternatives include WunderGraph Cosmo, The Guild's Hive Gateway, Grafbase, and ChilliCream Fusion. The GraphQL Foundation's **Composite Schemas** working group is writing a vendor-neutral specification for the same problem, using directives such as `@lookup` in place of `_entities`. It is still a draft.
+**The ecosystem in 2026.** Apollo's runtime is the Rust **Apollo Router**; the older JavaScript `@apollo/gateway` is legacy. Alternatives include WunderGraph Cosmo, The Guild's Hive Gateway, and ChilliCream Fusion. The GraphQL Foundation's Composite Schemas working group is writing a vendor-neutral **[GraphQL Federation specification](https://graphql.github.io/graphql-federation-spec/draft/)** for the same problem, using directives such as `@lookup` in place of `_entities`. It is still a draft.
 
 Federation does for a schema what microservices do for a codebase. Teams deploy their part of the graph independently while clients see one coherent schema. It has real costs: a router to run, query-planning overhead, composition checks in CI, and entity fetches between subgraphs that reintroduce N+1 at the router if a subgraph's reference resolver does not batch. The older **schema stitching** approach puts hand-written delegation in the gateway. Federation moves ownership into the subgraphs and is generally the better choice for new systems.
 
@@ -420,11 +508,11 @@ Returning a whole list (`posts: [Post!]!`) does not scale. There are two strateg
 |---|---|---|
 | Jump to page *n* | yes | no, only sequential |
 | Stable when rows are inserted or deleted | no: items get skipped or duplicated | yes: anchored to a value |
-| Cost deep into the list | `OFFSET 100000` scans and discards 100k rows | index seek (`WHERE (published_at, id) < (?, ?)`) |
+| Cost deep into the list (see [REST pagination](rest.html#pagination)) | `OFFSET 100000` scans and discards 100k rows | index seek (`WHERE (published_at, id) < (?, ?)`) |
 
 ### The Relay connections specification
 
-Relay standardized cursor pagination as **Connections**, and most GraphQL APIs now follow it. A connection wraps a list in **edges**, each pairing a node with its cursor, plus **pageInfo**:
+Relay standardized cursor pagination as **[Connections](https://relay.dev/graphql/connections.htm)**, and most GraphQL APIs now follow it. A connection wraps a list in **edges**, each pairing a node with its cursor, plus **pageInfo**:
 
 ```graphql
 type Query {
@@ -451,7 +539,7 @@ type PageInfo {
 }
 ```
 
-The client requests `posts(first: 20, after: $endCursor)` and keeps feeding back `pageInfo.endCursor` until `hasNextPage` is false. Cursors must stay **opaque** to clients, so the server can change the encoding later. Relay's companion convention, **global object identification** (a `Node` interface plus `node(id: ID!)` on `Query`), lets a client refetch any object by its globally unique ID. Normalized caches and federation both rely on it.
+The client requests `posts(first: 20, after: $endCursor)` and keeps feeding back `pageInfo.endCursor` until `hasNextPage` is false. Cursors must stay **opaque** to clients, so the server can change the encoding later. Relay's companion convention, **global object identification** (a `Node` interface plus `node(id: ID!)` on `Query`), lets a client refetch any object by its globally unique ID. Relay's normalized cache relies on it.
 
 ## Caching and Trusted Documents
 
@@ -500,11 +588,23 @@ For an API that only your own apps call, **trusted documents are the strongest s
 
 ## GraphQL over HTTP
 
-For years every server made up its own HTTP conventions. The **GraphQL over HTTP** specification (a GraphQL Foundation draft, widely implemented already) standardizes them:
+For years every server made up its own HTTP conventions. The **[GraphQL over HTTP](https://http-spec.graphql.org/draft/)** specification (a GraphQL Foundation draft, widely implemented already) standardizes them:
 
 - **Request.** `POST` with `Content-Type: application/json` and a body of `{"query", "variables", "operationName", "extensions"}`. `GET` with URL parameters is allowed for queries only, never mutations.
-- **Response media type.** Clients should send `Accept: application/graphql-response+json`. With that media type, the status code is meaningful: a request that fails to parse or validate gets **4xx** (typically `400`), and a request that executed returns `2xx` even if some fields errored. With legacy `application/json`, servers return `200` for every well-formed response.
+- **Response media type.** Clients must include `application/graphql-response+json` in `Accept`. With that media type the status code is meaningful, as the table shows. With legacy `application/json`, servers return `200` for every well-formed response, errors included.
 - **Error format.** Each entry in `errors` has a `message`, `locations`, a `path` to the failed field, and an optional `extensions` object for machine-readable codes. `data` and `errors` can both be present (a **partial success**).
+
+| Outcome | Status in the current draft |
+|---|---|
+| Executed, no errors | `200` |
+| Executed, some fields errored | `294 Partial Success`, a code the draft defines itself; clients that do not know it treat it as `200` |
+| Document does not parse | `400` |
+| Document parses but fails validation | `422` |
+| Mutation sent over `GET` | `405` |
+
+The `294` and `422` rows are recent, and many servers still answer `200` and `400` there.
+
+A partial success looks like this:
 
 ```json
 {
@@ -517,7 +617,7 @@ For years every server made up its own HTTP conventions. The **GraphQL over HTTP
 }
 ```
 
-Status codes alone therefore do not tell monitoring whether a GraphQL call succeeded. Monitor the `errors` array, broken down by `path` and `extensions.code`.
+Do not rely on status codes to tell monitoring whether a GraphQL call succeeded. Monitor the `errors` array, broken down by `path` and `extensions.code`.
 
 ## Security
 
@@ -532,6 +632,14 @@ GraphQL lets clients write their own queries, so the server has to decide which 
 | Broken authorization | A field reachable through several paths checks auth on only one | Authorize in the **business or data layer** (or per type), not only in top-level resolvers |
 | Information leakage | Stack traces in `errors[].message` | Mask unexpected errors; return stable `extensions.code` values |
 | CSRF | Browser sends a `GET` query or a "simple" `POST` with cookies | Require a non-simple `Content-Type` or a CSRF header; never allow mutations over `GET` |
+
+**Worked example.** Cost analysis multiplies list sizes down the tree before running anything. For
+
+```graphql
+{ posts(first: 100) { nodes { comments(first: 100) { nodes { author { name } } } } } }
+```
+
+the server may touch 100 posts, 100 x 100 = 10,000 comments and 10,000 authors: about 20,100 objects from an 80-character query, which a limit on depth alone would let through. A budget of 5,000 objects rejects it, and the same query with `first: 20` in both places costs 20 + 400 + 400 = 820 and passes. Charge the same number against the client's rate limit, so that one expensive query and many cheap ones draw on one quota.
 
 For first-party APIs, **trusted documents** cover most of the query-shape risks at once. The remaining work is authorization and rate limiting.
 
@@ -555,19 +663,10 @@ GraphQL moves complexity from the client to the server. It is not a strict upgra
 
 **REST fits** when the API is simple and resource-oriented, when HTTP and CDN caching of public, read-mostly data matters a lot, when broad compatibility and simple file handling matter, or when the team is too small for resolvers, schema governance and cost limits to pay for themselves. Many systems use both. REST or [gRPC](grpc-and-protobuf.html) connects the services, and GraphQL serves as a client-facing aggregation layer (a Backend-for-Frontend) over them.
 
-## See Also
+## See also
 
-- **[API Design Hub](./)** — section overview and the concerns every API style shares
-- **[REST](rest.html)** — resource modeling, HTTP caching, and problem-details errors that GraphQL trades away
-- **[gRPC & Protocol Buffers](grpc-and-protobuf.html)** — schema-first RPC, often the service-to-service layer behind a GraphQL gateway
-- **[Async & Event-Driven APIs](async-and-events.html)** — SSE and WebSockets, the transports beneath subscriptions
-- **[Microservices & Event-Driven Architecture](../distributed-systems/microservices-and-event-driven.html)** — API gateways, Backend-for-Frontend, and the decomposition that federation mirrors
-- **[Database Design](../technology/database-design/)** — indexes and the keyset queries that cursor pagination depends on
-
-### Further Reading
-
-- [GraphQL specification, September 2025 edition](https://spec.graphql.org/September2025/)
-- [GraphQL over HTTP (draft)](https://graphql.github.io/graphql-over-http/draft/)
-- [GraphQL Composite Schemas (draft)](https://graphql.github.io/composite-schemas-spec/draft/)
-- [Relay Cursor Connections specification](https://relay.dev/graphql/connections.htm)
-- [Apollo Federation documentation](https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/federation)
+- [API Design overview](./): the four styles side by side.
+- [REST](rest.html): the HTTP caching and status semantics that GraphQL trades away.
+- [gRPC and Protocol Buffers](grpc-and-protobuf.html): often the service-to-service layer behind a GraphQL gateway.
+- [Async and event APIs](async-and-events.html): SSE and WebSockets, the transports beneath subscriptions.
+- [Microservices](../distributed-systems/microservices-and-event-driven.html): API gateways and backends-for-frontends.

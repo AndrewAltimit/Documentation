@@ -1,22 +1,60 @@
 ---
 layout: docs
 title: CI/CD
-description: "Continuous integration, delivery, and deployment: what they are, how a modern pipeline is structured, and where to go for platforms, rollout strategies, and pipeline security."
+description: "How a change travels from commit to production through an automated pipeline, and what separates continuous integration, delivery and deployment."
 permalink: /docs/technology/ci-cd/
-toc: false
-hide_title: true
 ---
 
-<div class="hero-section" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; padding: 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.25rem;">CI/CD</h1>
-  <p style="font-size: 1.1rem; margin-top: 0.5rem; opacity: 0.9;">Continuous integration and deployment: from code to production</p>
-</div>
+**CI/CD** runs every change through the same automated path: build it, test it, package it, and carry it toward production. The point is batch size. When a release holds one small change, a failure has one suspect and one thing to undo; when it holds six weeks of work, finding the cause is a project of its own. This page fixes the vocabulary and the shape of a pipeline. The pages below it cover platforms, rollout strategies and pipeline security.
 
-**CI/CD** is the practice of building, testing, and releasing software through an automated pipeline that runs on every change. Instead of batching weeks of work into a risky manual release, each commit is integrated into the main line, verified by machines within minutes, and promoted toward production by the same repeatable process. This hub defines the terms, shows the shape of a modern pipeline, and links to the detailed pages on platforms, deployment strategies, and pipeline security.
+<figure class="fig fig--wide">
+<svg viewBox="0 0 808 262" role="img" aria-label="Seven pipeline stages from commit to observe, with bars showing that continuous integration ends at the artifact, continuous delivery ends at staging before a manual gate, and continuous deployment runs through production">
+  <defs><marker id="ci-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <rect class="box" x="18" y="40" width="98" height="54" rx="6"/>
+  <text class="th" x="67" y="63" text-anchor="middle">Commit</text>
+  <text class="t2" x="67" y="82" text-anchor="middle">PR opened</text>
+  <rect class="box" x="130" y="40" width="98" height="54" rx="6"/>
+  <text class="th" x="179" y="63" text-anchor="middle">Build</text>
+  <text class="t2" x="179" y="82" text-anchor="middle">compile, package</text>
+  <path class="edge" d="M116 67H129" marker-end="url(#ci-a)"/>
+  <rect class="box" x="242" y="40" width="98" height="54" rx="6"/>
+  <text class="th" x="291" y="63" text-anchor="middle">Test</text>
+  <text class="t2" x="291" y="82" text-anchor="middle">unit, lint, scan</text>
+  <path class="edge" d="M228 67H241" marker-end="url(#ci-a)"/>
+  <rect class="hot" x="354" y="40" width="98" height="54" rx="6"/>
+  <text class="th" x="403" y="63" text-anchor="middle">Artifact</text>
+  <text class="t2" x="403" y="82" text-anchor="middle">digest, signature</text>
+  <path class="edge" d="M340 67H353" marker-end="url(#ci-a)"/>
+  <rect class="box" x="466" y="40" width="98" height="54" rx="6"/>
+  <text class="th" x="515" y="63" text-anchor="middle">Staging</text>
+  <text class="t2" x="515" y="82" text-anchor="middle">integration, E2E</text>
+  <path class="edge" d="M452 67H465" marker-end="url(#ci-a)"/>
+  <rect class="box" x="578" y="40" width="98" height="54" rx="6"/>
+  <text class="th" x="627" y="63" text-anchor="middle">Production</text>
+  <text class="t2" x="627" y="82" text-anchor="middle">canary, then all</text>
+  <path class="edge" d="M564 67H577" marker-end="url(#ci-a)"/>
+  <rect class="box" x="690" y="40" width="98" height="54" rx="6"/>
+  <text class="th" x="739" y="63" text-anchor="middle">Observe</text>
+  <text class="t2" x="739" y="82" text-anchor="middle">SLOs, alerts</text>
+  <path class="edge" d="M676 67H689" marker-end="url(#ci-a)"/>
+  <path class="edge dash" d="M739 40V18H627V39" marker-end="url(#ci-a)"/>
+  <text class="t2" x="683" y="12" text-anchor="middle">regression: roll back</text>
+  <rect class="w1" x="18" y="122" width="434" height="34" rx="5"/>
+  <text class="th" x="30" y="144">Continuous integration</text>
+  <text class="t2" x="208" y="144">every change, verified</text>
+  <rect class="w2" x="18" y="166" width="546" height="34" rx="5"/>
+  <text class="th" x="30" y="188">Continuous delivery</text>
+  <text class="t2" x="208" y="188">always releasable; a person presses the button</text>
+  <rect class="w3" x="18" y="210" width="770" height="34" rx="5"/>
+  <text class="th" x="30" y="232">Continuous deployment</text>
+  <text class="t2" x="208" y="232">no manual gate</text>
+  <path class="edge dash" d="M571.0 100V208"/>
+  <text class="t2" x="580" y="143">promotion gate</text>
+</svg>
+<figcaption>The three terms cover successively longer stretches of one pipeline. Delivery and deployment differ only at the promotion gate. The highlighted artifact is built once and moves through every later stage unchanged.</figcaption>
+</figure>
 
 ## Terminology
-
-The three terms are frequently conflated. They describe successively longer stretches of the path from commit to user.
 
 | Practice | What is automated | Where it stops |
 |----------|------------------|----------------|
@@ -24,33 +62,19 @@ The three terms are frequently conflated. They describe successively longer stre
 | **Continuous Delivery** | Every verified artifact is automatically deployed to production-like environments and kept *releasable* at all times. | A human decides *when* to push to production. |
 | **Continuous Deployment** | Every change that passes the pipeline goes to production with no manual gate. | Production. |
 
-CI is a prerequisite for either form of CD, and it delivers most of its value on its own: a team can run strong CI for years before automating production releases. The distinction between delivery and deployment is purely the final promotion step. Many teams practice continuous deployment for stateless services and continuous delivery for anything touching schemas, billing, or regulated data.
+CI is a prerequisite for either form of CD, and it is worth having alone. Many teams practice continuous deployment for stateless services and continuous delivery for anything touching schemas, billing, or regulated data.
 
 A related idea is **trunk-based development**: short-lived branches (hours to a day or two) merged frequently into `main`, with unfinished work hidden behind [feature flags](deployment.html#feature-flags) instead of long-running branches. CI only works as intended when integration is actually continuous. See [Branching Strategies](../branching.html) for how branch models interact with pipelines.
 
 ## Anatomy of a Pipeline
 
-A pipeline is a sequence of **stages**, each acting as a gate: if a stage fails, later stages do not run. Fast, cheap checks run first so most failures surface within a few minutes.
-
-```mermaid
-flowchart LR
-    COMMIT["Commit / PR"] --> BUILD["Build<br/>compile, package"]
-    BUILD --> TEST["Test<br/>unit, lint, types"]
-    TEST --> SCAN["Security<br/>SCA, SAST, secrets"]
-    SCAN --> ART[("Artifact registry<br/>signed + SBOM")]
-    ART --> STAGE["Deploy to staging<br/>integration / E2E"]
-    STAGE --> GATE{"Promote?"}
-    GATE -->|"human approval<br/>(Continuous Delivery)"| PROD["Progressive rollout<br/>to production"]
-    GATE -->|"automatic<br/>(Continuous Deployment)"| PROD
-    PROD --> OBS["Observe<br/>metrics, SLOs"]
-    OBS -.->|"regression"| RB["Automated rollback"]
-```
+A pipeline is a graph of **jobs**, and each stage is a gate: if it fails, nothing after it runs. Order the gates by cost, so that a formatting mistake is reported in seconds and a browser test runs only on code that already compiles.
 
 Several principles apply regardless of platform:
 
-- **Build once, promote everywhere.** The artifact that passed tests (a container image digest, a signed binary) is the exact artifact deployed to staging and production. Rebuilding per environment silently invalidates earlier test results.
+- **Build once, promote everywhere.** The artifact that passed tests (a container image digest, a signed binary) is the exact artifact deployed to staging and production. A rebuild can pick up a different base image or dependency, and then the tests vouch for something you did not ship.
 - **Everything as code.** Pipeline definitions, infrastructure, and deployment manifests live in version control and are reviewed like application code.
-- **Fast feedback.** A PR pipeline that takes longer than roughly 10 minutes starts to be ignored or batched around. Caching, parallelism, and test selection are how you keep it short (see [Platforms & Pipeline Design](platforms-and-pipelines.html#keeping-pipelines-fast)).
+- **Fast feedback.** Ten minutes is a common ceiling for a pull-request pipeline. Beyond that, people switch tasks while waiting and start batching changes, which defeats the purpose. Caching, parallelism and test selection keep it short (see [Platforms & Pipeline Design](platforms-and-pipelines.html#keeping-pipelines-fast)).
 - **Least privilege.** Pipelines hold production credentials and publish artifacts that everyone downstream trusts, which makes them a high-value target. Short-lived OIDC credentials and pinned dependencies are the baseline (see [Security, GitOps & Operations](security-and-operations.html)).
 - **Reversibility.** Every deployment strategy should have an automated path back to the previous version.
 
@@ -72,19 +96,19 @@ on:
 permissions:
   contents: read
 
-# A new push to the same branch cancels the run already in progress.
+# A new push to a pull request cancels the run already in progress.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}   # never interrupt a deploy
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 24        # current Active LTS
+          node-version: 26        # Active LTS as of December 2026
           cache: npm
       - run: npm ci
       - run: npm run lint
@@ -100,16 +124,16 @@ jobs:
       contents: read
       id-token: write             # mint an OIDC token for keyless cloud auth
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: ./scripts/deploy.sh
 ```
 {% endraw %}
 
-For a supply-chain-hardened version of this workflow, pin each `uses:` reference to a full commit SHA rather than a tag. The [security page](security-and-operations.html#hardening-github-actions) explains why.
+Two things are left out for brevity. The `deploy` job should consume an artifact built once in `test`, not check out the source again. And tags such as `@v7` can be moved by whoever controls the action, so production workflows should lock them to commits; see [Hardening GitHub Actions](security-and-operations.html#hardening-github-actions).
 
 ## Maturity Path
 
-Pipelines are usually built up incrementally. A common progression:
+Build in this order. Each stage depends on the one before: progressive delivery without trustworthy tests only automates the outage.
 
 | Stage | Capabilities | Signals it is working |
 |-------|-------------|------------------------|
@@ -119,20 +143,10 @@ Pipelines are usually built up incrementally. A common progression:
 | **4. Safe production release** | Immutable signed artifacts, progressive delivery (canary or blue-green), automated rollback, OIDC credentials | Deploys are routine, several per day, with low change-fail rate |
 | **5. Measured and self-service** | DORA metrics, GitOps, reusable pipeline templates or an internal platform | Teams onboard new services without bespoke pipeline work |
 
-## Guides in This Section
+## See also
 
-| Page | Covers |
-|------|--------|
-| [Platforms & Pipeline Design](platforms-and-pipelines.html) | GitHub Actions, GitLab CI/CD, Jenkins, CircleCI and others compared; pipeline topologies (linear, DAG, matrix); caching and speed; testing strategy |
-| [Deployment Strategies](deployment.html) | Recreate, rolling, blue-green, canary, and feature flags; progressive delivery with Argo Rollouts and the Gateway API; database migrations; rollback |
-| [Security, GitOps & Operations](security-and-operations.html) | Pipeline threat model, secrets and OIDC, hardening GitHub Actions, SLSA provenance, signing and SBOMs, GitOps, IaC pipelines, DORA metrics, troubleshooting |
-
-## See Also
-
-- [Git Version Control](../git/) — the commits that trigger every pipeline
-- [Branching Strategies](../branching.html) — branch models and how they shape pipelines
-- [Docker](../docker/) — reproducible build environments and container artifacts
-- [Kubernetes](../kubernetes/) — the platform most rollout strategies target
-- [Terraform](../terraform/) — infrastructure as code in the pipeline
-- [Monorepo Architecture](../../advanced/monorepo/) — affected-target builds and CI at scale
-- [Cybersecurity](../cybersecurity/) — broader context for pipeline and supply-chain security
+- [Platforms & Pipeline Design](platforms-and-pipelines.html): the CI systems compared, job graphs, caching and test strategy
+- [Deployment Strategies](deployment.html): rolling, blue-green and canary releases, flags, migrations and rollback
+- [Security, GitOps & Operations](security-and-operations.html): secrets, supply-chain provenance, GitOps and DORA metrics
+- [Branching Strategies](../branching.html): branch models and how they shape pipelines
+- [Monorepos](../../advanced/monorepo/): what changes when one pipeline serves many projects

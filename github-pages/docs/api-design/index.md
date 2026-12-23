@@ -1,19 +1,78 @@
 ---
 layout: docs
 title: "API Design & Communication"
+description: "How REST, GraphQL, gRPC and asynchronous messaging differ, and how to choose between them for a given interaction."
 permalink: /docs/api-design/
-toc: false
-hide_title: true
 ---
 
-<div class="hero-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 3rem 2rem; margin: -2rem -3rem 2rem -3rem; text-align: center;">
-  <h1 style="color: white; margin: 0; font-size: 2.5rem;">API Design &amp; Communication</h1>
-  <p style="font-size: 1.25rem; margin-top: 1rem; opacity: 0.9;">REST, GraphQL, gRPC, and event-driven messaging — choosing and designing the contracts between services</p>
-</div>
+An **API** is a contract that lets two pieces of software exchange information without knowing each other's internals: a browser and a backend, two microservices, a producer and its consumers. The wire protocol is rarely the hard part. The hard part is picking the *style* that fits how tightly the two sides may be coupled, then keeping the contract stable while both keep changing. This page compares the four main styles; each has its own page for the detail.
 
-An **API** is a contract that lets two pieces of software exchange information without knowing each other's internals: a browser and a backend, a mobile app and an aggregation layer, two microservices, a producer and its consumers. The wire protocol is rarely the hard part. The hard part is picking the *style* that fits the coupling, evolution, and performance needs of an interaction, then keeping the contract stable while both sides keep changing. This hub compares the four main styles and links to a page on each: REST, GraphQL, gRPC/Protocol Buffers, and asynchronous messaging.
+The quickest way to see the difference is to load the same screen in each of them:
 
-The pages assume you are comfortable with HTTP, JSON, and at least one programming language. They do not assume prior GraphQL, gRPC, or message-broker experience.
+<figure class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-label="Time to fetch one screen with sequential REST calls, one expanded REST call, one GraphQL query and an asynchronous publish">
+  <path class="grid" d="M200 26V286"/>
+  <text x="200" y="304" class="t2" text-anchor="middle">0</text>
+  <path class="grid" d="M262.5 26V286"/>
+  <text x="262.5" y="304" class="t2" text-anchor="middle">40</text>
+  <path class="grid" d="M325 26V286"/>
+  <text x="325" y="304" class="t2" text-anchor="middle">80</text>
+  <path class="grid" d="M387.5 26V286"/>
+  <text x="387.5" y="304" class="t2" text-anchor="middle">120</text>
+  <path class="grid" d="M450 26V286"/>
+  <text x="450" y="304" class="t2" text-anchor="middle">160</text>
+  <path class="grid" d="M512.5 26V286"/>
+  <text x="512.5" y="304" class="t2" text-anchor="middle">200</text>
+  <path class="grid" d="M575 26V286"/>
+  <text x="575" y="304" class="t2" text-anchor="middle">240</text>
+  <path class="grid" d="M637.5 26V286"/>
+  <text x="637.5" y="304" class="t2" text-anchor="middle">280</text>
+  <path class="grid" d="M700 26V286"/>
+  <text x="700" y="304" class="t2" text-anchor="middle">320</text>
+  <text x="450" y="324" class="t2" text-anchor="middle">milliseconds since the user tapped</text>
+  <rect class="w1" x="200" y="4" width="16" height="12"/>
+  <text x="222" y="15" class="t2">network</text>
+  <rect class="w3" x="300" y="4" width="16" height="12"/>
+  <text x="322" y="15" class="t2">server work</text>
+  <text x="0" y="50" class="th">REST, one call</text>
+  <text x="0" y="67" class="th">per resource</text>
+  <rect class="w1" x="200" y="34" width="62.5" height="20"/>
+  <rect class="w3" x="262.5" y="34" width="31.25" height="20"/>
+  <rect class="w1" x="293.75" y="34" width="62.5" height="20"/>
+  <rect class="w1" x="356.25" y="58" width="62.5" height="20"/>
+  <rect class="w3" x="418.75" y="58" width="31.25" height="20"/>
+  <rect class="w1" x="450" y="58" width="62.5" height="20"/>
+  <rect class="w1" x="356.25" y="80" width="62.5" height="20"/>
+  <rect class="w3" x="418.75" y="80" width="31.25" height="20"/>
+  <rect class="w1" x="450" y="80" width="62.5" height="20"/>
+  <rect class="w1" x="512.5" y="104" width="62.5" height="20"/>
+  <rect class="w3" x="575" y="104" width="31.25" height="20"/>
+  <rect class="w1" x="606.25" y="104" width="62.5" height="20"/>
+  <text x="362.5" y="50" class="tm">GET /orders/42</text>
+  <text x="350" y="74" class="tm" text-anchor="end">/orders/42/items</text>
+  <text x="350" y="96" class="tm" text-anchor="end">/customers/7</text>
+  <text x="506.25" y="120" class="tm" text-anchor="end">/products?id=3,8,9</text>
+  <text x="675" y="120" class="th">300</text>
+  <text x="0" y="163" class="th">REST with ?expand</text>
+  <rect class="w1" x="200" y="148" width="62.5" height="20"/>
+  <rect class="w3" x="262.5" y="148" width="93.75" height="20"/>
+  <rect class="w1" x="356.25" y="148" width="62.5" height="20"/>
+  <text x="431.25" y="163" class="th">140</text>
+  <text x="0" y="203" class="th">GraphQL query</text>
+  <rect class="w1" x="200" y="188" width="62.5" height="20"/>
+  <rect class="w3" x="262.5" y="188" width="93.75" height="20"/>
+  <rect class="w1" x="356.25" y="188" width="62.5" height="20"/>
+  <text x="431.25" y="203" class="th">140</text>
+  <text x="0" y="243" class="th">Publish an event</text>
+  <rect class="w1" x="200" y="228" width="62.5" height="20"/>
+  <rect class="w3" x="262.5" y="228" width="7.8125" height="20"/>
+  <rect class="w1" x="270.312" y="228" width="62.5" height="20"/>
+  <text x="339.062" y="243" class="th">85, caller released</text>
+  <rect class="w3" x="317.188" y="256" width="187.5" height="20"/>
+  <text x="515.625" y="271" class="t2">consumers work later</text>
+</svg>
+<figcaption>Loading one order screen from a phone, assuming an 80 ms round trip and 20 ms per database step. Fetching resource by resource pays the round trip once per level of nesting. One request that asks for everything pays it once, whether it is GraphQL or REST with <code>?expand</code>. Publishing releases the caller early because nobody waits for the work. gRPC behaves like the first two rows, depending on how the methods are cut, with a different encoding and connection.</figcaption>
+</figure>
 
 ## Core principles
 
@@ -48,22 +107,13 @@ The styles can be combined. Many production systems expose REST to the public we
 | | REST | GraphQL | gRPC | Async messaging |
 |---|---|---|---|---|
 | **Model** | Resources + HTTP methods | Typed graph, one endpoint | Remote procedures on typed services | Messages/events on a broker |
-| **Contract / IDL** | OpenAPI (3.2, Sept 2025) | GraphQL SDL (spec edition Sept 2025) | Protocol Buffers (`.proto`, Editions) | AsyncAPI (3.1), schema registries |
+| **Contract / IDL** | OpenAPI (3.2.1, Sept 2026) | GraphQL SDL (spec edition Sept 2025) | Protocol Buffers (`.proto`, Editions) | AsyncAPI (3.1.0), schema registries |
 | **Transport** | HTTP/1.1, /2, /3 | Usually HTTP POST; WebSocket/SSE for subscriptions | HTTP/2 (gRPC-Web or Connect for browsers) | Kafka, AMQP, MQTT, NATS, HTTP webhooks |
 | **Encoding** | JSON (usually) | JSON | Binary protobuf | Any (JSON, Avro, protobuf) |
 | **Streaming** | SSE, chunked responses | Subscriptions, `@defer`/`@stream` (proposals) | Unary, client-, server-, and bidi streams | Native |
 | **HTTP caching** | Native (`Cache-Control`, ETags, CDNs) | Hard (POST, one URL); persisted queries help | None built in | N/A |
 | **Optimizes for** | Simplicity, ubiquity, cacheability | Client-driven shaping, fewer round trips | Throughput, latency, strong typing | Decoupling, buffering, fan-out |
 | **Pays with** | Over-/under-fetching, chatty clients | Server complexity, N+1 risk, cost control | Browser/proxy friction, opaque on the wire | Eventual consistency, ordering, tracing |
-
-### Choosing a style
-
-These are starting heuristics. Each child page covers the trade-offs in detail.
-
-- **Public, broadly consumed, or cache-heavy API:** [REST](rest.html). It builds on HTTP semantics that every client, proxy, and CDN already implements, and stateless resources scale horizontally.
-- **Rich clients (SPA, mobile) that load many related resources per screen:** [GraphQL](graphql.html). The client fetches the exact graph it needs in one round trip, avoiding over-fetching and request waterfalls.
-- **High-volume internal service-to-service calls:** [gRPC](grpc-and-protobuf.html). You get a strongly typed binary contract over HTTP/2 with generated clients, deadlines, and bidirectional streaming.
-- **Work that should not block the caller, or one event with many consumers:** [asynchronous messaging](async-and-events.html). A broker absorbs traffic spikes, keeps working when consumers are down, and fans a single event out to independent handlers.
 
 ### Styles in one system
 
@@ -89,42 +139,21 @@ AI agents have become a significant class of API consumer. The **Model Context P
 
 The same cross-cutting problems come up on every page in this hub:
 
-| Concern | What it means | REST | GraphQL | gRPC | Async |
-|---|---|---|---|---|---|
-| **Evolution & versioning** | Changing the contract without breaking clients | URI or media-type versions, `Deprecation`/`Sunset` headers | Additive schema, `@deprecated`, no versions | Field numbers, reserved tags, package versions | Schema registry compatibility rules |
-| **Errors** | Machine-readable failure model | Status codes + RFC 9457 problem details | `errors` array beside partial `data` | Status codes + rich `google.rpc.Status` details | Dead-letter queues, error events |
-| **Idempotency** | Safe retries after timeouts | Method semantics + `Idempotency-Key` | Client-supplied mutation IDs | Idempotent method design, retry policy | Idempotent consumers, dedup keys |
-| **Auth** | Who may call what | OAuth 2 bearer tokens, API keys | Same, plus field-level authorization | mTLS + per-call tokens | Broker ACLs, signed webhooks |
-| **Bounding load** | Keeping one client from exhausting the server | Pagination, rate limits (`429`) | Depth/complexity limits, persisted queries | Deadlines, flow control, message size limits | Backpressure, consumer lag |
+| Concern | REST | GraphQL | gRPC | Async |
+|---|---|---|---|---|
+| **Evolution & versioning** | URI or media-type versions, `Deprecation`/`Sunset` headers | Additive schema, `@deprecated`, no versions | Field numbers, reserved tags, package versions | Schema registry compatibility rules |
+| **Errors** | Status codes + RFC 9457 problem details | `errors` array beside partial `data` | Status codes + rich `google.rpc.Status` details | Dead-letter queues, error events |
+| **Idempotency** | Method semantics + `Idempotency-Key` | Client-supplied mutation IDs | Idempotent method design, retry policy | Idempotent consumers, dedup keys |
+| **Auth** | OAuth 2 bearer tokens, API keys | Same, plus field-level authorization | mTLS + per-call tokens | Broker ACLs, signed webhooks |
+| **Bounding load** | Pagination, rate limits (`429`) | Depth/complexity limits, persisted queries | Deadlines, flow control, message size limits | Backpressure, consumer lag |
 
 These problems overlap heavily with the [Distributed Systems](../distributed-systems/) hub, since idempotency, retries, and partial failure are distributed-systems problems that show up at the API boundary. The latency, ordering, and reliability of the bytes underneath every call are covered in [Networking](../technology/networking/).
 
-## Pages in this section
-
-The pages run from the most familiar style to the most decoupled. REST sets up the HTTP semantics, versioning, and error-handling ideas that recur everywhere. GraphQL moves response shaping to the client, which fixes over- and under-fetching but creates caching and N+1 problems. gRPC gives up human readability to get a typed, binary, streaming contract. Asynchronous messaging drops request/response entirely and gets decoupling and resilience in exchange for immediacy.
-
-| Page | What it covers |
-|------|----------------|
-| [REST APIs](rest.html) | Constraints, resource modeling, HTTP method and status semantics, versioning and deprecation, pagination, idempotency keys, rate limiting, caching and concurrency control, problem details, OpenAPI |
-| [GraphQL](graphql.html) | Schema definition language, queries/mutations/subscriptions, resolvers, the N+1 problem and DataLoader, caching, and federation |
-| [gRPC & Protocol Buffers](grpc-and-protobuf.html) | Protobuf messages and services, code generation, unary and streaming RPCs, deadlines, interceptors, and wire-format evolution |
-| [Async & Event-Driven](async-and-events.html) | Queues vs. streams, pub/sub, delivery guarantees, ordering, idempotent consumers, the outbox pattern, and webhooks |
-
 ## See also
 
-- [Distributed Systems](../distributed-systems/): idempotency, retries, partial failure, and the consistency models your APIs must respect.
-- [Microservices & Event-Driven Architecture](../distributed-systems/microservices-and-event-driven.html): API gateways and service-to-service communication patterns.
-- [Event-Driven Architecture](../event-driven/): brokers, streaming platforms, and event patterns in depth.
-- [Networking](../technology/networking/): TCP/IP, HTTP/2 and HTTP/3, latency, and ordering.
-- [Database Design](../technology/database-design/): the data models your resources, types, and events project.
-- [Kubernetes](../technology/kubernetes/): deploying, discovering, and load-balancing the services behind your APIs.
-- [Cybersecurity](../technology/cybersecurity/): authentication, authorization, and protecting API endpoints from abuse.
-
-### Further reading
-
-- Martin Kleppmann, *Designing Data-Intensive Applications* (2nd ed. with Chris Riccomini, O'Reilly): the trade-offs behind every API and messaging choice.
-- Leonard Richardson, Mike Amundsen & Sam Ruby, *RESTful Web APIs* (O'Reilly).
-- Marc-André Giroux, *Production Ready GraphQL*.
-- [Google API Design Guide](https://cloud.google.com/apis/design) and the [AIP](https://google.aip.dev/) series.
-- [OpenAPI Specification](https://spec.openapis.org/oas/latest.html), [GraphQL specification](https://spec.graphql.org/), [gRPC documentation](https://grpc.io/docs/), [AsyncAPI](https://www.asyncapi.com/).
-- [OWASP API Security Top 10 (2023)](https://owasp.org/API-Security/editions/2023/en/0x11-t10/).
+- [REST](rest.html): the HTTP semantics, versioning and error-handling ideas the other pages assume. Start here.
+- [GraphQL](graphql.html), [gRPC and Protocol Buffers](grpc-and-protobuf.html), [Async and event APIs](async-and-events.html): the alternatives, each with its own costs.
+- [Event-Driven Architecture](../event-driven/): brokers, streams and event patterns behind an asynchronous API.
+- [Resilience Patterns](../distributed-systems/resilience-patterns.html): timeouts, retries and circuit breakers on the calling side.
+- [Transport and Protocols](../technology/networking/transport-and-protocols.html): TCP, TLS, HTTP/2 and HTTP/3 underneath every call.
+- [Google's API Improvement Proposals](https://google.aip.dev/) and the [OWASP API Security Top 10](https://owasp.org/API-Security/editions/2023/en/0x11-t10/): two outside references worth reading in full.

@@ -1,16 +1,11 @@
 ---
 layout: docs
 title: "Distributed Systems: Client-Side Consistency & Sync"
-description: "Offline-first and local-first sync, CRDTs, operational transformation, server reconciliation, session guarantees, and sync protocols, viewed from the client."
+description: "Phones, laptops and browser tabs as replicas: offline writes, CRDTs, operational transformation, server reconciliation and session guarantees."
 permalink: /docs/distributed-systems/client-side-consistency.html
-toc: true
-toc_sticky: true
-hide_title: true
 ---
 
-[Distributed Systems](./) &raquo; Client-Side Consistency &amp; Sync
-
-Most consistency theory is written from the server's side: how do replicas in a data center agree on a value? This page looks at it from the client's side. A phone in a tunnel, a laptop on a plane, or two cursors in one document are all replicas. Each one changes state locally, loses contact, and has to reconcile later. The page covers offline-first and local-first application architecture, the three main ways to merge divergent edits (last-writer-wins, CRDTs, and operational transformation, plus the server-reconciliation approach used by modern sync engines), the session guarantees a single user can rely on, and the wire protocols that move and reconcile the data.
+Most consistency theory is written from the server's side: how do replicas in a data center agree on a value? This page starts from the other end. A phone in a tunnel, a laptop on a plane, and two cursors in one document are all replicas that change state locally, lose contact, and have to reconcile later. After reading it you should be able to choose how an application merges concurrent edits, know what each choice silently discards, and know which guarantees one user's session needs in order to feel sane.
 
 ## The client as a replica
 
@@ -22,23 +17,9 @@ That rules out the usual toolkit. Raft or Paxos cannot run when one participant 
 2. **Diverge** from the server and from other clients while disconnected.
 3. **Converge** deterministically once connectivity returns, ideally without asking a human to resolve conflicts.
 
-The same impossibility results that constrain servers apply here (see [Distributed Systems Theory](../advanced/distributed-systems-theory/) for FLP, CAP, and happens-before), but the right choices are different. A client that blocks every write until the server confirms it is a CP design, and on a flaky network the user experience is poor. Offline-first apps are deliberately AP: always writable, eventually consistent.
+The same impossibility results that constrain servers apply here (see [Distributed Systems Theory](../advanced/distributed-systems-theory/) for FLP, CAP, and happens-before), but the right choices differ. Blocking every write until the server confirms it is a CP design, and unusable on a flaky network. Offline-first apps are deliberately AP: always writable, eventually consistent.
 
-```mermaid
-flowchart LR
-    subgraph ClientA["Client A"]
-      LA[Local store] --> OA[Optimistic UI]
-    end
-    subgraph ClientB["Client B"]
-      LB[Local store] --> OB[Optimistic UI]
-    end
-    LA -- "push ops" --> S[(Sync server<br/>+ durable log)]
-    LB -- "push ops" --> S
-    S -- "fan-out / pull" --> LA
-    S -- "fan-out / pull" --> LB
-```
-
-The hard questions are about the arrows: what travels on them (operations, full state, or deltas), who decides the final order, and which guarantees still hold during a partition.
+The hard questions are what travels between the replicas (operations, full state, or deltas), who decides the final order, and which guarantees still hold while they are apart.
 
 ## Offline-first and local-first
 
@@ -61,7 +42,7 @@ flowchart TD
 
 | Component | Role |
 |-----------|------|
-| **Local store** | Durable on-device storage (IndexedDB, SQLite compiled to WebAssembly on top of the Origin Private File System, native SQLite, Realm). Reads and writes never block on the network. |
+| **Local store** | Durable on-device storage (IndexedDB, SQLite compiled to WebAssembly on top of the Origin Private File System, native SQLite). Reads and writes never block on the network. |
 | **Mutation queue (outbox)** | Records each write as a durable, ordered, idempotent intent, so it survives a crash and can be retried safely. |
 | **Sync engine** | Reconciles local and remote state in both directions whenever connectivity allows. |
 | **Change feed and cursor** | The server exposes changes since a per-client high-water mark, so the client pulls only deltas. |
@@ -72,21 +53,22 @@ flowchart TD
 // Every local write is recorded as a durable, idempotent intent in the
 // same local transaction that applies it optimistically.
 async function applyLocalWrite(mutation) {
-  // mutation = { id: crypto.randomUUID(), name, args, baseVersion, ts }
+  // mutation = { id: crypto.randomUUID(), name, args, baseVersion }
   await db.transaction('rw', db.entities, db.outbox, async () => {
     await applyToLocalState(mutation);            // UI updates now
-    await db.outbox.add({ ...mutation, status: 'pending' });
+    await db.outbox.add({ ...mutation, status: 'pending' });   // auto-increment key: seq
   });
 }
 
 // Runs whenever connectivity is available.
 async function syncOnce(cursor) {
-  // 1. PUSH: flush pending mutations in order. The server dedupes on
-  //    mutation.id, so a retry after a lost ACK does not double-apply.
-  const pending = await db.outbox.where('status').equals('pending').sortBy('ts');
+  // 1. PUSH: flush pending mutations in the order they were made (seq, not
+  //    wall-clock time). The server dedupes on mutation.id, so a retry after
+  //    a lost ACK does not double-apply. A network error throws: try later.
+  const pending = await db.outbox.where('status').equals('pending').sortBy('seq');
   for (const m of pending) {
     const res = await api.push(m);                // 409 => rejected / conflict
-    await db.outbox.update(m.id, { status: res.ok ? 'acked' : 'conflict' });
+    await db.outbox.update(m.seq, { status: res.ok ? 'acked' : 'conflict' });
     if (!res.ok) await reconcile(m, res.serverState);
   }
   // 2. PULL: fetch remote changes since our last durable cursor.
@@ -109,8 +91,8 @@ Offline-first is the right default for user-owned data such as notes, drafts, to
 | Invariant | Why offline writes break it |
 |-----------|-----------------------------|
 | Uniqueness ("claim this username") | Two offline clients can both believe they won. |
-| Limited inventory ("buy the last ticket") | Overselling is unacceptable. |
-| Balance ("don't overdraw") | Needs a single linearizable authority. |
+| Limited inventory ("buy the last ticket") | Two offline clients can both sell it. |
+| Balance ("don't overdraw") | Each withdrawal is valid alone; together they overdraw. |
 
 For these operations, use a server-authoritative [CP](consensus-and-coordination.html#cap-theorem) write. The client treats it as *pending until confirmed*, and the UI should show that pending state rather than optimistically claiming success.
 
@@ -137,7 +119,7 @@ LWW is only as good as its timestamps. Client wall clocks can be minutes off, so
 
 ### Server reconciliation (rebase)
 
-Many production sync engines (Replicache and its successor Zero from Rocicorp, and a similar architecture in many game netcode and mobile stacks) avoid general-purpose merge algorithms altogether. Mutations are named functions such as `createTodo(args)`, not state diffs. Each one runs twice: once optimistically on the client, then authoritatively on the server.
+Many production sync engines (Rocicorp's Replicache and its successor Zero, among others) avoid general-purpose merge algorithms altogether, using an approach long familiar from multiplayer game netcode. Mutations are named functions such as `createTodo(args)`, not state diffs. Each one runs twice: once optimistically on the client, then authoritatively on the server.
 
 ```mermaid
 sequenceDiagram
@@ -152,11 +134,15 @@ sequenceDiagram
     C->>C: rewind to v12, discard m1, replay pending m2
 ```
 
-Because mutations re-run against the latest authoritative state, they can enforce invariants such as permissions, uniqueness, and stock limits. A rejected mutation simply disappears on the next rebase. The cost is that the server must be reachable before any write becomes final, which makes this design offline-tolerant rather than local-first.
+Because mutations re-run against the latest authoritative state, they can enforce invariants such as permissions, uniqueness, and stock limits. A rejected mutation simply disappears on the next rebase, so the UI has to tell the user why their change went away. The cost is that the server must be reachable before any write becomes final, which makes this design offline-tolerant rather than local-first.
 
 ## CRDTs (conflict-free replicated data types)
 
-A **CRDT** is a data type designed so that concurrent updates on different replicas always merge to the same value, whatever order the updates arrive in, without central coordination (Shapiro, Preguiça, Baquero and Zawirski, 2011). CRDTs are the basis of Yjs, Automerge, and Loro, and of the data types in Riak and Redis Enterprise's active-active replication.
+A **CRDT** is a data type designed so that concurrent updates on different replicas always merge to the same value, whatever order the updates arrive in, without central coordination (Shapiro, Preguiça, Baquero and Zawirski, 2011). The trick is to store a little more than the value: enough to know *who* did *what*, so that merging needs no guess.
+
+{% include lab.html id="crdt" title="Two replicas, offline, then merged" caption="Both replicas were edited while apart. Send A to B, then B to A: the CRDT copies agree and no edit is lost, while the last-writer-wins copies agree on a value that ignores half of the work. Send the same copy twice, and nothing changes. Then switch to the shopping list. A removed milk and eggs, while B took the milk off and added it again. After merging, the eggs are gone but the milk stays, because A's removal never saw B's new tag (B1). Last-writer-wins forgets that A removed anything." %}
+
+CRDTs are the basis of Yjs, Automerge, and Loro, and of the data types in Riak and Redis Enterprise's active-active replication.
 
 ### State-based and operation-based CRDTs
 
@@ -176,7 +162,96 @@ $$
 x \sqcup y = y \sqcup x \qquad (x \sqcup y) \sqcup z = x \sqcup (y \sqcup z) \qquad x \sqcup x = x
 $$
 
-These are commutativity, associativity, and idempotence. Every local update must also be **inflationary**: it only moves the state upward, so $x \le f(x)$. Given that, however merges and updates interleave, every replica climbs monotonically toward the same least upper bound of the updates it has received. Idempotence makes duplicated messages harmless, and commutativity and associativity make reordering harmless. This is why CRDTs tolerate the unreliable, out-of-order delivery common on mobile networks.
+These are commutativity, associativity, and idempotence. Every local update must also be **inflationary**: it only moves the state upward, so $x \le f(x)$. Given that, however merges and updates interleave, every replica climbs monotonically toward the same least upper bound of the updates it has received. Idempotence makes duplicated messages harmless, and commutativity and associativity make reordering harmless. This is why state-based CRDTs need nothing from the network except that some later copy eventually gets through.
+
+<figure class="fig">
+<svg viewBox="0 0 720 375" role="img" aria-label="Grid of G-counter states with the two replicas climbing separate edges and meeting at their join">
+<defs><marker id="lattice-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<path class="grid" d="M90 330L90 60"/>
+<path class="grid" d="M185 330L185 60"/>
+<path class="grid" d="M280 330L280 60"/>
+<path class="grid" d="M375 330L375 60"/>
+<path class="grid" d="M90 330L375 330"/>
+<path class="grid" d="M90 276L375 276"/>
+<path class="grid" d="M90 222L375 222"/>
+<path class="grid" d="M90 168L375 168"/>
+<path class="grid" d="M90 114L375 114"/>
+<path class="grid" d="M90 60L375 60"/>
+<path class="s1" d="M107 330L166 330" marker-end="url(#lattice-a)"/>
+<path class="s1" d="M202 330L261 330" marker-end="url(#lattice-a)"/>
+<path class="s1" d="M297 330L356 330" marker-end="url(#lattice-a)"/>
+<path class="s2" d="M90 315L90 292" marker-end="url(#lattice-a)"/>
+<path class="s2" d="M90 261L90 238" marker-end="url(#lattice-a)"/>
+<path class="s2" d="M90 207L90 184" marker-end="url(#lattice-a)"/>
+<path class="s2" d="M90 153L90 130" marker-end="url(#lattice-a)"/>
+<path class="s2" d="M90 99L90 76" marker-end="url(#lattice-a)"/>
+<path class="s1 dash" d="M375 314V78" marker-end="url(#lattice-a)"/>
+<path class="s2 dash" d="M107 60H351" marker-end="url(#lattice-a)"/>
+<rect class="box" x="75" y="317" width="30" height="26" rx="6"/>
+<text class="t2" x="90" y="334.5" text-anchor="middle">0,0</text>
+<rect class="w2" x="75" y="263" width="30" height="26" rx="6"/>
+<text class="t2" x="90" y="280.5" text-anchor="middle">0,1</text>
+<rect class="w2" x="75" y="209" width="30" height="26" rx="6"/>
+<text class="t2" x="90" y="226.5" text-anchor="middle">0,2</text>
+<rect class="w2" x="75" y="155" width="30" height="26" rx="6"/>
+<text class="t2" x="90" y="172.5" text-anchor="middle">0,3</text>
+<rect class="w2" x="75" y="101" width="30" height="26" rx="6"/>
+<text class="t2" x="90" y="118.5" text-anchor="middle">0,4</text>
+<rect class="w2" x="75" y="47" width="30" height="26" rx="6"/>
+<text class="t2" x="90" y="64.5" text-anchor="middle">0,5</text>
+<rect class="w1" x="170" y="317" width="30" height="26" rx="6"/>
+<text class="t2" x="185" y="334.5" text-anchor="middle">1,0</text>
+<rect class="box" x="170" y="263" width="30" height="26" rx="6"/>
+<text class="t2" x="185" y="280.5" text-anchor="middle">1,1</text>
+<rect class="box" x="170" y="209" width="30" height="26" rx="6"/>
+<text class="t2" x="185" y="226.5" text-anchor="middle">1,2</text>
+<rect class="box" x="170" y="155" width="30" height="26" rx="6"/>
+<text class="t2" x="185" y="172.5" text-anchor="middle">1,3</text>
+<rect class="box" x="170" y="101" width="30" height="26" rx="6"/>
+<text class="t2" x="185" y="118.5" text-anchor="middle">1,4</text>
+<rect class="box" x="170" y="47" width="30" height="26" rx="6"/>
+<text class="t2" x="185" y="64.5" text-anchor="middle">1,5</text>
+<rect class="w1" x="265" y="317" width="30" height="26" rx="6"/>
+<text class="t2" x="280" y="334.5" text-anchor="middle">2,0</text>
+<rect class="box" x="265" y="263" width="30" height="26" rx="6"/>
+<text class="t2" x="280" y="280.5" text-anchor="middle">2,1</text>
+<rect class="box" x="265" y="209" width="30" height="26" rx="6"/>
+<text class="t2" x="280" y="226.5" text-anchor="middle">2,2</text>
+<rect class="box" x="265" y="155" width="30" height="26" rx="6"/>
+<text class="t2" x="280" y="172.5" text-anchor="middle">2,3</text>
+<rect class="box" x="265" y="101" width="30" height="26" rx="6"/>
+<text class="t2" x="280" y="118.5" text-anchor="middle">2,4</text>
+<rect class="box" x="265" y="47" width="30" height="26" rx="6"/>
+<text class="t2" x="280" y="64.5" text-anchor="middle">2,5</text>
+<rect class="w1" x="360" y="317" width="30" height="26" rx="6"/>
+<text class="t2" x="375" y="334.5" text-anchor="middle">3,0</text>
+<rect class="box" x="360" y="263" width="30" height="26" rx="6"/>
+<text class="t2" x="375" y="280.5" text-anchor="middle">3,1</text>
+<rect class="box" x="360" y="209" width="30" height="26" rx="6"/>
+<text class="t2" x="375" y="226.5" text-anchor="middle">3,2</text>
+<rect class="box" x="360" y="155" width="30" height="26" rx="6"/>
+<text class="t2" x="375" y="172.5" text-anchor="middle">3,3</text>
+<rect class="box" x="360" y="101" width="30" height="26" rx="6"/>
+<text class="t2" x="375" y="118.5" text-anchor="middle">3,4</text>
+<rect class="hot" x="355" y="47" width="40" height="26" rx="6"/>
+<text class="t2" x="375" y="64.5" text-anchor="middle">3,5</text>
+<text class="th" x="66" y="195" text-anchor="end">B</text>
+<text class="t2" x="232.5" y="364" text-anchor="middle">A increments its own slot 3 times</text>
+<text class="th" x="430" y="64">join of (3,0) and (0,5) is (3,5)</text>
+<text class="t2" x="430" y="84">value 3 + 5 = 8</text>
+<text class="t2" x="430" y="150">Each edit moves up or right.</text>
+<text class="t2" x="430" y="170">Each merge jumps to the lowest state</text>
+<text class="t2" x="430" y="188">at or above both inputs.</text>
+<text class="t2" x="430" y="222">No path leads down, so a late or</text>
+<text class="t2" x="430" y="240">repeated message changes nothing:</text>
+<text class="t2" x="430" y="258">merging (2,0) into (3,5) gives (3,5).</text>
+<text class="t2" x="430" y="300">dashed: A merges B, B merges A</text>
+</svg>
+<figcaption>All states of a two-replica grow-only counter, written as (A slot, B slot). The replicas climb different edges while apart. Whichever one merges first, both end at the same corner.</figcaption>
+</figure>
+
+> **Convergence is not correctness.** A CRDT guarantees that replicas agree. It does not guarantee that the agreed state makes sense. Two replicas can each withdraw 80 from a balance of 100 using a PN-counter, and both will converge, correctly, on -60.
+{: .key }
 
 ### Worked example: the grow-only counter
 
@@ -212,7 +287,7 @@ a.merge(b); b.merge(a)               # both [3, 5] whichever order
 assert a.value() == b.value() == 8
 ```
 
-A **PN-Counter** supports decrements. It pairs two G-Counters, $P$ for increments and $N$ for decrements, and its value is $\sum P - \sum N$.
+A **PN-Counter** supports decrements. It pairs two G-Counters, $P$ for increments and $N$ for decrements, and its value is $\sum P - \sum N$. A single signed count per replica would not work with `max`: after going from 5 to 4, a stale copy holding 5 would win the merge and undo the decrement.
 
 ### Common CRDTs
 
@@ -227,27 +302,93 @@ A **PN-Counter** supports decrements. It pairs two G-Counters, $P$ for increment
 | **LWW-Map / OR-Map** | JSON-like documents | A register or nested CRDT per key |
 | **Sequence (RGA, YATA, Fugue)** | Ordered lists and text | Stable per-element IDs with deterministic interleaving |
 
-The **OR-Set** shows the kind of problem CRDTs solve. A naive add/remove set has an add-versus-remove conflict: one replica adds `x` while another removes `x`, so which result is right? The OR-Set answers deterministically. Every add carries a unique tag, and a remove deletes only the tagged adds it has actually seen. A concurrent add that the remover never saw survives. This "add wins" bias is chosen because data that reappears usually surprises users less than data that vanishes.
+A plain add/remove set has a conflict when one replica adds `x` while another removes it. The **OR-Set** resolves it by making a remove name its targets: every add carries a unique tag, and a remove deletes only the tags it has actually seen, so a concurrent add survives. This "add wins" bias is a product decision, not a law. Data that reappears usually surprises users less than data that vanishes, but for a revoked permission you would want the opposite.
 
 ### Sequence CRDTs and collaborative text
 
 Collaborative text uses a **sequence CRDT** (RGA, Logoot, YATA in Yjs, Fugue). Integer positions shift under concurrent inserts and cause the "we both inserted at position 5" problem. Instead, each character gets a stable, globally unique identifier, usually a (replica ID, counter) pair plus a reference to its left and/or right neighbour at insertion time. Concurrent inserts at the same position are ordered by a deterministic tiebreak, so every replica interleaves them the same way. Deletes leave **tombstones**, so a concurrent insert next to a deleted character still has a valid anchor.
 
-A good sequence CRDT also has to avoid **interleaving anomalies**. When two users type whole words at the same spot concurrently, some algorithms merge the characters letter by letter into a jumble. Weidner and Kleppmann's *Fugue* (2023) characterizes the anomaly and gives an algorithm with *maximal non-interleaving*.
+<figure class="fig">
+<svg viewBox="0 0 720 314" role="img" aria-label="A word edited on two offline replicas and merged by element identifiers">
+<defs><marker id="seqcrdt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<text class="th" x="360" y="20" text-anchor="middle">shared start: cat</text>
+<rect class="box" x="280" y="30" width="48" height="46" rx="5"/>
+<text class="th" x="304" y="51" text-anchor="middle">c</text>
+<text class="tm" x="304" y="68" text-anchor="middle">A1</text>
+<rect class="box" x="336" y="30" width="48" height="46" rx="5"/>
+<text class="th" x="360" y="51" text-anchor="middle">a</text>
+<text class="tm" x="360" y="68" text-anchor="middle">A2</text>
+<rect class="box" x="392" y="30" width="48" height="46" rx="5"/>
+<text class="th" x="416" y="51" text-anchor="middle">t</text>
+<text class="tm" x="416" y="68" text-anchor="middle">A3</text>
+<text class="th" x="20" y="122">A, offline: deletes t, types r after it</text>
+<rect class="box" x="20" y="132" width="48" height="46" rx="5"/>
+<text class="th" x="44" y="153" text-anchor="middle">c</text>
+<text class="tm" x="44" y="170" text-anchor="middle">A1</text>
+<rect class="box" x="76" y="132" width="48" height="46" rx="5"/>
+<text class="th" x="100" y="153" text-anchor="middle">a</text>
+<text class="tm" x="100" y="170" text-anchor="middle">A2</text>
+<rect class="box dash" x="132" y="132" width="48" height="46" rx="5"/>
+<text class="th" x="156" y="153" text-anchor="middle">t</text>
+<text class="tm" x="156" y="170" text-anchor="middle">A3</text>
+<path class="axis" d="M145 149L167 149"/>
+<rect class="w1" x="188" y="132" width="48" height="46" rx="5"/>
+<text class="th" x="212" y="153" text-anchor="middle">r</text>
+<text class="tm" x="212" y="170" text-anchor="middle">A4</text>
+<text class="th" x="440" y="122">B, offline: types s after t</text>
+<rect class="box" x="440" y="132" width="48" height="46" rx="5"/>
+<text class="th" x="464" y="153" text-anchor="middle">c</text>
+<text class="tm" x="464" y="170" text-anchor="middle">A1</text>
+<rect class="box" x="496" y="132" width="48" height="46" rx="5"/>
+<text class="th" x="520" y="153" text-anchor="middle">a</text>
+<text class="tm" x="520" y="170" text-anchor="middle">A2</text>
+<rect class="box" x="552" y="132" width="48" height="46" rx="5"/>
+<text class="th" x="576" y="153" text-anchor="middle">t</text>
+<text class="tm" x="576" y="170" text-anchor="middle">A3</text>
+<rect class="w2" x="608" y="132" width="48" height="46" rx="5"/>
+<text class="th" x="632" y="153" text-anchor="middle">s</text>
+<text class="tm" x="632" y="170" text-anchor="middle">B1</text>
+<rect class="box" x="224" y="238" width="48" height="46" rx="5"/>
+<text class="th" x="248" y="259" text-anchor="middle">c</text>
+<text class="tm" x="248" y="276" text-anchor="middle">A1</text>
+<rect class="box" x="280" y="238" width="48" height="46" rx="5"/>
+<text class="th" x="304" y="259" text-anchor="middle">a</text>
+<text class="tm" x="304" y="276" text-anchor="middle">A2</text>
+<rect class="box dash" x="336" y="238" width="48" height="46" rx="5"/>
+<text class="th" x="360" y="259" text-anchor="middle">t</text>
+<text class="tm" x="360" y="276" text-anchor="middle">A3</text>
+<path class="axis" d="M349 255L371 255"/>
+<rect class="w1" x="392" y="238" width="48" height="46" rx="5"/>
+<text class="th" x="416" y="259" text-anchor="middle">r</text>
+<text class="tm" x="416" y="276" text-anchor="middle">A4</text>
+<rect class="w2" x="448" y="238" width="48" height="46" rx="5"/>
+<text class="th" x="472" y="259" text-anchor="middle">s</text>
+<text class="tm" x="472" y="276" text-anchor="middle">B1</text>
+<text class="th" x="360" y="228" text-anchor="middle">both replicas after merging: cars</text>
+<path class="edge" d="M276 80L200 106" marker-end="url(#seqcrdt-a)"/>
+<path class="edge" d="M448 80L520 106" marker-end="url(#seqcrdt-a)"/>
+<path class="edge" d="M150 182L218 238" marker-end="url(#seqcrdt-a)"/>
+<path class="edge" d="M560 182L506 238" marker-end="url(#seqcrdt-a)"/>
+<text class="t2" x="360" y="304" text-anchor="middle">struck out = tombstone, kept because B1 is anchored to A3</text>
+</svg>
+<figcaption>Characters are addressed by ID, never by position. B anchored its insert to A3, which A has deleted, so the deleted element must stay as an invisible anchor. A4 and B1 share that anchor; every replica orders them by the same rule (here, lower replica ID first).</figcaption>
+</figure>
+
+A good sequence CRDT also has to avoid **interleaving anomalies**. When two users type whole words at the same spot concurrently, some algorithms merge the characters letter by letter into a jumble. *Fugue* (Weidner, Gentle and Kleppmann, 2023) characterizes the anomaly and gives an algorithm with *maximal non-interleaving*.
 
 ### Cost and recent progress
 
 The main cost of a CRDT is metadata. Tombstones and per-element IDs build up, so memory grows with edit history, not just with live content. Mature libraries address this in several ways:
 
 - **Tombstone garbage collection** once every replica has seen a delete. This needs knowledge of the replica set, which is hard in open peer-to-peer settings.
-- **Columnar, run-length-encoded storage.** Automerge 3.0 (2025) keeps its compressed on-disk format in memory as well, and cut memory use by more than 10x for typical documents.
+- **Columnar, run-length-encoded storage.** Automerge 3.0 (2025) keeps its compressed on-disk format in memory as well, and its authors report memory use reduced by more than 10x.
 - **Delta-state sync**, which ships only recent changes instead of whole states.
 
 Budget for this overhead before using CRDTs on very large or very long-lived documents.
 
 ## Operational transformation (OT)
 
-Operational transformation is older than CRDTs. It powered Jupiter (1995), Google Wave, Google Docs, and Etherpad. It reaches the same goal of convergent concurrent editing by a different route. The data model stays plain, just a string, and concurrent operations are **transformed against each other** so that applying them in different orders produces the same result.
+Operational transformation is older than CRDTs. It was introduced in 1989, refined in the Jupiter system (1995), and used by Google Wave, Google Docs, and Etherpad. It reaches the same goal of convergent concurrent editing by a different route. The data model stays plain, just a string, and concurrent operations are **transformed against each other** so that applying them in different orders produces the same result.
 
 ### The core idea
 
@@ -291,7 +432,7 @@ A second property, **TP2**, is required when operations can be transformed along
 | Merging long offline branches | Slow (transforms grow as O(n·m)) | Fast |
 | Examples | Google Docs, Etherpad, ShareDB | Yjs, Automerge, Loro |
 
-The gap between the two approaches is narrowing. **Eg-walker** (Gentle and Kleppmann, EuroSys 2025) stores a plain operation log like OT, and only when merging concurrent branches does it build a temporary CRDT-style structure. The paper reports steady-state memory an order of magnitude below existing CRDTs, and merges of long-diverged branches orders of magnitude faster than OT. Loro uses a related event-graph design.
+The gap between the two approaches is narrowing. **Eg-walker** (Gentle and Kleppmann, EuroSys 2025) stores a plain operation log like OT, and only when merging concurrent branches does it build a temporary CRDT-style structure. The paper reports an order of magnitude less steady-state memory than existing CRDTs, and merges of long-diverged branches orders of magnitude faster than OT. Loro uses a related event-graph design.
 
 ## Session guarantees
 
@@ -303,6 +444,37 @@ Eventual consistency promises nothing about what a single user's session sees, a
 | **Monotonic reads** | Reads never go back in time | A post shows 10 likes, and after a refresh it shows 7 |
 | **Monotonic writes** | Your writes apply in the order you issued them, on every replica | "draft" then "published" land out of order, and the post reverts to draft |
 | **Writes follow reads (WFR)** | A write made after a read is ordered after what you read, everywhere | Your reply appears on some replica before the comment it answers |
+
+<figure class="fig">
+<svg viewBox="0 0 720 300" role="img" aria-label="Step plot of the version applied at a leader and two lagging followers, with a write and three reads">
+<path class="grid" d="M70 240L690 240"/>
+<text class="t2" x="62" y="244" text-anchor="end">v1</text>
+<path class="grid" d="M70 194L690 194"/>
+<text class="t2" x="62" y="198" text-anchor="end">v2</text>
+<path class="grid" d="M70 148L690 148"/>
+<text class="t2" x="62" y="152" text-anchor="end">v3</text>
+<path class="grid" d="M70 102L690 102"/>
+<text class="t2" x="62" y="106" text-anchor="end">v4</text>
+<path class="s1" d="M70 237H190V191H310V145H442V99H688"/>
+<path class="s3" d="M70 240H262V194H382V148H514V102H688"/>
+<path class="s2" d="M70 243H418V197H574V151H652V105H688"/>
+<text class="th" x="448" y="92">leader</text>
+<text class="th" x="226" y="185">follower 1</text>
+<text class="th" x="580" y="166">follower 2</text>
+<circle class="fa" cx="190" cy="194" r="6"/>
+<text class="t2" x="182" y="182" text-anchor="end">you write v2</text>
+<circle class="f2" cx="250" cy="240" r="6"/>
+<text class="t2" x="250" y="262" text-anchor="middle">read 1: your write is missing</text>
+<circle class="f3" cx="403" cy="148" r="6"/>
+<text class="t2" x="394" y="134" text-anchor="middle">read 2: v3</text>
+<circle class="f2" cx="466" cy="194" r="6"/>
+<text class="t2" x="436" y="218">read 3: back to v2</text>
+<path class="axis" d="M70 276L690 276"/>
+<text class="t2" x="690" y="294" text-anchor="end">time</text>
+<text class="t2" x="70" y="20">newest version each replica has applied</text>
+</svg>
+<figcaption>One session, three replicas. Read 1 goes to a follower that has not applied your write (read-your-writes fails). Reads 2 and 3 hit different followers, and the second is further behind (monotonic reads fails). Each replica on its own is behaving correctly.</figcaption>
+</figure>
 
 When every client gets all four, the result is equivalent to causal consistency (Brzezinski, Sobaniec and Wawrzyniak, 2004). See the [consistency models](consensus-and-coordination.html#consistency-models) table for where that sits.
 
@@ -335,7 +507,7 @@ Session guarantees are per client, cheap, and compatible with weak global consis
 - **Read-after-write tokens** return a log position, LSN, or GTID with each write. Later reads say "at least this position" and wait for, or skip, replicas that are further behind. MongoDB's causally consistent sessions and many Postgres read-replica routers work this way.
 - **Read from the primary for N seconds after a write.** Crude, but common.
 
-Formal definitions are in [Distributed Systems Theory](../advanced/distributed-systems-theory/#consistency-models).
+A client keeps this state across restarts only if it is stored: a session vector held in memory is lost on reload, and the first read afterwards can go back in time. The server side of the same techniques is in [Replication Strategies](replication-strategies.html#session-guarantees), and formal definitions are in [Distributed Systems Theory](../advanced/distributed-systems-theory/#consistency-models).
 
 ## Sync protocols
 
@@ -388,19 +560,21 @@ Live collaboration needs a bidirectional, low-latency transport so remote operat
 - **WebSockets** are the workhorse.
 - **Server-Sent Events** and HTTP long-polling are fallbacks, and suit read-mostly change streams (Electric uses plain HTTP long-polling so that responses can be cached by CDNs).
 - **WebRTC data channels** allow direct peer-to-peer sync.
-- **WebTransport** over HTTP/3 is an emerging option.
+- **WebTransport** over HTTP/3 offers independent streams and unreliable datagrams. All major browser engines have supported it since Safari 26.4 (March 2026), so older devices still need a WebSocket fallback.
 
 Op-based CRDTs and OT both need **reliable, causally ordered delivery**, either from the transport or from an application-level sequencing layer. Causal order rests on happens-before and logical clocks (see [Distributed Systems Theory](../advanced/distributed-systems-theory/#time-and-clocks)).
 
 ## Libraries and sync engines (2026)
 
+Status as of December 2026.
+
 | Project | Model | Notes |
 |---------|-------|-------|
-| **Yjs** | Sequence and map CRDTs (YATA) | 13.6.x is the stable line. v14 (pre-release in 2026) adds attribution and change tracking. Large editor ecosystem (ProseMirror, Tiptap, BlockNote, CodeMirror, Monaco). |
-| **Automerge** | JSON-document CRDT | 3.0 (2025) uses compressed columnar storage in memory. `automerge-repo` handles networking and storage. |
-| **Loro** | Event-graph CRDTs (text, list, map, movable tree) | 1.0 (2024) stabilized the format. Built-in version history. |
-| **Replicache / Zero** (Rocicorp) | Server reconciliation | Zero adds a query-driven partial-sync layer over Postgres. |
-| **Electric** | Postgres read-path sync ("shapes") over HTTP | 1.0 GA in March 2025. Writes go through your own API. |
+| **Yjs** | Sequence and map CRDTs (YATA) | 13.6.x is the stable line. Version 14, published as `@y/y`, was still a release candidate; it adds attribution and change tracking. Large editor ecosystem (ProseMirror, Tiptap, BlockNote, CodeMirror, Monaco). |
+| **Automerge** | JSON-document CRDT | 3.x keeps documents in compressed columnar form in memory. `automerge-repo` handles networking and storage. |
+| **Loro** | Event-graph CRDTs (text, list, map, movable tree) | Stable encoding format since 1.0 (2024). Built-in version history. |
+| **Replicache / Zero** (Rocicorp) | Server reconciliation | Zero, stable since 1.0 (2026), syncs the results of queries over Postgres. Replicache is in maintenance mode. |
+| **Electric** | Postgres read-path sync ("shapes") over HTTP | Stable since 1.0 (March 2025). Writes go through your own API. |
 
 ## Decision guide
 
@@ -412,29 +586,21 @@ flowchart TD
     Start -->|Collaborative text or rich docs| Seq[Sequence CRDT or OT<br/>Yjs, Automerge, Loro, or an OT server]
     Start -->|App data with business rules<br/>permissions, validation| Rebase[Server reconciliation<br/>client replays pending mutations]
     Start -->|Hard global invariant<br/>uniqueness, balance, inventory| CP2[Server-authoritative CP write<br/>client shows 'pending']
-    LWW2 --> Off[All inside an offline-first<br/>local store + idempotent outbox]
-    CRDT2 --> Off
-    Seq --> Off
-    Rebase --> Off
-    CP2 --> Off
 ```
 
-In summary: make the local store authoritative for the user experience, and match the merge strategy to the shape of the data. Use LWW for independent fields, CRDTs or OT for concurrent structured edits, server reconciliation where business rules must hold, and a CP write for true invariants. Give every user read-your-writes and monotonic reads within their session. Move data with incremental, idempotent, causally ordered sync.
+Every branch but the last can live in the same offline-first shell: a local store, an idempotent outbox, and a cursor. Different fields of one application usually need different branches.
 
 ## See also
 
-- **[Distributed Systems Hub](./)**: overview of the section
-- **[Consensus & Coordination](consensus-and-coordination.html)**: CAP, PACELC, and the consistency-model spectrum
-- **[Replication Strategies](replication-strategies.html)**: server-side leader, multi-leader, and leaderless replication
-- **[Failure Detection & Gossip](failure-detection.html)**: anti-entropy and Merkle-tree reconciliation between servers
-- **[Distributed Systems Theory](../advanced/distributed-systems-theory/)**: formal consistency models, impossibility results, logical clocks
-- **[Database Design](../technology/database-design/)**: replication, sharding, and server-side consistency
-- **[Networking](../technology/networking/)**: transport fundamentals behind WebSockets, long-polling, and P2P sync
+- [Replication Strategies](replication-strategies.html): the same conflicts between servers, and version vectors
+- [Consensus & Coordination](consensus-and-coordination.html): what the CP branch relies on
+- [Resilience Patterns](resilience-patterns.html#idempotency): making the outbox safe to retry
+- [Distributed Systems Theory](../advanced/distributed-systems-theory/): formal consistency models and logical clocks
 
 ### References
 
 - Terry et al., *Session Guarantees for Weakly Consistent Replicated Data* (1994)
 - Shapiro, Preguiça, Baquero, Zawirski, *Conflict-free Replicated Data Types* (2011)
 - Kleppmann, Wiggins, van Hardenberg, McGranaghan, *Local-First Software: You Own Your Data, in Spite of the Cloud* (2019)
-- Weidner, Kleppmann, *The Art of the Fugue: Minimizing Interleaving in Collaborative Text Editing* (2023)
+- Weidner, Gentle, Kleppmann, *The Art of the Fugue: Minimizing Interleaving in Collaborative Text Editing* (2023)
 - Gentle, Kleppmann, *Collaborative Text Editing with Eg-walker: Better, Faster, Smaller* (EuroSys 2025)

@@ -4,34 +4,33 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Context
 
-This is **Andrew's Notebook** - a technical documentation site hosted on GitHub Pages covering science and technology topics. It's a **single-maintainer project** by @AndrewAltimit:
+This is **Andrew's Notebook**, a technical reference site on GitHub Pages. It is a **single-maintainer project** by @AndrewAltimit, written largely by AI agents.
 
-- **GitHub Pages Site**: https://andrewaltimit.github.io/Documentation/
-- **Content Focus**: Physics (quantum mechanics, relativity, thermodynamics) and Technology (Docker, Kubernetes, AWS, Git)
-- **Jekyll-based**: Uses the minimal-mistakes theme with professional wiki-style presentation
-- **Self-hosted CI/CD**: All workflows run on self-hosted GitHub Actions runners
+- **Site**: https://andrewaltimit.github.io/Documentation/
+- **Content**: platform and cloud, systems and engineering, AI, games and graphics, physics, mathematics and theory
+- **Stack**: Jekyll with its own layouts, stylesheet and plugin. No remote theme, no JavaScript build step
+- **CI/CD**: self-hosted GitHub Actions runners
 
-This repository is a pure documentation site. The shared automation tooling (link
-checkers, CI helpers, agent integrations) lives in the `template-repo` and is
-installed on the self-hosted runner, so it does not need to be vendored here.
+**Read `CONTRIBUTING.md` before writing or editing pages, figures or labs.** It defines the front matter, the SVG figure classes, the lab API and the writing rules.
 
 ## Site Structure
 
 ```
-Documentation/
-├── github-pages/          # Jekyll site source
-│   ├── docs/             # Main documentation pages (physics/, technology/, ai-ml/, ...)
-│   ├── code-examples/    # Code referenced by the docs
-│   ├── _data/            # Navigation and site data
-│   ├── _includes/        # Reusable HTML partials
-│   ├── _layouts/         # Custom Jekyll layouts
-│   ├── assets/           # CSS, JS, images
-│   └── images/           # Site images
-├── _config.yml           # Jekyll config (copied into github-pages/ at build time)
-├── Gemfile               # Ruby/Jekyll dependencies
-├── assets/css/           # Source CSS copied into github-pages/ at build time
-└── images/               # Shared images referenced by docs
+_config.yml, Gemfile        Jekyll config (copied into github-pages/ at build time)
+CONTRIBUTING.md             Authoring guide
+scripts/lint_math.rb        Display-math linter
+github-pages/
+  docs/                     Pages (Markdown)
+  _data/nav.yml             Single source of truth for structure and reading order
+  _plugins/notebook.rb      Nav context and validation, lab gallery data, search index
+  _layouts/, _includes/     Templates (docs.html, home.html; lab.html, section-map.html, ...)
+  assets/css/site.css       The only stylesheet; colours are tokens for light and dark
+  assets/js/site.js         Theme, contents list, mermaid, MathJax, copy buttons, search entry
+  assets/js/lab-kit.js      Toolkit for interactive figures
+  assets/js/labs/<id>.js    One module per interactive figure
 ```
+
+What the layout generates, so pages must not: the `h1`, lead paragraph, breadcrumbs, "On this page", previous/next links. `docs/index.md`, `docs/labs.html`, the home page cards and the sidebar are all generated from `nav.yml` and from the lab includes; adding a page means adding the file and one line in `nav.yml`. The build **fails** when a nav entry has no page, a page has no nav entry (or `nav_exclude: true`), or a page embeds a missing lab.
 
 ## Commands
 
@@ -45,8 +44,7 @@ Dockerfile or docker-compose in this repo; the workflows invoke `docker run` inl
 
 ```bash
 # Assemble build inputs into github-pages/ exactly as both workflows do
-cp _config.yml Gemfile Gemfile.lock github-pages/ 2>/dev/null || true
-mkdir -p github-pages/assets/css && cp -r assets/css/* github-pages/assets/css/
+cp _config.yml Gemfile Gemfile.lock github-pages/
 
 # Build with the same multi-arch ruby image CI uses
 docker run --rm \
@@ -61,7 +59,7 @@ docker run --rm \
     bundle exec jekyll build
   '
 
-# Serve locally for testing (http://localhost:4000)
+# Serve locally for testing (http://localhost:4000/Documentation/)
 docker run --rm \
   -v "$PWD/github-pages:/srv/jekyll" \
   -w /srv/jekyll \
@@ -113,6 +111,12 @@ allowed). It's stdlib-only and runs as a step in `pr-validation.yml`:
 ruby scripts/lint_math.rb   # exits non-zero if any display-math problem is found
 ```
 
+### Browser checks
+
+The build cannot see runtime failures. After touching labs, diagrams or math, open the
+affected pages in a browser in light and dark and at phone width, and check the console:
+a mermaid syntax error, an invalid TeX command or a lab exception appears only there.
+
 ## GitHub Actions Integration
 
 Two workflows, both on self-hosted runners:
@@ -128,7 +132,7 @@ Two workflows, both on self-hosted runners:
 
 - **Content Focus**: This is a documentation site - focus on clear, accurate technical writing
 - **Wiki Style**: Professional reference documentation, not tutorials
-- **Visual Elements**: Use diagrams and code examples where helpful
+- **Visual Elements**: Prefer a computed SVG figure or a lab over another paragraph (see `CONTRIBUTING.md`)
 - **Link Integrity**: Always verify internal links when moving/renaming pages
 - After editing content, build the site locally (above) to catch Liquid/front-matter errors
 - NEVER commit changes unless the user explicitly asks you to
@@ -155,33 +159,3 @@ When posting PR/issue comments with reaction images:
 2. Use `gh pr comment --body-file /tmp/filename.md` to post the comment
 
 **DO NOT USE** direct `--body` flag, heredocs, or echo commands - they will escape the `!` in `![Reaction]`.
-
-## Documentation Topics
-
-### Physics
-- Classical Mechanics
-- Quantum Mechanics
-- Quantum Field Theory
-- Relativity (Special and General)
-- Statistical Mechanics
-- Thermodynamics
-- Condensed Matter Physics
-- String Theory
-
-### Technology
-- Docker containerization
-- Kubernetes orchestration
-- Terraform infrastructure as code
-- AWS cloud services
-- Git version control
-- Branching strategies
-- Networking fundamentals
-- Database design
-- Cybersecurity basics
-
-### AI/ML
-- Stable Diffusion fundamentals
-- ComfyUI workflows
-- LoRA training concepts
-- Base model comparisons
-- ControlNet techniques
