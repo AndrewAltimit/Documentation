@@ -261,7 +261,17 @@ The mechanism that handles this is **attention**, introduced for translation in 
 <figcaption>Where one attention head in GPT-2 small (layer 4, head 3, counting from 0) looks when it processes “it”. The numbers are its measured weights and sum to 1. It puts 0.85 on “animal” and almost nothing on “street”. Nobody programmed this; it emerged from predicting text.</figcaption>
 </figure>
 
-One such pattern is called a head. A model has many: this small one has 144, and larger ones have thousands. Some track grammar, some copy the previous word, some notice repeated phrases, and most do nothing that has a tidy name.
+To find what is relevant, each token produces three lists of numbers, called its **query**, **key** and **value**. Two comparisons make the names easier to remember:
+
+| | Query: what am I looking for? | Key: what is each item labelled as? | Value: what do I get from it? |
+|---|---|---|---|
+| **Detective** | The open question: who was at the house that night? | The tag on each piece of evidence: "door camera, 9 pm" | What the evidence shows: the footage itself |
+| **Library** | The topic you are researching | The catalogue entry for each book | What is written in the book |
+| **Attention** | What *it* needs: something it could refer to | What each earlier word offers: *animal* is a thing that can be tired | The information *animal* passes on |
+
+Relevance comes from comparing the query with a key; the value is what is handed over when they match. The comparison breaks down in one place. A reader picks a few books, whereas attention takes a blend of everything, with a larger share from the better matches. And no one writes the labels: all three lists are numbers whose use the model learned in training.
+
+Each separate set of queries, keys and values, with a pattern like the one in the figure, is called a head. A model has many: this small one has 144, and larger ones have thousands. Some track grammar, some copy the previous word, some notice repeated phrases, and most do nothing that has a tidy name.
 
 Attention alternates with a second step in which each token is processed by itself through a larger network. Much of the factual knowledge appears to sit there. One attention step plus one such step makes a **layer**, and a model stacks dozens of them. Early layers tend to deal with spelling and local grammar, later ones with meaning and with what to say next. [Inside the Transformer](../llm/transformer-internals.html) works through all of it with actual numbers.
 

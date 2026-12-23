@@ -275,7 +275,7 @@ Because `ort` works entirely on in-memory trees, a merge can be computed without
 git merge-tree --write-tree main feature >/dev/null && echo "merges cleanly"
 ```
 
-[`three_way_merge.py`](../../../code-examples/technology/git/three_way_merge.py) is a short teaching implementation with conflict detection.
+[`three_way_merge.py`](../../../code-examples/technology/git/three_way_merge.py) implements the content-level merge in Python, including the rule that adjacent changes conflict, and writes the same `diff3`-style markers as `git merge-file --diff3`.
 
 ## Merge strategies
 
@@ -307,8 +307,6 @@ git merge -s ours obsolete        # mark 'obsolete' merged, keep our tree
 git merge b1 b2 b3                # octopus merge
 git merge -X theirs feature       # prefer their side on conflicting hunks
 ```
-
-[`merge_strategies.py`](../../../code-examples/technology/git/merge_strategies.py) has teaching implementations of the recursive, octopus and subtree strategies.
 
 ### Fast-forward versus merge commit
 
@@ -483,8 +481,6 @@ git rebase --continue | --skip | --abort
 ```
 
 `--update-refs` (or `rebase.updateRefs=true`) matters for **stacked branches**: when `part-2` is built on `part-1`, rebasing `part-2` also moves `part-1` to its rewritten commit, instead of leaving it pointing at the old history. A worked squash/fixup example is in [Interactive rebase and squashing](conflict-and-recovery.html#interactive-rebase-and-squashing).
-
-[`rebase_bisect.py`](../../../code-examples/technology/git/rebase_bisect.py) has teaching implementations of rebase and bisect.
 
 ## Rewriting without a working tree: `replay` and `history`
 

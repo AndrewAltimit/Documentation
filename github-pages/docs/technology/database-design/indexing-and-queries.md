@@ -712,13 +712,133 @@ ANALYZE addresses;
 
 ### Relational algebra rewrites
 
-The planner transforms a query using algebraic equivalences before costing it. The most important is **selection pushdown**: a filter on one side of a join can be applied before the join instead of after it.
+Between parsing and costing, a query is an expression in **relational algebra**. Each operator takes relations and returns a relation, so operators nest into a tree. Three carry most of the load: **selection** $\sigma_p(R)$ keeps the rows where $p$ holds, **projection** $\pi_A(R)$ keeps the columns $A$, and **join** $R \bowtie S$ pairs rows with matching keys. The algebra has laws, and each law is a rewrite that changes the work without changing the answer. Two matter most:
 
 $$
-\sigma_{\text{country} = \text{'USA'}}\left( O \bowtie C \right) \equiv O \bowtie \sigma_{\text{country} = \text{'USA'}}(C)
+\sigma_{p}(R \bowtie S) \equiv \sigma_{p}(R) \bowtie S \quad \text{if } p \text{ uses only columns of } R, \qquad
+(R \bowtie S) \bowtie T \equiv R \bowtie (S \bowtie T)
 $$
 
-Others include **projection pushdown** (drop unneeded columns early), **subquery flattening** (turn `IN (SELECT ...)` and `EXISTS` into semi-joins), **outer-join simplification** (an outer join whose nullable side is filtered by a strict predicate becomes an inner join), **self-join elimination** (PostgreSQL 18), and **eager aggregation**, which aggregates before a join when that shrinks the input (PostgreSQL 19). PostgreSQL 19 also plans `NOT IN` as an anti-join when neither side can be `NULL`; for nullable columns `NOT EXISTS` is still the one to write. Writing the pushed-down form by hand, as a subquery, rarely helps; the planner already does it.
+The first is **selection pushdown**: filter before joining. The second, with $R \bowtie S \equiv S \bowtie R$, allows **join reordering**. Take a query for the products that Norwegian customers returned:
+
+```sql
+SELECT c.name, l.product_id
+FROM order_lines l
+JOIN orders o    USING (order_id)
+JOIN customers c USING (customer_id)
+WHERE c.country = 'NO' AND o.status = 'returned';
+```
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 760 336" role="img" aria-label="Three equivalent plan trees for one query, with the rows leaving each operator: filter last, filters pushed down, and joins reordered">
+<text x="4" y="18" class="th">1. As written</text>
+<text x="4" y="36" class="t2">joins emit 1,200,000 rows</text>
+<path class="edge" d="M122 122L122 92"/>
+<path class="edge" d="M80 192L122 162"/>
+<path class="edge" d="M182 192L122 162"/>
+<path class="edge" d="M43 262L80 232"/>
+<path class="edge" d="M129 262L80 232"/>
+<rect class="box" x="83" y="52" width="78" height="40" rx="5"/>
+<text x="122" y="69" class="tm" text-anchor="middle">σ no, ret</text>
+<text x="122" y="85" class="t2" text-anchor="middle">291</text>
+<rect class="w2" x="83" y="122" width="78" height="40" rx="5"/>
+<text x="122" y="139" class="tm" text-anchor="middle">⋈ cust</text>
+<text x="122" y="155" class="t2" text-anchor="middle">600,000</text>
+<rect class="w2" x="41" y="192" width="78" height="40" rx="5"/>
+<text x="80" y="209" class="tm" text-anchor="middle">⋈ order</text>
+<text x="80" y="225" class="t2" text-anchor="middle">600,000</text>
+<rect class="box" x="143" y="192" width="78" height="40" rx="5"/>
+<text x="182" y="209" class="tm" text-anchor="middle">C</text>
+<text x="182" y="225" class="t2" text-anchor="middle">100,000</text>
+<rect class="box" x="4" y="262" width="78" height="40" rx="5"/>
+<text x="43" y="279" class="tm" text-anchor="middle">L</text>
+<text x="43" y="295" class="t2" text-anchor="middle">600,000</text>
+<rect class="box" x="90" y="262" width="78" height="40" rx="5"/>
+<text x="129" y="279" class="tm" text-anchor="middle">O</text>
+<text x="129" y="295" class="t2" text-anchor="middle">200,000</text>
+<text x="266" y="18" class="th">2. Filters pushed down</text>
+<text x="266" y="36" class="t2">joins emit 29,627 rows</text>
+<path class="edge" d="M342 192L384 162"/>
+<path class="edge" d="M444 192L384 162"/>
+<path class="edge" d="M305 262L342 232"/>
+<path class="edge" d="M391 262L342 232"/>
+<rect class="w2" x="345" y="122" width="78" height="40" rx="5"/>
+<text x="384" y="139" class="tm" text-anchor="middle">⋈ cust</text>
+<text x="384" y="155" class="t2" text-anchor="middle">291</text>
+<rect class="w2" x="303" y="192" width="78" height="40" rx="5"/>
+<text x="342" y="209" class="tm" text-anchor="middle">⋈ order</text>
+<text x="342" y="225" class="t2" text-anchor="middle">29,336</text>
+<rect class="w1" x="405" y="192" width="78" height="40" rx="5"/>
+<text x="444" y="209" class="tm" text-anchor="middle">σ no C</text>
+<text x="444" y="225" class="t2" text-anchor="middle">1,025</text>
+<rect class="box" x="266" y="262" width="78" height="40" rx="5"/>
+<text x="305" y="279" class="tm" text-anchor="middle">L</text>
+<text x="305" y="295" class="t2" text-anchor="middle">600,000</text>
+<rect class="w1" x="352" y="262" width="78" height="40" rx="5"/>
+<text x="391" y="279" class="tm" text-anchor="middle">σ ret O</text>
+<text x="391" y="295" class="t2" text-anchor="middle">9,766</text>
+<text x="528" y="18" class="th">3. Joins reordered</text>
+<text x="528" y="36" class="t2">joins emit 384 rows</text>
+<path class="edge" d="M604 192L646 162"/>
+<path class="edge" d="M706 192L646 162"/>
+<path class="edge" d="M567 262L604 232"/>
+<path class="edge" d="M653 262L604 232"/>
+<rect class="w2" x="607" y="122" width="78" height="40" rx="5"/>
+<text x="646" y="139" class="tm" text-anchor="middle">⋈ order</text>
+<text x="646" y="155" class="t2" text-anchor="middle">291</text>
+<rect class="w2" x="565" y="192" width="78" height="40" rx="5"/>
+<text x="604" y="209" class="tm" text-anchor="middle">⋈ cust</text>
+<text x="604" y="225" class="t2" text-anchor="middle">93</text>
+<rect class="box" x="667" y="192" width="78" height="40" rx="5"/>
+<text x="706" y="209" class="tm" text-anchor="middle">L</text>
+<text x="706" y="225" class="t2" text-anchor="middle">600,000</text>
+<rect class="w1" x="528" y="262" width="78" height="40" rx="5"/>
+<text x="567" y="279" class="tm" text-anchor="middle">σ ret O</text>
+<text x="567" y="295" class="t2" text-anchor="middle">9,766</text>
+<rect class="w1" x="614" y="262" width="78" height="40" rx="5"/>
+<text x="653" y="279" class="tm" text-anchor="middle">σ no C</text>
+<text x="653" y="295" class="t2" text-anchor="middle">1,025</text>
+<text x="4" y="328" class="t2">C = customers, O = orders, L = order_lines; no: country = 'NO'; ret: status = 'returned'. Numbers are rows leaving each operator.</text>
+</svg>
+<figcaption>Row counts measured on PostgreSQL 19 with 600,000 order lines, 200,000 orders and 100,000 customers. "⋈ order" joins on <code>order_id</code> and "⋈ cust" on <code>customer_id</code>. The final projection is omitted. All three trees return the same 291 rows. Pushdown cuts the rows the joins emit by a factor of 40, and joining the two small filtered inputs first cuts them by another 77.</figcaption>
+</figure>
+
+Left alone, PostgreSQL chooses the third tree. What remains is the full scan of `order_lines`, which no rewrite can remove but an index can: with one on `order_lines (order_id)`, the last join became a nested loop of 93 index probes. That is the usual division of labour. The algebra keeps intermediate results small, and indexes then make small inputs cheap to join.
+
+<details markdown="1">
+<summary>Reproduce the three plans</summary>
+
+```sql
+SELECT setseed(0.42);
+CREATE TABLE customers AS SELECT g AS customer_id, 'customer ' || g AS name,
+       CASE WHEN random() < 0.01 THEN 'NO' ELSE 'US' END AS country
+FROM generate_series(1, 100000) g;
+CREATE TABLE orders AS SELECT g AS order_id, 1 + floor(random() * 100000)::int AS customer_id,
+       CASE WHEN random() < 0.05 THEN 'returned' ELSE 'shipped' END AS status
+FROM generate_series(1, 200000) g;
+CREATE TABLE order_lines AS SELECT 1 + floor(random() * 200000)::int AS order_id,
+       1 + floor(random() * 5000)::int AS product_id
+FROM generate_series(1, 600000);
+ANALYZE customers; ANALYZE orders; ANALYZE order_lines;
+
+SET max_parallel_workers_per_gather = 0;
+
+-- Tree 1: MATERIALIZED stops the planner from pushing the filter down
+SET join_collapse_limit = 1;                    -- keep joins in written order
+EXPLAIN ANALYZE
+WITH j AS MATERIALIZED (
+  SELECT * FROM order_lines l
+  JOIN orders o USING (order_id) JOIN customers c USING (customer_id)
+)
+SELECT name, product_id FROM j WHERE country = 'NO' AND status = 'returned';
+
+-- Tree 2: the query above, joins still in written order
+-- Tree 3: the query above after RESET join_collapse_limit
+```
+
+</details>
+
+Other rewrites include **projection pushdown** (drop unneeded columns early), **subquery flattening** (turn `IN (SELECT ...)` and `EXISTS` into semi-joins), **outer-join simplification** (an outer join whose nullable side is filtered by a strict predicate becomes an inner join), **self-join elimination** (PostgreSQL 18), and **eager aggregation**, which aggregates before a join when that shrinks the input (PostgreSQL 19). PostgreSQL 19 also plans `NOT IN` as an anti-join when neither side can be `NULL`; for nullable columns `NOT EXISTS` is still the one to write. Writing the pushed-down form by hand, as a subquery, rarely helps; the planner already does it.
 
 ### Join ordering
 
@@ -777,4 +897,3 @@ A waiting `ACCESS EXCLUSIVE` request also queues every later request behind it, 
 - [Transactions & Concurrency](transactions-and-concurrency.html): how locks and MVCC keep concurrent queries correct.
 - [Storage Engines & Recovery](storage-internals.html): the pages, trees and buffer pool beneath the plan.
 - [Operations & Monitoring](operations-and-monitoring.html): finding slow queries in production with `pg_stat_statements`.
-- [`query_processing.py`](../../../code-examples/technology/database-design/query_processing.py): join algorithms, selection pushdown and cost estimation in Python.

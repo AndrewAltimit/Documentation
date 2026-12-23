@@ -796,7 +796,13 @@ print(sv.psi.round(3))       # [0.707, 0, 0, 0.707]
 print(sv.sample(1000))       # only '00' and '11'
 ```
 
-Natural extensions are parameterized rotations, measurement with collapse, and noise. Longer worked modules for the algorithms, error correction and complexity sections are in the [code examples](https://github.com/andrewaltimit/Documentation/tree/main/github-pages/code-examples/technology/quantum-computing) of this repository.
+Natural extensions are parameterized rotations, measurement with collapse, and noise. Longer modules in this repository go further. Each needs only NumPy (some also SciPy) and runs as a script:
+
+- [`quantum_gates.py`](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/quantum_gates.py): the gate set, and circuits that can be run, inverted and combined
+- [`quantum_state.py`](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/quantum_state.py): measurement, density matrices and entanglement entropy
+- [`quantum_algorithms.py`](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/quantum_algorithms.py): Grover, phase estimation, the order-finding example above, HHL and quantum walks
+- [`quantum_error_correction.py`](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/quantum_error_correction.py): the five-qubit, rotated surface and toric codes, with a lookup decoder
+- [`nisq_algorithms.py`](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/quantum-computing/nisq_algorithms.py): VQE and QAOA
 
 ## Further Reading
 

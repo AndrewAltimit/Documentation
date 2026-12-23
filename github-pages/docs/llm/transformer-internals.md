@@ -63,6 +63,28 @@ The vector being added to is the **residual stream**. It acts as shared memory: 
 
 The division of labour is strict. **Attention is the only place where tokens exchange information.** The feed-forward network (FFN) sees one token at a time and applies the same function to each.
 
+### What changed since 2017
+
+The design above descends from the machine-translation model that introduced the transformer.
+
+<figure class="fig">
+<a href="{{ '/images/transformer-architecture.png' | relative_url }}"><img src="{{ '/images/transformer-architecture.png' | relative_url }}" width="420" height="567" loading="lazy" alt="The original transformer. On the left, an encoder block repeated N times: multi-head attention, then a feed-forward layer, each followed by Add and Norm. On the right, a decoder block repeated N times: masked multi-head attention, multi-head attention over the encoder output, then a feed-forward layer, each followed by Add and Norm, ending in a linear layer and softmax. Sinusoidal positional encodings are added to both embeddings and outlined in red."></a>
+<figcaption>The 2017 transformer, read from bottom to top. The left stack encodes the source sentence and the right stack writes the translation. Figure 1 of Vaswani et al., <a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a>; the red outline is a later addition, marking the positional encodings that most current models have replaced.</figcaption>
+</figure>
+
+The skeleton survives: embeddings, alternating attention and feed-forward layers, additions around each, and a softmax at the end. Most of the parts have been exchanged.
+
+| Part | 2017 | Llama 3.1 8B |
+|---|---|---|
+| Stacks | Encoder and decoder, 6 layers each, joined by cross-attention | One decoder stack, 32 layers |
+| Position | Sinusoids added to the embeddings | [RoPE](#position-rope), inside every attention layer |
+| Normalization | LayerNorm after each addition | [RMSNorm](#normalization) before each sub-layer |
+| Attention | 8 heads, each with its own keys and values | 32 query heads sharing 8 key/value heads ([GQA](#storing-less-per-token)) |
+| Feed-forward | ReLU, 512 to 2,048 | [SwiGLU](#the-feed-forward-layer), 4,096 to 14,336 |
+| Embedding tables | One matrix shared by both inputs and the output | Separate input and output tables |
+
+In the 2017 diagram the "Add & Norm" boxes sit on the main path. In the modern one normalization has moved into the branches, which leaves the residual stream untouched from top to bottom.
+
 ### Tokens and embeddings
 
 Text is split by a tokenizer into IDs from a fixed vocabulary (128,256 entries here; [Pretraining & Scaling](pretraining-and-scaling.html#tokenizers) shows how the vocabulary is learned). The embedding layer is a table with one row of $d$ numbers per ID. Looking up a row is the whole operation.
@@ -236,6 +258,13 @@ weights /= weights.sum(1, keepdims=True)
 print(weights.round(2))       # last row: [0.25 0.5  0.25]
 print((weights @ V).round(2)) # last row: [0.5  2.76]
 ```
+
+The same procedure in motion, on a different example:
+
+<figure class="fig">
+<a href="{{ '/images/self-attention.gif' | relative_url }}"><img src="{{ '/images/self-attention.gif' | relative_url }}" width="720" height="395" loading="lazy" alt="Animation of self-attention on three input vectors. Each input produces a key and a value. Then, for one input at a time, its query is multiplied with all three keys to give scores, a softmax turns the scores into weights, the weights multiply the values, and the weighted values are added into an output. The three outputs are (2.0, 7.0, 1.5), (2.0, 8.0, 0.0) and (2.0, 7.8, 0.3)."></a>
+<figcaption>One output at a time: scores, softmax, weighted values, sum. It differs from the calculation above in two ways: there is no causal mask, so input 1 also reads inputs 2 and 3, and the scores are not divided by √d<sub>k</sub>. Weights are rounded to one decimal, so the first output reads (2.0, 7.0, 1.5) where the exact result is (1.94, 6.68, 1.60). Animation by Raimi Karim, from <a href="https://web.archive.org/web/20250105191552/https://towardsdatascience.com/illustrated-self-attention-2d627e33b20a">Illustrated: Self-Attention</a> (2019). Select it for full size.</figcaption>
+</figure>
 
 ### Many heads
 

@@ -186,7 +186,7 @@ def visible(version, txn):
     return created and not deleted
 ```
 
-*When* the snapshot is taken is the whole difference between two isolation levels. Read Committed takes a new one for every statement; Repeatable Read takes one at the first statement and keeps it. A fuller toy implementation, with 2PL and deadlock detection, is in [`concurrency_control.py`](../../../code-examples/technology/database-design/concurrency_control.py).
+*When* the snapshot is taken is the whole difference between two isolation levels. Read Committed takes a new one for every statement; Repeatable Read takes one at the first statement and keeps it.
 
 ## Serializability
 

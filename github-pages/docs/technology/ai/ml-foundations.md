@@ -649,7 +649,7 @@ The solution is sparse. Only the **support vectors**, the points on or inside th
 
 Kernels also connect to deep learning. In the infinite-width limit, gradient-descent training of a neural network is kernel regression with the **neural tangent kernel**. See [Deep Learning Theory](deep-learning-theory.html#the-neural-tangent-kernel) and [AI Mathematics: kernel methods and RKHS](../../advanced/ai-mathematics/#kernel-methods-and-rkhs).
 
-Code: [kernel ridge regression, kernel PCA, and MMD](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/ai/machine_learning_foundations.py#L162).
+Code: [kernel ridge regression, kernel PCA, and MMD](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/ai/machine_learning_foundations.py#L166).
 
 ## Gaussian Processes
 
@@ -750,7 +750,7 @@ print(gp.kernel_)                 # fitted hyperparameters
 
 An infinitely wide neural network with random weights is exactly a GP (the NNGP correspondence), which is another link between kernels and deep learning.
 
-Code: [from-scratch GP and Bayesian optimization (EI, UCB, PI acquisition functions)](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/ai/advanced_ml_algorithms.py#L14).
+Code: [from-scratch GP and Bayesian optimization (EI, UCB, PI acquisition functions)](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/ai/advanced_ml_algorithms.py#L15).
 
 ## Variational Inference
 
@@ -811,7 +811,7 @@ flowchart LR
 
 VI is also used in Bayesian neural networks, probabilistic programming (Pyro, NumPyro), and the latent space of latent diffusion models, which is produced by a VAE. For VAEs and diffusion in practice see [Generative Models](generative-models.html).
 
-Code: [ELBO estimation and gradient-based VI](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/ai/advanced_ml_algorithms.py#L94).
+Code: [ELBO estimation and gradient-based VI](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/ai/advanced_ml_algorithms.py#L88).
 
 ## See Also
 

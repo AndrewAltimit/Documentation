@@ -372,6 +372,118 @@ Cassandra 5.0 introduced the **Unified Compaction Strategy (UCS)**, which parame
 
 On modern NVMe SSDs the gap in raw random-write cost has narrowed, but LSM trees still write less and write sequentially, which also reduces flash wear. Many systems now pick per workload: MySQL can run MyRocks (RocksDB) alongside InnoDB, and MongoDB's WiredTiger is a B-tree engine while most distributed SQL systems use LSM storage underneath.
 
+## Learned Indexes
+
+A B+ tree is built without assuming anything about the keys beyond their order. If the keys follow a pattern, that is wasted knowledge: for the keys 1 to 1,000,000 in a sorted array, the position is `key - 1` and no tree is needed. A **learned index** (Kraska et al., 2018) generalizes this. It fits a model of the function from key to position, predicts, and then searches only the range by which the model is known to be wrong.
+
+The simplest useful form has two levels of straight lines. A root line picks one of many leaf models, and that leaf's line predicts the position. While building, each leaf records its largest error in each direction, so a key that is present always lies inside the window:
+
+```python
+import bisect
+import numpy as np
+
+def fit(x, y):
+    """Least-squares line through the points, as (slope, intercept)."""
+    dx = x - x.mean()
+    spread = dx @ dx
+    slope = dx @ (y - y.mean()) / spread if spread else 0.0
+    return slope, y.mean() - slope * x.mean()
+
+class TwoLevelIndex:
+    """Predicts positions in a sorted array of distinct integers below 2**53."""
+
+    def __init__(self, keys, models):
+        self.keys, self.models = keys, models
+        x, y = keys.astype(float), np.arange(len(keys), dtype=float)
+        slope, intercept = fit(x, y * models / len(keys))
+        self.root = slope, intercept                      # key -> which leaf model
+        leaf = np.clip(slope * x + intercept, 0, models - 1).astype(int)
+        start = np.searchsorted(leaf, np.arange(models + 1))
+        self.leaves = np.zeros((models, 4))               # slope, intercept, error range
+        for m, (a, b) in enumerate(zip(start, start[1:])):
+            if a < b:
+                s, c = fit(x[a:b], y[a:b])
+                error = y[a:b] - np.floor(s * x[a:b] + c)
+                self.leaves[m] = s, c, error.min(), error.max()
+
+    def window(self, key):
+        """Positions [lo, hi) that must hold the key if it is present."""
+        slope, intercept = self.root
+        m = int(min(max(slope * key + intercept, 0), self.models - 1))
+        s, c, low, high = self.leaves[m]
+        guess = np.floor(s * key + c)
+        n = len(self.keys)
+        return int(min(max(guess + low, 0), n)), int(min(max(guess + high + 1, 0), n))
+
+    def find(self, key):
+        lo, hi = self.window(key)
+        i = bisect.bisect_left(self.keys, key, lo, hi)
+        return i if i < hi and self.keys[i] == key else None
+```
+
+`find` is exact for present and absent keys. The windows are only guaranteed for keys that were in the array, so a range scan starting at an absent key would also have to check that its window did not stop short.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 740 300" role="img" aria-label="Left: position against key for one million uniform and lognormal keys. Right: search window left by the model against position, on a logarithmic scale">
+<text x="50" y="16" class="th">What the model must learn</text>
+<path class="grid" d="M50 250H320"/>
+<text x="44" y="254" class="t2" text-anchor="end">0</text>
+<path class="grid" d="M50 142H320"/>
+<text x="44" y="146" class="t2" text-anchor="end">0.5M</text>
+<path class="grid" d="M50 34H320"/>
+<text x="44" y="38" class="t2" text-anchor="end">1M</text>
+<path class="axis" d="M50 250H320"/>
+<text x="50" y="268" class="t2" text-anchor="middle">0</text>
+<text x="185" y="268" class="t2" text-anchor="middle">25 bn</text>
+<text x="320" y="268" class="t2" text-anchor="middle">50 bn</text>
+<text x="185" y="290" class="t2" text-anchor="middle">lognormal key (uniform keys scaled to fit)</text>
+<path class="s2" d="M50.0 250.0L50.3 235.6L50.3 233.9L50.3 232.0L50.4 230.0L50.4 227.9L50.5 225.5L50.5 223.1L50.6 220.4L50.7 217.5L50.8 214.5L50.9 211.2L51.0 207.8L51.1 204.2L51.2 200.5L51.4 196.5L51.6 192.4L51.8 188.1L52.0 183.8L52.2 179.2L52.5 174.6L52.8 169.8L53.2 165.0L53.5 160.1L54.0 155.1L54.5 150.0L55.0 145.0L55.7 140.0L56.4 134.9L57.2 129.9L58.1 124.9L59.1 120.0L60.2 115.2L61.4 110.5L62.9 105.9L64.5 101.3L66.3 96.9L68.3 92.7L70.5 88.6L73.1 84.7L76.0 80.9L79.2 77.3L82.8 73.8L86.9 70.5L91.5 67.5L96.6 64.5L102.4 61.8L108.9 59.2L116.3 56.8L124.5 54.5L133.7 52.5L144.1 50.6L155.8 48.8L169.0 47.2L183.7 45.8L200.4 44.4L219.0 43.2L240.0 42.1L263.6 41.1L290.2 40.3L320.0 39.5"/>
+<path class="s1 dash" d="M50.0 250.0L63.5 239.2L77.0 228.4L90.5 217.6L104.0 206.8L117.5 196.1L131.0 185.2L144.5 174.4L158.0 163.5L171.5 152.7L185.0 141.9L198.5 131.1L212.0 120.4L225.5 109.6L239.0 98.8L252.5 88.0L266.0 77.1L279.5 66.3L293.0 55.4L306.5 44.7L320.0 34.0"/>
+<text x="92" y="92">lognormal</text>
+<text x="205" y="150">uniform</text>
+<text x="430" y="16" class="th">Window left to search</text>
+<path class="grid" d="M430 250H640"/>
+<text x="424" y="254" class="t2" text-anchor="end">1</text>
+<path class="grid" d="M430 196H640"/>
+<text x="424" y="200" class="t2" text-anchor="end">10</text>
+<path class="grid" d="M430 142H640"/>
+<text x="424" y="146" class="t2" text-anchor="end">100</text>
+<path class="grid" d="M430 88H640"/>
+<text x="424" y="92" class="t2" text-anchor="end">1,000</text>
+<path class="grid" d="M430 34H640"/>
+<text x="424" y="38" class="t2" text-anchor="end">10,000</text>
+<path class="axis" d="M430 250H640"/>
+<text x="430" y="268" class="t2" text-anchor="middle">0</text>
+<text x="535" y="268" class="t2" text-anchor="middle">0.5M</text>
+<text x="640" y="268" class="t2" text-anchor="middle">1M</text>
+<text x="535" y="290" class="t2" text-anchor="middle">position of the key</text>
+<path class="s2" d="M431.1 54.3L433.1 54.3L435.2 54.3L437.4 54.3L439.4 54.3L441.6 54.3L443.6 54.3L445.8 54.3L447.9 54.3L449.9 55.1L452.1 60.9L454.1 60.9L456.2 60.9L458.4 60.9L460.4 60.9L462.6 60.9L464.6 60.9L466.8 62.3L468.9 74.0L470.9 74.0L473.1 74.0L475.1 74.0L477.2 74.0L479.4 74.5L481.4 82.2L483.6 82.2L485.6 82.2L487.8 82.2L489.9 83.6L491.9 88.7L494.1 88.7L496.1 88.7L498.2 89.7L500.4 93.4L502.4 93.4L504.6 93.4L506.6 98.1L508.8 99.6L510.9 99.6L513.0 103.1L515.0 104.0L517.1 104.8L519.2 108.9L521.4 108.9L523.5 116.2L525.5 117.9L527.6 130.3L529.8 137.7L531.9 124.4L534.0 122.3L536.0 123.7L538.1 121.0L540.2 118.1L542.4 123.9L544.5 126.5L546.5 127.3L548.6 125.6L550.8 133.6L552.9 138.0L555.0 129.5L557.0 126.5L559.1 141.9L561.2 135.8L563.4 137.2L565.5 145.4L567.5 139.6L569.6 141.8L571.8 134.9L573.9 148.2L576.0 148.4L578.0 151.4L580.1 142.3L582.2 146.7L584.4 150.0L586.5 147.6L588.5 153.0L590.6 151.2L592.8 152.5L594.9 154.1L597.0 154.0L599.0 154.5L601.1 153.6L603.2 160.7L605.4 158.7L607.5 161.7L609.5 163.1L611.6 166.0L613.8 165.9L615.9 171.0L618.0 170.4L620.0 173.4L622.1 176.7L624.2 178.0L626.4 181.7L628.5 184.8L630.5 190.2L632.6 194.2L634.8 201.0L636.9 212.3L639.0 105.9"/>
+<text x="648" y="109.9">lognormal</text>
+<path class="s1 dash" d="M431.1 192.3L433.1 192.0L435.2 192.0L437.4 192.7L439.4 193.2L441.6 192.2L443.6 192.4L445.8 192.7L447.9 193.5L449.9 192.8L452.1 192.2L454.1 192.6L456.2 193.1L458.4 191.4L460.4 192.5L462.6 193.2L464.6 192.0L466.8 193.0L468.9 193.3L470.9 193.9L473.1 193.8L475.1 192.9L477.2 193.1L479.4 192.7L481.4 192.9L483.6 192.3L485.6 192.2L487.8 192.0L489.9 192.1L491.9 192.9L494.1 192.3L496.1 192.9L498.2 192.7L500.4 193.1L502.4 192.7L504.6 193.3L506.6 192.0L508.8 192.4L510.9 192.1L513.0 193.0L515.0 193.1L517.1 192.1L519.2 192.2L521.4 191.9L523.5 192.9L525.5 192.2L527.6 192.5L529.8 192.4L531.9 192.5L534.0 192.7L536.0 193.2L538.1 192.8L540.2 193.2L542.4 192.1L544.5 192.0L546.5 192.4L548.6 191.9L550.8 193.0L552.9 193.0L555.0 193.0L557.0 192.0L559.1 193.5L561.2 192.6L563.4 192.3L565.5 193.4L567.5 192.9L569.6 191.9L571.8 193.0L573.9 191.8L576.0 192.8L578.0 191.8L580.1 191.9L582.2 193.2L584.4 192.6L586.5 192.6L588.5 193.5L590.6 192.9L592.8 193.1L594.9 192.1L597.0 192.3L599.0 192.0L601.1 193.7L603.2 192.5L605.4 192.3L607.5 192.7L609.5 192.4L611.6 192.3L613.8 193.2L615.9 190.5L618.0 192.2L620.0 193.7L622.1 193.8L624.2 192.8L626.4 192.7L628.5 193.2L630.5 192.4L632.6 193.2L634.8 192.6L636.9 192.5L639.0 191.6"/>
+<text x="648" y="195.6">uniform</text>
+</svg>
+<figcaption>One million keys, 10,000 leaf models. Uniform keys are nearly a straight line, and every leaf model gets a similar, small share. Lognormal keys rise so steeply at first that the root line sends 98,522 of them to a single leaf, whose window is 4,214 positions. The right-hand curves are averages over 10,000 neighbouring keys; the last one jumps because the 1,175 largest keys, spread over a huge range, share the final leaf. The left axis omits the largest 2.5% of lognormal keys.</figcaption>
+</figure>
+
+Averages over 20,000 lookups of present keys, all searching the same 8 MB sorted array of 64-bit integers. The B-tree has 256 entries of 16 bytes per 4 KB node. "Cache lines" counts the distinct 64-byte lines read, including the index's own:
+
+| Index | Extra space | Uniform: comparisons | Uniform: cache lines | Lognormal: comparisons | Lognormal: cache lines |
+|---|---:|---:|---:|---:|---:|
+| Binary search | 0 | 20.0 | 16.9 | 19.9 | 16.9 |
+| B-tree, inner nodes | 63 KB | 20.0 | 13.3 | 20.1 | 13.3 |
+| Two-level model, 1,000 leaves | 32 KB | 6.3 | 3.3 | 14.1 | 11.0 |
+| Two-level model, 10,000 leaves | 320 KB | 4.7 | 2.5 | 9.2 | 6.2 |
+
+The B-tree costs the same whatever the keys are. The model is far better on smooth data and loses most of its lead on skewed data, unless it is given more space than the tree. The comparison also flatters the model: a B-tree laid out for the CPU cache, with 8 keys per 64-byte node, needs about $\log_8 10^6 \approx 7$ lines. And if the array is on disk, both read about one data page, because the B-tree's 63 KB is always cached.
+
+**Where the idea stands (December 2026).**
+
+- **Read-only, in memory, it works.** The [SOSD benchmark study](https://arxiv.org/abs/2006.12804) found learned indexes ahead of conventional ones on dense in-memory arrays of real data. Sorted files that are never modified, such as SSTables, are the natural home: a [Google experiment in Bigtable](https://arxiv.org/abs/2012.12501) replaced the two-level block index and measured 36% lower mean latency for point lookups. The authors called the results preliminary.
+- **Inserts are the hard part.** One insert at the front of the array above moves every key and invalidates every model. Updatable designs such as ALEX leave gaps in the array and split or refit nodes. An [evaluation on ten datasets](https://arxiv.org/abs/2207.02900) found the best of them ahead of conventional indexes in most single-threaded tests, less so with many threads, and at best 3.2 times smaller once their leaves are counted. Others, such as the PGM-index, choose the segments so that the error never exceeds a chosen bound.
+- **It is not in the database you use.** The authors of a 2026 prototype that put ALEX+ into PostgreSQL, [PostLearn](https://doi.org/10.1145/3805687.3806257), knew of no relational database that offers a learned index. Theirs reached up to 1.5 times the speed of the built-in B-tree on selected read-only workloads, less than in isolation, because the rest of the query still has to run. Concurrency across processes, transactions and persistence were left as future work.
+
+The practical lesson carries over to ordinary indexes: predictable keys are cheap keys. BRIN exploits the same regularity with a minimum and maximum per block range.
+
 ## Row vs. Column Storage
 
 Everything above assumes **row-oriented** storage: all columns of a row are stored together, which suits OLTP, where queries read or write whole rows by key. Analytical queries are different — they scan millions of rows but only a handful of columns.
@@ -593,7 +705,7 @@ def recover(log, pages):
 
 The engines above adapt the scheme to their concurrency control. **InnoDB** replays its redo log and then rolls back incomplete transactions using undo logs, as ARIES describes. **PostgreSQL** needs only redo: because MVCC never overwrites a row in place, an uncommitted transaction's new tuple versions are simply invisible once the transaction is marked as aborted in the commit log (`pg_xact`), and `VACUUM` removes them later. **SQL Server's** Accelerated Database Recovery uses its persistent version store to make undo effectively instant regardless of transaction size.
 
-Working toy implementations of a page layout, buffer pool, B+ tree, and LSM tree are in [`storage_engines.py`](../../../code-examples/technology/database-design/storage_engines.py).
+Small working versions of a slotted page, buffer pool, B+ tree and LSM tree, without a log or concurrency, are in [`storage_engines.py`](../../../code-examples/technology/database-design/storage_engines.py).
 
 ## Partitioning
 

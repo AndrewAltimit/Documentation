@@ -155,6 +155,17 @@ Details that matter:
 
 Each call resends the whole transcript, so uncached input grows with the square of the number of turns. [Prompt caching](context-engineering.html#layout-for-caching) makes this affordable, and only if the history is append-only.
 
+### An early version: HuggingGPT
+
+In March 2023, before the main model APIs had a tool-calling feature, HuggingGPT showed a language model directing other models. ChatGPT wrote a list of tasks with their dependencies, chose a model from Hugging Face for each by reading its description, and summarized the results once they had run.
+
+<figure class="fig">
+<a href="{{ '/images/hugging-gpt.png' | relative_url }}"><img src="{{ '/images/hugging-gpt.png' | relative_url }}" width="680" height="678" loading="lazy" alt="HuggingGPT handling one request in four stages. The request asks for an image of a girl reading in the same pose as a boy in a photo, then a spoken description. Stage 1 plans six dependent tasks, stage 2 picks a Hugging Face model for each, stage 3 runs them on local or hosted endpoints, and stage 4 collects the predictions. The response shows the pose skeleton, the generated image, detected objects and an audio clip."></a>
+<figcaption>One request through HuggingGPT. Follow the resource tags: task T2 needs the pose that T1 extracts, and T3 to T5 need the image that T2 makes. Figure from Shen et al., <a href="https://arxiv.org/abs/2303.17580">HuggingGPT: Solving AI Tasks with ChatGPT and its Friends in Hugging Face</a>, NeurIPS 2023. Select it for full size.</figcaption>
+</figure>
+
+The pattern has since become ordinary tool use. [OpenAI's API added function calling](https://openai.com/index/function-calling-and-other-api-updates/) that June, with models trained to emit structured calls, and other providers followed. The plan no longer has to be coaxed out with a prompt and parsed from text, and an image generator or speech model is one more entry in `TOOLS`. The main difference is when decisions are made: HuggingGPT planned every step before running any, while the loop above lets the model see each result before it chooses the next call.
+
 ## Designing tools
 
 Tool definitions are the part of the prompt with most influence on an agent. The model has only the name, description and schema, so write them as you would for a new colleague who cannot see the source.

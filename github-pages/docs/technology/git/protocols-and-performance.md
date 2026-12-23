@@ -106,8 +106,6 @@ Key details:
 - **Reachability bitmaps** (below) let the server compute "objects reachable from the wants but not from the haves" as a bitmap subtraction instead of walking the graph, which is what makes clones of very large repositories fast to start.
 - **Pack reuse**: when bitmaps are available, the server can send whole runs of an existing packfile verbatim instead of re-deltifying objects.
 
-[`remote_protocol.py`](../../../code-examples/technology/git/remote_protocol.py) simulates negotiation and delta compression; [`repository_operations.py`](../../../code-examples/technology/git/repository_operations.py) models clone, fetch and push.
-
 ## Pushing
 
 Push runs in the other direction against `git receive-pack`, and uses the v0-style exchange even when fetches use v2.
@@ -268,6 +266,8 @@ Looking up an object is a fan-out lookup on its first byte, which narrows the se
 
 For example, in a pack of 66,000 objects, the fan-out entry for byte `0x9e` might read 41,020 and the one for `0x9f` 41,280. An ID that starts with `9f` must then be among those 260 names, which a binary search settles in about eight comparisons instead of the seventeen a search of the whole table would take.
 
+[`object_storage.py`](../../../code-examples/technology/git/object_storage.py) reads and writes these formats in Python: loose objects, packs, deltas and the version 2 index. Git can read the packs it writes, and the reverse.
+
 ### Companion Files
 
 | File | Purpose |
@@ -401,8 +401,6 @@ git gc --prune=now                         # only when no other Git process is r
 ```
 
 `git gc --aggressive` recomputes every delta with a window of 250; it can shrink a repository imported from another VCS, but on ordinary repositories it is rarely worth its cost. Pruning with `--prune=now` while another process is writing objects can corrupt the repository, which is why the default grace period is two weeks.
-
-[`performance_optimization.py`](../../../code-examples/technology/git/performance_optimization.py) models geometric repacking, bitmap selection and pack statistics.
 
 ## Working with Large Repositories
 

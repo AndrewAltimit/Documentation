@@ -1,12 +1,13 @@
 """
 Database Normalization and Functional Dependencies
 
-Implementation of Armstrong's axioms, closure computation,
-and BCNF decomposition algorithms.
+Attribute closure, minimal cover, candidate keys, normal-form tests,
+BCNF decomposition and 3NF synthesis. Key search and FD projection try every
+attribute subset, so this suits textbook-sized relations.
 """
 
 from itertools import chain, combinations
-from typing import Dict, FrozenSet, List, Set, Tuple
+from typing import List, Optional, Set
 
 
 def powerset(iterable):
@@ -16,14 +17,14 @@ def powerset(iterable):
 
 
 class FunctionalDependency:
-    """Formal treatment of functional dependencies"""
+    """A functional dependency: determinant -> dependent"""
 
     def __init__(self, determinant: Set[str], dependent: Set[str]):
         self.determinant = frozenset(determinant)
         self.dependent = frozenset(dependent)
 
     def __repr__(self):
-        return f"{set(self.determinant)} → {set(self.dependent)}"
+        return f"{', '.join(sorted(self.determinant))} -> {', '.join(sorted(self.dependent))}"
 
     def __eq__(self, other):
         return (
@@ -63,7 +64,7 @@ class ArmstrongAxioms:
     @staticmethod
     def transitivity(
         fd1: FunctionalDependency, fd2: FunctionalDependency
-    ) -> FunctionalDependency:
+    ) -> Optional[FunctionalDependency]:
         """If X → Y and Y → Z, then X → Z"""
         if fd1.dependent == fd2.determinant:
             return FunctionalDependency(fd1.determinant, fd2.dependent)
@@ -72,7 +73,7 @@ class ArmstrongAxioms:
     @staticmethod
     def union(
         fd1: FunctionalDependency, fd2: FunctionalDependency
-    ) -> FunctionalDependency:
+    ) -> Optional[FunctionalDependency]:
         """If X → Y and X → Z, then X → YZ (derived rule)"""
         if fd1.determinant == fd2.determinant:
             return FunctionalDependency(
@@ -108,53 +109,6 @@ class ArmstrongAxioms:
         return closure
 
     @staticmethod
-    def compute_fd_closure(
-        fds: List[FunctionalDependency],
-    ) -> Set[FunctionalDependency]:
-        """Compute closure of a set of functional dependencies"""
-        closure = set(fds)
-        changed = True
-
-        while changed:
-            changed = False
-            new_fds = set()
-
-            # Apply reflexivity
-            all_attrs = set()
-            for fd in closure:
-                all_attrs.update(fd.determinant)
-                all_attrs.update(fd.dependent)
-
-            for subset in powerset(all_attrs):
-                if subset:
-                    for superset in powerset(all_attrs):
-                        if set(subset).issubset(set(superset)):
-                            new_fd = FunctionalDependency(set(superset), set(subset))
-                            if new_fd not in closure and not new_fd.is_trivial():
-                                new_fds.add(new_fd)
-
-            # Apply augmentation
-            for fd in closure:
-                for attrs in powerset(all_attrs):
-                    if attrs:
-                        new_fd = ArmstrongAxioms.augmentation(fd, set(attrs))
-                        if new_fd not in closure and not new_fd.is_trivial():
-                            new_fds.add(new_fd)
-
-            # Apply transitivity
-            for fd1 in closure:
-                for fd2 in closure:
-                    new_fd = ArmstrongAxioms.transitivity(fd1, fd2)
-                    if new_fd and new_fd not in closure and not new_fd.is_trivial():
-                        new_fds.add(new_fd)
-
-            if new_fds:
-                closure.update(new_fds)
-                changed = True
-
-        return closure
-
-    @staticmethod
     def minimal_cover(fds: List[FunctionalDependency]) -> List[FunctionalDependency]:
         """Compute minimal cover (canonical cover) of FDs"""
         # Step 1: Decompose right-hand sides
@@ -162,29 +116,29 @@ class ArmstrongAxioms:
         for fd in fds:
             decomposed.extend(ArmstrongAxioms.decomposition(fd))
 
-        # Step 2: Remove redundant FDs
-        minimal = []
+        # Step 2: Remove extraneous attributes from left-hand sides. This must
+        # come before step 3, which it can make more FDs redundant for.
+        reduced = []
         for fd in decomposed:
-            # Check if fd can be derived from others
-            others = [f for f in decomposed if f != fd]
+            det = set(fd.determinant)
+            for attr in sorted(fd.determinant):
+                smaller = det - {attr}
+                if fd.dependent <= ArmstrongAxioms.compute_closure(smaller, fds):
+                    det = smaller
+            candidate = FunctionalDependency(det, fd.dependent)
+            if candidate not in reduced and not candidate.is_trivial():
+                reduced.append(candidate)
+
+        # Step 3: Remove redundant FDs one at a time, testing each against
+        # those still kept (two FDs may each be redundant given the other)
+        cover = list(reduced)
+        for fd in reduced:
+            others = [f for f in cover if f != fd]
             closure = ArmstrongAxioms.compute_closure(fd.determinant, others)
-            if not fd.dependent.issubset(closure):
-                minimal.append(fd)
+            if fd.dependent <= closure:
+                cover = others
 
-        # Step 3: Remove redundant attributes from left-hand sides
-        final = []
-        for fd in minimal:
-            min_det = set(fd.determinant)
-            for attr in fd.determinant:
-                test_det = min_det - {attr}
-                if test_det:
-                    closure = ArmstrongAxioms.compute_closure(test_det, minimal)
-                    if fd.dependent.issubset(closure):
-                        min_det = test_det
-
-            final.append(FunctionalDependency(min_det, fd.dependent))
-
-        return final
+        return cover
 
 
 class NormalFormChecker:
@@ -196,7 +150,7 @@ class NormalFormChecker:
     ) -> bool:
         """Check if attribute set is a superkey"""
         closure = ArmstrongAxioms.compute_closure(attrs, fds)
-        return closure == relation
+        return closure >= relation
 
     @staticmethod
     def find_all_keys(
@@ -231,31 +185,22 @@ class NormalFormChecker:
         """Check if relation is in 2NF"""
         keys = NormalFormChecker.find_all_keys(relation, fds)
 
-        # Check for partial dependencies
-        for fd in fds:
-            # Skip trivial FDs
-            if fd.is_trivial():
-                continue
+        prime = set().union(*keys)
 
-            # Check if LHS is a proper subset of any key
-            for key in keys:
-                if fd.determinant.issubset(key) and fd.determinant != key:
-                    # Check if RHS contains non-key attributes
-                    non_key_attrs = fd.dependent
-                    for k in keys:
-                        non_key_attrs -= k
-
-                    if non_key_attrs:
-                        return False
+        # No proper subset of a key may determine a non-prime attribute. Using
+        # closures also catches dependencies implied by fds but not listed.
+        for key in keys:
+            for attr in key:
+                part = key - {attr}
+                closure = ArmstrongAxioms.compute_closure(part, fds)
+                if (closure & relation) - part - prime:
+                    return False
 
         return True
 
     @staticmethod
     def is_3nf(relation: Set[str], fds: List[FunctionalDependency]) -> bool:
-        """Check if relation is in 3NF"""
-        if not NormalFormChecker.is_2nf(relation, fds):
-            return False
-
+        """Check if relation is in 3NF (which implies 2NF)"""
         keys = NormalFormChecker.find_all_keys(relation, fds)
         key_attrs = set()
         for key in keys:
@@ -278,10 +223,11 @@ class NormalFormChecker:
 
     @staticmethod
     def is_bcnf(relation: Set[str], fds: List[FunctionalDependency]) -> bool:
-        """Check if relation is in BCNF"""
+        """Check if relation is in BCNF. The fds must all be over this relation:
+        for a fragment, project them onto it first."""
         # For each non-trivial FD X → Y, X must be a superkey
         for fd in fds:
-            if not fd.is_trivial() and fd.applies_to(relation):
+            if not fd.is_trivial():
                 if not NormalFormChecker.is_superkey(fd.determinant, relation, fds):
                     return False
 
@@ -295,7 +241,7 @@ def bcnf_decomposition(
 
     def find_violating_fd(
         rel: Set[str], fds_subset: List[FunctionalDependency]
-    ) -> FunctionalDependency:
+    ) -> Optional[FunctionalDependency]:
         """Find an FD that violates BCNF for the given relation"""
         for fd in fds_subset:
             if (
@@ -372,27 +318,20 @@ def synthesis_algorithm_3nf(
     # Step 1: Find minimal cover
     minimal_fds = ArmstrongAxioms.minimal_cover(fds)
 
-    # Step 2: Create a relation for each FD in minimal cover
-    relations = []
+    # Step 2: Create one relation per distinct left-hand side
+    grouped = {}
     for fd in minimal_fds:
-        rel_schema = fd.determinant.union(fd.dependent)
+        grouped.setdefault(fd.determinant, set(fd.determinant)).update(fd.dependent)
+    relations = []
+    for rel_schema in grouped.values():
         # Avoid duplicate relations
         if rel_schema not in relations:
             relations.append(rel_schema)
 
     # Step 3: Ensure lossless join - add relation with candidate key if needed
     keys = NormalFormChecker.find_all_keys(relation, fds)
-    if keys:
-        key = min(keys, key=len)  # Choose smallest key
-        key_found = False
-
-        for rel in relations:
-            if key.issubset(rel):
-                key_found = True
-                break
-
-        if not key_found:
-            relations.append(key)
+    if not any(key <= rel for key in keys for rel in relations):
+        relations.append(min(keys, key=len))
 
     # Step 4: Remove redundant relations
     final_relations = []
@@ -433,7 +372,7 @@ def demonstrate_normalization():
         FunctionalDependency({"OrderID"}, {"CustomerID"}),
     ]
 
-    print("Original relation:", relation)
+    print("Original relation:", sorted(relation))
     print("\nFunctional dependencies:")
     for fd in fds:
         print(f"  {fd}")
@@ -445,19 +384,19 @@ def demonstrate_normalization():
 
     # Find candidate keys
     keys = NormalFormChecker.find_all_keys(relation, fds)
-    print(f"\nCandidate keys: {keys}")
+    print("\nCandidate keys:", [sorted(key) for key in keys])
 
     # Decompose to BCNF
     bcnf_relations = bcnf_decomposition(relation, fds)
     print("\nBCNF decomposition:")
     for i, rel in enumerate(bcnf_relations):
-        print(f"  R{i+1}: {rel}")
+        print(f"  R{i+1}: {sorted(rel)}")
 
     # 3NF synthesis
     tnf_relations = synthesis_algorithm_3nf(relation, fds)
     print("\n3NF synthesis:")
     for i, rel in enumerate(tnf_relations):
-        print(f"  R{i+1}: {rel}")
+        print(f"  R{i+1}: {sorted(rel)}")
 
 
 def closure_example():
@@ -473,7 +412,7 @@ def closure_example():
     # Compute closure of {A, C}
     attrs = {"A", "C"}
     closure = ArmstrongAxioms.compute_closure(attrs, fds)
-    print(f"Closure of {attrs}: {closure}")
+    print(f"Closure of {sorted(attrs)}: {sorted(closure)}")
 
     # Find minimal cover
     minimal = ArmstrongAxioms.minimal_cover(fds)

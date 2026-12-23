@@ -363,6 +363,17 @@ Each pattern is a bet about the data, called an **inductive bias**. A convolutio
 | Transformer | Weights computed from content | Almost none; order must be added | Yes | Cache that grows with length |
 | State space, linear attention | Linear state update with input-dependent gates | Order; the past fits in a (larger) state | Yes | Fixed-size state |
 
+### The family tree in 2016
+
+The families above are the ones still in wide use. A well-known chart from 2016 shows how many more shapes had been tried by then.
+
+<figure class="fig">
+<a href="{{ '/images/neural-networks.png' | relative_url }}"><img src="{{ '/images/neural-networks.png' | relative_url }}" width="720" height="1039" loading="lazy" alt="Chart titled A mostly complete chart of Neural Networks. A colour key names the cell types: input, hidden, output, recurrent, memory, kernel and convolution cells. Below it, 27 small node-and-line diagrams run from the perceptron and feed-forward networks through recurrent networks, autoencoders, Markov chains, Hopfield and Boltzmann machines, convolutional networks, adversarial networks and echo state networks to residual networks, Kohonen networks, support vector machines and neural Turing machines."></a>
+<figcaption>“A mostly complete chart of Neural Networks”, © 2016 Fjodor van Veen, from <a href="https://www.asimovinstitute.org/neural-network-zoo/">The Neural Network Zoo</a>, Asimov Institute. Select the chart for full size. <strong>Still in use:</strong> feed-forward, convolutional and residual networks, and variational autoencoders, which compress images for many image generators. LSTMs, GRUs and GANs keep narrower roles. <strong>Now mostly of historical interest:</strong> Boltzmann machines, deep belief networks and Kohonen maps. <strong>Missing, because they came later or became practical later:</strong> Transformers (2017), diffusion models (competitive from 2020) and structured state-space models (S4, 2021).</figcaption>
+</figure>
+
+Read it as a map of connections only. It does not show which weights are shared, which is most of what separates a convolution from a dense layer, and a few entries (Markov chains, support vector machines) are not neural networks in the usual sense. The author's 2019 revision of the page dropped support vector machines and added attention networks. Diffusion is also not a wiring pattern: it is a way of training and sampling, and the network inside is usually a U-Net or a Transformer ([Generative Models](generative-models.html)).
+
 ## The Multilayer Perceptron
 
 The multilayer perceptron (MLP) stacks fully connected layers, each an affine map followed by a pointwise nonlinearity $\phi$:

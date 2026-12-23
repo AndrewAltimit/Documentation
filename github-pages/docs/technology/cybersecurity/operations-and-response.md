@@ -240,7 +240,7 @@ columns = [sum(row[j] for row in shares) % M for j in range(3)]
 print(sum(columns) % M)                                   # 183
 ```
 
-Addition is free because the shares add. Multiplication needs interaction, and that is where the cost lies. The two main families are **garbled circuits**, where one party encrypts a Boolean circuit gate by gate and the other evaluates it blind (few rounds, much data), and **secret-sharing protocols** in the GMW and BGW line (little data, a round trip per layer of multiplications). A related threshold scheme, in which any $k$ of $n$ shares suffice, is [Shamir's secret sharing](cryptography.html#shamirs-secret-sharing).
+Addition is free because the shares add. Multiplication needs interaction, and that is where the cost lies. The two main families are **garbled circuits**, where one party encrypts a Boolean circuit gate by gate and the other evaluates it blind (few rounds, much data; [worked example with code](cryptography.html#garbled-circuits-and-oblivious-transfer)), and **secret-sharing protocols** in the GMW and BGW line (little data, a round trip per layer of multiplications). A related threshold scheme, in which any $k$ of $n$ shares suffice, is [Shamir's secret sharing](cryptography.html#shamirs-secret-sharing).
 
 Two cautions apply. Protocols secure against **semi-honest** parties, who follow the rules but take notes, are much cheaper than those secure against **malicious** ones, so check which you are being sold. And MPC protects the *inputs*, not what the *output* reveals: if Ana and Ben subtract their salaries from the total, they learn Cai's. Limiting that leak is the job of differential privacy.
 

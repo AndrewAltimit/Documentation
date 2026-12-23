@@ -185,7 +185,7 @@ Training is therefore: take an image, a timestep and a noise vector; mix them; r
 
 High-resolution images need schedules shifted toward more noise, because averaging neighbouring pixels cancels noise and leaves the coarse picture visible. **EDM** (Karras et al., 2022) separated schedule, network scaling, loss weighting and sampler into independent choices, and most later work uses its vocabulary.
 
-A small reference implementation of DDPM training, ancestral sampling and DDIM is in [`diffusion_models.py`](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/ai/diffusion_models.py#L119).
+A small PyTorch implementation of DDPM training, ancestral sampling, DDIM and guidance is in [`diffusion_models.py`](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/ai/diffusion_models.py#L24). Run as a script, it trains a small network on a two-peaked one-dimensional distribution and compares 1000 DDPM steps with 50 DDIM steps.
 
 ### The Score-Based (SDE) View
 

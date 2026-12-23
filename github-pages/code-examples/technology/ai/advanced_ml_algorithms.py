@@ -1,18 +1,19 @@
 """
 Advanced Machine Learning Algorithms
 
-Implementation of advanced ML algorithms including Gaussian Processes,
-Variational Inference, and other probabilistic methods.
+Gaussian process regression, mean-field variational inference and Bayesian
+optimization from scratch, written for reading rather than speed.
+Requires NumPy and SciPy.
 """
 
-from typing import Callable, Dict, List, Tuple
+from typing import Callable, List, Optional, Tuple
 
 import numpy as np
 from scipy.stats import norm
 
 
 class GaussianProcess:
-    """Gaussian Process for regression with uncertainty quantification"""
+    """Zero-mean Gaussian process regression. Center y first if its mean is far from 0."""
 
     def __init__(self, kernel_func: Callable, noise_variance: float = 1e-6):
         self.kernel = kernel_func
@@ -40,174 +41,127 @@ class GaussianProcess:
         # Compute inverse for predictions
         self.K_inv = np.linalg.inv(K)
 
-    def predict(self, X_test: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    def _posterior(self, X_test: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         """
-        Predict mean and variance at test points
+        Posterior mean and covariance of the noise-free function at test points
 
-        μ* = k*ᵀ K⁻¹ y
-        σ*² = k** - k*ᵀ K⁻¹ k*
+        μ* = K*ᵀ K⁻¹ y
+        Σ* = K** - K*ᵀ K⁻¹ K*
         """
-        n_test = X_test.shape[0]
-        n_train = self.X_train.shape[0]
+        k_star = np.array([[self.kernel(a, b) for b in X_test] for a in self.X_train])
+        k_star_star = np.array([[self.kernel(a, b) for b in X_test] for a in X_test])
 
-        # Compute k*
-        k_star = np.zeros((n_train, n_test))
-        for i in range(n_train):
-            for j in range(n_test):
-                k_star[i, j] = self.kernel(self.X_train[i], X_test[j])
-
-        # Compute k**
-        k_star_star = np.zeros(n_test)
-        for i in range(n_test):
-            k_star_star[i] = self.kernel(X_test[i], X_test[i])
-
-        # Predictions
         mean = k_star.T @ self.K_inv @ self.y_train
-        variance = k_star_star - np.diag(k_star.T @ self.K_inv @ k_star)
+        cov = k_star_star - k_star.T @ self.K_inv @ k_star
+        return mean, cov
 
-        return mean, np.sqrt(variance)
+    def predict(self, X_test: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        """Predict mean and standard deviation at test points"""
+        k_star = np.array([[self.kernel(a, b) for b in X_test] for a in self.X_train])
+        prior_variance = np.array([self.kernel(x, x) for x in X_test])
+
+        mean = k_star.T @ self.K_inv @ self.y_train
+        variance = prior_variance - np.sum(k_star * (self.K_inv @ k_star), axis=0)
+
+        # Rounding can push a zero variance slightly negative
+        return mean, np.sqrt(np.maximum(variance, 0.0))
 
     def log_marginal_likelihood(self) -> float:
         """Compute log marginal likelihood for hyperparameter optimization"""
         n = self.X_train.shape[0]
 
         # log p(y|X) = -0.5 * (y^T K^{-1} y + log|K| + n log(2π))
-        sign, logdet = np.linalg.slogdet(self.K_inv)
+        logdet = -np.linalg.slogdet(self.K_inv)[1]  # log|K| = -log|K^{-1}|
 
         return -0.5 * (
             self.y_train.T @ self.K_inv @ self.y_train + logdet + n * np.log(2 * np.pi)
         )
 
     def sample_posterior(self, X_test: np.ndarray, n_samples: int = 5) -> np.ndarray:
-        """Sample functions from the posterior GP"""
-        mean, std = self.predict(X_test)
-        n_test = X_test.shape[0]
-
-        # Sample from multivariate normal
-        samples = np.zeros((n_samples, n_test))
-        for i in range(n_samples):
-            samples[i] = mean + std * np.random.normal(size=n_test)
-
-        return samples
+        """Sample whole functions: the full covariance keeps neighbouring points consistent"""
+        mean, cov = self._posterior(X_test)
+        eigenvalues, eigenvectors = np.linalg.eigh(cov)
+        root = eigenvectors * np.sqrt(np.maximum(eigenvalues, 0.0))
+        return mean + np.random.normal(size=(n_samples, len(mean))) @ root.T
 
 
 class VariationalInference:
-    """Mean-field variational inference for Bayesian models"""
+    """
+    Mean-field Gaussian variational inference: q(z) = Πⱼ N(zⱼ; μⱼ, σⱼ²)
 
-    def __init__(self, model_log_prob: Callable):
+    model_log_prob(z) returns log p(x, z) for the fixed data x; z is a 1-D array.
+    """
+
+    def __init__(self, model_log_prob: Callable[[np.ndarray], float], dim: int):
         self.model_log_prob = model_log_prob
+        self.dim = dim
 
     def elbo(
         self,
-        params: Dict[str, np.ndarray],
-        variational_params: Dict[str, Tuple[np.ndarray, np.ndarray]],
+        mean: np.ndarray,
+        log_std: np.ndarray,
+        n_samples: int = 1000,
+        noise: Optional[np.ndarray] = None,
     ) -> float:
         """
         Evidence Lower Bound (ELBO):
         ELBO = E_q[log p(x,z)] - E_q[log q(z)]
+
+        The first term is a Monte Carlo average over z = μ + σε. The second is the
+        entropy of a Gaussian, which is known exactly. Pass noise to fix the ε draws.
         """
-        # Sample from variational distribution
-        n_samples = 1000
-        elbo_samples = []
-
-        for _ in range(n_samples):
-            # Sample z ~ q(z)
-            z_sample = {}
-            entropy = 0
-
-            for name, (mean, log_std) in variational_params.items():
-                std = np.exp(log_std)
-                z_sample[name] = mean + std * np.random.normal(size=mean.shape)
-
-                # Add entropy term
-                entropy += 0.5 * np.sum(1 + 2 * log_std + np.log(2 * np.pi))
-
-            # Compute log p(x,z)
-            log_prob = self.model_log_prob(params, z_sample)
-
-            elbo_samples.append(log_prob + entropy)
-
-        return np.mean(elbo_samples)
+        if noise is None:
+            noise = np.random.normal(size=(n_samples, self.dim))
+        z = mean + np.exp(log_std) * noise
+        entropy = 0.5 * np.sum(1 + 2 * log_std + np.log(2 * np.pi))
+        return np.mean([self.model_log_prob(row) for row in z]) + entropy
 
     def optimize(
         self,
-        params: Dict[str, np.ndarray],
         n_iterations: int = 1000,
-        learning_rate: float = 0.01,
-    ) -> Dict[str, Tuple[np.ndarray, np.ndarray]]:
-        """
-        Optimize variational parameters using stochastic gradient ascent
-        """
-        # Initialize variational parameters
-        var_params = {}
-        for name, param in params.items():
-            var_params[name] = (
-                np.zeros_like(param),  # mean
-                np.full_like(param, -1.0),  # log std
-            )
+        learning_rate: float = 0.05,
+        n_samples: int = 16,
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        """Stochastic gradient ascent on the ELBO. Returns (mean, log_std)."""
+        mean = np.zeros(self.dim)
+        log_std = np.zeros(self.dim)
 
         for iteration in range(n_iterations):
-            # Compute gradients using automatic differentiation
-            # (simplified - in practice use autograd/JAX)
-            gradients = self._compute_elbo_gradients(params, var_params)
+            grad_mean, grad_log_std = self._elbo_gradients(mean, log_std, n_samples)
+            # A decaying step averages out the sampling noise
+            step = learning_rate / np.sqrt(1 + iteration / 50)
+            mean = mean + step * grad_mean
+            log_std = log_std + step * grad_log_std
 
-            # Update parameters
-            for name in var_params:
-                mean, log_std = var_params[name]
-                grad_mean, grad_log_std = gradients[name]
+        return mean, log_std
 
-                var_params[name] = (
-                    mean + learning_rate * grad_mean,
-                    log_std + learning_rate * grad_log_std,
-                )
+    def _elbo_gradients(
+        self, mean: np.ndarray, log_std: np.ndarray, n_samples: int
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        """
+        Reparameterized gradients of the ELBO
 
-        return var_params
+        With z = μ + σε:  ∂/∂μ = E[∇log p(x,z)],  ∂/∂log σ = E[∇log p(x,z) σε] + 1
+        where the +1 is the gradient of the entropy. ∇log p comes from central
+        differences here; a real implementation uses automatic differentiation.
+        """
+        noise = np.random.normal(size=(n_samples, self.dim))
+        std = np.exp(log_std)
+        grads = np.array([self._grad_log_prob(mean + std * eps) for eps in noise])
+        return grads.mean(axis=0), (grads * std * noise).mean(axis=0) + 1
 
-    def _compute_elbo_gradients(
-        self,
-        params: Dict[str, np.ndarray],
-        var_params: Dict[str, Tuple[np.ndarray, np.ndarray]],
-    ) -> Dict:
-        """Compute gradients of ELBO with respect to variational parameters"""
-        # Simplified gradient computation
-        # In practice, use automatic differentiation
-        gradients = {}
-        epsilon = 1e-5
-
-        for name in var_params:
-            mean, log_std = var_params[name]
-            grad_mean = np.zeros_like(mean)
-            grad_log_std = np.zeros_like(log_std)
-
-            # Finite differences for mean
-            for i in range(mean.size):
-                var_params_plus = var_params.copy()
-                var_params_plus[name] = (mean.copy(), log_std)
-                var_params_plus[name][0].flat[i] += epsilon
-
-                elbo_plus = self.elbo(params, var_params_plus)
-                elbo_minus = self.elbo(params, var_params)
-
-                grad_mean.flat[i] = (elbo_plus - elbo_minus) / epsilon
-
-            # Finite differences for log_std
-            for i in range(log_std.size):
-                var_params_plus = var_params.copy()
-                var_params_plus[name] = (mean, log_std.copy())
-                var_params_plus[name][1].flat[i] += epsilon
-
-                elbo_plus = self.elbo(params, var_params_plus)
-                elbo_minus = self.elbo(params, var_params)
-
-                grad_log_std.flat[i] = (elbo_plus - elbo_minus) / epsilon
-
-            gradients[name] = (grad_mean, grad_log_std)
-
-        return gradients
+    def _grad_log_prob(self, z: np.ndarray, h: float = 1e-5) -> np.ndarray:
+        steps = h * np.eye(self.dim)
+        return np.array(
+            [
+                (self.model_log_prob(z + s) - self.model_log_prob(z - s)) / (2 * h)
+                for s in steps
+            ]
+        )
 
 
 class BayesianOptimization:
-    """Bayesian optimization using Gaussian Processes"""
+    """Minimize an expensive function with a Gaussian process surrogate"""
 
     def __init__(
         self,
@@ -227,7 +181,7 @@ class BayesianOptimization:
         self.y_observed = []
 
     def expected_improvement(self, X: np.ndarray, xi: float = 0.01) -> np.ndarray:
-        """Expected Improvement acquisition function"""
+        """Expected Improvement: E[max(f_best - f(x) - ξ, 0)]"""
         if len(self.X_observed) == 0:
             return np.ones(X.shape[0])
 
@@ -237,16 +191,17 @@ class BayesianOptimization:
         f_best = np.min(self.y_observed)
 
         # Calculate EI
-        with np.errstate(divide="warn"):
-            imp = f_best - mu - xi
-            Z = imp / sigma
-            ei = imp * norm.cdf(Z) + sigma * norm.pdf(Z)
-            ei[sigma == 0.0] = 0.0
-
-        return ei
+        imp = f_best - mu - xi
+        Z = imp / np.maximum(sigma, 1e-12)
+        return np.where(sigma > 1e-12, imp * norm.cdf(Z) + sigma * norm.pdf(Z), 0.0)
 
     def upper_confidence_bound(self, X: np.ndarray, beta: float = 2.0) -> np.ndarray:
-        """Upper Confidence Bound acquisition function"""
+        """
+        Confidence-bound acquisition function: β standard deviations of optimism
+
+        For minimization the optimistic side is the lower bound μ - βσ, negated here
+        so that every acquisition function is maximized.
+        """
         if len(self.X_observed) == 0:
             return np.ones(X.shape[0])
 
@@ -254,24 +209,25 @@ class BayesianOptimization:
         return -mu + beta * sigma
 
     def probability_of_improvement(self, X: np.ndarray, xi: float = 0.01) -> np.ndarray:
-        """Probability of Improvement acquisition function"""
+        """Probability of Improvement: P(f(x) < f_best - ξ)"""
         if len(self.X_observed) == 0:
             return np.ones(X.shape[0])
 
         mu, sigma = self.gp.predict(X)
         f_best = np.min(self.y_observed)
 
-        with np.errstate(divide="warn"):
-            Z = (f_best - mu - xi) / sigma
-            poi = norm.cdf(Z)
-            poi[sigma == 0.0] = 0.0
-
-        return poi
+        Z = (f_best - mu - xi) / np.maximum(sigma, 1e-12)
+        return np.where(sigma > 1e-12, norm.cdf(Z), 0.0)
 
     def optimize(
         self, n_iterations: int = 50, n_initial: int = 5
     ) -> Tuple[np.ndarray, float]:
-        """Run Bayesian optimization"""
+        """
+        Run Bayesian optimization; n_iterations counts all objective calls
+
+        Observations are used as they are, so scale the objective to roughly zero
+        mean and the kernel's variance.
+        """
 
         # Initial random sampling
         for _ in range(n_initial):
@@ -295,7 +251,7 @@ class BayesianOptimization:
                 acquisition_values = self.expected_improvement(X_candidates)
             elif self.acquisition == "ucb":
                 acquisition_values = self.upper_confidence_bound(X_candidates)
-            elif self.acquisition == "poi":
+            elif self.acquisition == "pi":
                 acquisition_values = self.probability_of_improvement(X_candidates)
             else:
                 raise ValueError(f"Unknown acquisition function: {self.acquisition}")

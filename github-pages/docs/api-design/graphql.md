@@ -496,7 +496,7 @@ sequenceDiagram
     R-->>C: merged response
 ```
 
-**The ecosystem in 2026.** Apollo's runtime is the Rust **Apollo Router**; the older JavaScript `@apollo/gateway` is legacy. Alternatives include WunderGraph Cosmo, The Guild's Hive Gateway, and ChilliCream Fusion. The GraphQL Foundation's **[Composite Schemas](https://graphql.github.io/composite-schemas-spec/draft/)** working group is writing a vendor-neutral specification for the same problem, using directives such as `@lookup` in place of `_entities`. It is still a draft.
+**The ecosystem in 2026.** Apollo's runtime is the Rust **Apollo Router**; the older JavaScript `@apollo/gateway` is legacy. Alternatives include WunderGraph Cosmo, The Guild's Hive Gateway, and ChilliCream Fusion. The GraphQL Foundation's Composite Schemas working group is writing a vendor-neutral **[GraphQL Federation specification](https://graphql.github.io/graphql-federation-spec/draft/)** for the same problem, using directives such as `@lookup` in place of `_entities`. It is still a draft.
 
 Federation does for a schema what microservices do for a codebase. Teams deploy their part of the graph independently while clients see one coherent schema. It has real costs: a router to run, query-planning overhead, composition checks in CI, and entity fetches between subgraphs that reintroduce N+1 at the router if a subgraph's reference resolver does not batch. The older **schema stitching** approach puts hand-written delegation in the gateway. Federation moves ownership into the subgraphs and is generally the better choice for new systems.
 

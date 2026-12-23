@@ -544,7 +544,7 @@ A workable order for the migration:
 
 ## Privacy-Preserving Cryptography
 
-Traditional encryption protects data at rest and in transit but requires decrypting it to use it. A family of techniques lets parties prove or compute things about data without revealing it. Secure multi-party computation is covered in [Foundations & Research](operations-and-response.html#secure-multi-party-computation) and differential privacy in [Privacy Engineering](privacy-engineering.html#differential-privacy-in-practice).
+Traditional encryption protects data at rest and in transit but requires decrypting it to use it. A family of techniques lets parties prove or compute things about data without revealing it. Secure multi-party computation by secret sharing is covered in [Foundations & Research](operations-and-response.html#secure-multi-party-computation) and differential privacy in [Privacy Engineering](privacy-engineering.html#differential-privacy-in-practice).
 
 ### Zero-Knowledge Proofs
 
@@ -581,6 +581,192 @@ Homomorphic encryption allows computation directly on ciphertexts: the result, w
 - **Fully homomorphic encryption (FHE)**, first constructed by Gentry in 2009, supports both addition and multiplication and therefore arbitrary circuits. Each operation adds noise to the ciphertext, and **bootstrapping** homomorphically refreshes it. Current schemes are lattice-based: **BGV/BFV** for exact integer arithmetic, **CKKS** for approximate real-number arithmetic (well suited to machine-learning inference), and **TFHE** for fast bootstrapping on bits and small integers.
 
 FHE remains orders of magnitude slower than plaintext computation, but it has moved from theory to niche production: open-source libraries include OpenFHE, Microsoft SEAL, and Zama's TFHE-rs, and it is used for private set intersection, encrypted database lookups, and privacy-preserving ML inference. Hardware accelerators are an active research and commercial area.
+
+### Garbled Circuits and Oblivious Transfer
+
+Two millionaires want to know who is richer without telling each other what they own. Andrew Yao posed this problem in 1982. The general method he went on to develop, the **garbled circuit**, works for any function that two parties can write as a Boolean circuit. Alice turns the circuit into a set of locked tables. Bob, holding one key per wire, unlocks a path through them and sees only the final answer.
+
+**The circuit.** To test $x > y$, read both numbers from the lowest bit up and keep one bit $c$, meaning "Alice is ahead so far". Where the bits differ, the higher position overrules everything before it, so $c$ becomes Alice's bit. Where they are equal, $c$ stays as it was:
+
+$$
+c_0 = a_0 \wedge \neg b_0, \qquad c_i = c_{i-1} \oplus \big((a_i \oplus b_i) \wedge (a_i \oplus c_{i-1})\big).
+$$
+
+Take 11 (1011) against 6 (0110). From the lowest bit, $c$ goes 1, 1, 0, 1, so Alice is richer.
+
+**The protocol.**
+
+1. **Garble.** For every wire Alice picks two random 128-bit **labels**, one meaning 0 and one meaning 1. For every gate she encrypts the correct output label under each of the four pairs of input labels.
+2. **Order by color.** The last bit of a label is its **color**. The two labels of a wire have opposite colors, assigned at random, so the colors tell Bob which row to open but not what the labels mean.
+3. **Send Alice's input.** Alice sends the tables and the labels for her own bits.
+4. **Transfer Bob's input.** Bob needs the label for each of his bits. He cannot ask for it, because that would reveal the bit, and Alice cannot send both, because Bob could then evaluate the circuit on other inputs. **Oblivious transfer (OT)** solves this: Bob receives the one he chose, and Alice does not learn which.
+5. **Evaluate.** Bob opens one row per gate. Alice has told him which color of the last wire means 0, so he can read the result, and he reports it to her.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 440" role="img" aria-label="Garbling one gate: Alice's truth table becomes four ciphertexts sorted by color bits. Alice sends the label for her bit directly, Bob gets the label for his bit by oblivious transfer, and together they open exactly one row">
+  <defs><marker id="gc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="th" x="115" y="20" text-anchor="middle">1. Alice's secret table</text>
+  <text class="th" x="360" y="20" text-anchor="middle">2. What Alice sends</text>
+  <text class="th" x="605" y="20" text-anchor="middle">3. What Bob can do</text>
+  <text class="t2" x="115" y="42" text-anchor="middle">gate: a AND NOT b</text>
+  <text class="t2" x="360" y="42" text-anchor="middle">rows sorted by color bits</text>
+  <text class="t2" x="605" y="42" text-anchor="middle">he holds one label per wire</text>
+  <text class="t2" x="35" y="66" text-anchor="middle">a</text>
+  <text class="t2" x="85" y="66" text-anchor="middle">b</text>
+  <text class="t2" x="135" y="66" text-anchor="middle">out</text>
+  <text class="t2" x="190" y="66" text-anchor="middle">label</text>
+  <rect class="box" x="10" y="76" width="210" height="32" rx="5"/>
+  <text class="tm" x="35" y="97" text-anchor="middle">0</text>
+  <text class="tm" x="85" y="97" text-anchor="middle">0</text>
+  <text class="tm" x="135" y="97" text-anchor="middle">0</text>
+  <text class="tm" x="190" y="97" text-anchor="middle">C0</text>
+  <rect class="box" x="10" y="114" width="210" height="32" rx="5"/>
+  <text class="tm" x="35" y="135" text-anchor="middle">0</text>
+  <text class="tm" x="85" y="135" text-anchor="middle">1</text>
+  <text class="tm" x="135" y="135" text-anchor="middle">0</text>
+  <text class="tm" x="190" y="135" text-anchor="middle">C0</text>
+  <rect class="w1" x="10" y="152" width="210" height="32" rx="5"/>
+  <text class="tm" x="35" y="173" text-anchor="middle">1</text>
+  <text class="tm" x="85" y="173" text-anchor="middle">0</text>
+  <text class="tm" x="135" y="173" text-anchor="middle">1</text>
+  <text class="tm" x="190" y="173" text-anchor="middle">C1</text>
+  <rect class="box" x="10" y="190" width="210" height="32" rx="5"/>
+  <text class="tm" x="35" y="211" text-anchor="middle">1</text>
+  <text class="tm" x="85" y="211" text-anchor="middle">1</text>
+  <text class="tm" x="135" y="211" text-anchor="middle">0</text>
+  <text class="tm" x="190" y="211" text-anchor="middle">C0</text>
+  <text class="t2" x="275" y="66" text-anchor="middle">colors</text>
+  <text class="t2" x="385" y="66" text-anchor="middle">ciphertext</text>
+  <rect class="box" x="250" y="76" width="220" height="32" rx="5"/>
+  <text class="tm" x="275" y="97" text-anchor="middle">0 0</text>
+  <text class="tm" x="385" y="97" text-anchor="middle">H(A1,B1) ⊕ C0</text>
+  <rect class="box" x="500" y="76" width="210" height="32" rx="5"/>
+  <text class="t2" x="605" y="97" text-anchor="middle">stays random</text>
+  <rect class="w1" x="250" y="114" width="220" height="32" rx="5"/>
+  <text class="tm" x="275" y="135" text-anchor="middle">0 1</text>
+  <text class="tm" x="385" y="135" text-anchor="middle">H(A1,B0) ⊕ C1</text>
+  <rect class="w1" x="500" y="114" width="210" height="32" rx="5"/>
+  <text class="th" x="605" y="135" text-anchor="middle">opens: gets C1</text>
+  <rect class="box" x="250" y="152" width="220" height="32" rx="5"/>
+  <text class="tm" x="275" y="173" text-anchor="middle">1 0</text>
+  <text class="tm" x="385" y="173" text-anchor="middle">H(A0,B1) ⊕ C0</text>
+  <rect class="box" x="500" y="152" width="210" height="32" rx="5"/>
+  <text class="t2" x="605" y="173" text-anchor="middle">stays random</text>
+  <rect class="box" x="250" y="190" width="220" height="32" rx="5"/>
+  <text class="tm" x="275" y="211" text-anchor="middle">1 1</text>
+  <text class="tm" x="385" y="211" text-anchor="middle">H(A0,B0) ⊕ C0</text>
+  <rect class="box" x="500" y="190" width="210" height="32" rx="5"/>
+  <text class="t2" x="605" y="211" text-anchor="middle">stays random</text>
+  <path class="edge" d="M222 149H246" marker-end="url(#gc-a)"/>
+  <path class="edge" d="M472 130H496" marker-end="url(#gc-a)"/>
+  <text class="th" x="360" y="262" text-anchor="middle">How Bob gets the two labels he needs</text>
+  <rect class="box" x="10" y="278" width="340" height="150" rx="5"/>
+  <text class="th" x="180" y="302" text-anchor="middle">Alice's bit, a = 1: sent directly</text>
+  <rect class="w2" x="30" y="320" width="80" height="40" rx="5"/>
+  <text x="70" y="345" text-anchor="middle">Alice</text>
+  <rect class="w3" x="250" y="320" width="80" height="40" rx="5"/>
+  <text x="290" y="345" text-anchor="middle">Bob</text>
+  <path class="edge" d="M112 340H246" marker-end="url(#gc-a)"/>
+  <text class="tm" x="179" y="332" text-anchor="middle">A1</text>
+  <text class="t2" x="180" y="388" text-anchor="middle">A1 is a random string, so Bob</text>
+  <text class="t2" x="180" y="407" text-anchor="middle">cannot tell that it stands for 1</text>
+  <rect class="box" x="370" y="278" width="340" height="150" rx="5"/>
+  <text class="th" x="540" y="302" text-anchor="middle">Bob's bit, b = 0: oblivious transfer</text>
+  <rect class="w2" x="390" y="320" width="80" height="40" rx="5"/>
+  <text x="430" y="337" text-anchor="middle">Alice</text>
+  <text class="tm" x="430" y="354" text-anchor="middle">B0, B1</text>
+  <rect class="w3" x="610" y="320" width="80" height="40" rx="5"/>
+  <text x="650" y="337" text-anchor="middle">Bob</text>
+  <text class="tm" x="650" y="354" text-anchor="middle">wants B0</text>
+  <path class="edge" d="M606 332H474" marker-end="url(#gc-a)"/>
+  <path class="edge" d="M474 350H606" marker-end="url(#gc-a)"/>
+  <text class="t2" x="540" y="325" text-anchor="middle">masked choice</text>
+  <text class="t2" x="540" y="367" text-anchor="middle">both, encrypted</text>
+  <text class="t2" x="540" y="392" text-anchor="middle">Alice does not learn which he wanted;</text>
+  <text class="t2" x="540" y="411" text-anchor="middle">Bob can decrypt only B0</text>
+</svg>
+<figcaption>The gate for the lowest bit when Alice has 11 (last bit 1) and Bob has 6 (last bit 0). Here A1 and B1 happen to have color 0, and A0 and B0 color 1. Bob's labels A1 and B0 show colors 0 and 1, so he opens the second row and gets C1. He does not know that C1 means 1.</figcaption>
+</figure>
+
+**The transfer.** This version builds on [Diffie–Hellman](#diffiehellman-key-exchange). Alice sends $S = g^s$. Bob picks a random $r$ and sends $R = g^r$ to choose message 0, or $R = S g^r$ to choose message 1. Both are uniformly random powers of $g$, so $R$ says nothing about his choice. Alice encrypts message 0 under a hash of $R^s$ and message 1 under a hash of $(R/S)^s$. Bob can compute only $S^r = g^{rs}$, which is the key for the message he chose. The other key would require $g^{s^2}$, a Diffie–Hellman problem.
+
+```python
+# Teaching code. Not for production: toy group, no protection against cheating.
+import secrets
+from hashlib import sha256
+
+def H(*parts):                                   # hash to a 128-bit integer
+    return int.from_bytes(sha256(repr(parts).encode()).digest()[:16], "big")
+
+# --- Garbling: a label is a random 128-bit key; its last bit is the color bit
+def new_wire():                                  # (label for 0, label for 1)
+    zero = secrets.randbits(128)
+    one = secrets.randbits(127) << 1 | (~zero & 1)      # opposite color
+    return zero, one
+
+def garble(f, A, B, gate_id):                    # Alice: encrypt one truth table
+    C, table = new_wire(), [0] * 4
+    for a in (0, 1):
+        for b in (0, 1):
+            row = 2 * (A[a] & 1) + (B[b] & 1)
+            table[row] = H(A[a], B[b], gate_id) ^ C[f(a, b)]
+    return C, table
+
+def open_row(ka, kb, gate_id, table):            # Bob: decrypt the one row he can
+    return H(ka, kb, gate_id) ^ table[2 * (ka & 1) + (kb & 1)]
+
+# --- 1-out-of-2 oblivious transfer from Diffie-Hellman (Chou-Orlandi style)
+P, G = 2**255 - 19, 2                            # toy: real use needs a vetted group
+
+def transfer(m0, m1, choice):
+    s = secrets.randbelow(P - 1)                 # Alice sends S
+    S = pow(G, s, P)
+    r = secrets.randbelow(P - 1)                 # Bob sends R, which hides choice
+    R = pow(G, r, P) * (S if choice else 1) % P
+    e0 = m0 ^ H(pow(R, s, P))                    # Alice sends both, encrypted
+    e1 = m1 ^ H(pow(R * pow(S, -1, P), s, P))
+    return (e1 if choice else e0) ^ H(pow(S, r, P))     # Bob can open only one
+
+# --- The circuit "x > y", lowest bit first: where the bits differ, take a_i
+AND, XOR = (lambda a, b: a & b), (lambda a, b: a ^ b)
+GREATER = lambda a, b: a & (1 - b)
+
+def comparator(n):                               # (output, function, input, input)
+    gates = [("c0", GREATER, "a0", "b0")]
+    for i in range(1, n):
+        gates += [(f"d{i}", XOR, f"a{i}", f"b{i}"),
+                  (f"m{i}", XOR, f"a{i}", f"c{i-1}"),
+                  (f"t{i}", AND, f"d{i}", f"m{i}"),
+                  (f"c{i}", XOR, f"c{i-1}", f"t{i}")]
+    return gates
+
+def richer(x, y, n=4):
+    gates = comparator(n)
+    # 1. Alice picks labels for the inputs and garbles every gate
+    wires = {f"{p}{i}": new_wire() for p in "ab" for i in range(n)}
+    tables = []
+    for g, (out, f, u, v) in enumerate(gates):
+        wires[out], table = garble(f, wires[u], wires[v], g)
+        tables.append(table)
+    final = gates[-1][0]
+    decode = wires[final][0] & 1                 # color that means "0"
+    # 2. Alice sends tables, decode and the labels for her own bits
+    held = {f"a{i}": wires[f"a{i}"][x >> i & 1] for i in range(n)}
+    # 3. Bob fetches the labels for his bits by oblivious transfer
+    for i in range(n):
+        held[f"b{i}"] = transfer(*wires[f"b{i}"], y >> i & 1)
+    # 4. Bob evaluates gate by gate, then tells Alice the answer
+    for g, (out, _, u, v) in enumerate(gates):
+        held[out] = open_row(held[u], held[v], g, tables[g])
+    return bool(held[final] & 1 ^ decode)
+
+print(richer(11, 6), richer(6, 11), richer(7, 7))       # True False False
+```
+
+> **For teaching only.** The 255-bit group is far too small for discrete logarithms modulo a prime, and nothing here runs in constant time. The protocol is also only **semi-honest** secure: a cheating Alice could garble a different circuit, such as one that outputs a bit of Bob's fortune, and Bob could report a false answer. Garble afresh for every run, because a second set of labels for the same tables lets Bob learn more than one answer. For real work use a maintained library such as EMP-toolkit or MP-SPDZ.
+{: .warning }
+
+**What it costs.** The four-bit comparison has 13 gates. At four 16-byte rows each, the tables take 832 bytes, plus one transfer per bit of Bob's input. Practical systems make XOR gates free and need two ciphertexts per AND gate (the half-gates method, 2015). This circuit has one AND-type gate per bit, so comparing two 32-bit numbers then takes 32 gates, or 1 KiB. The answer itself still leaks: Bob, with 6, learns that Alice has at least 7. The other main family of protocols, and what MPC does not protect, are in [Foundations & Research](operations-and-response.html#secure-multi-party-computation).
 
 ## Mathematical Foundations
 

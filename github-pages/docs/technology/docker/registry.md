@@ -361,7 +361,7 @@ cosign sign --key cosign.key ghcr.io/acme/myapp@sha256:9f86d08...
 cosign verify --key cosign.pub ghcr.io/acme/myapp@sha256:9f86d08...
 ```
 
-cosign 3.x (3.1.7 as of December 2026) writes and reads the standardized **Sigstore bundle** format by default. The 2.x line still receives fixes. In GitHub Actions, `sigstore/cosign-installer@v4` or later is required to install cosign 3.x.
+cosign 3.x (3.1.7 as of December 2026) writes and reads the standardized **Sigstore bundle** format by default. The 2.x line still receives fixes. In GitHub Actions, `sigstore/cosign-installer` 4.0 or later is required to install cosign 3.x; the action has no moving `v4` tag, so name a full version.
 
 ### Notation (Notary Project)
 
@@ -531,7 +531,7 @@ jobs:
           exit-code: "1"
 
       # 3. Keyless-sign the digest (identity = this workflow at this ref)
-      - uses: sigstore/cosign-installer@v4
+      - uses: sigstore/cosign-installer@v4.1.4
       - run: cosign sign --yes "{% raw %}${{ env.IMAGE }}@${{ steps.build.outputs.digest }}{% endraw %}"
 
       # 4. GitHub build-provenance attestation, pushed to the registry

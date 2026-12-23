@@ -156,7 +156,7 @@ Each row defeats one attacker capability, and only the last defeats phishing and
 
 **Practice, legally.** [PortSwigger Web Security Academy](https://portswigger.net/web-security), picoCTF, OverTheWire, Hack The Box, TryHackMe, and CloudGoat for AWS. Bug bounty programs publish the scope you may test; anything outside a written scope is unauthorized access.
 
-**Code for this section.** [cryptographic_foundations.py](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/cryptographic_foundations.py), [ml_security.py](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/ml_security.py), [memory_forensics.py](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/memory_forensics.py), [advanced_attacks.py](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/advanced_attacks.py).
+**Code for this section.** [cryptographic_foundations.py](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/cryptographic_foundations.py) has small versions of LWE encryption, Merkle signatures, a Schnorr proof and Paillier encryption, for study only. [memory_forensics.py](https://github.com/andrewaltimit/Documentation/blob/main/github-pages/code-examples/technology/cybersecurity/memory_forensics.py) carves strings, network indicators, registry hives and NTFS file records out of a raw image.
 
 ## See also
 

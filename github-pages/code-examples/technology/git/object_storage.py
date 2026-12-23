@@ -1,433 +1,357 @@
 """
-Git Object Storage Implementation
+Git's on-disk object formats: loose objects, packfiles, deltas and pack indexes.
 
-Low-level implementation of Git's object storage including:
-- Loose object storage with zlib compression
-- Pack file format for efficient storage
-- Pack index for fast lookups
-- Object deduplication
+Everything here interoperates with Git. `write_pack` produces a pack that
+`git verify-pack` accepts and an index identical to the one `git index-pack`
+builds, and `Pack` reads packs written by Git. SHA-1 repositories only.
+
+The delta encoder shows the principle (match blocks of the base, copy what
+matches, insert the rest) but is slower than Git's and picks no bases itself.
 """
 
 import hashlib
 import os
 import struct
+import tempfile
 import zlib
-from dataclasses import dataclass
-from enum import Enum
-from typing import BinaryIO, Dict, List, Optional, Tuple
+from bisect import bisect_left
+from typing import Dict, List, Optional, Tuple
+
+COMMIT, TREE, BLOB, TAG, OFS_DELTA, REF_DELTA = 1, 2, 3, 4, 6, 7
+TYPE_NAMES = {COMMIT: "commit", TREE: "tree", BLOB: "blob", TAG: "tag"}
+TYPE_CODES = {name: code for code, name in TYPE_NAMES.items()}
 
 
-class ObjectType(Enum):
-    COMMIT = 1
-    TREE = 2
-    BLOB = 3
-    TAG = 4
-    OFS_DELTA = 6
-    REF_DELTA = 7
+def _with_header(kind: str, content: bytes) -> bytes:
+    return f"{kind} {len(content)}\0".encode() + content
 
 
-@dataclass
-class GitObject:
-    type: ObjectType
-    content: bytes
-
-    @property
-    def sha1(self) -> str:
-        """Compute SHA-1 hash of object"""
-        type_str = {
-            ObjectType.COMMIT: "commit",
-            ObjectType.TREE: "tree",
-            ObjectType.BLOB: "blob",
-            ObjectType.TAG: "tag",
-        }[self.type]
-
-        header = f"{type_str} {len(self.content)}\0".encode()
-        return hashlib.sha1(header + self.content).hexdigest()
-
-    def compress(self) -> bytes:
-        """Compress object for storage"""
-        type_str = {
-            ObjectType.COMMIT: "commit",
-            ObjectType.TREE: "tree",
-            ObjectType.BLOB: "blob",
-            ObjectType.TAG: "tag",
-        }[self.type]
-
-        header = f"{type_str} {len(self.content)}\0".encode()
-        return zlib.compress(header + self.content)
+def object_id(kind: str, content: bytes) -> str:
+    return hashlib.sha1(_with_header(kind, content)).hexdigest()
 
 
-class GitObjectStore:
-    """Low-level Git object storage implementation"""
-
-    def __init__(self, git_dir: str = ".git"):
-        self.git_dir = git_dir
-        self.objects_dir = os.path.join(git_dir, "objects")
-
-    def write_object(self, obj: GitObject) -> str:
-        """Write object to disk using content addressing"""
-        sha = obj.sha1
-        compressed = obj.compress()
-
-        # Objects stored as .git/objects/ab/cdef...
-        dir_name = sha[:2]
-        file_name = sha[2:]
-
-        obj_dir = os.path.join(self.objects_dir, dir_name)
-        os.makedirs(obj_dir, exist_ok=True)
-
-        obj_path = os.path.join(obj_dir, file_name)
-        with open(obj_path, "wb") as f:
-            f.write(compressed)
-
-        return sha
-
-    def read_object(self, sha: str) -> GitObject:
-        """Read and decompress object from disk"""
-        dir_name = sha[:2]
-        file_name = sha[2:]
-
-        obj_path = os.path.join(self.objects_dir, dir_name, file_name)
-        with open(obj_path, "rb") as f:
-            compressed = f.read()
-
-        decompressed = zlib.decompress(compressed)
-
-        # Parse header
-        null_idx = decompressed.index(b"\0")
-        header = decompressed[:null_idx].decode()
-        content = decompressed[null_idx + 1 :]
-
-        obj_type_str, size = header.split(" ")
-        obj_type = {
-            "commit": ObjectType.COMMIT,
-            "tree": ObjectType.TREE,
-            "blob": ObjectType.BLOB,
-            "tag": ObjectType.TAG,
-        }[obj_type_str]
-
-        return GitObject(obj_type, content)
-
-    def object_exists(self, sha: str) -> bool:
-        """Check if object exists in store"""
-        dir_name = sha[:2]
-        file_name = sha[2:]
-        obj_path = os.path.join(self.objects_dir, dir_name, file_name)
-        return os.path.exists(obj_path)
+# Loose objects
 
 
-class PackFile:
-    """Git packfile format for efficient storage"""
+class LooseStore:
+    """One zlib-compressed file per object: objects/<2 hex digits>/<38>."""
 
-    SIGNATURE = b"PACK"
-    VERSION = 2
+    def __init__(self, objects_dir: str):
+        self.objects_dir = objects_dir
 
-    def __init__(self, pack_path: str):
-        self.pack_path = pack_path
-        self.idx_path = pack_path.replace(".pack", ".idx")
-        self.index: Optional[PackIndex] = None
-        self.pack_file: Optional[BinaryIO] = None
+    def _path(self, oid: str) -> str:
+        return os.path.join(self.objects_dir, oid[:2], oid[2:])
 
-    def open(self):
-        """Open pack file and load index"""
-        self.pack_file = open(self.pack_path, "rb")
-        self.index = PackIndex(self.idx_path)
-        self.index.load()
+    def write(self, kind: str, content: bytes) -> str:
+        oid = object_id(kind, content)
+        path = self._path(oid)
+        if not os.path.exists(path):  # same ID, same content: nothing to do
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            # Write under another name first, so no reader sees a partial object.
+            fd, temporary = tempfile.mkstemp(dir=os.path.dirname(path))
+            with os.fdopen(fd, "wb") as f:
+                f.write(zlib.compress(_with_header(kind, content)))
+            os.replace(temporary, path)
+        return oid
 
-        # Verify pack header
-        header = self.pack_file.read(12)
-        signature = header[:4]
-        version = struct.unpack(">I", header[4:8])[0]
-        num_objects = struct.unpack(">I", header[8:12])[0]
+    def read(self, oid: str) -> Tuple[str, bytes]:
+        with open(self._path(oid), "rb") as f:
+            raw = zlib.decompress(f.read())
+        header, content = raw.split(b"\0", 1)
+        kind, size = header.decode().split(" ")
+        if len(content) != int(size) or hashlib.sha1(raw).hexdigest() != oid:
+            raise ValueError(f"object {oid} is corrupt")
+        return kind, content
 
-        if signature != self.SIGNATURE:
-            raise ValueError("Invalid pack file signature")
-        if version != self.VERSION:
-            raise ValueError(f"Unsupported pack version: {version}")
 
-        self.num_objects = num_objects
+# Deltas
 
-    def close(self):
-        """Close pack file"""
-        if self.pack_file:
-            self.pack_file.close()
 
-    def read_object(self, sha: str) -> GitObject:
-        """Read object from pack file"""
-        if not self.index:
-            raise RuntimeError("Pack file not opened")
+def _encode_size(size: int) -> bytes:
+    """Little-endian base 128: seven bits per byte, high bit means "more"."""
+    out = bytearray()
+    while size > 0x7F:
+        out.append(size & 0x7F | 0x80)
+        size >>= 7
+    out.append(size)
+    return bytes(out)
 
-        offset = self.index.get_offset(sha)
-        if offset is None:
-            raise KeyError(f"Object {sha} not found in pack")
 
-        self.pack_file.seek(offset)
+def _decode_size(data: bytes, pos: int) -> Tuple[int, int]:
+    size = shift = 0
+    while True:
+        byte = data[pos]
+        pos += 1
+        size |= (byte & 0x7F) << shift
+        shift += 7
+        if not byte & 0x80:
+            return size, pos
 
-        # Read object header
-        obj_type, size = self._read_object_header()
 
-        if obj_type in (ObjectType.OFS_DELTA, ObjectType.REF_DELTA):
-            # Delta object - need to reconstruct
-            if obj_type == ObjectType.OFS_DELTA:
-                base_offset = self._read_offset_delta()
-                base_obj = self._read_object_at_offset(offset - base_offset)
-            else:  # REF_DELTA
-                base_sha = self.pack_file.read(20).hex()
-                base_obj = self.read_object(base_sha)
+def _copy_instruction(offset: int, size: int) -> bytes:
+    """The low seven bits of the first byte say which argument bytes follow."""
+    command, arguments = 0x80, bytearray()
+    for bit in range(4):
+        byte = offset >> (8 * bit) & 0xFF
+        if byte:
+            command |= 1 << bit
+            arguments.append(byte)
+    for bit in range(2):  # size 0x10000 is encoded as no size bytes at all
+        byte = size >> (8 * bit) & 0xFF
+        if byte:
+            command |= 0x10 << bit
+            arguments.append(byte)
+    return bytes([command]) + bytes(arguments)
 
-            delta_data = self._read_compressed_data()
-            return self._apply_delta(base_obj, delta_data)
+
+def make_delta(base: bytes, target: bytes, block: int = 16) -> bytes:
+    """Encode `target` as copies from `base` plus literal inserts."""
+    blocks: Dict[bytes, int] = {}
+    for offset in range(0, len(base) - block + 1, block):
+        blocks.setdefault(base[offset : offset + block], offset)
+
+    out = bytearray(_encode_size(len(base)) + _encode_size(len(target)))
+    literal = bytearray()
+
+    def flush() -> None:
+        for i in range(0, len(literal), 127):  # one insert carries 1-127 bytes
+            chunk = literal[i : i + 127]
+            out.append(len(chunk))
+            out.extend(chunk)
+        literal.clear()
+
+    pos = 0
+    while pos < len(target):
+        start = blocks.get(target[pos : pos + block])
+        if start is None:
+            literal.append(target[pos])
+            pos += 1
+            continue
+        end = start + block
+        stop = pos + block
+        while end < len(base) and stop < len(target) and base[end] == target[stop]:
+            end, stop = end + 1, stop + 1
+        # The match may begin before the block boundary: take bytes back.
+        while literal and start > 0 and base[start - 1] == literal[-1]:
+            literal.pop()
+            start -= 1
+        flush()
+        while start < end:
+            size = min(end - start, 0x10000)
+            out += _copy_instruction(start, size)
+            start += size
+        pos = stop
+    flush()
+    return bytes(out)
+
+
+def apply_delta(base: bytes, delta: bytes) -> bytes:
+    base_size, pos = _decode_size(delta, 0)
+    target_size, pos = _decode_size(delta, pos)
+    if base_size != len(base):
+        raise ValueError("delta was made for a different base")
+    out = bytearray()
+    while pos < len(delta):
+        command = delta[pos]
+        pos += 1
+        if command & 0x80:  # copy from the base
+            offset = size = 0
+            for bit in range(4):
+                if command & 1 << bit:
+                    offset |= delta[pos] << (8 * bit)
+                    pos += 1
+            for bit in range(3):
+                if command & 0x10 << bit:
+                    size |= delta[pos] << (8 * bit)
+                    pos += 1
+            size = size or 0x10000
+            out += base[offset : offset + size]
+        elif command:  # insert the next `command` bytes
+            out += delta[pos : pos + command]
+            pos += command
         else:
-            # Regular object
-            content = self._read_compressed_data()
-            return GitObject(obj_type, content)
+            raise ValueError("delta instruction 0 is reserved")
+    if len(out) != target_size:
+        raise ValueError("delta produced the wrong size")
+    return bytes(out)
 
-    def _read_object_header(self) -> Tuple[ObjectType, int]:
-        """Read variable-length object header"""
-        byte = struct.unpack("B", self.pack_file.read(1))[0]
 
-        # Type is bits 4-6
-        obj_type = ObjectType((byte >> 4) & 0x7)
+# Packfiles
 
-        # Size is bits 0-3, with continuation bit 7
-        size = byte & 0xF
-        shift = 4
 
-        while byte & 0x80:
-            byte = struct.unpack("B", self.pack_file.read(1))[0]
-            size |= (byte & 0x7F) << shift
-            shift += 7
+def _entry_header(code: int, size: int) -> bytes:
+    """Three type bits and four size bits, then seven size bits per byte."""
+    first, rest = code << 4 | size & 0x0F, size >> 4
+    if not rest:
+        return bytes([first])
+    return bytes([first | 0x80]) + _encode_size(rest)
 
-        return obj_type, size
 
-    def _read_offset_delta(self) -> int:
-        """Read offset delta value"""
-        byte = struct.unpack("B", self.pack_file.read(1))[0]
-        offset = byte & 0x7F
+def _encode_offset(distance: int) -> bytes:
+    """How far back an OFS_DELTA base starts. Big-endian, unlike the sizes."""
+    out = [distance & 0x7F]
+    distance >>= 7
+    while distance:
+        distance -= 1  # each extra byte adds one, so no value has two encodings
+        out.append(distance & 0x7F | 0x80)
+        distance >>= 7
+    return bytes(reversed(out))
 
-        while byte & 0x80:
-            byte = struct.unpack("B", self.pack_file.read(1))[0]
-            offset = ((offset + 1) << 7) | (byte & 0x7F)
 
-        return offset
+class PackEntry:
+    """An object to pack, optionally as a delta against an earlier entry."""
 
-    def _read_compressed_data(self) -> bytes:
-        """Read zlib compressed data"""
-        decompressor = zlib.decompressobj()
-        data = b""
+    def __init__(self, kind: str, content: bytes, base: Optional["PackEntry"] = None):
+        self.kind, self.content, self.base = kind, content, base
+        self.oid = object_id(kind, content)
 
-        while True:
-            chunk = self.pack_file.read(4096)
-            if not chunk:
-                break
 
-            data += decompressor.decompress(chunk)
+def write_pack(path: str, entries: List[PackEntry]) -> None:
+    """Write `path` (a .pack) and its version 2 index next to it."""
+    pack = bytearray(b"PACK" + struct.pack(">II", 2, len(entries)))
+    offsets: Dict[str, int] = {}
+    checksums: Dict[str, int] = {}
+    for entry in entries:
+        start = len(pack)
+        if entry.base:
+            data = make_delta(entry.base.content, entry.content)
+            pack += _entry_header(OFS_DELTA, len(data))
+            pack += _encode_offset(start - offsets[entry.base.oid])
+        else:
+            data = entry.content
+            pack += _entry_header(TYPE_CODES[entry.kind], len(data))
+        pack += zlib.compress(data)
+        offsets[entry.oid] = start
+        checksums[entry.oid] = zlib.crc32(pack[start:])
+    pack_checksum = hashlib.sha1(pack).digest()
 
-            if decompressor.eof:
-                # Rewind to correct position
-                unused = len(decompressor.unused_data)
-                if unused:
-                    self.pack_file.seek(-unused, 1)
-                break
+    names = sorted(offsets)
+    index = bytearray(b"\377tOc" + struct.pack(">I", 2))
+    for byte in range(256):  # fan-out: how many IDs start with a byte <= this one
+        index += struct.pack(">I", bisect_left(names, f"{byte + 1:02x}")
+                             if byte < 255 else len(names))  # fmt: skip
+    index += b"".join(bytes.fromhex(name) for name in names)
+    index += b"".join(struct.pack(">I", checksums[name]) for name in names)
+    # Offsets of 2 GiB and more need a further table, which is not written here.
+    index += b"".join(struct.pack(">I", offsets[name]) for name in names)
+    index += pack_checksum
+    index += hashlib.sha1(index).digest()
 
-        return data
-
-    def _apply_delta(self, base: GitObject, delta: bytes) -> GitObject:
-        """Apply delta to base object"""
-        # Delta format:
-        # - Source size (variable length)
-        # - Target size (variable length)
-        # - Delta instructions
-
-        i = 0
-
-        # Read source size
-        source_size, i = self._read_size_encoding(delta, i)
-        if len(base.content) != source_size:
-            raise ValueError("Delta source size mismatch")
-
-        # Read target size
-        target_size, i = self._read_size_encoding(delta, i)
-
-        # Apply delta instructions
-        result = bytearray()
-
-        while i < len(delta):
-            cmd = delta[i]
-            i += 1
-
-            if cmd & 0x80:
-                # Copy from source
-                offset = 0
-                size = 0
-
-                if cmd & 0x01:
-                    offset = delta[i]
-                    i += 1
-                if cmd & 0x02:
-                    offset |= delta[i] << 8
-                    i += 1
-                if cmd & 0x04:
-                    offset |= delta[i] << 16
-                    i += 1
-                if cmd & 0x08:
-                    offset |= delta[i] << 24
-                    i += 1
-
-                if cmd & 0x10:
-                    size = delta[i]
-                    i += 1
-                if cmd & 0x20:
-                    size |= delta[i] << 8
-                    i += 1
-                if cmd & 0x40:
-                    size |= delta[i] << 16
-                    i += 1
-
-                if size == 0:
-                    size = 0x10000
-
-                result.extend(base.content[offset : offset + size])
-            else:
-                # Insert new data
-                size = cmd
-                result.extend(delta[i : i + size])
-                i += size
-
-        if len(result) != target_size:
-            raise ValueError("Delta target size mismatch")
-
-        return GitObject(base.type, bytes(result))
-
-    def _read_size_encoding(self, data: bytes, start: int) -> Tuple[int, int]:
-        """Read variable-length size encoding"""
-        i = start
-        size = 0
-        shift = 0
-
-        while True:
-            byte = data[i]
-            i += 1
-            size |= (byte & 0x7F) << shift
-            shift += 7
-
-            if not (byte & 0x80):
-                break
-
-        return size, i
+    with open(path, "wb") as f:
+        f.write(pack + pack_checksum)
+    with open(path[: -len(".pack")] + ".idx", "wb") as f:
+        f.write(index)
 
 
 class PackIndex:
-    """Git pack index for fast object lookups"""
+    """Looks up an object's pack offset in a version 2 .idx file."""
 
-    def __init__(self, idx_path: str):
-        self.idx_path = idx_path
-        self.index: Dict[str, int] = {}
-        self.fanout = [0] * 256
+    def __init__(self, path: str):
+        with open(path, "rb") as f:
+            self.data = f.read()
+        if self.data[:8] != b"\377tOc\0\0\0\2":
+            raise ValueError("not a version 2 pack index")
+        self.fanout = struct.unpack(">256I", self.data[8 : 8 + 1024])
+        self.count = self.fanout[255]
+        self.names = 8 + 1024  # where each table starts
+        self.offsets = self.names + (20 + 4) * self.count  # after the CRC32 table
+        self.large_offsets = self.offsets + 4 * self.count
 
-    def load(self):
-        """Load pack index from disk"""
-        with open(self.idx_path, "rb") as f:
-            # Read header
-            header = f.read(8)
-            if header != b"\xff\x74\x4f\x63\x00\x00\x00\x02":
-                raise ValueError("Invalid pack index version")
+    def name(self, i: int) -> bytes:
+        return self.data[self.names + 20 * i : self.names + 20 * (i + 1)]
 
-            # Read fanout table
-            for i in range(256):
-                self.fanout[i] = struct.unpack(">I", f.read(4))[0]
-
-            num_objects = self.fanout[-1]
-
-            # Read SHA1s
-            shas = []
-            for _ in range(num_objects):
-                shas.append(f.read(20).hex())
-
-            # Skip CRC32s
-            f.seek(4 * num_objects, 1)
-
-            # Read offsets
-            for i, sha in enumerate(shas):
-                offset = struct.unpack(">I", f.read(4))[0]
-                if offset & 0x80000000:
-                    # Large offset stored separately
-                    # Would need to read from large offset table
-                    pass
-                else:
-                    self.index[sha] = offset
-
-    def get_offset(self, sha: str) -> Optional[int]:
-        """Get offset of object in pack file"""
-        return self.index.get(sha)
-
-    def create(self, objects: List[Tuple[str, int]]):
-        """Create pack index from list of (sha, offset) pairs"""
-        # Sort by SHA1
-        objects.sort(key=lambda x: x[0])
-
-        # Build fanout table
-        for sha, offset in objects:
-            first_byte = int(sha[:2], 16)
-            for i in range(first_byte, 256):
-                self.fanout[i] += 1
-
-        # Store in index
-        for sha, offset in objects:
-            self.index[sha] = offset
-
-    def write(self):
-        """Write pack index to disk"""
-        with open(self.idx_path, "wb") as f:
-            # Write header
-            f.write(b"\xff\x74\x4f\x63\x00\x00\x00\x02")
-
-            # Write fanout table
-            for count in self.fanout:
-                f.write(struct.pack(">I", count))
-
-            # Write SHA1s
-            for sha in sorted(self.index.keys()):
-                f.write(bytes.fromhex(sha))
-
-            # Write CRC32s (simplified - all zeros)
-            num_objects = len(self.index)
-            f.write(b"\x00" * 4 * num_objects)
-
-            # Write offsets
-            for sha in sorted(self.index.keys()):
-                offset = self.index[sha]
-                f.write(struct.pack(">I", offset))
+    def find(self, oid: str) -> Optional[int]:
+        """Fan-out lookup on the first byte, then binary search in that slice."""
+        key = bytes.fromhex(oid)
+        low = self.fanout[key[0] - 1] if key[0] else 0
+        high = self.fanout[key[0]]
+        while low < high:
+            middle = (low + high) // 2
+            if self.name(middle) < key:
+                low = middle + 1
+            else:
+                high = middle
+        if low == self.fanout[key[0]] or self.name(low) != key:
+            return None
+        (offset,) = struct.unpack_from(">I", self.data, self.offsets + 4 * low)
+        if offset & 0x80000000:  # an index into the table of 8-byte offsets
+            position = self.large_offsets + 8 * (offset & 0x7FFFFFFF)
+            (offset,) = struct.unpack_from(">Q", self.data, position)
+        return offset
 
 
-# Example usage
-def demo_object_storage():
-    """Demonstrate Git object storage"""
-    # Create temporary directory structure
-    import tempfile
+class Pack:
+    """Reads objects from a .pack through its .idx. Loads the file into memory."""
 
-    with tempfile.TemporaryDirectory() as tmpdir:
-        git_dir = os.path.join(tmpdir, ".git")
-        os.makedirs(os.path.join(git_dir, "objects"))
+    def __init__(self, path: str):
+        with open(path, "rb") as f:
+            self.data = f.read()
+        self.index = PackIndex(path[: -len(".pack")] + ".idx")
+        signature, version, self.count = struct.unpack(">4sII", self.data[:12])
+        if signature != b"PACK" or version not in (2, 3):
+            raise ValueError("not a version 2 or 3 pack")
 
-        # Initialize object store
-        store = GitObjectStore(git_dir)
+    def read(self, oid: str) -> Tuple[str, bytes]:
+        offset = self.index.find(oid)
+        if offset is None:
+            raise KeyError(oid)
+        return self.read_at(offset)
 
-        # Create and store blob
-        content = b"Hello, Git storage!"
-        blob = GitObject(ObjectType.BLOB, content)
-        sha = store.write_object(blob)
-        print(f"Stored blob with SHA: {sha}")
+    def read_at(self, start: int) -> Tuple[str, bytes]:
+        pos = start
+        byte = self.data[pos]
+        pos += 1
+        code, size = byte >> 4 & 7, byte & 0x0F
+        if byte & 0x80:
+            rest, pos = _decode_size(self.data, pos)
+            size |= rest << 4
 
-        # Read back object
-        retrieved = store.read_object(sha)
-        print(f"Retrieved object type: {retrieved.type}")
-        print(f"Retrieved content: {retrieved.content.decode()}")
+        base = None
+        if code == OFS_DELTA:
+            byte = self.data[pos]
+            pos += 1
+            distance = byte & 0x7F
+            while byte & 0x80:
+                byte = self.data[pos]
+                pos += 1
+                distance = (distance + 1) << 7 | byte & 0x7F
+            base = self.read_at(start - distance)
+        elif code == REF_DELTA:
+            base = self.read(self.data[pos : pos + 20].hex())
+            pos += 20
 
-        # Verify SHA matches
-        assert retrieved.sha1 == sha
-        print("SHA verification passed!")
+        content = zlib.decompressobj().decompress(
+            memoryview(self.data)[pos:], size or 1
+        )
+        if len(content) != size:
+            raise ValueError(f"pack entry at {start} is corrupt")
+        if base:
+            kind, base_content = base  # a delta has the type of its base
+            return kind, apply_delta(base_content, content)
+        return TYPE_NAMES[code], content
+
+
+def demo() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        store = LooseStore(directory)
+        oid = store.write("blob", b"hello\n")
+        print(oid, store.read(oid))
+
+        # Two versions of a file: the old one is stored as a delta on the new one.
+        lines = [f"line {i}: some text that does not change\n" for i in range(180)]
+        old = PackEntry("blob", "".join(lines).encode())
+        lines[110] = "line 110: this one did\n"
+        new = PackEntry("blob", "".join(lines).encode())
+        old.base = new
+
+        path = os.path.join(directory, "demo.pack")
+        write_pack(path, [new, old])
+        pack = Pack(path)
+        assert pack.read(old.oid) == ("blob", old.content)
+        assert pack.read(new.oid) == ("blob", new.content)
+        delta = make_delta(new.content, old.content)
+        print(f"{len(old.content)}-byte version stored as a {len(delta)}-byte delta")
 
 
 if __name__ == "__main__":
-    demo_object_storage()
+    demo()

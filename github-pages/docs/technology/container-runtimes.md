@@ -5,7 +5,7 @@ description: "What happens beneath docker run, layer by layer, and how to choose
 permalink: /docs/technology/container-runtimes.html
 ---
 
-A **container runtime** is the software that turns a container image into a running, isolated process. "Docker" is a product built from several such components, and since 2015 the industry has standardized the interfaces between them: an image format, a runtime specification, and a Kubernetes-facing API. Because of those standards, each layer can be replaced independently. This page describes the layers (OCI specifications, low-level runtimes such as runc and crun, high-level runtimes such as containerd and CRI-O), the sandboxed alternatives that add a stronger isolation boundary (gVisor, Kata Containers, Firecracker microVMs), and WebAssembly as a different kind of workload altogether. It closes with a guide to choosing an isolation boundary.
+A **container runtime** is the software that turns a container image into a running, isolated process. "Docker" is a product built from several such components, and since 2015 the industry has standardized the interfaces between them: an image format, a runtime specification, and a Kubernetes-facing API. Because of those standards, each layer can be replaced independently. This page describes the layers (OCI specifications, low-level runtimes such as runc and crun, high-level runtimes such as containerd and CRI-O), the sandboxed alternatives that add a stronger isolation boundary (gVisor, Kata Containers, Firecracker microVMs), and WebAssembly as a different kind of workload altogether. Along the way it [builds a container by hand](#building-a-container-by-hand) from shell commands. Along the way it [builds a container by hand](#building-a-container-by-hand) from shell commands. It closes with a guide to choosing an isolation boundary.
 
 For building images and everyday use, see the [Docker section](docker/). For scheduling containers across machines, see [Kubernetes](kubernetes/), which talks to any of the runtimes below through the Container Runtime Interface.
 
@@ -121,6 +121,309 @@ On Linux, a "container" is an ordinary process with a restricted view of the sys
 All containers on a host share one kernel. That is the source of their speed and density, and also their main security weakness: a kernel vulnerability reachable from inside a container can compromise the host. Every sandboxed runtime later on this page exists to change that.
 
 **cgroup v1 is being retired.** Kubernetes deprecated cgroup v1 in v1.35, where the kubelet refuses to start on a cgroup v1 node unless `failCgroupV1: false` is set. Removal of the code will come no earlier than v1.38. Docker Engine 29 also deprecates cgroup v1. Current distributions use cgroup v2 by default.
+
+## Building a container by hand
+
+The kernel has no "create container" call. This section makes a container from shell commands, one kernel feature at a time, so that each part of the isolation can be seen arriving. The quick version, a single `unshare` line, is in [Processes &amp; Memory](../linux/processes-and-memory.html); this one goes as far as a layered image, resource limits and reduced privileges.
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 524" role="img" aria-label="Kernel features and the isolation each provides. What the process can see: mount, PID, network, UTS, IPC and cgroup namespaces and overlayfs. How much it can use: the memory, cpu and pids controllers. What it may do: user namespace, capabilities, no_new_privs, and, added by a runtime, seccomp and AppArmor or SELinux.">
+  <text class="th" x="8" y="18">What it can see</text>
+  <text class="t2" x="712" y="18" text-anchor="end">namespaces and the root filesystem</text>
+  <rect class="w1" x="8" y="28" width="224" height="66" rx="5"/>
+  <text class="th" x="18" y="47">mount namespace</text>
+  <text x="18" y="66">its own mount table</text>
+  <text class="t2" x="18" y="84">pivot_root drops the host root</text>
+  <rect class="w1" x="248" y="28" width="224" height="66" rx="5"/>
+  <text class="th" x="258" y="47">overlayfs</text>
+  <text x="258" y="66">image layers + a private top</text>
+  <text class="t2" x="258" y="84">writes never reach the image</text>
+  <rect class="w1" x="488" y="28" width="224" height="66" rx="5"/>
+  <text class="th" x="498" y="47">PID namespace</text>
+  <text x="498" y="66">shell is PID 1</text>
+  <text class="t2" x="498" y="84">PID 3663 on the host</text>
+  <rect class="w1" x="8" y="104" width="224" height="66" rx="5"/>
+  <text class="th" x="18" y="123">network namespace</text>
+  <text x="18" y="142">lo and eth0, 10.99.0.2</text>
+  <text class="t2" x="18" y="160">one end of a veth pair</text>
+  <rect class="w1" x="248" y="104" width="224" height="66" rx="5"/>
+  <text class="th" x="258" y="123">UTS namespace</text>
+  <text x="258" y="142">hostname box</text>
+  <text class="t2" x="258" y="160">host name unchanged</text>
+  <rect class="w1" x="488" y="104" width="224" height="66" rx="5"/>
+  <text class="th" x="498" y="123">IPC, cgroup namespaces</text>
+  <text x="498" y="142">own shared memory, cgroup /</text>
+  <text class="t2" x="498" y="160">host cgroup is /box</text>
+  <text class="th" x="8" y="206">How much it can use</text>
+  <text class="t2" x="712" y="206" text-anchor="end">cgroup v2 controllers</text>
+  <rect class="w2" x="8" y="216" width="224" height="66" rx="5"/>
+  <text class="th" x="18" y="235">memory</text>
+  <text x="18" y="254">64 MiB, no swap</text>
+  <text class="t2" x="18" y="272">over the limit: killed</text>
+  <rect class="w2" x="248" y="216" width="224" height="66" rx="5"/>
+  <text class="th" x="258" y="235">cpu</text>
+  <text x="258" y="254">50 ms in every 100 ms</text>
+  <text class="t2" x="258" y="272">over the limit: throttled</text>
+  <rect class="w2" x="488" y="216" width="224" height="66" rx="5"/>
+  <text class="th" x="498" y="235">pids</text>
+  <text x="498" y="254">32 processes</text>
+  <text class="t2" x="498" y="272">over the limit: fork fails</text>
+  <text class="th" x="8" y="318">What it may do</text>
+  <text class="t2" x="712" y="318" text-anchor="end">identity and privilege</text>
+  <rect class="w3" x="8" y="328" width="224" height="66" rx="5"/>
+  <text class="th" x="18" y="347">user namespace</text>
+  <text x="18" y="366">UID 0 inside</text>
+  <text class="t2" x="18" y="384">UID 100000 on the host</text>
+  <rect class="w3" x="248" y="328" width="224" height="66" rx="5"/>
+  <text class="th" x="258" y="347">capabilities</text>
+  <text x="258" y="366">3 of 41 kept</text>
+  <text class="t2" x="258" y="384">root without root powers</text>
+  <rect class="w3" x="488" y="328" width="224" height="66" rx="5"/>
+  <text class="th" x="498" y="347">no_new_privs</text>
+  <text x="498" y="366">setuid files gain nothing</text>
+  <text class="t2" x="498" y="384">set for good, and inherited</text>
+  <rect class="box dash" x="8" y="404" width="344" height="66" rx="5"/>
+  <text class="th" x="18" y="423">seccomp</text>
+  <text x="18" y="442">which system calls it may make</text>
+  <text class="t2" x="18" y="460">not in the script; the runtime adds it</text>
+  <rect class="box dash" x="368" y="404" width="344" height="66" rx="5"/>
+  <text class="th" x="378" y="423">AppArmor, SELinux</text>
+  <text x="378" y="442">mandatory rules on files and mounts</text>
+  <text class="t2" x="378" y="460">not in the script; the runtime adds it</text>
+  <rect class="hot" x="8" y="486" width="704" height="30" rx="5"/>
+  <text class="th" x="360" y="506" text-anchor="middle">One host kernel enforces all of it, and every container shares that kernel</text>
+</svg>
+<figcaption>A container is the sum of independent features, each of which can be left out. The values are the ones from the container built below. The dashed boxes are the parts the script leaves to a real runtime.</figcaption>
+</figure>
+
+### A disposable host
+
+A privileged Docker container serves as the "host", which keeps the mounts, cgroups and network devices off your own machine's configuration. `/lab` is a tmpfs because overlayfs cannot put its writable layer on another overlay, which is what the container's own root is.
+
+```bash
+docker run -it --rm --privileged --name lab --tmpfs /lab:exec debian:trixie-slim
+```
+
+`--privileged` removes most of Docker's protection, so use it only for experiments like this. The output below comes from an x86-64 machine with Linux 6.18, Debian 13's util-linux 2.41 and Docker Engine 29.9; some of it is shortened. ID-mapped mounts on tmpfs need Linux 6.3 or later. Every command runs inside the lab, as its root:
+
+```bash
+apt-get update -qq && apt-get install -y -qq curl iproute2 iputils-ping uidmap runc >/dev/null 2>&1
+echo root:100000:65536 | tee -a /etc/subuid >> /etc/subgid      # IDs that root may hand out
+
+# a cgroup that delegates controllers may not hold processes itself, so move ours to a leaf
+cd /sys/fs/cgroup && mkdir host
+for p in $(cat cgroup.procs); do echo $p > host/cgroup.procs; done 2>/dev/null
+echo "+cpu +memory +pids" > cgroup.subtree_control
+```
+
+### An image in two layers
+
+A base image is a tar file. This one is Alpine's, 8.4 MB unpacked. A second layer is made the way a Dockerfile `RUN` makes one: mount an overlay whose lower directory is the base, run a command in it, and keep the upper directory, which holds only what changed.
+
+```bash
+cd /lab && mkdir base tools upper work root
+curl -sO https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-minirootfs-3.25.1-x86_64.tar.gz
+echo "b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53  alpine-minirootfs-3.25.1-x86_64.tar.gz" | sha256sum -c
+tar -xpf alpine-minirootfs-*.tar.gz -C base
+
+mount -t overlay overlay -o lowerdir=base,upperdir=tools,workdir=work root
+cp /etc/resolv.conf root/etc/
+chroot root apk add --no-cache setpriv
+umount root
+du -sh base tools
+```
+
+```text
+alpine-minirootfs-3.25.1-x86_64.tar.gz: OK
+(1/3) Installing libcap-ng (0.9.6-r0)
+(2/3) Installing libeconf (0.8.8-r0)
+(3/3) Installing setpriv (2.42.4-r3)
+8.4M	base
+188K	tools
+```
+
+The container's root will be host UID 100000, but the files in the layers belong to UID 0. An **ID-mapped mount** shifts ownership in the view and leaves the disk alone, so many containers with different mappings can share a layer. The final overlay stacks both layers under an empty writable directory:
+
+```bash
+mkdir -p idmap/base idmap/tools
+for l in base tools; do
+  mount --bind -o X-mount.idmap=b:0:100000:65536 $l idmap/$l
+done
+stat -c '%u:%g %n' base/etc/shadow idmap/base/etc/shadow
+
+rm -rf work && mkdir work && chown 100000:100000 upper
+mount -t overlay overlay \
+  -o lowerdir=idmap/tools:idmap/base,upperdir=upper,workdir=work root
+```
+
+```text
+0:42 base/etc/shadow
+100000:100042 idmap/base/etc/shadow
+```
+
+### Limits
+
+A cgroup is a directory, and its limits are files in it. The child cgroup allows 64 MiB of memory with no swap, half a CPU, and 32 processes:
+
+```bash
+mkdir /sys/fs/cgroup/box && cd /sys/fs/cgroup/box
+echo 64M > memory.max
+echo 0 > memory.swap.max
+echo "50000 100000" > cpu.max      # 50 ms of CPU time in every 100 ms
+echo 32 > pids.max
+```
+
+### Namespaces and pivot_root
+
+`unshare` will create the namespaces and run the script below as PID 1 inside them. The script still sees the host's files when it starts. It mounts what the container needs, makes the overlay its root, and detaches the old root, after which no path leads back to the host's filesystem. `chroot` would only change where path lookup starts: the host's mounts would remain in the mount table, and a process with `CAP_SYS_CHROOT` can walk out of a chroot.
+
+```bash
+cat > /lab/enter.sh <<'EOF'
+#!/bin/bash
+set -e
+cd /lab
+hostname box
+
+# a mount point to pivot into, and the kernel filesystems for this container
+mount --rbind root root
+mount -t proc proc root/proc
+mount -t sysfs -o ro sysfs root/sys
+mount -t tmpfs -o mode=755 tmpfs root/dev
+for d in null zero full random urandom tty; do
+  touch root/dev/$d
+  mount --bind /dev/$d root/dev/$d
+done
+
+# swap the root mount, then detach the old one
+mkdir -p root/.old
+cd root
+pivot_root . .old
+cd /
+umount -l /.old
+rmdir /.old
+
+# keep three capabilities, forbid gaining more, and become the program
+exec setpriv --bounding-set=-all,+kill,+net_bind_service,+audit_write \
+  --no-new-privs "$@"
+EOF
+```
+
+Devices are bind-mounted because a user namespace may not create device nodes. `mode=755` on `/dev` matters: with tmpfs's default of 1777, the kernel refuses `open(O_CREAT)` on a device owned by someone else in a sticky directory, and `dd of=/dev/null` fails with "Permission denied".
+
+Now join the cgroup and go in. The subshell joins first, so everything it starts is limited from its first instruction:
+
+```bash
+(
+  echo $BASHPID > /sys/fs/cgroup/box/cgroup.procs
+  exec unshare --user --map-users=0:100000:65536 --map-groups=0:100000:65536 \
+    --setuid 0 --setgid 0 \
+    --mount --pid --fork --net --uts --ipc --cgroup \
+    bash /lab/enter.sh /bin/sh
+)
+```
+
+```text
+/ # id -u; hostname; ps
+0
+box
+PID   USER     TIME  COMMAND
+    1 root      0:00 /bin/sh
+   25 root      0:00 ps
+/ # cat /proc/self/uid_map /proc/self/cgroup
+         0     100000      65536
+0::/
+/ # grep -E 'CapEff|NoNew' /proc/self/status
+CapEff:	0000000020000420
+NoNewPrivs:	1
+/ # hostname x
+hostname: sethostname: Operation not permitted
+/ # mount -t tmpfs t /mnt
+mount: permission denied (are you root?)
+```
+
+`20000420` in hexadecimal has bits 5, 10 and 29 set: `CAP_KILL`, `CAP_NET_BIND_SERVICE` and `CAP_AUDIT_WRITE`. The process is UID 0 in its namespace and still may not set the hostname, because that needs `CAP_SYS_ADMIN`, which was dropped from the bounding set.
+
+From a second terminal on the host (`docker exec -it lab bash`), the same shell is an ordinary process with an ordinary PID and an unprivileged UID:
+
+```bash
+lsns -t pid -o NS,PID,UID,COMMAND
+pid=$(lsns -nt pid -o PID | tail -1 | tr -d ' ')
+grep -E '^Uid|NSpid' /proc/$pid/status
+```
+
+```text
+        NS   PID    UID COMMAND
+4026533101     1      0 bash
+4026533416  3663 100000 /bin/sh
+Uid:	100000	100000	100000	100000
+NSpid:	3663	1
+```
+
+### A network cable
+
+A new network namespace contains one loopback interface, and that is down. A **veth pair** is a virtual cable; put one end in the container's namespace and configure both ends from the host:
+
+```bash
+ip link add veth-box type veth peer name eth0 netns $pid
+ip addr add 10.99.0.1/24 dev veth-box
+ip link set veth-box up
+nsenter -t $pid --net bash -c '
+  ip link set lo up
+  ip addr add 10.99.0.2/24 dev eth0
+  ip link set eth0 up'
+ping -c 2 10.99.0.2
+```
+
+```text
+64 bytes from 10.99.0.2: icmp_seq=1 ttl=64 time=0.341 ms
+64 bytes from 10.99.0.2: icmp_seq=2 ttl=64 time=0.033 ms
+```
+
+The container can now reach the host at 10.99.0.1 and nothing else. Docker connects the host ends to a bridge and adds NAT rules for the way out; see [Docker networking](docker/docker-networking.html).
+
+### Testing the limits
+
+In the container, a 40 MiB buffer fits and a 100 MiB buffer does not. A loop that wants a whole CPU for ten seconds gets five seconds of it, and the 40 background processes stop short:
+
+```text
+/ # dd if=/dev/zero of=/dev/null bs=40M count=1
+41943040 bytes (40.0MB) copied, 0.036250 seconds, 1.1GB/s
+/ # dd if=/dev/zero of=/dev/null bs=100M count=1
+Killed
+/ # time timeout 10 sh -c "while :; do :; done"
+real	0m 10.04s
+user	0m 5.05s
+/ # sh -c 'for i in $(seq 40); do sleep 1 & done'
+sh: line 0: can't fork: Resource temporarily unavailable
+```
+
+The host sees the reasons in the cgroup's files. `memory.events` reads `oom_kill 1`, `pids.events` reads `max 1`, and `cpu.stat` rose by 5.05 s of usage with 101 throttled periods, one for each 100 ms of the loop. The limits fail differently: too much memory kills, too much CPU only slows.
+
+Writes go to the upper directory. After `echo hello > /etc/note; rm /etc/motd` in the container, the host shows the new file, and the deletion as a **whiteout**, a character device numbered 0, 0:
+
+```text
+# ls -ln /lab/upper/etc
+c--------- 2      0      0 0, 0 Dec 23 00:05 motd
+-rw-r--r-- 1 100000 100000    6 Dec 23 00:05 note
+```
+
+`base/etc/motd` is untouched. Typing `exit` ends PID 1. The kernel then destroys the namespaces, and the veth pair with them, but `upper` stays on disk. That is what a stopped Docker container is, and `docker rm` deletes it.
+
+### What runc adds
+
+runc makes the same kernel calls from Go and C, driven by a [bundle](#the-runtime-bundle) instead of a script. As a check, a default `runc spec` bundle run in the same lab gave the same `CapEff`, `20000420`, and the same `NoNewPrivs`. The rest is what the script leaves out:
+
+| Area | The script | runc |
+|---|---|---|
+| System calls | All of them | Loads the seccomp filter in `config.json`. `runc spec` writes none; Docker and containerd supply one |
+| `/proc` and `/sys` | Whole `/proc` mounted | Masks `/proc/kcore`, `/proc/keys`, `/sys/firmware` and others; makes `/proc/sys` and `/proc/sysrq-trigger` read-only |
+| Devices | Six bind mounts | A full `/dev` with `pts`, `shm` and `mqueue`, plus an eBPF device filter on the cgroup |
+| Mandatory access control | None | Applies the AppArmor profile or SELinux label |
+| Lifecycle | One command, one terminal | `create` and `start` as separate steps, with hooks between them for networking; saved state for `exec`, `kill` and `delete` |
+| Hostile images | Trusts every path in the image | Resolves mount targets so that a symlink in the image cannot point them at the host, protects its own binary from being overwritten, and closes stray file descriptors |
+| User namespace | Always | Only if the bundle asks. `runc spec` and Docker's defaults do not, so there the script is the stricter one |
+
+The user namespace also covers some of the gaps. In the script's container, writing `/proc/sys/kernel/panic` and reading `/proc/kcore` both failed with "Permission denied", because those files belong to the real UID 0. The "Hostile images" row has no such cover, and the [runc vulnerabilities](#runc) listed below were found there. Use the script to learn from and runc to run things.
 
 ## The Open Container Initiative (OCI)
 

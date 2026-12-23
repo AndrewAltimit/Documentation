@@ -86,7 +86,7 @@ The repository below has two files at the top level, one in `src/`, and a single
 
 A small edit to the input flips about half of the 160 bits in the commit ID. That is why an ID can serve as a checksum: no nearby input gives a nearby hash.
 
-[`content_addressable_storage.py`](../../../code-examples/technology/git/content_addressable_storage.py) is a fuller Python model of the object store.
+[`content_addressable_storage.py`](../../../code-examples/technology/git/content_addressable_storage.py) builds trees, commits and tags the same way in Python, and reproduces the commit IDs in the figure [below](#the-object-graph).
 
 ### Hash Functions: SHA-1 and SHA-256
 
@@ -507,7 +507,7 @@ git update-ref refs/heads/main NEW OLD      # only succeeds if main is currently
 git for-each-ref --format='%(refname) %(objectname:short)' refs/heads/
 ```
 
-For runnable models, [`object_storage.py`](../../../code-examples/technology/git/object_storage.py) covers loose objects, packs and index structures, and [`reference_management.py`](../../../code-examples/technology/git/reference_management.py) implements atomic ref transactions.
+[`reference_management.py`](../../../code-examples/technology/git/reference_management.py) is a Python model of the `files` backend, with lock files, expected old values, `packed-refs` and reflogs. Real Git can read the refs it writes.
 
 ## Repository Configuration
 

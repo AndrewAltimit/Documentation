@@ -202,4 +202,4 @@ It is a poor fit when the caller needs an **immediate answer** (a price quote, a
 - [Sagas, CQRS and Event Sourcing](patterns.html): the techniques that keep event-driven systems correct.
 - [Async and Event APIs](../api-design/async-and-events.html): webhooks, server-sent events, CloudEvents and AsyncAPI at the API boundary.
 - [Microservices](../distributed-systems/microservices-and-event-driven.html): where events fit in a service architecture, including durable execution.
-- [Martin Fowler, "What do you mean by 'Event-Driven'?"](https://martinfowler.com/articles/201701-event-driven.html) and [Jay Kreps, "The Log"](https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying): the two essays behind most of this vocabulary.
+- [Martin Fowler, "What do you mean by 'Event-Driven'?"](https://martinfowler.com/articles/201701-event-driven.html) and [Jay Kreps, "The Log"](https://web.archive.org/web/20250105192530/https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying): the two essays behind most of this vocabulary.
