@@ -1,278 +1,184 @@
 """
-Content-Addressable Storage Theory and Git Object Model
+Git's object model in memory: blobs, trees, commits and tags named by their hash.
 
-Implementation of Git's fundamental data structures including:
-- SHA-1 content addressing
-- Object types (blob, tree, commit, tag)
-- Merkle tree for directories
-- Directed Acyclic Graph (DAG) for commit history
+Every ID computed here is the ID Git itself gives to the same object. The module
+also models the commit graph: ancestry, merge bases and topological order.
 """
 
 import hashlib
-import zlib
 from collections import deque
-from dataclasses import dataclass
-from enum import Enum
-from typing import Dict, List, Optional, Tuple, Union
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Set, Tuple
 
 
-class ObjectType(Enum):
-    BLOB = "blob"
-    TREE = "tree"
-    COMMIT = "commit"
-    TAG = "tag"
+def object_id(kind: str, content: bytes, algorithm: str = "sha1") -> str:
+    """Hash "<type> <size>\\0<content>", as `git hash-object -t <type>` does."""
+    header = f"{kind} {len(content)}\0".encode()
+    return hashlib.new(algorithm, header + content).hexdigest()
 
 
-@dataclass
-class GitObject:
-    """Base class for Git objects with content addressing"""
+class Tree:
+    """One directory level: a sorted list of (mode, name, object ID)."""
 
-    type: ObjectType
-    content: bytes
+    def __init__(self) -> None:
+        self.entries: List[Tuple[str, str, str]] = []
+
+    def add(self, mode: str, name: str, oid: str) -> None:
+        # `git cat-file -p` prints directories as 040000, but 40000 is stored.
+        self.entries.append((mode.lstrip("0"), name, oid))
+
+    def encode(self) -> bytes:
+        # Git compares names as bytes, and a directory as if it ended in "/",
+        # so "lib.c" comes before the directory "lib" but "lib0" comes after it.
+        def key(entry: Tuple[str, str, str]) -> bytes:
+            mode, name, _ = entry
+            return name.encode() + (b"/" if mode == "40000" else b"")
+
+        return b"".join(
+            f"{mode} {name}\0".encode() + bytes.fromhex(oid)
+            for mode, name, oid in sorted(self.entries, key=key)
+        )
 
     @property
-    def sha1(self) -> str:
-        """Compute SHA-1 hash of object"""
-        header = f"{self.type.value} {len(self.content)}\0".encode()
-        return hashlib.sha1(header + self.content).hexdigest()
-
-    def compress(self) -> bytes:
-        """Compress object for storage"""
-        header = f"{self.type.value} {len(self.content)}\0".encode()
-        return zlib.compress(header + self.content)
-
-
-class MerkleTree:
-    """Git's tree object implementation as a Merkle tree"""
-
-    def __init__(self):
-        self.entries: List[Tuple[str, str, str]] = []  # mode, sha, name
-
-    def add_entry(self, mode: str, sha: str, name: str):
-        """Add file or subtree entry"""
-        self.entries.append((mode, sha, name))
-
-    def compute_tree_hash(self) -> str:
-        """Compute tree object hash"""
-        # Sort entries by name for canonical form
-        sorted_entries = sorted(self.entries, key=lambda x: x[2])
-
-        content = b""
-        for mode, sha, name in sorted_entries:
-            # Format: <mode> <name>\0<20-byte sha>
-            entry = f"{mode} {name}\0".encode()
-            entry += bytes.fromhex(sha)
-            content += entry
-
-        tree_obj = GitObject(ObjectType.TREE, content)
-        return tree_obj.sha1
+    def oid(self) -> str:
+        return object_id("tree", self.encode())
 
 
 @dataclass
 class Commit:
-    """Git commit object representation"""
+    """A snapshot (tree) plus its place in history (parents)."""
 
     tree: str
-    parents: List[str]
-    author: str
-    committer: str
+    author: str  # "Name <email> <unix time> <utc offset>"
+    message: str  # Git's porcelain always ends this with a newline
+    parents: List[str] = field(default_factory=list)
+    committer: Optional[str] = None  # defaults to the author
+
+    def encode(self) -> bytes:
+        lines = [f"tree {self.tree}"]
+        lines += [f"parent {parent}" for parent in self.parents]
+        lines += [f"author {self.author}", f"committer {self.committer or self.author}"]
+        return ("\n".join(lines) + "\n\n" + self.message).encode()
+
+    @property
+    def oid(self) -> str:
+        return object_id("commit", self.encode())
+
+
+@dataclass
+class Tag:
+    """An annotated tag: a named pointer to another object."""
+
+    target: str
+    name: str
+    tagger: str
     message: str
+    target_type: str = "commit"
 
-    def compute_hash(self) -> str:
-        """Compute commit object hash"""
-        content = f"tree {self.tree}\n"
-        for parent in self.parents:
-            content += f"parent {parent}\n"
-        content += f"author {self.author}\n"
-        content += f"committer {self.committer}\n"
-        content += f"\n{self.message}"
+    def encode(self) -> bytes:
+        return (
+            f"object {self.target}\ntype {self.target_type}\ntag {self.name}\n"
+            f"tagger {self.tagger}\n\n{self.message}"
+        ).encode()
 
-        commit_obj = GitObject(ObjectType.COMMIT, content.encode())
-        return commit_obj.sha1
+    @property
+    def oid(self) -> str:
+        return object_id("tag", self.encode())
 
 
-class CommitDAG:
-    """Directed Acyclic Graph for commit history"""
+class CommitGraph:
+    """The directed acyclic graph formed by commits and their parents."""
 
-    def __init__(self):
-        self.commits: Dict[str, Commit] = {}
-        self.refs: Dict[str, str] = {}  # branch/tag -> commit sha
+    def __init__(self) -> None:
+        self.parents: Dict[str, List[str]] = {}
 
-    def add_commit(self, commit: Commit) -> str:
-        """Add commit to DAG"""
-        sha = commit.compute_hash()
-        self.commits[sha] = commit
-        return sha
+    def add(self, oid: str, parents: List[str]) -> str:
+        self.parents[oid] = list(parents)
+        return oid
 
-    def find_common_ancestor(self, sha1: str, sha2: str) -> Optional[str]:
-        """Find merge base using BFS"""
-        visited1, visited2 = set(), set()
-        queue1, queue2 = deque([sha1]), deque([sha2])
-
-        while queue1 or queue2:
-            if queue1:
-                current = queue1.popleft()
-                if current in visited2:
-                    return current
-                visited1.add(current)
-
-                commit = self.commits.get(current)
-                if commit:
-                    queue1.extend(p for p in commit.parents if p not in visited1)
-
-            if queue2:
-                current = queue2.popleft()
-                if current in visited1:
-                    return current
-                visited2.add(current)
-
-                commit = self.commits.get(current)
-                if commit:
-                    queue2.extend(p for p in commit.parents if p not in visited2)
-
-        return None
-
-    def find_all_ancestors(self, sha: str) -> set:
-        """Find all ancestors of a commit"""
-        ancestors = set()
-        to_visit = deque([sha])
-
-        while to_visit:
-            current = to_visit.popleft()
-            if current in ancestors:
-                continue
-
-            ancestors.add(current)
-            commit = self.commits.get(current)
-            if commit:
-                to_visit.extend(commit.parents)
-
-        return ancestors
-
-    def is_ancestor(self, potential_ancestor: str, descendant: str) -> bool:
-        """Check if one commit is an ancestor of another"""
-        ancestors = self.find_all_ancestors(descendant)
-        return potential_ancestor in ancestors
-
-    def find_merge_bases(self, *commits: str) -> List[str]:
-        """Find all merge bases for multiple commits"""
-        if len(commits) < 2:
-            return list(commits)
-
-        # Find ancestors for each commit
-        ancestor_sets = [self.find_all_ancestors(commit) for commit in commits]
-
-        # Find common ancestors
-        common_ancestors = ancestor_sets[0]
-        for ancestor_set in ancestor_sets[1:]:
-            common_ancestors &= ancestor_set
-
-        # Find merge bases (common ancestors with no descendants in common ancestors)
-        merge_bases = []
-        for candidate in common_ancestors:
-            is_merge_base = True
-            for other in common_ancestors:
-                if candidate != other and self.is_ancestor(candidate, other):
-                    is_merge_base = False
-                    break
-
-            if is_merge_base:
-                merge_bases.append(candidate)
-
-        return merge_bases
-
-    def topological_sort(self, commits: Optional[List[str]] = None) -> List[str]:
-        """Return commits in topological order (parents before children)"""
-        if commits is None:
-            commits = list(self.commits.keys())
-
-        # Build in-degree map
-        in_degree = {commit: 0 for commit in commits}
-        children_map = {commit: [] for commit in commits}
-
-        for commit_sha in commits:
-            commit = self.commits.get(commit_sha)
-            if commit:
-                for parent in commit.parents:
-                    if parent in in_degree:
-                        children_map[parent].append(commit_sha)
-                        in_degree[commit_sha] += 1
-
-        # Find commits with no dependencies
-        queue = deque([commit for commit in commits if in_degree[commit] == 0])
-        result = []
-
+    def ancestors(self, oid: str) -> Set[str]:
+        """Every commit reachable from `oid`, including itself."""
+        seen: Set[str] = set()
+        queue = deque([oid])
         while queue:
             current = queue.popleft()
-            result.append(current)
+            if current not in seen:
+                seen.add(current)
+                queue.extend(self.parents[current])
+        return seen
 
-            # Process children
-            for child in children_map[current]:
-                in_degree[child] -= 1
-                if in_degree[child] == 0:
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool:
+        return ancestor in self.ancestors(descendant)
+
+    def merge_bases(self, a: str, b: str) -> List[str]:
+        """The common ancestors that no other common ancestor descends from.
+
+        The same set as `git merge-base --all a b`. Git finds it with one walk
+        ordered by generation number; this version favours clarity over speed.
+        """
+        common = self.ancestors(a) & self.ancestors(b)
+        hidden: Set[str] = set()
+        for commit in common:
+            hidden |= self.ancestors(commit) - {commit}
+        return sorted(common - hidden)
+
+    def topological_order(self) -> List[str]:
+        """Parents before children, like `git rev-list --topo-order --reverse`."""
+        children: Dict[str, List[str]] = {oid: [] for oid in self.parents}
+        waiting = {oid: len(parents) for oid, parents in self.parents.items()}
+        for oid, parents in self.parents.items():
+            for parent in parents:
+                children[parent].append(oid)
+
+        queue = deque(oid for oid, count in waiting.items() if count == 0)
+        order = []
+        while queue:
+            current = queue.popleft()
+            order.append(current)
+            for child in children[current]:
+                waiting[child] -= 1
+                if waiting[child] == 0:
                     queue.append(child)
-
-        return result
-
-    def find_divergence_point(self, branch1: str, branch2: str) -> Optional[str]:
-        """Find where two branches diverged"""
-        merge_base = self.find_common_ancestor(branch1, branch2)
-        return merge_base
+        return order
 
 
-# Example usage and testing
-def demo_git_objects():
-    """Demonstrate Git object model"""
-    # Create blob
-    file_content = b"Hello, Git!"
-    blob = GitObject(ObjectType.BLOB, file_content)
-    print(f"Blob SHA-1: {blob.sha1}")
+def demo() -> None:
+    """Rebuild the two-commit repository drawn on the Object Model page."""
+    jane = "Jane Dev <jane@example.com>"
 
-    # Create tree
-    tree = MerkleTree()
-    tree.add_entry("100644", blob.sha1, "hello.txt")
-    tree.add_entry("100644", "a" * 40, "world.txt")
-    tree_hash = tree.compute_tree_hash()
-    print(f"Tree SHA-1: {tree_hash}")
+    def snapshot(code: bytes) -> str:
+        src = Tree()
+        src.add("100644", "main.py", object_id("blob", code))
+        root = Tree()
+        root.add("040000", "src", src.oid)
+        root.add("100644", "greeting.txt", object_id("blob", b"hello\n"))
+        root.add("100644", "README.md", object_id("blob", b"# Demo\n"))
+        return root.oid
 
-    # Create commit DAG
-    dag = CommitDAG()
-
-    # Initial commit
-    initial_commit = Commit(
-        tree=tree_hash,
-        parents=[],
-        author="Alice <alice@example.com> 1234567890 +0000",
-        committer="Alice <alice@example.com> 1234567890 +0000",
-        message="Initial commit",
+    first = Commit(
+        snapshot(b'print("hi")\n'), f"{jane} 1758528000 +0200", "Add greeting\n"
     )
-    initial_sha = dag.add_commit(initial_commit)
-
-    # Feature branch commit
-    feature_commit = Commit(
-        tree=tree_hash,
-        parents=[initial_sha],
-        author="Bob <bob@example.com> 1234567891 +0000",
-        committer="Bob <bob@example.com> 1234567891 +0000",
-        message="Add feature X",
+    second = Commit(
+        snapshot(b'print("hello")\n'),
+        f"{jane} 1758531600 +0200",
+        "Say hello\n",
+        parents=[first.oid],
     )
-    feature_sha = dag.add_commit(feature_commit)
+    tag = Tag(second.oid, "v1.0", f"{jane} 1758531600 +0200", "Release 1.0\n")
+    print("first commit ", first.oid)
+    print("second commit", second.oid)
+    print("tag v1.0     ", tag.oid)
 
-    # Main branch commit
-    main_commit = Commit(
-        tree=tree_hash,
-        parents=[initial_sha],
-        author="Alice <alice@example.com> 1234567892 +0000",
-        committer="Alice <alice@example.com> 1234567892 +0000",
-        message="Update documentation",
-    )
-    main_sha = dag.add_commit(main_commit)
-
-    # Find common ancestor
-    merge_base = dag.find_common_ancestor(feature_sha, main_sha)
-    print(f"Merge base: {merge_base}")
-    print(f"Is initial commit the merge base? {merge_base == initial_sha}")
+    # A criss-cross merge has two merge bases (the graph drawn on the
+    # Algorithms & Operations page).
+    graph = CommitGraph()
+    for name, parents in [
+        ("A", ""), ("B1", "A"), ("C1", "A"), ("M1", "B1 C1"), ("M2", "C1 B1"),
+        ("ours", "M1"), ("theirs", "M2"),
+    ]:  # fmt: skip
+        graph.add(name, parents.split())
+    print("merge bases  ", graph.merge_bases("ours", "theirs"))
 
 
 if __name__ == "__main__":
-    demo_git_objects()
+    demo()

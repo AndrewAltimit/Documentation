@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux: Kernel Networking &amp; eBPF | Andrew&#39;s Notebook</title>
+<meta name="description" content="The path of a packet through the Linux kernel, where it can be filtered or lost, nftables and connection tracking, and eBPF as a safe way to program the kernel.">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/linux/networking-and-ebpf.html">
+<meta property="og:title" content="Linux: Kernel Networking &amp; eBPF">
+<meta property="og:description" content="The path of a packet through the Linux kernel, where it can be filtered or lost, nftables and connection tracking, and eBPF as a safe way to program the kernel.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
+<meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/linux/networking-and-ebpf.html">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
+<script>
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
+</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256",math:true};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
+
+</head>
+<body data-section="platform" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/" aria-current="true">Platform</a><a href="/Documentation/docs/systems/">Systems</a><a href="/Documentation/docs/artificial-intelligence/">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
+
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/" aria-current="true">Platform & Cloud</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/technology/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
+Platform & Cloud</a><p class="sidebar__group">Runtime</p><details open>
+      <summary>Linux</summary>
+      <ul>
+        <li><a href="/Documentation/docs/linux/">Overview</a></li><li><a href="/Documentation/docs/linux/processes-and-memory.html">Processes &amp; Memory</a></li><li><a href="/Documentation/docs/linux/filesystems-and-storage.html">Filesystems &amp; Storage</a></li><li><a href="/Documentation/docs/linux/networking-and-ebpf.html" aria-current="page">Kernel Networking &amp; eBPF</a></li><li><a href="/Documentation/docs/linux/diagnostics.html">Diagnosing a Live System</a></li></ul>
+    </details><details>
+      <summary>Docker</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/docker/">Overview</a></li><li><a href="/Documentation/docs/technology/docker-essentials.html">Command Essentials</a></li><li><a href="/Documentation/docs/technology/docker/fundamentals.html">Fundamentals</a></li><li><a href="/Documentation/docs/technology/docker/dockerfiles.html">Dockerfiles &amp; CI/CD</a></li><li><a href="/Documentation/docs/technology/docker/docker-networking.html">Networking</a></li><li><a href="/Documentation/docs/technology/docker/storage-security.html">Storage &amp; Security</a></li><li><a href="/Documentation/docs/technology/docker/registry.html">Registries &amp; Supply Chain</a></li><li><a href="/Documentation/docs/technology/docker/docker-design-patterns.html">Design Patterns</a></li><li><a href="/Documentation/docs/technology/docker/advanced.html">Production Patterns</a></li><li><a href="/Documentation/docs/technology/container-runtimes.html">Container Runtimes</a></li></ul>
+    </details><details>
+      <summary>Kubernetes</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/kubernetes/">Overview</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals.html">Architecture &amp; Core Objects</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals-networking.html">Networking &amp; Configuration</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals-resources.html">Health &amp; Resources</a></li><li><a href="/Documentation/docs/technology/kubernetes/workloads.html">Workloads &amp; Storage</a></li><li><a href="/Documentation/docs/technology/kubernetes/persistence.html">Stateful Workloads</a></li><li><a href="/Documentation/docs/technology/kubernetes/operations.html">Operations</a></li><li><a href="/Documentation/docs/technology/kubernetes/advanced.html">Advanced Topics</a></li></ul>
+    </details><p class="sidebar__group">Cloud & Provisioning</p><details>
+      <summary>AWS</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/aws/">Overview</a></li><li><a href="/Documentation/docs/technology/aws/compute.html">Compute</a></li><li><a href="/Documentation/docs/technology/aws/storage.html">Storage</a></li><li><a href="/Documentation/docs/technology/aws/databases.html">Databases</a></li><li><a href="/Documentation/docs/technology/aws/networking.html">Networking</a></li><li><a href="/Documentation/docs/technology/aws/security.html">Security &amp; Identity</a></li><li><a href="/Documentation/docs/technology/aws/monitoring.html">Monitoring &amp; Messaging</a></li><li><a href="/Documentation/docs/technology/aws/iac.html">Infrastructure as Code</a></li><li><a href="/Documentation/docs/technology/aws/cost.html">Cost Optimization</a></li><li><a href="/Documentation/docs/technology/aws/architecture.html">Architecture &amp; Case Studies</a></li><li><a href="/Documentation/docs/technology/aws/troubleshooting.html">Troubleshooting</a></li></ul>
+    </details><details>
+      <summary>Terraform</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/terraform/">Overview</a></li><li><a href="/Documentation/docs/technology/terraform/core-concepts.html">Core Concepts</a></li><li><a href="/Documentation/docs/technology/terraform/state-modules.html">State &amp; Modules</a></li><li><a href="/Documentation/docs/technology/terraform/patterns.html">Enterprise Patterns</a></li><li><a href="/Documentation/docs/technology/terraform/advanced.html">Advanced Topics</a></li></ul>
+    </details><p class="sidebar__group">Delivery</p><details>
+      <summary>Git</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/git/">Overview</a></li><li><a href="/Documentation/docs/technology/git-crash-course.html">Git Crash Course</a></li><li><a href="/Documentation/docs/technology/git-reference.html">Command Reference</a></li><li><a href="/Documentation/docs/technology/branching.html">Branching Strategies</a></li><li><a href="/Documentation/docs/technology/advanced-branching-techniques.html">Advanced Branching</a></li><li><a href="/Documentation/docs/technology/git/conflict-and-recovery.html">Conflicts &amp; Recovery</a></li><li><a href="/Documentation/docs/technology/git/auth-and-access-control.html">Authentication &amp; Access</a></li><li><a href="/Documentation/docs/technology/git/object-model.html">Object Model &amp; Storage</a></li><li><a href="/Documentation/docs/technology/git/algorithms-and-operations.html">Algorithms &amp; Operations</a></li><li><a href="/Documentation/docs/technology/git/protocols-and-performance.html">Protocols &amp; Performance</a></li></ul>
+    </details><details>
+      <summary>CI/CD</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/ci-cd/">Overview</a></li><li><a href="/Documentation/docs/technology/ci-cd/platforms-and-pipelines.html">Platforms &amp; Pipeline Design</a></li><li><a href="/Documentation/docs/technology/ci-cd/deployment.html">Deployment Strategies</a></li><li><a href="/Documentation/docs/technology/ci-cd/security-and-operations.html">Security, GitOps &amp; Operations</a></li></ul>
+    </details><details>
+      <summary>Monorepos & Builds</summary>
+      <ul>
+        <li><a href="/Documentation/docs/advanced/monorepo/">Overview</a></li><li><a href="/Documentation/docs/advanced/monorepo-tooling/">Tooling &amp; Build Systems</a></li><li><a href="/Documentation/docs/advanced/monorepo-scaling/">Scaling &amp; Engineering</a></li><li><a href="/Documentation/docs/technology/please-build.html">Please Build</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
+
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/linux/">Linux</a></nav>
+    <h1>Kernel Networking & eBPF</h1>
+    <p class="doc__lead">The path of a packet through the Linux kernel, where it can be filtered or lost, nftables and connection tracking, and eBPF as a safe way to program the kernel.</p>
+    <p class="doc__meta"><span>10 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/linux/networking-and-ebpf.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
+<p>Between the cable and <code class="language-plaintext highlighter-rouge">recv()</code>, a packet passes through half a dozen queues and hooks. Knowing the order answers most practical questions: why <code class="language-plaintext highlighter-rouge">tcpdump</code> shows a packet that never arrives, which counter reveals a drop, why a firewall rule is never reached, and where an eBPF program should attach.</p>
+
+<h2 id="the-path-of-a-packet">The path of a packet</h2>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 388" role="img" aria-label="Path of a packet through the kernel. Receive: NIC ring, NAPI poll, XDP, socket buffer allocation, tc ingress, PREROUTING, routing, then INPUT and the socket queue or FORWARD. Send: socket, routing, OUTPUT, POSTROUTING, qdisc, driver.">
+<defs><marker id="lx-pkt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+<text class="th" x="10" y="18">Receive</text>
+<rect class="box" x="10" y="30" width="104" height="44" rx="5" />
+<text class="th" x="62" y="49" text-anchor="middle">NIC ring</text>
+<text class="t2" x="62" y="66" text-anchor="middle">DMA, then IRQ</text>
+<rect class="box" x="134" y="30" width="104" height="44" rx="5" />
+<text class="th" x="186" y="49" text-anchor="middle">NAPI poll</text>
+<text class="t2" x="186" y="66" text-anchor="middle">softirq</text>
+<rect class="w2" x="258" y="30" width="104" height="44" rx="5" />
+<text class="th" x="310" y="49" text-anchor="middle">XDP</text>
+<text class="t2" x="310" y="66" text-anchor="middle">hook</text>
+<rect class="box" x="382" y="30" width="104" height="44" rx="5" />
+<text class="th" x="434" y="49" text-anchor="middle">sk_buff, GRO</text>
+<text class="t2" x="434" y="66" text-anchor="middle">allocate, merge</text>
+<rect class="w2" x="506" y="30" width="104" height="44" rx="5" />
+<text class="th" x="558" y="49" text-anchor="middle">tc ingress</text>
+<text class="t2" x="558" y="66" text-anchor="middle">hook</text>
+<path class="edge" d="M114 52H132" marker-end="url(#lx-pkt)" />
+<path class="edge" d="M238 52H256" marker-end="url(#lx-pkt)" />
+<path class="edge" d="M362 52H380" marker-end="url(#lx-pkt)" />
+<path class="edge" d="M486 52H504" marker-end="url(#lx-pkt)" />
+<path class="s6 dash" d="M496 22V96" />
+<text class="t2" x="496" y="112" text-anchor="middle">tcpdump taps here</text>
+<rect class="w1" x="478" y="140" width="134" height="44" rx="5" />
+<text class="th" x="545" y="159" text-anchor="middle">PREROUTING</text>
+<text class="t2" x="545" y="176" text-anchor="middle">conntrack, DNAT</text>
+<rect class="box" x="338" y="140" width="110" height="44" rx="5" />
+<text x="393" y="167" text-anchor="middle">routing</text>
+<path class="edge" d="M610 52H670V126H544V138" marker-end="url(#lx-pkt)" />
+<path class="edge" d="M478 162H450" marker-end="url(#lx-pkt)" />
+<rect class="w1" x="160" y="140" width="134" height="44" rx="5" />
+<text class="th" x="227" y="159" text-anchor="middle">INPUT</text>
+<text class="t2" x="227" y="176" text-anchor="middle">filter</text>
+<rect class="box" x="10" y="140" width="120" height="44" rx="5" />
+<text class="th" x="70" y="159" text-anchor="middle">socket queue</text>
+<text class="t2" x="70" y="176" text-anchor="middle">then epoll wakes</text>
+<path class="edge" d="M338 162H296" marker-end="url(#lx-pkt)" />
+<path class="edge" d="M160 162H132" marker-end="url(#lx-pkt)" />
+<text class="t2" x="316" y="154" text-anchor="middle">local</text>
+<rect class="w1" x="326" y="212" width="134" height="44" rx="5" />
+<text class="th" x="393" y="231" text-anchor="middle">FORWARD</text>
+<text class="t2" x="393" y="248" text-anchor="middle">filter</text>
+<path class="edge" d="M393 184V211" marker-end="url(#lx-pkt)" />
+<text class="t2" x="400" y="202">not for this host</text>
+<text class="th" x="10" y="272">Send</text>
+<rect class="box" x="10" y="284" width="120" height="44" rx="5" />
+<text class="th" x="70" y="303" text-anchor="middle">socket</text>
+<text class="t2" x="70" y="320" text-anchor="middle">TCP, segmentation</text>
+<rect class="box" x="150" y="284" width="110" height="44" rx="5" />
+<text x="205" y="311" text-anchor="middle">routing</text>
+<rect class="w1" x="280" y="284" width="110" height="44" rx="5" />
+<text class="th" x="335" y="303" text-anchor="middle">OUTPUT</text>
+<text class="t2" x="335" y="320" text-anchor="middle">filter</text>
+<rect class="w1" x="410" y="284" width="124" height="44" rx="5" />
+<text class="th" x="472" y="303" text-anchor="middle">POSTROUTING</text>
+<text class="t2" x="472" y="320" text-anchor="middle">SNAT</text>
+<rect class="w2" x="554" y="284" width="72" height="44" rx="5" />
+<text class="th" x="590" y="303" text-anchor="middle">tc, qdisc</text>
+<text class="t2" x="590" y="320" text-anchor="middle">queueing</text>
+<rect class="box" x="646" y="284" width="66" height="44" rx="5" />
+<text class="th" x="679" y="303" text-anchor="middle">driver</text>
+<text class="t2" x="679" y="320" text-anchor="middle">NIC ring</text>
+<path class="edge" d="M130 306H148" marker-end="url(#lx-pkt)" />
+<path class="edge" d="M260 306H278" marker-end="url(#lx-pkt)" />
+<path class="edge" d="M390 306H408" marker-end="url(#lx-pkt)" />
+<path class="edge" d="M534 306H552" marker-end="url(#lx-pkt)" />
+<path class="edge" d="M626 306H644" marker-end="url(#lx-pkt)" />
+<path class="edge" d="M460 234C480 234 472 262 472 282" marker-end="url(#lx-pkt)" />
+<path class="s6 dash" d="M636 262V338" />
+<text class="t2" x="712" y="356" text-anchor="end">tcpdump taps here</text>
+<rect class="w1" x="10" y="366" width="16" height="14" rx="2" />
+<text class="t2" x="32" y="378">netfilter hook</text>
+<rect class="w2" x="150" y="366" width="16" height="14" rx="2" />
+<text class="t2" x="172" y="378">eBPF attach point</text>
+</svg>
+<figcaption>The packet path with every place you can filter, rewrite or observe. Note where <code>tcpdump</code> sits: it shows incoming packets that nftables will go on to drop, and never shows incoming packets that XDP dropped or outgoing ones that nftables dropped.</figcaption>
+</figure>
+
+<h3 id="receiving">Receiving</h3>
+
+<ol>
+  <li><strong>Ring buffer.</strong> The network card copies the packet into memory by DMA, at a slot the driver prepared, and raises an interrupt.</li>
+  <li><strong>NAPI poll.</strong> The interrupt handler only disables further interrupts and schedules a <em>softirq</em>. The softirq then polls the ring for a batch of packets. Under load the CPU stays in polling mode, which prevents it from spending all its time on interrupts. When softirq work runs too long, it moves to the <code class="language-plaintext highlighter-rouge">ksoftirqd/N</code> thread.</li>
+  <li><strong>XDP.</strong> If a program is attached, it sees the raw frame before the kernel allocates anything for it.</li>
+  <li><strong>sk_buff.</strong> The kernel builds its packet descriptor. <strong>GRO</strong> merges consecutive segments of one TCP stream into a single large packet, so the rest of the stack runs once instead of up to 45 times.</li>
+  <li><strong>tc ingress</strong>, then <strong>netfilter</strong>, then routing decides whether the packet is for this host.</li>
+  <li><strong>Socket.</strong> TCP finds the socket by the four-tuple, appends the data to its receive queue, and wakes the thread waiting in <code class="language-plaintext highlighter-rouge">epoll_wait()</code> or <code class="language-plaintext highlighter-rouge">recv()</code>.</li>
+</ol>
+
+<h3 id="sending">Sending</h3>
+
+<p><code class="language-plaintext highlighter-rouge">send()</code> copies data into the socket’s send buffer and returns. TCP transmits when the windows allow. The packet passes routing and netfilter, then enters a <strong>queueing discipline</strong> (qdisc), usually <code class="language-plaintext highlighter-rouge">fq_codel</code> or <code class="language-plaintext highlighter-rouge">fq</code>, which decides the order and may pace or drop. Large sends travel the stack as one packet of up to 64 KiB, and the card cuts it into segments (<strong>TSO</strong>).</p>
+
+<blockquote class="key">
+  <p><strong><code class="language-plaintext highlighter-rouge">tcpdump</code> sees different things in each direction.</strong> Its tap is below netfilter on both sides. A capture that shows a SYN arriving proves the network delivered it, not that the firewall accepted it. A capture that does not show your reply leaving means the reply was dropped inside the host.</p>
+</blockquote>
+
+<h3 id="the-time-budget">The time budget</h3>
+
+<p>A minimum-size Ethernet frame occupies 84 bytes on the wire, counting preamble and gap. That sets how long the kernel has for each packet on one core:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Link</th>
+      <th>Packets per second, minimum size</th>
+      <th>Time per packet</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1 Gb/s</td>
+      <td>1.49 million</td>
+      <td>672 ns</td>
+    </tr>
+    <tr>
+      <td>10 Gb/s</td>
+      <td>14.9 million</td>
+      <td>67 ns</td>
+    </tr>
+    <tr>
+      <td>100 Gb/s</td>
+      <td>149 million</td>
+      <td>6.7 ns</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>A single access to main memory takes roughly 100 ns. At 10 Gb/s, no per-packet path that misses the cache can keep up on one core. The remedies are to spread work over cores, to batch (NAPI, GRO, TSO), and to decide early (XDP). Spreading is done by the card, which hashes the addresses and ports to pick a receive queue, one per CPU (<strong>RSS</strong>). One very large flow always lands on one core.</p>
+
+<h2 id="listening-sockets-and-their-queues">Listening sockets and their queues</h2>
+
+<p>A listening socket has two queues, and confusing them wastes many hours.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 190" role="img" aria-label="A listening TCP socket keeps half-open connections in the SYN queue and completed ones in the accept queue until the application calls accept.">
+<defs><marker id="lx-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+<rect class="box" x="10" y="60" width="120" height="120" rx="5" />
+<text class="th" x="70" y="84" text-anchor="middle">clients</text>
+<rect class="w1" x="210" y="40" width="170" height="76" rx="5" />
+<text class="th" x="295" y="64" text-anchor="middle">SYN queue</text>
+<text class="t2" x="295" y="84" text-anchor="middle">half open, waiting for</text>
+<text class="t2" x="295" y="100" text-anchor="middle">the final ACK</text>
+<rect class="w2" x="450" y="40" width="150" height="76" rx="5" />
+<text class="th" x="525" y="64" text-anchor="middle">accept queue</text>
+<text class="t2" x="525" y="84" text-anchor="middle">established, waiting</text>
+<text class="t2" x="525" y="100" text-anchor="middle">for the application</text>
+<rect class="box" x="630" y="54" width="82" height="48" rx="5" />
+<text class="tm" x="671" y="83" text-anchor="middle">accept()</text>
+<path class="edge" d="M130 70H208" marker-end="url(#lx-acc)" />
+<text class="t2" x="168" y="62" text-anchor="middle">SYN</text>
+<path class="edge" d="M208 100H132" marker-end="url(#lx-acc)" />
+<text class="t2" x="170" y="118" text-anchor="middle">SYN-ACK</text>
+<path class="edge" d="M380 78H448" marker-end="url(#lx-acc)" />
+<text class="t2" x="414" y="70" text-anchor="middle">ACK</text>
+<path class="edge" d="M600 78H628" marker-end="url(#lx-acc)" />
+<text class="t2" x="210" y="140">limit: tcp_max_syn_backlog</text>
+<text class="t2" x="210" y="157">full: SYN cookies take over</text>
+<text class="t2" x="450" y="140">limit: min(backlog, somaxconn)</text>
+<text class="t2" x="450" y="157">full: new SYNs are dropped and the</text>
+<text class="t2" x="450" y="174">client retries on a timer</text>
+</svg>
+<figcaption>The two queues behind a listening socket. The right-hand one fills when the application is slow, not when the network is.</figcaption>
+</figure>
+
+<p>When a server is too slow to call <code class="language-plaintext highlighter-rouge">accept()</code>, the second queue fills. To show it, we called <code class="language-plaintext highlighter-rouge">listen(2)</code>, never accepted, and opened six connections:</p>
+
+<div class="language-console highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="gp">$</span><span class="w"> </span>ss <span class="nt">-ltn</span> <span class="s1">'sport = :9000'</span>
+<span class="go">State  Recv-Q Send-Q Local Address:Port Peer Address:Port
+LISTEN 3      2          127.0.0.1:9000      0.0.0.0:*
+
+</span><span class="gp">$</span><span class="w"> </span>nstat <span class="nt">-az</span> TcpExtListenOverflows TcpExtListenDrops
+<span class="go">TcpExtListenOverflows           12                 0.0
+TcpExtListenDrops               12                 0.0
+</span></code></pre></div></div>
+
+<p>For a listening socket, <code class="language-plaintext highlighter-rouge">Send-Q</code> is the limit and <code class="language-plaintext highlighter-rouge">Recv-Q</code> the current length. Three connections were accepted (the kernel admits one more than the limit), and the other three stayed in <code class="language-plaintext highlighter-rouge">SYN-SENT</code>, retrying. A client sees connections that take almost exactly one second longer, or two, or three. (Since Linux 6.5 the first few SYN retries are one second apart; older clients back off at 1, 3 and 7 seconds.)</p>
+
+<p>The limit is the smaller of the <code class="language-plaintext highlighter-rouge">listen()</code> argument and <code class="language-plaintext highlighter-rouge">net.core.somaxconn</code>, which has been 4096 since Linux 5.4. Raising only one of them does nothing. A longer queue absorbs bursts; it does not help a server that is permanently too slow.</p>
+
+<h2 id="netfilter-and-nftables">Netfilter and nftables</h2>
+
+<p><strong>Netfilter</strong> is a set of five hooks in the packet path. <strong>nftables</strong> is the current way to attach rules to them. The <code class="language-plaintext highlighter-rouge">iptables</code> command on modern distributions is usually a compatibility front end to the same engine.</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>table inet filter {
+  set admin { type ipv4_addr; flags interval; elements = { 10.0.0.0/8, 192.168.1.10 } }
+
+  chain input {
+    type filter hook input priority filter; policy drop;
+
+    ct state established,related accept
+    ct state invalid drop
+    iif "lo" accept
+    meta l4proto { icmp, ipv6-icmp } accept
+    tcp dport 22 ip saddr @admin accept
+    tcp dport { 80, 443 } accept
+    counter comment "dropped by policy"
+  }
+}
+</code></pre></div></div>
+
+<p>Check the file with <code class="language-plaintext highlighter-rouge">nft -c -f rules.nft</code>, load it with <code class="language-plaintext highlighter-rouge">nft -f</code>; the whole file is applied atomically. Four points explain how it works:</p>
+
+<ul>
+  <li><strong>Order.</strong> Almost all packets belong to existing connections, so the first rule accepts them after one lookup.</li>
+  <li><strong>Sets</strong> are hash tables or interval trees. Matching 10,000 addresses costs one lookup, where 10,000 separate rules would be tried one after another.</li>
+  <li><strong>ICMP must be allowed.</strong> Path-MTU discovery and all of IPv6 neighbour discovery depend on it.</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">accept</code> is not final.</strong> It ends the current chain, but another base chain on the same hook with a later priority still sees the packet and may drop it. <code class="language-plaintext highlighter-rouge">drop</code> is final. This matters when Docker or a VPN client installs its own tables.</li>
+</ul>
+
+<p>Changing a remote firewall can lock you out. Schedule the undo first:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">sudo </span>sh <span class="nt">-c</span> <span class="s1">'nft list ruleset &gt; /root/before.nft'</span>
+<span class="nb">sudo </span>systemd-run <span class="nt">--on-active</span><span class="o">=</span>2min /bin/sh <span class="nt">-c</span> <span class="s1">'nft flush ruleset; nft -f /root/before.nft'</span>
+<span class="nb">sudo </span>nft <span class="nt">-f</span> /etc/nftables.conf      <span class="c"># still connected? then stop the timer unit it printed</span>
+</code></pre></div></div>
+
+<p>To see why a packet is dropped, mark it and watch it pass each rule:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">sudo </span>nft insert rule inet filter input ip saddr 203.0.113.7 meta nftrace <span class="nb">set </span>1
+<span class="nb">sudo </span>nft monitor trace
+</code></pre></div></div>
+
+<h3 id="connection-tracking">Connection tracking</h3>
+
+<p>Stateful rules and NAT rely on <strong>conntrack</strong>, a table of every flow through the host. Each entry takes memory, and the table has a limit, <code class="language-plaintext highlighter-rouge">net.netfilter.nf_conntrack_max</code> (262,144 on our test machine). When it is full, new connections are dropped, and the kernel logs <code class="language-plaintext highlighter-rouge">nf_conntrack: table full, dropping packet</code>. The symptom on a busy NAT gateway or Kubernetes node is that new connections fail at random while existing ones work well. Compare <code class="language-plaintext highlighter-rouge">nf_conntrack_count</code> with the limit, and consider <code class="language-plaintext highlighter-rouge">notrack</code> rules for traffic that needs no state.</p>
+
+<h2 id="ebpf">eBPF</h2>
+
+<p><strong>eBPF</strong> runs small programs inside the kernel, at chosen points, without a module and without the risk of a crash. It is used for load balancing, packet filtering, tracing, security policy and even CPU scheduling.</p>
+
+<pre><code class="language-mermaid">flowchart LR
+    C["Restricted C"] --&gt;|clang| O["BPF bytecode&lt;br/&gt;+ type info"]
+    O --&gt;|"bpf()"| V{"Verifier"}
+    V --&gt;|rejected| X["Error with log"]
+    V --&gt;|accepted| J["JIT compiled,&lt;br/&gt;attached to a hook"]
+    J &lt;--&gt;|maps| U["User-space&lt;br/&gt;program"]
+</code></pre>
+
+<p><strong>The verifier</strong> simulates every path through the program before it is loaded. It tracks what each register may contain and rejects anything it cannot prove safe: an unchecked pointer, a read past the end of the packet, a loop that may not terminate. A program may use 512 bytes of stack, and the verifier gives up after examining one million instructions.</p>
+
+<p><strong>Maps</strong> are the memory of eBPF: hash tables, arrays, ring buffers and others, shared between programs and user space.</p>
+
+<p><strong>CO-RE</strong> (compile once, run everywhere) uses type information in the kernel (<code class="language-plaintext highlighter-rouge">/sys/kernel/btf/vmlinux</code>) to adjust field offsets at load time. One binary then works on many kernel versions.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Attach point</th>
+      <th>Runs when</th>
+      <th>Typical use</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>XDP</td>
+      <td>A frame arrives, before <code class="language-plaintext highlighter-rouge">sk_buff</code></td>
+      <td>DDoS filtering, load balancing</td>
+    </tr>
+    <tr>
+      <td>tc (tcx)</td>
+      <td>A packet enters or leaves an interface</td>
+      <td>Container networking, both directions</td>
+    </tr>
+    <tr>
+      <td>cgroup hooks</td>
+      <td>A process in the group connects, binds or sends</td>
+      <td>Service load balancing at <code class="language-plaintext highlighter-rouge">connect()</code></td>
+    </tr>
+    <tr>
+      <td>Tracepoints, fentry/fexit</td>
+      <td>A kernel event or function runs</td>
+      <td>Observability</td>
+    </tr>
+    <tr>
+      <td>uprobes</td>
+      <td>A user-space function runs</td>
+      <td>Tracing TLS libraries, databases</td>
+    </tr>
+    <tr>
+      <td>LSM hooks</td>
+      <td>The kernel makes a security decision</td>
+      <td>Policy enforcement</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">struct_ops</code></td>
+      <td>The kernel calls a replaceable component</td>
+      <td>TCP congestion control, <code class="language-plaintext highlighter-rouge">sched_ext</code> schedulers</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3 id="an-xdp-filter">An XDP filter</h3>
+
+<p>This program drops packets from addresses listed in a map and counts them. We compiled and ran it on Linux 6.18.</p>
+
+<div class="language-c highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// clang -O2 -g -target bpf -c xdp_drop.bpf.c -o xdp_drop.bpf.o</span>
+<span class="cp">#include</span> <span class="cpf">&lt;linux/bpf.h&gt;</span><span class="cp">
+#include</span> <span class="cpf">&lt;linux/if_ether.h&gt;</span><span class="cp">
+#include</span> <span class="cpf">&lt;linux/ip.h&gt;</span><span class="cp">
+#include</span> <span class="cpf">&lt;bpf/bpf_helpers.h&gt;</span><span class="cp">
+#include</span> <span class="cpf">&lt;bpf/bpf_endian.h&gt;</span><span class="cp">
+</span>
+<span class="k">struct</span> <span class="p">{</span>
+    <span class="n">__uint</span><span class="p">(</span><span class="n">type</span><span class="p">,</span> <span class="n">BPF_MAP_TYPE_LRU_HASH</span><span class="p">);</span>
+    <span class="n">__uint</span><span class="p">(</span><span class="n">max_entries</span><span class="p">,</span> <span class="mi">65536</span><span class="p">);</span>
+    <span class="n">__type</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">__u32</span><span class="p">);</span>      <span class="cm">/* source address, network byte order */</span>
+    <span class="n">__type</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">__u64</span><span class="p">);</span>    <span class="cm">/* packets dropped */</span>
+<span class="p">}</span> <span class="n">blocked</span> <span class="nf">SEC</span><span class="p">(</span><span class="s">".maps"</span><span class="p">);</span>
+
+<span class="n">SEC</span><span class="p">(</span><span class="s">"xdp"</span><span class="p">)</span>
+<span class="kt">int</span> <span class="nf">drop_blocked</span><span class="p">(</span><span class="k">struct</span> <span class="n">xdp_md</span> <span class="o">*</span><span class="n">ctx</span><span class="p">)</span>
+<span class="p">{</span>
+    <span class="kt">void</span> <span class="o">*</span><span class="n">data</span> <span class="o">=</span> <span class="p">(</span><span class="kt">void</span> <span class="o">*</span><span class="p">)(</span><span class="kt">long</span><span class="p">)</span><span class="n">ctx</span><span class="o">-&gt;</span><span class="n">data</span><span class="p">;</span>
+    <span class="kt">void</span> <span class="o">*</span><span class="n">end</span>  <span class="o">=</span> <span class="p">(</span><span class="kt">void</span> <span class="o">*</span><span class="p">)(</span><span class="kt">long</span><span class="p">)</span><span class="n">ctx</span><span class="o">-&gt;</span><span class="n">data_end</span><span class="p">;</span>
+
+    <span class="k">struct</span> <span class="n">ethhdr</span> <span class="o">*</span><span class="n">eth</span> <span class="o">=</span> <span class="n">data</span><span class="p">;</span>
+    <span class="k">struct</span> <span class="n">iphdr</span> <span class="o">*</span><span class="n">ip</span> <span class="o">=</span> <span class="p">(</span><span class="kt">void</span> <span class="o">*</span><span class="p">)(</span><span class="n">eth</span> <span class="o">+</span> <span class="mi">1</span><span class="p">);</span>
+    <span class="k">if</span> <span class="p">((</span><span class="kt">void</span> <span class="o">*</span><span class="p">)(</span><span class="n">ip</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">end</span><span class="p">)</span>              <span class="cm">/* the verifier insists on this check */</span>
+        <span class="k">return</span> <span class="n">XDP_PASS</span><span class="p">;</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">eth</span><span class="o">-&gt;</span><span class="n">h_proto</span> <span class="o">!=</span> <span class="n">bpf_htons</span><span class="p">(</span><span class="n">ETH_P_IP</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">XDP_PASS</span><span class="p">;</span>
+
+    <span class="n">__u64</span> <span class="o">*</span><span class="n">hits</span> <span class="o">=</span> <span class="n">bpf_map_lookup_elem</span><span class="p">(</span><span class="o">&amp;</span><span class="n">blocked</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">ip</span><span class="o">-&gt;</span><span class="n">saddr</span><span class="p">);</span>
+    <span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="n">hits</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">XDP_PASS</span><span class="p">;</span>
+    <span class="n">__sync_fetch_and_add</span><span class="p">(</span><span class="n">hits</span><span class="p">,</span> <span class="mi">1</span><span class="p">);</span>
+    <span class="k">return</span> <span class="n">XDP_DROP</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">char</span> <span class="n">LICENSE</span><span class="p">[]</span> <span class="n">SEC</span><span class="p">(</span><span class="s">"license"</span><span class="p">)</span> <span class="o">=</span> <span class="s">"GPL"</span><span class="p">;</span>
+</code></pre></div></div>
+
+<p>Attach it to one end of a virtual cable, block the other end, and ping:</p>
+
+<div class="language-console highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="gp">#</span><span class="w"> </span>ip <span class="nb">link set </span>dev veth0 xdp obj xdp_drop.bpf.o sec xdp
+<span class="gp">#</span><span class="w"> </span>bpftool map update name blocked key 10 9 0 2 value 0 0 0 0 0 0 0 0
+<span class="gp">#</span><span class="w"> </span>ip netns <span class="nb">exec </span>client ping <span class="nt">-c</span> 3 <span class="nt">-W</span> 1 10.9.0.1
+<span class="go">3 packets transmitted, 0 received, 100% packet loss, time 2047ms
+</span><span class="gp">#</span><span class="w"> </span>bpftool map dump name blocked
+<span class="go">[{ "key": 33556746, "value": 3 }]
+</span><span class="gp">#</span><span class="w"> </span>ip <span class="nb">link set </span>dev veth0 xdp off
+</code></pre></div></div>
+
+<p>Remove the bounds check and the kernel refuses to load the program:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>; if (eth-&gt;h_proto != bpf_htons(ETH_P_IP))
+1: (71) r1 = *(u8 *)(r2 +13)
+invalid access to packet, off=13 size=1, R2(id=0,off=13,r=0)
+R2 offset is outside of the packet
+</code></pre></div></div>
+
+<p>The log reads: register 2 points at the packet, the program wants byte 13, and the proven readable range (<code class="language-plaintext highlighter-rouge">r=0</code>) is empty.</p>
+
+<p>An XDP program returns one of five verdicts: <code class="language-plaintext highlighter-rouge">XDP_PASS</code> to the normal stack, <code class="language-plaintext highlighter-rouge">XDP_DROP</code>, <code class="language-plaintext highlighter-rouge">XDP_TX</code> back out of the same interface, <code class="language-plaintext highlighter-rouge">XDP_REDIRECT</code> to another interface, CPU or user-space socket (AF_XDP), and <code class="language-plaintext highlighter-rouge">XDP_ABORTED</code> for errors. <em>Native</em> mode runs in the driver and gives the performance; <em>generic</em> mode works with any driver but only after the <code class="language-plaintext highlighter-rouge">sk_buff</code> exists, which is useful for testing and little else.</p>
+
+<h3 id="limits-and-risks">Limits and risks</h3>
+
+<ul>
+  <li>Loading most programs needs <code class="language-plaintext highlighter-rouge">CAP_BPF</code> with <code class="language-plaintext highlighter-rouge">CAP_NET_ADMIN</code> or <code class="language-plaintext highlighter-rouge">CAP_PERFMON</code>, or root. Most distributions disable unprivileged eBPF. A container with these capabilities can observe the whole host.</li>
+  <li>Tracing programs that read kernel structures depend on kernel internals. CO-RE handles moved fields, not removed ones.</li>
+  <li>A program on a busy path costs time for every event. Attaching to a function called ten million times per second is noticeable however short the program is.</li>
+  <li>The verifier can reject correct code. Error messages have improved, but simplifying the program is often the fix.</li>
+</ul>
+
+<p><a href="../technology/networking/programmable-networks.html">Programmable Networks</a> covers eBPF beside P4 and SDN, and <a href="../technology/kubernetes/fundamentals-networking.html">Kubernetes Networking</a> shows it replacing kube-proxy.</p>
+
+<h2 id="where-packets-are-lost">Where packets are lost</h2>
+
+<p>Work from the wire upwards. Counters that <em>increase</em> matter; totals since boot do not.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Place</th>
+      <th>Look at</th>
+      <th>Usual cause</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>NIC ring</td>
+      <td><code class="language-plaintext highlighter-rouge">ethtool -S eth0</code>, fields such as <code class="language-plaintext highlighter-rouge">rx_missed</code>, <code class="language-plaintext highlighter-rouge">rx_no_buffer</code></td>
+      <td>CPU too slow to empty it; raise with <code class="language-plaintext highlighter-rouge">ethtool -G</code>, spread interrupts</td>
+    </tr>
+    <tr>
+      <td>Softirq backlog</td>
+      <td><code class="language-plaintext highlighter-rouge">/proc/net/softnet_stat</code>, second column</td>
+      <td>One CPU handles all packets; use RSS or RPS</td>
+    </tr>
+    <tr>
+      <td>Netfilter</td>
+      <td><code class="language-plaintext highlighter-rouge">nft list ruleset</code> counters, <code class="language-plaintext highlighter-rouge">nftrace</code></td>
+      <td>A rule, or a full conntrack table</td>
+    </tr>
+    <tr>
+      <td>Routing</td>
+      <td><code class="language-plaintext highlighter-rouge">nstat -az IpExtInNoRoutes TcpExtIPReversePathFilter</code></td>
+      <td>No route back; reverse-path filter</td>
+    </tr>
+    <tr>
+      <td>Accept queue</td>
+      <td><code class="language-plaintext highlighter-rouge">nstat -az TcpExtListenOverflows</code></td>
+      <td>Application slow to <code class="language-plaintext highlighter-rouge">accept()</code></td>
+    </tr>
+    <tr>
+      <td>UDP socket buffer</td>
+      <td><code class="language-plaintext highlighter-rouge">nstat -az UdpRcvbufErrors</code>, <code class="language-plaintext highlighter-rouge">ss -uam</code></td>
+      <td>Application slow to read</td>
+    </tr>
+    <tr>
+      <td>Send side</td>
+      <td><code class="language-plaintext highlighter-rouge">tc -s qdisc</code>, <code class="language-plaintext highlighter-rouge">nstat -az TcpRetransSegs</code></td>
+      <td>Shaping, or loss elsewhere</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Since Linux 5.17 the kernel attaches a reason to each dropped packet, and one bpftrace command covers most of this table:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">sudo </span>bpftrace <span class="nt">-e</span> <span class="s1">'tracepoint:skb:kfree_skb /args.reason &gt; 1/ { @[args.reason, kstack(4)] = count(); }'</span>
+</code></pre></div></div>
+
+<p>Sending a UDP datagram to a closed port on the test machine produced:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>@[SKB_DROP_REASON_NO_SOCKET,
+        sk_skb_reason_drop+164
+        __udp4_lib_rcv+1418
+        udp_rcv+41
+        ip_protocol_deliver_rcu+190
+]: 1
+</code></pre></div></div>
+
+<h2 id="tuning-in-order-of-usefulness">Tuning, in order of usefulness</h2>
+
+<p>Defaults are good for most servers. Before changing anything, find the counter that shows the problem.</p>
+
+<ol>
+  <li><strong>Buffers for long, fast paths.</strong> One TCP connection needs a window of bandwidth × round-trip time. 10 Gb/s over 80 ms needs 100 MB, more than the default maximum receive buffer (up to 32 MiB, depending on RAM and kernel version). Raise the third value of <code class="language-plaintext highlighter-rouge">net.ipv4.tcp_rmem</code> and <code class="language-plaintext highlighter-rouge">tcp_wmem</code>, and leave the first two.</li>
+  <li><strong>Congestion control.</strong> The default is CUBIC. BBR (<code class="language-plaintext highlighter-rouge">net.ipv4.tcp_congestion_control=bbr</code>) can do much better on long paths with random loss.</li>
+  <li><strong>Ephemeral ports.</strong> A client or proxy opening many short connections to one destination address and port can use only 28,232 local ports (32768 to 60999), each held for a minute in <code class="language-plaintext highlighter-rouge">TIME_WAIT</code>. That is about 470 new connections per second. Reuse connections first; widen <code class="language-plaintext highlighter-rouge">net.ipv4.ip_local_port_range</code> second.</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">SO_REUSEPORT</code>.</strong> Lets several processes listen on one port, each with its own accept queue.</li>
+</ol>
+
+<p>Copying a block of sysctl settings from a blog post usually sets values that were defaults years ago, or worse than the present ones.</p>
+
+<h2 id="see-also">See also</h2>
+
+<ul>
+  <li><a href="../technology/networking/transport-and-protocols.html">Transport &amp; Protocols</a>: TCP itself, windows and congestion control.</li>
+  <li><a href="../technology/networking/programmable-networks.html">Programmable Networks</a>: SDN, P4 and where eBPF fits.</li>
+  <li><a href="../technology/docker/docker-networking.html">Docker Networking</a>: bridges, veth pairs and NAT in use.</li>
+  <li><a href="diagnostics.html">Diagnosing a Live System</a>: <code class="language-plaintext highlighter-rouge">ss</code>, <code class="language-plaintext highlighter-rouge">nstat</code> and bpftrace as part of a method.</li>
+</ul>
+
+  </div><nav class="pager" aria-label="Previous and next pages">
+    <a class="pager__prev" href="/Documentation/docs/linux/filesystems-and-storage.html"><span>Previous</span>Filesystems &amp; Storage</a>
+    <a class="pager__next" href="/Documentation/docs/linux/diagnostics.html"><span>Next</span>Diagnosing a Live System</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
+</div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
+</body>
+</html>

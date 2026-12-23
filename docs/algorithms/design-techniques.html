@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Algorithms: Algorithm Design Techniques | Andrew&#39;s Notebook</title>
+<meta name="description" content="Divide and conquer, greedy choice, dynamic programming, backtracking, randomisation and reductions, each through one worked problem and the argument that proves it.">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/algorithms/design-techniques.html">
+<meta property="og:title" content="Algorithms: Algorithm Design Techniques">
+<meta property="og:description" content="Divide and conquer, greedy choice, dynamic programming, backtracking, randomisation and reductions, each through one worked problem and the argument that proves it.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
+<meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/algorithms/design-techniques.html">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
+<script>
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
+</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256",math:true};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
+
+</head>
+<body data-section="systems" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/">Platform</a><a href="/Documentation/docs/systems/" aria-current="true">Systems</a><a href="/Documentation/docs/artificial-intelligence/">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
+
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/systems/" aria-current="true">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/systems/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="m10.8 7.2-4.6 8.6M13.2 7.2l4.6 8.6M7.5 18h9"/></svg>
+Systems & Engineering</a><p class="sidebar__group">Foundations</p><details open>
+      <summary>Algorithms & Data Structures</summary>
+      <ul>
+        <li><a href="/Documentation/docs/algorithms/">Overview</a></li><li><a href="/Documentation/docs/algorithms/data-structures.html">Core Data Structures</a></li><li><a href="/Documentation/docs/algorithms/graphs-and-search.html">Graphs &amp; Search</a></li><li><a href="/Documentation/docs/algorithms/design-techniques.html" aria-current="page">Algorithm Design Techniques</a></li><li><a href="/Documentation/docs/algorithms/probabilistic-structures.html">Probabilistic Data Structures</a></li></ul>
+    </details><details>
+      <summary>Languages & Runtimes</summary>
+      <ul>
+        <li><a href="/Documentation/docs/languages/">Overview</a></li><li><a href="/Documentation/docs/languages/compilers-and-runtimes.html">Compilers &amp; Runtimes</a></li><li><a href="/Documentation/docs/languages/concurrency.html">Concurrency &amp; Memory Models</a></li></ul>
+    </details><details>
+      <summary>Networking</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/networking/">Overview</a></li><li><a href="/Documentation/docs/technology/networking/fundamentals.html">Layers &amp; Addressing</a></li><li><a href="/Documentation/docs/technology/networking/routing.html">Routing &amp; Switching</a></li><li><a href="/Documentation/docs/technology/networking/transport-and-protocols.html">Transport &amp; Protocols</a></li><li><a href="/Documentation/docs/technology/networking/performance-and-security.html">Performance, QoS &amp; Security</a></li><li><a href="/Documentation/docs/technology/networking/cloud-networking.html">Cloud Networking</a></li><li><a href="/Documentation/docs/technology/networking/wireless-and-mobile.html">Wireless &amp; Mobile</a></li><li><a href="/Documentation/docs/technology/networking/programmable-networks.html">Programmable Networks</a></li><li><a href="/Documentation/docs/technology/networking/modern-architecture.html">Modern Architecture</a></li></ul>
+    </details><details>
+      <summary>Databases</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/database-design/">Overview</a></li><li><a href="/Documentation/docs/technology/database-crash-course.html">Database Crash Course</a></li><li><a href="/Documentation/docs/technology/database-design/modeling.html">Modeling &amp; Normalization</a></li><li><a href="/Documentation/docs/technology/database-design/indexing-and-queries.html">Indexing &amp; Queries</a></li><li><a href="/Documentation/docs/technology/database-design/transactions-and-concurrency.html">Transactions &amp; Concurrency</a></li><li><a href="/Documentation/docs/technology/database-design/storage-internals.html">Storage Engines &amp; Recovery</a></li><li><a href="/Documentation/docs/technology/database-design/orm-patterns.html">ORMs &amp; Data Access</a></li><li><a href="/Documentation/docs/technology/database-design/schema-evolution-and-migrations.html">Schema Evolution</a></li><li><a href="/Documentation/docs/technology/database-design/operations-and-monitoring.html">Operations &amp; Monitoring</a></li><li><a href="/Documentation/docs/technology/database-design/distributed-and-nosql.html">Distributed &amp; NoSQL</a></li><li><a href="/Documentation/docs/technology/database-design/nosql-data-models.html">NoSQL Data Models</a></li><li><a href="/Documentation/docs/technology/database-design/replication-and-consensus.html">Replication &amp; Consensus</a></li><li><a href="/Documentation/docs/technology/database-design/distributed-transactions.html">Distributed Transactions</a></li></ul>
+    </details><p class="sidebar__group">Architecture</p><details>
+      <summary>Distributed Systems</summary>
+      <ul>
+        <li><a href="/Documentation/docs/distributed-systems/">Overview</a></li><li><a href="/Documentation/docs/distributed-systems/consensus-and-coordination.html">Consensus &amp; Coordination</a></li><li><a href="/Documentation/docs/distributed-systems/replication-strategies.html">Replication Strategies</a></li><li><a href="/Documentation/docs/distributed-systems/failure-detection.html">Failure Detection &amp; Gossip</a></li><li><a href="/Documentation/docs/distributed-systems/service-discovery.html">Service Discovery</a></li><li><a href="/Documentation/docs/distributed-systems/resilience-patterns.html">Resilience Patterns</a></li><li><a href="/Documentation/docs/distributed-systems/client-side-consistency.html">Client-Side Consistency</a></li><li><a href="/Documentation/docs/distributed-systems/microservices-and-event-driven.html">Microservices</a></li><li><a href="/Documentation/docs/distributed-systems/observability.html">Observability in Practice</a></li><li><a href="/Documentation/docs/distributed-systems/testing-distributed-systems.html">Testing &amp; Chaos</a></li></ul>
+    </details><details>
+      <summary>API Design</summary>
+      <ul>
+        <li><a href="/Documentation/docs/api-design/">Overview</a></li><li><a href="/Documentation/docs/api-design/rest.html">REST</a></li><li><a href="/Documentation/docs/api-design/graphql.html">GraphQL</a></li><li><a href="/Documentation/docs/api-design/grpc-and-protobuf.html">gRPC &amp; Protobuf</a></li><li><a href="/Documentation/docs/api-design/async-and-events.html">Async &amp; Event APIs</a></li></ul>
+    </details><details>
+      <summary>Event-Driven Architecture</summary>
+      <ul>
+        <li><a href="/Documentation/docs/event-driven/">Overview</a></li><li><a href="/Documentation/docs/event-driven/message-brokers.html">Message Brokers &amp; Streaming</a></li><li><a href="/Documentation/docs/event-driven/patterns.html">Sagas, CQRS &amp; Event Sourcing</a></li></ul>
+    </details><p class="sidebar__group">Quality & Operations</p><details>
+      <summary>Security</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/cybersecurity/">Overview</a></li><li><a href="/Documentation/docs/technology/cybersecurity/operations-and-response.html">Foundations &amp; Research</a></li><li><a href="/Documentation/docs/technology/cybersecurity/cryptography.html">Cryptography</a></li><li><a href="/Documentation/docs/technology/cybersecurity/attacks-and-defense.html">Attacks &amp; Network Defense</a></li><li><a href="/Documentation/docs/technology/cybersecurity/application-and-cloud-security.html">Application Security</a></li><li><a href="/Documentation/docs/technology/cybersecurity/cloud-and-container-security.html">Cloud &amp; Container Security</a></li><li><a href="/Documentation/docs/technology/cybersecurity/security-operations.html">Security Operations</a></li><li><a href="/Documentation/docs/technology/cybersecurity/incident-response.html">Incident Response</a></li><li><a href="/Documentation/docs/technology/cybersecurity/privacy-engineering.html">Privacy Engineering</a></li><li><a href="/Documentation/docs/technology/cybersecurity/compliance-and-governance.html">Compliance &amp; Governance</a></li></ul>
+    </details><details>
+      <summary>Observability</summary>
+      <ul>
+        <li><a href="/Documentation/docs/observability/">Overview</a></li><li><a href="/Documentation/docs/observability/metrics.html">Metrics &amp; Monitoring</a></li><li><a href="/Documentation/docs/observability/logging.html">Logging</a></li><li><a href="/Documentation/docs/observability/tracing.html">Distributed Tracing</a></li></ul>
+    </details><details>
+      <summary>Testing</summary>
+      <ul>
+        <li><a href="/Documentation/docs/testing/">Overview</a></li><li><a href="/Documentation/docs/testing/unit-and-integration.html">Unit &amp; Integration</a></li><li><a href="/Documentation/docs/testing/advanced-testing.html">Advanced Strategies</a></li></ul>
+    </details><details>
+      <summary>Performance</summary>
+      <ul>
+        <li><a href="/Documentation/docs/optimization/">Overview</a></li><li><a href="/Documentation/docs/optimization/algorithmic-optimization.html">Algorithmic Optimization</a></li><li><a href="/Documentation/docs/optimization/cpu-optimization.html">CPU Profiling &amp; Tuning</a></li><li><a href="/Documentation/docs/optimization/memory-optimization.html">Memory</a></li><li><a href="/Documentation/docs/optimization/gpu-optimization.html">GPU</a></li><li><a href="/Documentation/docs/optimization/network-io-optimization.html">Network &amp; I/O</a></li><li><a href="/Documentation/docs/optimization/platform-tuning.html">Platform Tuning</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
+
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/algorithms/">Algorithms & Data Structures</a></nav>
+    <h1>Algorithm Design Techniques</h1>
+    <p class="doc__lead">Divide and conquer, greedy choice, dynamic programming, backtracking, randomisation and reductions, each through one worked problem and the argument that proves it.</p>
+    <p class="doc__meta"><span>18 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/algorithms/design-techniques.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
+<p>Most algorithms you will write are instances of a handful of strategies. This page works one problem through each, and concentrates on two questions that decide whether a technique applies: what structure must the problem have, and what argument shows that the result is correct?</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Technique</th>
+      <th>Structure it needs</th>
+      <th>Proof to look for</th>
+      <th>Worked here</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Divide and conquer</td>
+      <td>Independent subproblems of the same kind, cheap to combine</td>
+      <td>Induction, plus a recurrence for the cost</td>
+      <td>Karatsuba multiplication</td>
+    </tr>
+    <tr>
+      <td>Greedy</td>
+      <td>A locally best choice that is always safe</td>
+      <td>Exchange argument</td>
+      <td>Interval scheduling</td>
+    </tr>
+    <tr>
+      <td>Dynamic programming</td>
+      <td>Subproblems that overlap, and optimal answers built from optimal sub-answers</td>
+      <td>Case analysis on the last decision</td>
+      <td>Edit distance</td>
+    </tr>
+    <tr>
+      <td>Backtracking</td>
+      <td>Partial solutions that can be rejected early</td>
+      <td>Pruning never discards a solution</td>
+      <td>N queens</td>
+    </tr>
+    <tr>
+      <td>Randomisation</td>
+      <td>Most choices are good, but an adversary could find the bad ones</td>
+      <td>Expectation, or error amplification</td>
+      <td>Quicksort, checking a matrix product</td>
+    </tr>
+    <tr>
+      <td>Reduction</td>
+      <td>The problem is another one in disguise</td>
+      <td>Yes-instances map to yes-instances, both ways</td>
+      <td>3-SAT to independent set</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>A practical order of attack: write the brute force first, to pin down the problem and to have something to test against. Look for a reduction to a problem with a library solution. Then ask whether subproblems repeat (dynamic programming) or are independent (divide and conquer), and try a greedy rule only alongside an attempt to break it.</p>
+
+<h2 id="divide-and-conquer">Divide and conquer</h2>
+
+<p>Split the input, solve the parts recursively, combine. The gain comes from the recurrence, so the design work lies in reducing the number of subproblems or the cost of combining them.</p>
+
+<h3 id="worked-problem-multiplying-large-integers">Worked problem: multiplying large integers</h3>
+
+<p>Schoolbook multiplication of two \(n\)-digit numbers takes \(\Theta(n^2)\) digit products. Split each number in half, with \(B\) a power of the base:</p>
+
+\[x = aB + b, \qquad y = cB + d, \qquad xy = ac\,B^2 + (ad + bc)\,B + bd.\]
+
+<p>That is four half-size products, and \(T(n) = 4T(n/2) + \Theta(n)\) is still \(\Theta(n^2)\): splitting alone gains nothing. Karatsuba’s observation (1960) was that the middle term needs only one new product, because the other two are already known:</p>
+
+\[ad + bc = (a+b)(c+d) - ac - bd.\]
+
+<p>For \(1234 \times 5678\) with \(B = 100\): \(ac = 12 \cdot 56 = 672\), \(bd = 34 \cdot 78 = 2652\), and \((12+34)(56+78) = 46 \cdot 134 = 6164\). The middle term is \(6164 - 672 - 2652 = 2840\), and</p>
+
+\[6{,}720{,}000 + 284{,}000 + 2{,}652 = 7{,}006{,}652.\]
+
+<p>Three products instead of four gives \(T(n) = 3T(n/2) + \Theta(n) = \Theta(n^{\log_2 3}) \approx \Theta(n^{1.585})\). Ten levels of recursion need \(3^{10} = 59{,}049\) leaf products instead of \(4^{10} = 1{,}048{,}576\).</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">def</span> <span class="nf">karatsuba</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">x</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="o">**</span><span class="mi">64</span> <span class="ow">or</span> <span class="n">y</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="o">**</span><span class="mi">64</span><span class="p">:</span>          <span class="c1"># small enough: use the machine's product
+</span>        <span class="k">return</span> <span class="n">x</span> <span class="o">*</span> <span class="n">y</span>
+    <span class="n">h</span> <span class="o">=</span> <span class="nf">max</span><span class="p">(</span><span class="n">x</span><span class="p">.</span><span class="nf">bit_length</span><span class="p">(),</span> <span class="n">y</span><span class="p">.</span><span class="nf">bit_length</span><span class="p">())</span> <span class="o">//</span> <span class="mi">2</span>
+    <span class="n">mask</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="n">h</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+    <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">x</span> <span class="o">&gt;&gt;</span> <span class="n">h</span><span class="p">,</span> <span class="n">x</span> <span class="o">&amp;</span> <span class="n">mask</span>
+    <span class="n">c</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="n">y</span> <span class="o">&gt;&gt;</span> <span class="n">h</span><span class="p">,</span> <span class="n">y</span> <span class="o">&amp;</span> <span class="n">mask</span>
+    <span class="n">ac</span><span class="p">,</span> <span class="n">bd</span> <span class="o">=</span> <span class="nf">karatsuba</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">c</span><span class="p">),</span> <span class="nf">karatsuba</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+    <span class="n">mid</span> <span class="o">=</span> <span class="nf">karatsuba</span><span class="p">(</span><span class="n">a</span> <span class="o">+</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span> <span class="o">+</span> <span class="n">d</span><span class="p">)</span> <span class="o">-</span> <span class="n">ac</span> <span class="o">-</span> <span class="n">bd</span>
+    <span class="nf">return </span><span class="p">(</span><span class="n">ac</span> <span class="o">&lt;&lt;</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">h</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">mid</span> <span class="o">&lt;&lt;</span> <span class="n">h</span><span class="p">)</span> <span class="o">+</span> <span class="n">bd</span>
+</code></pre></div></div>
+
+<p>The base case matters in practice. Additions and bookkeeping make Karatsuba slower on small inputs, so real libraries switch over at a measured threshold: CPython’s integers use it only above 70 internal digits of 30 bits, about 2,100 bits. Splitting into more pieces (Toom-Cook) and evaluating at roots of unity (the <a href="../math/fourier-and-signals.html">fast Fourier transform</a>) push the exponent towards 1. Harvey and van der Hoeven (2021) reached \(O(n \log n)\), though only at sizes of no practical use.</p>
+
+<h3 id="reading-a-recurrence">Reading a recurrence</h3>
+
+<p>For \(T(n) = a\,T(n/b) + \Theta(n^c)\), level \(j\) of the recursion tree holds \(a^j\) subproblems of size \(n/b^j\), so its work is</p>
+
+\[a^j \left(\frac{n}{b^j}\right)^{c} = n^c \left(\frac{a}{b^c}\right)^{j}.\]
+
+<p>This is a geometric series, and the <strong>master theorem</strong> is the statement of which end of it dominates.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 232" role="img" aria-label="Bars showing work per recursion level for three recurrences">
+<text class="th" x="124" y="18" text-anchor="middle">Quickselect, a = 1, b = 2</text>
+<text class="t2" x="124" y="37" text-anchor="middle">n + n/2 + n/4 + …</text>
+<rect class="w1" x="29" y="50" width="190" height="19" rx="2" />
+<rect class="w1" x="76.5" y="75" width="95" height="19" rx="2" />
+<rect class="w1" x="100.2" y="100" width="47.5" height="19" rx="2" />
+<rect class="w1" x="112.1" y="125" width="23.8" height="19" rx="2" />
+<rect class="w1" x="118.1" y="150" width="11.9" height="19" rx="2" />
+<rect class="w1" x="121" y="175" width="5.9" height="19" rx="2" />
+<text class="t2" x="124" y="222" text-anchor="middle">total Θ(n): the root dominates</text>
+<text class="th" x="360" y="18" text-anchor="middle">Merge sort, a = 2, b = 2</text>
+<text class="t2" x="360" y="37" text-anchor="middle">n at each of log n levels</text>
+<rect class="w2" x="305" y="50" width="110" height="19" rx="2" />
+<rect class="w2" x="305" y="75" width="110" height="19" rx="2" />
+<rect class="w2" x="305" y="100" width="110" height="19" rx="2" />
+<rect class="w2" x="305" y="125" width="110" height="19" rx="2" />
+<rect class="w2" x="305" y="150" width="110" height="19" rx="2" />
+<rect class="w2" x="305" y="175" width="110" height="19" rx="2" />
+<text class="t2" x="360" y="222" text-anchor="middle">total Θ(n log n): every level counts</text>
+<text class="th" x="596" y="18" text-anchor="middle">Karatsuba, a = 3, b = 2</text>
+<text class="t2" x="596" y="37" text-anchor="middle">n · (3/2)ʲ at level j</text>
+<rect class="w3" x="582" y="50" width="28" height="19" rx="2" />
+<rect class="w3" x="575" y="75" width="42" height="19" rx="2" />
+<rect class="w3" x="564.5" y="100" width="63" height="19" rx="2" />
+<rect class="w3" x="548.8" y="125" width="94.5" height="19" rx="2" />
+<rect class="w3" x="525.1" y="150" width="141.8" height="19" rx="2" />
+<rect class="w3" x="489.7" y="175" width="212.6" height="19" rx="2" />
+<text class="t2" x="596" y="222" text-anchor="middle">total Θ(n<tspan dy="-5">1.585</tspan><tspan dy="5">)</tspan>: the leaves dominate</text>
+</svg>
+<figcaption>Work per level of the recursion tree, drawn to scale within each panel (levels 0 to 5, linear work outside the recursive calls). Whether the bars shrink, stay level or grow is all the master theorem asks.</figcaption>
+</figure>
+
+<ul>
+  <li>\(a &lt; b^c\): the root dominates, and \(T(n) = \Theta(n^c)\).</li>
+  <li>\(a = b^c\): all \(\log_b n\) levels cost the same, and \(T(n) = \Theta(n^c \log n)\).</li>
+  <li>\(a &gt; b^c\): the leaves dominate, and \(T(n) = \Theta(n^{\log_b a})\).</li>
+</ul>
+
+<p>The picture also says where to optimise. In a leaf-heavy recursion, remove a subproblem or tune the base case; in a root-heavy one, only the combine step matters.</p>
+
+<h3 id="getting-more-out-of-the-combine-step">Getting more out of the combine step</h3>
+
+<p>A combine step that already runs can often answer another question at no extra asymptotic cost. An <strong>inversion</strong> is a pair that is out of order, and a list of \(n\) items can have \(n(n-1)/2\) of them. Merge sort counts them all in \(O(n \log n)\): when the merge takes an element from the right half, every element still waiting in the left half is larger, and each forms one inversion.</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">def</span> <span class="nf">sort_and_count</span><span class="p">(</span><span class="n">a</span><span class="p">):</span>
+    <span class="k">if</span> <span class="nf">len</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">a</span><span class="p">,</span> <span class="mi">0</span>
+    <span class="n">m</span> <span class="o">=</span> <span class="nf">len</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">//</span> <span class="mi">2</span>
+    <span class="n">left</span><span class="p">,</span> <span class="n">x</span> <span class="o">=</span> <span class="nf">sort_and_count</span><span class="p">(</span><span class="n">a</span><span class="p">[:</span><span class="n">m</span><span class="p">])</span>
+    <span class="n">right</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="nf">sort_and_count</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">m</span><span class="p">:])</span>
+    <span class="n">merged</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">inv</span> <span class="o">=</span> <span class="p">[],</span> <span class="mi">0</span><span class="p">,</span> <span class="n">x</span> <span class="o">+</span> <span class="n">y</span>
+    <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">right</span><span class="p">:</span>
+        <span class="k">while</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="nf">len</span><span class="p">(</span><span class="n">left</span><span class="p">)</span> <span class="ow">and</span> <span class="n">left</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">r</span><span class="p">:</span>
+            <span class="n">merged</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">left</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+            <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="n">inv</span> <span class="o">+=</span> <span class="nf">len</span><span class="p">(</span><span class="n">left</span><span class="p">)</span> <span class="o">-</span> <span class="n">i</span>            <span class="c1"># everything left over exceeds r
+</span>        <span class="n">merged</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">merged</span> <span class="o">+</span> <span class="n">left</span><span class="p">[</span><span class="n">i</span><span class="p">:],</span> <span class="n">inv</span>
+
+<span class="k">assert</span> <span class="nf">sort_and_count</span><span class="p">([</span><span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span> <span class="o">==</span> <span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="mi">3</span><span class="p">)</span>
+</code></pre></div></div>
+
+<h2 id="greedy-algorithms">Greedy algorithms</h2>
+
+<p>A greedy algorithm commits to the choice that looks best now and never reconsiders. The code is short and fast. The difficulty is that several rules usually look reasonable and most of them are wrong.</p>
+
+<h3 id="worked-problem-interval-scheduling">Worked problem: interval scheduling</h3>
+
+<p>Given intervals \([s_i, f_i)\) that all want the same room, accept as many non-overlapping ones as possible. The correct rule is to take the interval that <strong>finishes first</strong>, discard everything that clashes, and repeat.</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">def</span> <span class="nf">max_intervals</span><span class="p">(</span><span class="n">intervals</span><span class="p">):</span>
+    <span class="n">chosen</span><span class="p">,</span> <span class="n">free_at</span> <span class="o">=</span> <span class="p">[],</span> <span class="nf">float</span><span class="p">(</span><span class="sh">"</span><span class="s">-inf</span><span class="sh">"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">start</span><span class="p">,</span> <span class="n">finish</span> <span class="ow">in</span> <span class="nf">sorted</span><span class="p">(</span><span class="n">intervals</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">iv</span><span class="p">:</span> <span class="n">iv</span><span class="p">[</span><span class="mi">1</span><span class="p">]):</span>
+        <span class="k">if</span> <span class="n">start</span> <span class="o">&gt;=</span> <span class="n">free_at</span><span class="p">:</span>
+            <span class="n">chosen</span><span class="p">.</span><span class="nf">append</span><span class="p">((</span><span class="n">start</span><span class="p">,</span> <span class="n">finish</span><span class="p">))</span>
+            <span class="n">free_at</span> <span class="o">=</span> <span class="n">finish</span>
+    <span class="k">return</span> <span class="n">chosen</span>
+</code></pre></div></div>
+
+<p><strong>Exchange argument.</strong> Let \(g_1\) be the greedy first choice and take any optimal schedule \(o_1, o_2, \dots, o_k\) in time order. By the greedy rule \(f(g_1) \le f(o_1) \le s(o_2)\), so replacing \(o_1\) by \(g_1\) creates no clash, and the schedule still has \(k\) intervals. So some optimal schedule starts with \(g_1\). What remains is the same problem on the intervals that start after \(f(g_1)\), and induction finishes the proof.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 212" role="img" aria-label="Exchange argument for interval scheduling, and two greedy rules that fail">
+<text class="th" x="8" y="18">Exchange argument</text>
+<text class="th" x="400" y="18">Rules that fail</text>
+<text class="t2" x="8" y="52">optimal</text>
+<rect class="w2" x="85" y="37" width="100" height="22" rx="3" /><text class="t2" x="135" y="53" text-anchor="middle">o₁</text>
+<rect class="w2" x="200" y="37" width="65" height="22" rx="3" /><text class="t2" x="232.5" y="53" text-anchor="middle">o₂</text>
+<rect class="w2" x="280" y="37" width="70" height="22" rx="3" /><text class="t2" x="315" y="53" text-anchor="middle">o₃</text>
+<text class="t2" x="8" y="96">greedy</text>
+<rect class="w1" x="75" y="81" width="70" height="22" rx="3" /><text class="t2" x="110" y="97" text-anchor="middle">g₁</text>
+<rect class="w1" x="157" y="81" width="78" height="22" rx="3" /><text class="t2" x="196" y="97" text-anchor="middle">g₂</text>
+<rect class="w1" x="245" y="81" width="70" height="22" rx="3" /><text class="t2" x="280" y="97" text-anchor="middle">g₃</text>
+<text class="t2" x="8" y="140">swapped</text>
+<rect class="w1" x="75" y="125" width="70" height="22" rx="3" /><text class="t2" x="110" y="141" text-anchor="middle">g₁</text>
+<rect class="w2" x="200" y="125" width="65" height="22" rx="3" /><text class="t2" x="232.5" y="141" text-anchor="middle">o₂</text>
+<rect class="w2" x="280" y="125" width="70" height="22" rx="3" /><text class="t2" x="315" y="141" text-anchor="middle">o₃</text>
+<path class="edge dash" d="M145 74V154" />
+<path class="edge dash" d="M185 30V154" />
+<text class="t2" x="8" y="182">g₁ finishes no later than o₁, so putting it in</text>
+<text class="t2" x="8" y="200">o₁’s place cannot collide with o₂. Same count.</text>
+<text class="t2" x="400" y="44">earliest start: picks 1, optimum 3</text>
+<rect class="hot" x="405" y="52" width="290" height="22" rx="3" />
+<rect class="w2" x="425" y="78" width="70" height="22" rx="3" />
+<rect class="w2" x="510" y="78" width="75" height="22" rx="3" />
+<rect class="w2" x="600" y="78" width="75" height="22" rx="3" />
+<text class="t2" x="400" y="134">shortest first: picks 1, optimum 2</text>
+<rect class="hot" x="523" y="142" width="54" height="22" rx="3" />
+<rect class="w2" x="415" y="168" width="125" height="22" rx="3" />
+<rect class="w2" x="560" y="168" width="125" height="22" rx="3" />
+</svg>
+<figcaption>Left: the first choice of an optimal schedule can be replaced by the greedy one at no cost; repeating this turns the optimum into the greedy schedule. Right: plausible rules where no such swap exists. The highlighted interval is chosen first and blocks the rest.</figcaption>
+</figure>
+
+<p>The template transfers directly: take an optimal solution that differs from yours, find the first difference, swap in your choice, and show that the result is still feasible and no worse. The same argument proves:</p>
+
+<ul>
+  <li><strong>Huffman coding</strong>: the two rarest symbols can be moved to the deepest sibling leaves without lengthening the code (see <a href="../advanced/information-coding-theory/">Information &amp; Coding Theory</a>).</li>
+  <li><strong>Minimum spanning trees</strong>: the lightest edge across any cut can replace whichever crossing edge the tree uses (see <a href="graphs-and-search.html">Graphs &amp; Search</a>).</li>
+  <li><strong>Minimising maximum lateness</strong>: if two adjacent jobs are out of deadline order, swapping them never makes the worst lateness larger.</li>
+</ul>
+
+<h3 id="when-greedy-fails">When greedy fails</h3>
+
+<p>Give each interval a weight and ask for the largest total. The exchange breaks at once, because \(g_1\) may be worth less than \(o_1\). One meeting worth 10 that overlaps two worth 1 each defeats the earliest-finish rule. The decision now depends on the value of what each choice leaves available, and that is the question dynamic programming answers.</p>
+
+<p>Coin change shows how fragile a greedy rule can be. Taking the largest coin first is optimal for denominations 1, 5, 10, 25. For 1, 3, 4 it pays 6 as \(4+1+1\) when \(3+3\) is better.</p>
+
+<blockquote class="tip">
+  <p><strong>Test a greedy rule before trusting it.</strong> Compare it with brute force on thousands of random tiny inputs. A wrong rule usually fails within seconds, and the failing case shows you why.</p>
+</blockquote>
+
+<p>A greedy rule that is not optimal may still be provably close. That is the subject of <a href="../advanced/approximation-algorithms/">Approximation Algorithms</a>.</p>
+
+<h2 id="dynamic-programming">Dynamic programming</h2>
+
+<p>Dynamic programming is recursion in which the same subproblem is never solved twice. It needs <strong>optimal substructure</strong> (an optimal answer contains optimal answers to subproblems) and <strong>overlapping subproblems</strong> (there are few distinct ones, reached by many routes).</p>
+
+<p>The bridge from greedy is the weighted version of the interval problem. Sort by finish time and let \(V(j)\) be the best value using only the first \(j\) intervals. Interval \(j\) is either skipped or taken, and if it is taken, the next candidate is \(p(j)\), the last interval that finishes by the time \(j\) starts:</p>
+
+\[V(j) = \max\bigl(V(j-1),\; w_j + V(p(j))\bigr), \qquad V(0) = 0.\]
+
+<p>Rather than guess which case is right, evaluate both. There are only \(n + 1\) states, so this costs \(O(n)\) after sorting and binary-searching for the \(p(j)\).</p>
+
+<h3 id="worked-problem-edit-distance">Worked problem: edit distance</h3>
+
+<p>How many single-character insertions, deletions and substitutions turn one string into another? This <strong>Levenshtein distance</strong> drives spelling correction and fuzzy search, and with other costs it becomes biological sequence alignment.</p>
+
+<p>Write the two strings above one another with gaps, and look at the <strong>last column</strong> of the best alignment. There are three possibilities: the last characters are paired, the last character of \(a\) is deleted, or the last character of \(b\) is inserted. Whatever precedes that column must itself be an optimal alignment of the shorter prefixes, or we could substitute a better one. With \(D(i,j)\) the distance between the first \(i\) characters of \(a\) and the first \(j\) of \(b\):</p>
+
+\[D(i,j) = \min \begin{cases} D(i-1,\,j-1) + [a_i \ne b_j] &amp; \text{keep or substitute} \\ D(i-1,\,j) + 1 &amp; \text{delete } a_i \\ D(i,\,j-1) + 1 &amp; \text{insert } b_j \end{cases}\]
+
+<p>with \(D(i,0) = i\) and \(D(0,j) = j\). Each cell depends only on its left, upper and upper-left neighbours, so any order that respects those three arrows works.</p>
+
+<figure class="lab" id="lab-edit-distance" data-lab="edit-distance">
+<div class="lab__head"><span class="lab__tag"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9" /></svg>
+Interactive</span><span class="lab__title">Edit distance table and traceback</span></div>
+<div class="lab__stage"><p class="lab__wait">Loads when scrolled into view. Requires JavaScript.</p></div>
+<figcaption>Type two words. Press Play or Step to fill the table, then hover over or tap any cell to see which of its three neighbours it came from and the alignment for those two prefixes. Compare the number of cells with the number of calls the same recursion makes when it does not store results.</figcaption>
+</figure>
+
+<p>For <em>kitten</em> and <em>sitting</em> the answer is 3: substitute k by s, substitute e by i, insert g. The table has 56 cells. The same recursion without a table makes 29,737 calls, and for two 20-letter words it makes about \(3.9 \times 10^{14}\) calls against 441 cells.</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">def</span> <span class="nf">edit_script</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">):</span>
+    <span class="n">m</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="nf">len</span><span class="p">(</span><span class="n">a</span><span class="p">),</span> <span class="nf">len</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
+    <span class="n">D</span> <span class="o">=</span> <span class="p">[[</span><span class="n">i</span> <span class="o">+</span> <span class="n">j</span> <span class="k">if</span> <span class="n">i</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">j</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">else</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nf">range</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)]</span>
+         <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nf">range</span><span class="p">(</span><span class="n">m</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)]</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nf">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">m</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nf">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+            <span class="n">D</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">j</span><span class="p">]</span> <span class="o">=</span> <span class="nf">min</span><span class="p">(</span><span class="n">D</span><span class="p">[</span><span class="n">i</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="n">j</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">i</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">!=</span> <span class="n">b</span><span class="p">[</span><span class="n">j</span><span class="o">-</span><span class="mi">1</span><span class="p">]),</span>
+                          <span class="n">D</span><span class="p">[</span><span class="n">i</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="n">j</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span>
+                          <span class="n">D</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">j</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">ops</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span> <span class="o">=</span> <span class="p">[],</span> <span class="n">m</span><span class="p">,</span> <span class="n">n</span>                        <span class="c1"># walk back along the choices
+</span>    <span class="k">while</span> <span class="n">i</span> <span class="ow">or</span> <span class="n">j</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">i</span> <span class="ow">and</span> <span class="n">j</span> <span class="ow">and</span> <span class="n">D</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">j</span><span class="p">]</span> <span class="o">==</span> <span class="n">D</span><span class="p">[</span><span class="n">i</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="n">j</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">i</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">!=</span> <span class="n">b</span><span class="p">[</span><span class="n">j</span><span class="o">-</span><span class="mi">1</span><span class="p">]):</span>
+            <span class="k">if</span> <span class="n">a</span><span class="p">[</span><span class="n">i</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">!=</span> <span class="n">b</span><span class="p">[</span><span class="n">j</span><span class="o">-</span><span class="mi">1</span><span class="p">]:</span>
+                <span class="n">ops</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">substitute </span><span class="si">{</span><span class="n">a</span><span class="p">[</span><span class="n">i</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s"> by </span><span class="si">{</span><span class="n">b</span><span class="p">[</span><span class="n">j</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="sh">"</span><span class="p">)</span>
+            <span class="n">i</span><span class="p">,</span> <span class="n">j</span> <span class="o">=</span> <span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">j</span> <span class="o">-</span> <span class="mi">1</span>
+        <span class="k">elif</span> <span class="n">i</span> <span class="ow">and</span> <span class="n">D</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">j</span><span class="p">]</span> <span class="o">==</span> <span class="n">D</span><span class="p">[</span><span class="n">i</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="n">j</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">ops</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">delete </span><span class="si">{</span><span class="n">a</span><span class="p">[</span><span class="n">i</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="sh">"</span><span class="p">)</span>
+            <span class="n">i</span> <span class="o">-=</span> <span class="mi">1</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">ops</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">insert </span><span class="si">{</span><span class="n">b</span><span class="p">[</span><span class="n">j</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="sh">"</span><span class="p">)</span>
+            <span class="n">j</span> <span class="o">-=</span> <span class="mi">1</span>
+    <span class="k">return</span> <span class="n">D</span><span class="p">[</span><span class="n">m</span><span class="p">][</span><span class="n">n</span><span class="p">],</span> <span class="n">ops</span><span class="p">[::</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+</code></pre></div></div>
+
+<p><strong>Cost.</strong> Time and space are \(\Theta(mn)\). If only the distance is needed, two rows are enough. Hirschberg’s algorithm recovers the full alignment in linear space at about twice the time, by finding where the optimal path crosses the middle row and recursing on both sides: divide and conquer applied to a dynamic program. If the distance is known to be at most \(k\), only a diagonal band of width \(2k+1\) can matter, which costs \(O(kn)\).</p>
+
+<p><strong>Limits.</strong> Under the strong exponential time hypothesis no exact algorithm runs in \(O(n^{2-\delta})\) for any constant \(\delta &gt; 0\) (Backurs and Indyk, 2015), so large improvements must come from approximation or from small distances. See <a href="../advanced/complexity-theory/">fine-grained complexity</a>.</p>
+
+<h3 id="designing-the-state">Designing the state</h3>
+
+<p>The state is what the future needs to know about the past. Too little and the recurrence is wrong; too much and the table is too big. A reliable procedure:</p>
+
+<ol>
+  <li>Describe a solution as a sequence of decisions, and look at the last one.</li>
+  <li>Ask what must be known for the remaining problem to be self-contained. That is the state.</li>
+  <li>Write the recurrence as a minimum, maximum or sum over the last decision, with base cases.</li>
+  <li>Count states times work per state. This is the running time, before any code is written.</li>
+  <li>Choose memoised recursion (simpler, visits only reachable states) or a table (no recursion limit, allows rows to be discarded).</li>
+</ol>
+
+<table>
+  <thead>
+    <tr>
+      <th>Problem</th>
+      <th>State</th>
+      <th>Last decision</th>
+      <th>Time</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Weighted intervals</td>
+      <td>first \(j\) by finish time</td>
+      <td>take or skip \(j\)</td>
+      <td>\(O(n \log n)\)</td>
+    </tr>
+    <tr>
+      <td>Longest common subsequence</td>
+      <td>prefixes \(i, j\)</td>
+      <td>match, or drop one end</td>
+      <td>\(O(mn)\)</td>
+    </tr>
+    <tr>
+      <td>0/1 knapsack, capacity \(W\)</td>
+      <td>first \(i\) items, capacity left</td>
+      <td>take or skip \(i\)</td>
+      <td>\(O(nW)\)</td>
+    </tr>
+    <tr>
+      <td>Matrix chain order</td>
+      <td>subchain \(i..j\)</td>
+      <td>where the outermost product splits</td>
+      <td>\(O(n^3)\)</td>
+    </tr>
+    <tr>
+      <td>Longest increasing subsequence</td>
+      <td>subsequence ending at \(i\)</td>
+      <td>the element before \(i\)</td>
+      <td>\(O(n^2)\), or \(O(n \log n)\) with binary search</td>
+    </tr>
+    <tr>
+      <td>Travelling salesman (Held-Karp)</td>
+      <td>set visited, current city</td>
+      <td>the city before</td>
+      <td>\(O(2^n n^2)\)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The knapsack bound is <strong>pseudo-polynomial</strong>. It is polynomial in the number \(W\) but exponential in the number of bits needed to write \(W\), which is how it coexists with the problem being NP-hard.</p>
+
+<blockquote class="warning">
+  <p><strong>The common failure is a state that forgets something.</strong> Longest <em>simple</em> path looks like shortest path with the sign flipped, but the best path from \(u\) to \(v\) and the best from \(v\) to \(w\) may share vertices. The subproblems interact, optimal substructure fails, and repairing it means carrying the set of visited vertices in the state.</p>
+</blockquote>
+
+<h2 id="backtracking">Backtracking</h2>
+
+<p>When nothing better is available, search. Backtracking builds a solution one decision at a time and abandons a partial solution as soon as it cannot be completed. The worst case stays exponential, so everything depends on how early branches are cut.</p>
+
+<h3 id="worked-problem-n-queens">Worked problem: N queens</h3>
+
+<p>Place \(n\) queens on an \(n \times n\) board with no two sharing a row, column or diagonal. Two decisions do most of the work. Placing exactly one queen per row removes the row constraint by construction. Checking each queen as it is placed, rather than checking complete boards, cuts whole subtrees.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 580 272" role="img" aria-label="Backtracking search tree for the four queens problem">
+<path class="edge" d="M240 30L84 86" />
+<path class="sa" d="M240 30L201 86" />
+<path class="sa" d="M240 30L279 86" />
+<path class="edge" d="M240 30L396 86" />
+<path class="edge" d="M84 86L45 142" />
+<path class="edge" d="M84 86L123 142" />
+<path class="edge" d="M123 142L123 198" />
+<path class="sa" d="M201 86L201 142" />
+<path class="sa" d="M201 142L201 198" />
+<path class="sa" d="M201 198L201 254" />
+<path class="sa" d="M279 86L279 142" />
+<path class="sa" d="M279 142L279 198" />
+<path class="sa" d="M279 198L279 254" />
+<path class="edge" d="M396 86L357 142" />
+<path class="edge" d="M396 86L435 142" />
+<path class="edge" d="M357 142L357 198" />
+<circle class="hot" cx="240" cy="30" r="14" />
+<text class="th" x="240" y="35" text-anchor="middle">·</text>
+<circle class="box" cx="84" cy="86" r="14" />
+<text x="84" y="91" text-anchor="middle">1</text>
+<circle class="box" cx="45" cy="142" r="14" />
+<text x="45" y="147" text-anchor="middle">3</text>
+<text class="t2" x="45" y="172" text-anchor="middle">dead end</text>
+<circle class="box" cx="123" cy="142" r="14" />
+<text x="123" y="147" text-anchor="middle">4</text>
+<circle class="box" cx="123" cy="198" r="14" />
+<text x="123" y="203" text-anchor="middle">2</text>
+<text class="t2" x="123" y="228" text-anchor="middle">dead end</text>
+<circle class="hot" cx="201" cy="86" r="14" />
+<text class="th" x="201" y="91" text-anchor="middle">2</text>
+<circle class="hot" cx="201" cy="142" r="14" />
+<text class="th" x="201" y="147" text-anchor="middle">4</text>
+<circle class="hot" cx="201" cy="198" r="14" />
+<text class="th" x="201" y="203" text-anchor="middle">1</text>
+<circle class="hot" cx="201" cy="254" r="14" />
+<text class="th" x="201" y="259" text-anchor="middle">3</text>
+<circle class="hot" cx="279" cy="86" r="14" />
+<text class="th" x="279" y="91" text-anchor="middle">3</text>
+<circle class="hot" cx="279" cy="142" r="14" />
+<text class="th" x="279" y="147" text-anchor="middle">1</text>
+<circle class="hot" cx="279" cy="198" r="14" />
+<text class="th" x="279" y="203" text-anchor="middle">4</text>
+<circle class="hot" cx="279" cy="254" r="14" />
+<text class="th" x="279" y="259" text-anchor="middle">2</text>
+<circle class="box" cx="396" cy="86" r="14" />
+<text x="396" y="91" text-anchor="middle">4</text>
+<circle class="box" cx="357" cy="142" r="14" />
+<text x="357" y="147" text-anchor="middle">1</text>
+<circle class="box" cx="357" cy="198" r="14" />
+<text x="357" y="203" text-anchor="middle">3</text>
+<text class="t2" x="357" y="228" text-anchor="middle">dead end</text>
+<circle class="box" cx="435" cy="142" r="14" />
+<text x="435" y="147" text-anchor="middle">2</text>
+<text class="t2" x="435" y="172" text-anchor="middle">dead end</text>
+<text class="t2" x="480" y="34">empty board</text>
+<text class="t2" x="480" y="90">row 1 placed</text>
+<text class="t2" x="480" y="146">row 2</text>
+<text class="t2" x="480" y="202">row 3</text>
+<text class="t2" x="480" y="258">row 4</text>
+</svg>
+<figcaption>The complete backtracking tree for 4 queens: 17 nodes, against 4⁴ = 256 full assignments. Each circle gives the column of the queen placed in that row. A branch stops as soon as no column in the next row is safe. The highlighted paths are the two solutions, 2-4-1-3 and its mirror image 3-1-4-2.</figcaption>
+</figure>
+
+<p>For 8 queens the effect of each idea can be counted:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Search</th>
+      <th>Candidates</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Any 8 of 64 squares</td>
+      <td>4,426,165,368</td>
+    </tr>
+    <tr>
+      <td>One queen per row</td>
+      <td>16,777,216</td>
+    </tr>
+    <tr>
+      <td>One per row and column (permutations)</td>
+      <td>40,320</td>
+    </tr>
+    <tr>
+      <td>Backtracking, partial boards visited</td>
+      <td>2,057</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The last row includes the empty board and all 92 solutions. Bit masks make the safety test a single operation:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">def</span> <span class="nf">count_queens</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+    <span class="n">full</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="n">n</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+    <span class="k">def</span> <span class="nf">place</span><span class="p">(</span><span class="n">cols</span><span class="p">,</span> <span class="n">diag</span><span class="p">,</span> <span class="n">anti</span><span class="p">):</span>        <span class="c1"># squares attacked in the current row
+</span>        <span class="k">if</span> <span class="n">cols</span> <span class="o">==</span> <span class="n">full</span><span class="p">:</span>
+            <span class="k">return</span> <span class="mi">1</span>
+        <span class="n">total</span><span class="p">,</span> <span class="n">free</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">full</span> <span class="o">&amp;</span> <span class="o">~</span><span class="p">(</span><span class="n">cols</span> <span class="o">|</span> <span class="n">diag</span> <span class="o">|</span> <span class="n">anti</span><span class="p">)</span>
+        <span class="k">while</span> <span class="n">free</span><span class="p">:</span>
+            <span class="n">q</span> <span class="o">=</span> <span class="n">free</span> <span class="o">&amp;</span> <span class="o">-</span><span class="n">free</span>            <span class="c1"># lowest free square
+</span>            <span class="n">free</span> <span class="o">^=</span> <span class="n">q</span>
+            <span class="n">total</span> <span class="o">+=</span> <span class="nf">place</span><span class="p">(</span><span class="n">cols</span> <span class="o">|</span> <span class="n">q</span><span class="p">,</span> <span class="p">(</span><span class="n">diag</span> <span class="o">|</span> <span class="n">q</span><span class="p">)</span> <span class="o">&lt;&lt;</span> <span class="mi">1</span><span class="p">,</span> <span class="p">(</span><span class="n">anti</span> <span class="o">|</span> <span class="n">q</span><span class="p">)</span> <span class="o">&gt;&gt;</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">total</span>
+    <span class="k">return</span> <span class="nf">place</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+
+<span class="k">assert</span> <span class="nf">count_queens</span><span class="p">(</span><span class="mi">8</span><span class="p">)</span> <span class="o">==</span> <span class="mi">92</span>
+</code></pre></div></div>
+
+<h3 id="cutting-more-branches">Cutting more branches</h3>
+
+<ul>
+  <li><strong>Order decisions by constraint.</strong> Branch on the variable with the fewest legal values left. Failures then happen near the root, where they save most.</li>
+  <li><strong>Propagate.</strong> After each decision, delete values that have become impossible elsewhere. This often solves easy Sudoku puzzles with no search at all.</li>
+  <li><strong>Break symmetry.</strong> Fix one representative of each class of equivalent solutions. For \(n\) queens, searching half the first row and doubling almost halves the work.</li>
+  <li><strong>Bound.</strong> For optimisation, compute an optimistic bound on what a branch could still achieve, often from a <a href="../math/optimization.html">linear relaxation</a>, and drop the branch if it cannot beat the best solution found. This is <strong>branch and bound</strong>, the core of integer programming solvers.</li>
+  <li><strong>Learn from failure.</strong> Modern SAT solvers record the combination of decisions that caused each conflict as a new constraint, so the same dead end is never explored again.</li>
+</ul>
+
+<p>Before writing a serious search of your own, try a SAT, constraint or integer programming solver. They implement all of these.</p>
+
+<h2 id="randomisation">Randomisation</h2>
+
+<p>A deterministic algorithm with a rare bad case is exposed to anyone who can find that case, including users who innocently sort data that is already sorted. Random choices move the uncertainty out of the input and into the algorithm’s own coin flips.</p>
+
+<ul>
+  <li>A <strong>Las Vegas</strong> algorithm is always correct; its running time is random.</li>
+  <li>A <strong>Monte Carlo</strong> algorithm has a fixed running time; its answer is wrong with a small, bounded probability.</li>
+</ul>
+
+<h3 id="las-vegas-quicksort-with-a-random-pivot">Las Vegas: quicksort with a random pivot</h3>
+
+<p>Quicksort that always picks the first element compares every pair on sorted input. With a random pivot the expected cost is \(\Theta(n \log n)\) on <em>every</em> input, and the proof avoids recurrences altogether.</p>
+
+<p>Let \(z_1 &lt; z_2 &lt; \dots &lt; z_n\) be the keys in sorted order. Two keys \(z_i &lt; z_j\) are compared exactly when one of them is the first pivot chosen among \(z_i, \dots, z_j\): a pivot strictly between them sends them to different sides, and a pivot outside the range leaves them together. Each of those \(j-i+1\) keys is equally likely to be first, so the pair is compared with probability \(2/(j-i+1)\). By linearity of expectation,</p>
+
+\[E[\text{comparisons}] = \sum_{i&lt;j} \frac{2}{j-i+1} = 2(n+1)H_n - 4n \approx 1.39\, n \log_2 n,\]
+
+<p>where \(H_n = 1 + 1/2 + \dots + 1/n\). No independence is needed, and that is why the method is so widely useful. For \(n = 1000\) the formula gives 10,986.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 262" role="img" aria-label="Histogram of quicksort comparison counts over 20000 random runs">
+<rect class="w1" x="84.0333" y="214.471" width="20.2667" height="0.529412" rx="0" />
+<rect class="w1" x="105.7" y="210.294" width="20.2667" height="4.70588" rx="0" />
+<rect class="w1" x="127.367" y="191.412" width="20.2667" height="23.5882" rx="0" />
+<rect class="w1" x="149.033" y="153.118" width="20.2667" height="61.8824" rx="0" />
+<rect class="w1" x="170.7" y="109.235" width="20.2667" height="105.765" rx="0" />
+<rect class="w1" x="192.367" y="67.2941" width="20.2667" height="147.706" rx="0" />
+<rect class="w1" x="214.033" y="45" width="20.2667" height="170" rx="0" />
+<rect class="w1" x="235.7" y="62.4118" width="20.2667" height="152.588" rx="0" />
+<rect class="w1" x="257.367" y="81.7647" width="20.2667" height="133.235" rx="0" />
+<rect class="w1" x="279.033" y="111.706" width="20.2667" height="103.294" rx="0" />
+<rect class="w1" x="300.7" y="135.412" width="20.2667" height="79.5882" rx="0" />
+<rect class="w1" x="322.367" y="152.412" width="20.2667" height="62.5882" rx="0" />
+<rect class="w1" x="344.033" y="169.529" width="20.2667" height="45.4706" rx="0" />
+<rect class="w1" x="365.7" y="185.471" width="20.2667" height="29.5294" rx="0" />
+<rect class="w1" x="387.367" y="195.294" width="20.2667" height="19.7059" rx="0" />
+<rect class="w1" x="409.033" y="201.059" width="20.2667" height="13.9412" rx="0" />
+<rect class="w1" x="430.7" y="206.588" width="20.2667" height="8.41176" rx="0" />
+<rect class="w1" x="452.367" y="209.765" width="20.2667" height="5.23529" rx="0" />
+<rect class="w1" x="474.033" y="211.294" width="20.2667" height="3.70588" rx="0" />
+<rect class="w1" x="495.7" y="213.353" width="20.2667" height="1.64706" rx="0" />
+<rect class="w1" x="517.367" y="213.529" width="20.2667" height="1.47059" rx="0" />
+<rect class="w1" x="539.033" y="214.294" width="20.2667" height="0.705882" rx="0" />
+<rect class="w1" x="560.7" y="214.353" width="20.2667" height="0.647059" rx="0" />
+<rect class="w1" x="582.367" y="214.824" width="20.2667" height="0.176471" rx="0" />
+<rect class="w1" x="604.033" y="214.824" width="20.2667" height="0.176471" rx="0" />
+<rect class="w1" x="625.7" y="214.882" width="20.2667" height="0.117647" rx="0" />
+<rect class="w1" x="647.367" y="214.941" width="20.2667" height="0.0588235" rx="0" />
+<path class="axis" d="M40 215H690" />
+<text class="t2" x="40" y="233" text-anchor="middle">9,000</text>
+<text class="t2" x="148.333" y="233" text-anchor="middle">10,000</text>
+<text class="t2" x="256.667" y="233" text-anchor="middle">11,000</text>
+<text class="t2" x="365" y="233" text-anchor="middle">12,000</text>
+<text class="t2" x="473.333" y="233" text-anchor="middle">13,000</text>
+<text class="t2" x="581.667" y="233" text-anchor="middle">14,000</text>
+<text class="t2" x="690" y="233" text-anchor="middle">15,000</text>
+<text class="t2" x="365" y="254" text-anchor="middle">comparisons to sort 1,000 distinct keys</text>
+<path class="s2" d="M255.2 30V215" />
+<text x="263.15" y="38">expected value 10,986</text>
+<text class="t2" x="690" y="120" text-anchor="end">first-element pivot on sorted input:</text>
+<text class="t2" x="690" y="138" text-anchor="end">499,500 every time, about 80 plot</text>
+<text class="t2" x="690" y="156" text-anchor="end">widths to the right</text>
+<path class="edge" d="M600 172H685" marker-end="url(#dt-a1)" />
+<defs><marker id="dt-a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+</svg>
+<figcaption>Randomised quicksort on one fixed input, 20,000 runs with different random pivots (simulated; bins of 200). The slowest run took 14,702 comparisons. The spread belongs to the coin flips, not to the input, so there is no bad input to find.</figcaption>
+</figure>
+
+<p><strong>Quickselect</strong> uses the same partition but recurses into one side only, to find the \(k\)-th smallest element. A pivot lands in the middle half of the current range with probability \(1/2\), which cuts the range to at most \(3/4\) of its size, so the expected number of rounds per such cut is at most 2. The total expected cost is at most \(2n(1 + 3/4 + (3/4)^2 + \cdots) = 8n\) comparisons, which is linear. The constant is generous: a careful analysis gives about \(3.4n\) in the worst case, the median.</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">random</span>
+
+<span class="k">def</span> <span class="nf">quickselect</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">k</span><span class="p">):</span>
+    <span class="sh">"""</span><span class="s">k-th smallest, counting from 0.</span><span class="sh">"""</span>
+    <span class="k">while</span> <span class="bp">True</span><span class="p">:</span>
+        <span class="n">p</span> <span class="o">=</span> <span class="n">random</span><span class="p">.</span><span class="nf">choice</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
+        <span class="n">lo</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">a</span> <span class="k">if</span> <span class="n">x</span> <span class="o">&lt;</span> <span class="n">p</span><span class="p">]</span>
+        <span class="n">hi</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">a</span> <span class="k">if</span> <span class="n">x</span> <span class="o">&gt;</span> <span class="n">p</span><span class="p">]</span>
+        <span class="n">equal</span> <span class="o">=</span> <span class="nf">len</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">-</span> <span class="nf">len</span><span class="p">(</span><span class="n">lo</span><span class="p">)</span> <span class="o">-</span> <span class="nf">len</span><span class="p">(</span><span class="n">hi</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">k</span> <span class="o">&lt;</span> <span class="nf">len</span><span class="p">(</span><span class="n">lo</span><span class="p">):</span>
+            <span class="n">a</span> <span class="o">=</span> <span class="n">lo</span>
+        <span class="k">elif</span> <span class="n">k</span> <span class="o">&lt;</span> <span class="nf">len</span><span class="p">(</span><span class="n">lo</span><span class="p">)</span> <span class="o">+</span> <span class="n">equal</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">p</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">k</span> <span class="o">=</span> <span class="n">hi</span><span class="p">,</span> <span class="n">k</span> <span class="o">-</span> <span class="nf">len</span><span class="p">(</span><span class="n">lo</span><span class="p">)</span> <span class="o">-</span> <span class="n">equal</span>
+</code></pre></div></div>
+
+<h3 id="monte-carlo-checking-a-matrix-product">Monte Carlo: checking a matrix product</h3>
+
+<p>Someone claims that \(AB = C\) for \(n \times n\) matrices. Recomputing the product takes \(O(n^3)\) by the usual method. <strong>Freivalds’ check</strong> picks a random vector \(r\) of zeros and ones and compares \(A(Br)\) with \(Cr\), which is three matrix-vector products and \(O(n^2)\) work.</p>
+
+<p>If the claim is true the check always passes. If it is false, \(M = AB - C\) has some entry \(M_{ij} \ne 0\). Fix every coordinate of \(r\) except \(r_j\). The two possible values of \(r_j\) give two different values of \((Mr)_i\), so at most one of them is zero, and the check misses the error with probability at most \(1/2\). Independent repetitions multiply: after 20 rounds a false claim survives with probability at most \(2^{-20}\), below one in a million.</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">numpy</span> <span class="k">as</span> <span class="n">np</span>
+
+<span class="k">def</span> <span class="nf">product_is_plausible</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">C</span><span class="p">,</span> <span class="n">rounds</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">rng</span><span class="o">=</span><span class="n">np</span><span class="p">.</span><span class="n">random</span><span class="p">.</span><span class="nf">default_rng</span><span class="p">()):</span>
+    <span class="sh">"""</span><span class="s">Integer matrices; entries must be small enough not to overflow.</span><span class="sh">"""</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nf">range</span><span class="p">(</span><span class="n">rounds</span><span class="p">):</span>
+        <span class="n">r</span> <span class="o">=</span> <span class="n">rng</span><span class="p">.</span><span class="nf">integers</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">C</span><span class="p">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="p">.</span><span class="nf">array_equal</span><span class="p">(</span><span class="n">A</span> <span class="o">@</span> <span class="p">(</span><span class="n">B</span> <span class="o">@</span> <span class="n">r</span><span class="p">),</span> <span class="n">C</span> <span class="o">@</span> <span class="n">r</span><span class="p">):</span>
+            <span class="k">return</span> <span class="bp">False</span>                <span class="c1"># certain: the product is wrong
+</span>    <span class="k">return</span> <span class="bp">True</span>                         <span class="c1"># wrong with probability &lt;= 2**-rounds
+</span></code></pre></div></div>
+
+<p>The same amplification supports primality testing and polynomial identity testing. It relies on one-sided error; when an algorithm can err in either direction, repeat it and take the majority. Randomisation can also save memory instead of time, which is the subject of <a href="probabilistic-structures.html">Probabilistic Data Structures</a>.</p>
+
+<h2 id="reductions">Reductions</h2>
+
+<p>A reduction from \(A\) to \(B\) turns any instance of \(A\) into an instance of \(B\) with the same answer. It can be read in two directions:</p>
+
+<ul>
+  <li><strong>To solve \(A\):</strong> if \(B\) is easy, so is \(A\). Assigning workers to jobs becomes a maximum flow problem by adding a source and a sink and giving every edge capacity 1. No new algorithm is needed.</li>
+  <li><strong>To show that \(B\) is hard:</strong> if \(A\) is known to be hard, then so is \(B\), because a fast algorithm for \(B\) would give one for \(A\).</li>
+</ul>
+
+<blockquote class="key">
+  <p><strong>Direction matters.</strong> To prove your problem hard, reduce a known hard problem <em>to yours</em>. Reducing yours to SAT shows only that a SAT solver can handle it, which is useful, but says nothing about hardness.</p>
+</blockquote>
+
+<h3 id="worked-problem-independent-set-is-np-hard">Worked problem: independent set is NP-hard</h3>
+
+<p><strong>Independent set</strong> asks whether a graph has \(k\) vertices with no edge between any two. Reduce from 3-SAT. For each clause draw a triangle with one vertex per literal, join every pair of contradictory literals (\(x\) and \(\lnot x\)) in different clauses, and set \(k\) to the number of clauses.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 240" role="img" aria-label="Graph built from a three clause formula">
+<path class="edge" d="M110 60L60 150" />
+<path class="edge" d="M60 150L160 150" />
+<path class="edge" d="M110 60L160 150" />
+<path class="edge" d="M360 60L310 150" />
+<path class="edge" d="M310 150L410 150" />
+<path class="edge" d="M360 60L410 150" />
+<path class="edge" d="M610 60L560 150" />
+<path class="edge" d="M560 150L660 150" />
+<path class="edge" d="M610 60L660 150" />
+<path class="s2 dash" d="M110 60Q235.0 60.0 360 60" />
+<path class="s2 dash" d="M110 60Q360.0 -15.0 610 60" />
+<path class="s2 dash" d="M160 150Q285.0 212.0 410 150" />
+<path class="s2 dash" d="M160 150Q410.0 280.0 660 150" />
+<path class="s2 dash" d="M60 150Q310.0 255.0 560 150" />
+<path class="s2 dash" d="M310 150Q435.0 195.0 560 150" />
+<circle class="hot" cx="110" cy="60" r="20" />
+<text class="th" x="110" y="65" text-anchor="middle">x₁</text>
+<circle class="box" cx="60" cy="150" r="20" />
+<text x="60" y="155" text-anchor="middle">x₂</text>
+<circle class="box" cx="160" cy="150" r="20" />
+<text x="160" y="155" text-anchor="middle">¬x₃</text>
+<circle class="box" cx="360" cy="60" r="20" />
+<text x="360" y="65" text-anchor="middle">¬x₁</text>
+<circle class="hot" cx="310" cy="150" r="20" />
+<text class="th" x="310" y="155" text-anchor="middle">x₂</text>
+<circle class="box" cx="410" cy="150" r="20" />
+<text x="410" y="155" text-anchor="middle">x₃</text>
+<circle class="box" cx="610" cy="60" r="20" />
+<text x="610" y="65" text-anchor="middle">¬x₁</text>
+<circle class="box" cx="560" cy="150" r="20" />
+<text x="560" y="155" text-anchor="middle">¬x₂</text>
+<circle class="hot" cx="660" cy="150" r="20" />
+<text class="th" x="660" y="155" text-anchor="middle">x₃</text>
+<text class="t2" x="110" y="120" text-anchor="middle">clause 1</text>
+<text class="t2" x="360" y="120" text-anchor="middle">clause 2</text>
+<text class="t2" x="610" y="120" text-anchor="middle">clause 3</text>
+</svg>
+<figcaption>The formula (x₁ ∨ x₂ ∨ ¬x₃) ∧ (¬x₁ ∨ x₂ ∨ x₃) ∧ (¬x₁ ∨ ¬x₂ ∨ x₃) as a graph. Solid edges allow one vertex per clause; dashed edges join contradictory literals. The highlighted independent set of size 3 reads off as x₁ = x₂ = x₃ = true.</figcaption>
+</figure>
+
+<ul>
+  <li><em>Satisfiable implies independent set.</em> Pick one true literal from each clause. No two share a triangle, and two true literals cannot contradict each other, so the \(k\) chosen vertices are independent.</li>
+  <li><em>Independent set implies satisfiable.</em> A set of size \(k\) has exactly one vertex in each triangle, because two in the same one would be adjacent. Make the chosen literals true. The dashed edges guarantee that this is consistent, and every clause contains a true literal.</li>
+</ul>
+
+<p>The graph has \(3k\) vertices and is built in polynomial time, so a polynomial algorithm for independent set would solve 3-SAT. Both directions of the proof are needed; forgetting the second is the usual mistake.</p>
+
+<h3 id="lower-bounds-by-reduction">Lower bounds by reduction</h3>
+
+<p>The idea works for problems that are not NP-hard too. Suppose you could compute a planar convex hull faster than \(n \log n\) in the algebraic decision tree model. Map numbers \(x_1, \dots, x_n\) to points \((x_i, x_i^2)\) on a parabola. Every point is on the hull, and walking round the hull visits them in sorted order. Sorting would then beat its own \(\Omega(n \log n)\) lower bound. The reduction costs \(O(n)\), so the hull problem inherits the bound.</p>
+
+<p>Once a problem is known to be hard, the useful questions change. Are the instances small enough for backtracking? Is a parameter small enough for a pseudo-polynomial dynamic program? Will an <a href="../advanced/approximation-algorithms/">approximation</a> do? Can a solver handle the cases that actually occur?</p>
+
+<h2 id="see-also">See also</h2>
+
+<ul>
+  <li><a href="graphs-and-search.html">Graphs &amp; Search</a>: greedy choice and dynamic programming applied to paths and trees.</li>
+  <li><a href="probabilistic-structures.html">Probabilistic Data Structures</a>: randomisation used to save memory.</li>
+  <li><a href="../advanced/complexity-theory/">Computational Complexity</a>: NP-completeness and fine-grained lower bounds in full.</li>
+  <li><a href="../advanced/approximation-algorithms/">Approximation Algorithms</a>: guarantees for problems with no efficient exact algorithm.</li>
+  <li><a href="../optimization/algorithmic-optimization.html">Algorithmic Optimization</a>: applying these ideas to a slow program.</li>
+</ul>
+
+  </div><nav class="pager" aria-label="Previous and next pages">
+    <a class="pager__prev" href="/Documentation/docs/algorithms/graphs-and-search.html"><span>Previous</span>Graphs &amp; Search</a>
+    <a class="pager__next" href="/Documentation/docs/algorithms/probabilistic-structures.html"><span>Next</span>Probabilistic Data Structures</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
+</div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
+</body>
+</html>

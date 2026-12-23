@@ -1,421 +1,248 @@
 """
-Git Reference Management
+A model of Git's "files" reference backend: loose refs, packed-refs, symbolic
+refs, reflogs and ref transactions. Real Git can read the files it writes.
 
-Implementation of Git's reference system including:
-- Loose refs (files in .git/refs/)
-- Packed refs (single file optimization)
-- Symbolic refs (like HEAD)
-- Reference transactions for atomicity
+A transaction works in the steps Git uses: create `<ref>.lock` for every ref
+(failing if one exists), check the expected old values, then rename each lock into
+place. A failed check changes nothing. A crash part-way through the renames can
+leave some refs updated and others not, which the reftable backend avoids.
+
+Not modelled: worktrees, ref-name validation, peeled tags in packed-refs, following
+a symbolic ref on update (updating HEAD detaches it), retrying a lock, and fsync.
 """
 
-import fcntl
 import os
-from contextlib import contextmanager
-from dataclasses import dataclass
-from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+import tempfile
+import time
+from typing import Dict, List, NamedTuple, Optional
+
+ZERO = "0" * 40  # "no such ref", as in reflogs and `git update-ref`
 
 
-@dataclass
-class RefUpdate:
-    """Represents a reference update operation"""
-
-    ref_name: str
-    old_sha: Optional[str]
-    new_sha: str
-    message: Optional[str] = None
+class RefError(Exception):
+    """The transaction was refused; no ref has changed."""
 
 
-class RefManager:
-    """Manages Git references (branches, tags, etc.)"""
+class RefUpdate(NamedTuple):
+    name: str
+    new: str  # ZERO deletes the ref
+    old: Optional[str]  # None: do not check; ZERO: the ref must not exist
+    message: str
 
-    def __init__(self, git_dir: str):
+
+class RefStore:
+    def __init__(self, git_dir: str, identity: str = "Jane Dev <jane@example.com>"):
         self.git_dir = git_dir
-        self.refs_dir = os.path.join(git_dir, "refs")
-        self.packed_refs_path = os.path.join(git_dir, "packed-refs")
-        self.logs_dir = os.path.join(git_dir, "logs")
+        self.identity = identity
+        self.packed_path = os.path.join(git_dir, "packed-refs")
 
-    def read_ref(self, ref_name: str) -> Optional[str]:
-        """Read reference value (commit SHA)"""
-        # Check symbolic ref first
-        if ref_name == "HEAD":
-            return self._read_head()
+    def _path(self, *parts: str) -> str:
+        return os.path.normpath(os.path.join(self.git_dir, *parts))
 
-        # Check packed refs first
-        packed_ref = self._read_packed_ref(ref_name)
-        if packed_ref:
-            return packed_ref
+    # Reading
 
-        # Check loose ref
-        ref_path = os.path.join(self.git_dir, ref_name)
-        if os.path.exists(ref_path):
-            with open(ref_path, "r") as f:
-                content = f.read().strip()
-                # Handle symbolic refs
-                if content.startswith("ref:"):
-                    target_ref = content[4:].strip()
-                    return self.read_ref(target_ref)
-                return content
-
-        return None
-
-    def update_ref(
-        self,
-        ref_name: str,
-        new_sha: str,
-        old_sha: Optional[str] = None,
-        message: Optional[str] = None,
-    ) -> bool:
-        """Atomically update reference"""
-        ref_path = os.path.join(self.git_dir, ref_name)
-
-        # Ensure atomic update
-        if old_sha is not None:
-            current = self.read_ref(ref_name)
-            if current != old_sha:
-                return False  # Concurrent modification
-
-        # Create directory if needed
-        ref_dir = os.path.dirname(ref_path)
-        os.makedirs(ref_dir, exist_ok=True)
-
-        # Write to temporary file and rename
-        tmp_path = f"{ref_path}.lock"
+    def _read_loose(self, name: str) -> Optional[str]:
         try:
-            with open(tmp_path, "w") as f:
-                # Acquire exclusive lock
-                fcntl.flock(f.fileno(), fcntl.LOCK_EX)
-                f.write(new_sha + "\n")
-
-            # Atomic rename
-            os.rename(tmp_path, ref_path)
-
-            # Update reflog
-            self._update_reflog(ref_name, old_sha or "0" * 40, new_sha, message)
-
-            return True
-        except Exception:
-            # Cleanup on failure
-            if os.path.exists(tmp_path):
-                os.unlink(tmp_path)
-            raise
-
-    def delete_ref(self, ref_name: str) -> bool:
-        """Delete a reference"""
-        ref_path = os.path.join(self.git_dir, ref_name)
-
-        if os.path.exists(ref_path):
-            old_sha = self.read_ref(ref_name)
-            os.unlink(ref_path)
-
-            # Update reflog
-            self._update_reflog(ref_name, old_sha or "0" * 40, "0" * 40, "deleted")
-
-            return True
-
-        # Check packed refs
-        if self._delete_packed_ref(ref_name):
-            return True
-
-        return False
-
-    def create_symbolic_ref(self, name: str, target: str):
-        """Create symbolic reference (like HEAD)"""
-        ref_path = os.path.join(self.git_dir, name)
-
-        with open(ref_path, "w") as f:
-            f.write(f"ref: {target}\n")
-
-    def list_refs(self, prefix: Optional[str] = None) -> Dict[str, str]:
-        """List all references with optional prefix filter"""
-        refs = {}
-
-        # Read loose refs
-        if os.path.exists(self.refs_dir):
-            for root, dirs, files in os.walk(self.refs_dir):
-                for file in files:
-                    ref_path = os.path.join(root, file)
-                    ref_name = os.path.relpath(ref_path, self.git_dir)
-
-                    if prefix and not ref_name.startswith(prefix):
-                        continue
-
-                    sha = self.read_ref(ref_name)
-                    if sha:
-                        refs[ref_name] = sha
-
-        # Read packed refs
-        packed_refs = self._read_all_packed_refs()
-        for ref_name, sha in packed_refs.items():
-            if prefix and not ref_name.startswith(prefix):
-                continue
-            refs[ref_name] = sha
-
-        return refs
-
-    def pack_refs(self):
-        """Pack loose refs into packed-refs file"""
-        all_refs = self.list_refs()
-
-        # Write packed-refs file
-        with open(self.packed_refs_path, "w") as f:
-            f.write("# pack-refs with: peeled fully-peeled\n")
-
-            for ref_name, sha in sorted(all_refs.items()):
-                f.write(f"{sha} {ref_name}\n")
-
-                # For annotated tags, also write peeled value
-                if ref_name.startswith("refs/tags/"):
-                    peeled = self._peel_tag(sha)
-                    if peeled != sha:
-                        f.write(f"^{peeled}\n")
-
-        # Remove loose refs that were packed
-        for ref_name in all_refs:
-            ref_path = os.path.join(self.git_dir, ref_name)
-            if os.path.exists(ref_path):
-                os.unlink(ref_path)
-
-    @contextmanager
-    def transaction(self):
-        """Create reference transaction for atomic updates"""
-        txn = RefTransaction(self)
-        try:
-            yield txn
-            txn.commit()
-        except Exception:
-            txn.rollback()
-            raise
-
-    def _read_head(self) -> Optional[str]:
-        """Read HEAD reference"""
-        head_path = os.path.join(self.git_dir, "HEAD")
-        if os.path.exists(head_path):
-            with open(head_path, "r") as f:
-                content = f.read().strip()
-                if content.startswith("ref:"):
-                    # Symbolic ref
-                    target = content[4:].strip()
-                    return self.read_ref(target)
-                else:
-                    # Direct SHA
-                    return content
-        return None
-
-    def _read_packed_ref(self, ref_name: str) -> Optional[str]:
-        """Read from packed-refs file"""
-        if not os.path.exists(self.packed_refs_path):
+            with open(self._path(name), encoding="utf-8") as f:
+                return f.read().strip()
+        except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+            return None
+        except PermissionError:  # what Windows raises for a directory
             return None
 
-        with open(self.packed_refs_path, "r") as f:
-            for line in f:
-                if line.startswith("#") or line.startswith("^"):
-                    continue
-                parts = line.strip().split(" ", 1)
-                if len(parts) == 2:
-                    sha, ref = parts
-                    if ref == ref_name:
-                        return sha
-
-        return None
-
-    def _read_all_packed_refs(self) -> Dict[str, str]:
-        """Read all packed refs"""
+    def _read_packed(self) -> Dict[str, str]:
         refs = {}
-
-        if not os.path.exists(self.packed_refs_path):
-            return refs
-
-        with open(self.packed_refs_path, "r") as f:
-            for line in f:
-                if line.startswith("#") or line.startswith("^"):
-                    continue
-                parts = line.strip().split(" ", 1)
-                if len(parts) == 2:
-                    sha, ref = parts
-                    refs[ref] = sha
-
+        if os.path.exists(self.packed_path):
+            with open(self.packed_path, encoding="utf-8") as f:
+                for line in f:
+                    if line[0] not in "#^":  # header; peeled value of a tag
+                        oid, name = line.rstrip("\n").split(" ", 1)
+                        refs[name] = oid
         return refs
 
-    def _delete_packed_ref(self, ref_name: str) -> bool:
-        """Delete ref from packed-refs file"""
-        if not os.path.exists(self.packed_refs_path):
-            return False
+    def symbolic_target(self, name: str) -> Optional[str]:
+        """The ref that a symbolic ref such as HEAD points to."""
+        value = self._read_loose(name) or ""
+        return value[5:] if value.startswith("ref: ") else None
 
-        # Read all packed refs
-        lines = []
-        found = False
+    def read(self, name: str) -> Optional[str]:
+        """Resolve a ref to an object ID. A loose value overrides a packed one."""
+        target = self.symbolic_target(name)
+        if target:
+            return self.read(target)
+        return self._read_loose(name) or self._read_packed().get(name)
 
-        with open(self.packed_refs_path, "r") as f:
-            skip_next_peeled = False
-            for line in f:
-                if skip_next_peeled and line.startswith("^"):
-                    skip_next_peeled = False
-                    continue
+    def refs(self) -> Dict[str, str]:
+        """Every ref under refs/ with its object ID."""
+        refs = self._read_packed()
+        for root, _, files in os.walk(self._path("refs")):
+            for file in files:
+                if not file.endswith(".lock"):
+                    path = os.path.relpath(os.path.join(root, file), self.git_dir)
+                    name = path.replace(os.sep, "/")
+                    oid = self.read(name)
+                    if oid:
+                        refs[name] = oid
+        return dict(sorted(refs.items()))
 
-                if not line.startswith("#") and not line.startswith("^"):
-                    parts = line.strip().split(" ", 1)
-                    if len(parts) == 2 and parts[1] == ref_name:
-                        found = True
-                        skip_next_peeled = True
-                        continue
+    # Writing
 
-                lines.append(line)
+    def _lock(self, name: str) -> str:
+        """Create `<name>.lock`. O_EXCL makes creating it the mutual exclusion."""
+        path = self._path(name + ".lock")
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        except OSError as error:
+            raise RefError(f"cannot lock {name}: {error.strerror}") from error
+        return path
 
-        if found:
-            # Rewrite packed-refs without the deleted ref
-            with open(self.packed_refs_path, "w") as f:
-                f.writelines(lines)
+    @staticmethod
+    def _write(path: str, text: str, mode: str = "w") -> None:
+        with open(path, mode, encoding="utf-8", newline="\n") as f:
+            f.write(text)
 
-        return found
+    def _write_packed(self, refs: Dict[str, str], lock: str) -> None:
+        lines = ["# pack-refs with: sorted \n"]
+        lines += [f"{oid} {name}\n" for name, oid in sorted(refs.items())]
+        self._write(lock, "".join(lines))
+        os.replace(lock, self.packed_path)
 
-    def _update_reflog(
-        self, ref_name: str, old_sha: str, new_sha: str, message: Optional[str]
-    ):
-        """Update reflog for ref"""
-        log_path = os.path.join(self.logs_dir, ref_name)
-        log_dir = os.path.dirname(log_path)
-        os.makedirs(log_dir, exist_ok=True)
+    def set_symbolic(self, name: str, target: str) -> None:
+        lock = self._lock(name)
+        self._write(lock, f"ref: {target}\n")
+        os.replace(lock, self._path(name))
 
-        # Get user info (simplified)
-        user = os.environ.get("USER", "unknown")
-        email = f"{user}@localhost"
-        timestamp = int(datetime.now().timestamp())
-        timezone = "+0000"
+    def _log(self, name: str, old: str, new: str, message: str) -> None:
+        path = self._path("logs", name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        entry = f"{old} {new} {self.identity} {int(time.time())} +0000\t{message}\n"
+        self._write(path, entry, "a")
 
-        # Format reflog entry
-        entry = f"{old_sha} {new_sha} {user} <{email}> {timestamp} {timezone}\t"
-        if message:
-            entry += message
-        else:
-            entry += f"update: {ref_name}"
-        entry += "\n"
+    def transaction(self) -> "RefTransaction":
+        return RefTransaction(self)
 
-        # Append to reflog
-        with open(log_path, "a") as f:
-            f.write(entry)
+    def pack(self) -> None:
+        """Move loose refs into packed-refs, like `git pack-refs --all`."""
+        lock = self._lock("packed-refs")
+        refs = {n: oid for n, oid in self.refs().items() if not self.symbolic_target(n)}
+        self._write_packed(refs, lock)
+        for name, oid in refs.items():
+            ref_lock = self._lock(name)
+            if self._read_loose(name) == oid:  # not moved since it was read
+                os.unlink(self._path(name))
+            os.unlink(ref_lock)
+            self._remove_empty_dirs(self._path(name))
 
-    def _peel_tag(self, sha: str) -> str:
-        """Peel annotated tag to get commit SHA"""
-        # In a real implementation, this would read the tag object
-        # and follow the reference to the commit
-        return sha
+    def _remove_empty_dirs(self, path: str) -> None:
+        """Remove what a deleted ref leaves, so `topic` can replace `topic/a`."""
+        directory = os.path.dirname(path)
+        keep = {self._path(name) for name in (".", "refs", "logs")}
+        while directory not in keep:
+            try:
+                os.rmdir(directory)
+            except OSError:
+                return
+            directory = os.path.dirname(directory)
 
 
 class RefTransaction:
-    """Atomic reference transaction"""
+    """Queue updates, then `commit()` them together."""
 
-    def __init__(self, ref_manager: RefManager):
-        self.ref_manager = ref_manager
+    def __init__(self, store: RefStore):
+        self.store = store
         self.updates: List[RefUpdate] = []
-        self.locks: Dict[str, int] = {}  # ref_name -> file descriptor
 
     def update(
-        self,
-        ref_name: str,
-        new_sha: str,
-        old_sha: Optional[str] = None,
-        message: Optional[str] = None,
-    ):
-        """Queue reference update"""
-        self.updates.append(RefUpdate(ref_name, old_sha, new_sha, message))
+        self, name: str, new: str, old: Optional[str] = None, message: str = ""
+    ) -> None:
+        self.updates.append(RefUpdate(name, new, old, message))
 
-    def delete(self, ref_name: str):
-        """Queue reference deletion"""
-        old_sha = self.ref_manager.read_ref(ref_name)
-        self.updates.append(RefUpdate(ref_name, old_sha, "0" * 40, "deleted"))
+    def delete(self, name: str, old: Optional[str] = None) -> None:
+        self.updates.append(RefUpdate(name, ZERO, old, ""))
 
-    def commit(self):
-        """Commit all updates atomically"""
+    def commit(self) -> None:
+        store = self.store
+        locks: Dict[str, str] = {}
+        packed_lock = ""
         try:
-            # Phase 1: Acquire all locks
+            # 1. Lock every ref. Naming a ref twice fails here, as it does in Git.
             for update in self.updates:
-                self._acquire_lock(update.ref_name)
+                locks[update.name] = store._lock(update.name)
+            deletions = {u.name for u in self.updates if u.new == ZERO}
+            packed_lock = store._lock("packed-refs") if deletions else ""
 
-            # Phase 2: Verify preconditions
-            for update in self.updates:
-                if update.old_sha is not None:
-                    current = self.ref_manager.read_ref(update.ref_name)
-                    if current != update.old_sha:
-                        raise ValueError(f"Reference {update.ref_name} has changed")
+            # 2. Verify the expected old values. `topic` and `topic/a` cannot
+            #    coexist, because one name would be both a file and a directory.
+            before = {name: store.read(name) or ZERO for name in locks}
+            names = set(store.refs()) | {update.name for update in self.updates}
+            for name, new, old, _ in self.updates:
+                if old is not None and old != before[name]:
+                    raise RefError(f"{name} is at {before[name]}, not {old}")
+                for other in names if new != ZERO else ():
+                    if other.startswith(name + "/") or name.startswith(other + "/"):
+                        raise RefError(f"{name} conflicts with {other}")
 
-            # Phase 3: Apply updates
+            # 3. Write the new values into the lock files.
             for update in self.updates:
-                if update.new_sha == "0" * 40:
-                    # Deletion
-                    self.ref_manager.delete_ref(update.ref_name)
+                if update.new != ZERO:
+                    store._write(locks[update.name], update.new + "\n")
+
+            # 4. Deletions leave packed-refs first. Removing the loose file first
+            #    would briefly bring an old packed value back to life.
+            packed = store._read_packed()
+            if deletions & set(packed):
+                kept = {n: oid for n, oid in packed.items() if n not in deletions}
+                store._write_packed(kept, packed_lock)
+
+            head = store.symbolic_target("HEAD")
+            for name, new, _, message in self.updates:
+                path, log = store._path(name), store._path("logs", name)
+                if new == ZERO:
+                    for stale in (path, log):
+                        if os.path.exists(stale):
+                            os.unlink(stale)
+                        store._remove_empty_dirs(stale)
                 else:
-                    # Update
-                    self.ref_manager.update_ref(
-                        update.ref_name, update.new_sha, update.old_sha, update.message
-                    )
+                    os.replace(locks[name], path)
+                    store._log(name, before[name], new, message)
+                    if name == head:
+                        store._log("HEAD", before[name], new, message)
         finally:
-            # Release all locks
-            self._release_locks()
-
-    def rollback(self):
-        """Rollback transaction"""
-        self._release_locks()
-        self.updates.clear()
-
-    def _acquire_lock(self, ref_name: str):
-        """Acquire lock for reference"""
-        lock_path = os.path.join(self.ref_manager.git_dir, f"{ref_name}.lock")
-        lock_dir = os.path.dirname(lock_path)
-        os.makedirs(lock_dir, exist_ok=True)
-
-        fd = os.open(lock_path, os.O_CREAT | os.O_WRONLY | os.O_EXCL)
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        self.locks[ref_name] = fd
-
-    def _release_locks(self):
-        """Release all acquired locks"""
-        for ref_name, fd in self.locks.items():
-            os.close(fd)
-            lock_path = os.path.join(self.ref_manager.git_dir, f"{ref_name}.lock")
-            if os.path.exists(lock_path):
-                os.unlink(lock_path)
-        self.locks.clear()
+            for lock in filter(None, [*locks.values(), packed_lock]):
+                if os.path.exists(lock):
+                    os.unlink(lock)
+                store._remove_empty_dirs(lock)
 
 
-# Example usage
-def demo_ref_management():
-    """Demonstrate reference management"""
-    import tempfile
+def demo() -> None:
+    a, b, c = "a" * 40, "b" * 40, "c" * 40
+    with tempfile.TemporaryDirectory() as git_dir:
+        store = RefStore(git_dir)
+        store.set_symbolic("HEAD", "refs/heads/main")
 
-    with tempfile.TemporaryDirectory() as tmpdir:
-        git_dir = os.path.join(tmpdir, ".git")
-        os.makedirs(git_dir)
+        txn = store.transaction()
+        txn.update("refs/heads/main", a, old=ZERO, message="create")
+        txn.update("refs/heads/topic", b, old=ZERO, message="create")
+        txn.commit()
+        store.pack()
 
-        # Initialize ref manager
-        ref_manager = RefManager(git_dir)
+        # One stale expectation stops the whole transaction.
+        txn = store.transaction()
+        txn.update("refs/heads/main", c, old=a, message="advance")
+        txn.update("refs/heads/topic", c, old=a, message="advance")
+        try:
+            txn.commit()
+        except RefError as error:
+            print("refused:", error)
+        print("HEAD is still", store.read("HEAD")[:7])
 
-        # Create some refs
-        ref_manager.update_ref("refs/heads/main", "a" * 40)
-        ref_manager.update_ref("refs/heads/feature", "b" * 40)
-        ref_manager.update_ref("refs/tags/v1.0", "c" * 40)
-
-        # Create symbolic ref
-        ref_manager.create_symbolic_ref("HEAD", "refs/heads/main")
-
-        # Read refs
-        print("HEAD:", ref_manager.read_ref("HEAD"))
-        print("main:", ref_manager.read_ref("refs/heads/main"))
-
-        # List all refs
-        print("\nAll refs:")
-        for ref, sha in ref_manager.list_refs().items():
-            print(f"  {ref}: {sha[:8]}...")
-
-        # Atomic transaction
-        print("\nPerforming atomic transaction...")
-        with ref_manager.transaction() as txn:
-            txn.update("refs/heads/main", "d" * 40, "a" * 40)
-            txn.update("refs/heads/feature", "e" * 40, "b" * 40)
-
-        print("Transaction completed!")
-        print("main:", ref_manager.read_ref("refs/heads/main")[:8] + "...")
+        txn = store.transaction()
+        txn.update("refs/heads/main", c, old=a, message="advance")
+        txn.delete("refs/heads/topic", old=b)
+        txn.commit()
+        print("refs now:", {name: oid[:7] for name, oid in store.refs().items()})
 
 
 if __name__ == "__main__":
-    demo_ref_management()
+    demo()

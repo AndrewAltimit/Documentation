@@ -1,3137 +1,101 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-
-<!-- SEO Meta Tags -->
-<meta name="description" content="Reference for AWS storage: S3 object storage and its storage classes, EBS block volumes, EFS and FSx file systems, with selection guidance, data protection, ...">
-<meta name="author" content="Andrew">
-
-<!-- Open Graph -->
-<meta property="og:title" content="AWS Storage Services">
-<meta property="og:description" content="Reference for AWS storage: S3 object storage and its storage classes, EBS block volumes, EFS and FSx file systems, with selection guidance, data protection, ...">
-<meta property="og:type" content="website">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS: Storage | Andrew&#39;s Notebook</title>
+<meta name="description" content="S3 and its storage classes, EBS volumes, and the EFS and FSx file systems: how each behaves, what it really costs, and how to protect the data.">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/technology/aws/storage.html">
+<meta property="og:title" content="AWS: Storage">
+<meta property="og:description" content="S3 and its storage classes, EBS volumes, and the EFS and FSx file systems: how each behaves, what it really costs, and how to protect the data.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
 <meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/technology/aws/storage.html">
-
-<!-- Twitter Card -->
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="AWS Storage Services">
-<meta name="twitter:description" content="Reference for AWS storage: S3 object storage and its storage classes, EBS block volumes, EFS and FSx file systems, with selection guidance, data protection, ...">
-
-<title>AWS Storage Services | Andrews Notebook</title>
-
-
-  <link href="/Documentation/feed.xml" type="application/atom+xml" rel="alternate" title="Andrews Notebook Feed">
-
-
-<!-- https://t.co/dKP3o1e -->
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
 <script>
-  document.documentElement.className = document.documentElement.className.replace(/\bno-js\b/g, '') + ' js ';
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
 </script>
-
-<!-- For all browsers -->
-<link rel="stylesheet" href="/Documentation/assets/css/main.css">
-<link rel="preload" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
-<noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5/css/all.min.css"></noscript>
-
-<!-- Custom styles -->
-<!-- Theme (light/dark): apply saved/preferred theme before paint to avoid a flash -->
-<script>
-(function () {
-  try {
-    var saved = localStorage.getItem('theme');
-    var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    var theme = saved || (prefersDark ? 'dark' : 'light');
-    document.documentElement.setAttribute('data-theme', theme);
-  } catch (e) {
-    document.documentElement.setAttribute('data-theme', 'light');
-  }
-})();
-</script>
-
-<!-- MathJax for LaTeX equation rendering -->
-<script>
-MathJax = {
-  tex: {
-    inlineMath: [['$', '$'], ['\\(', '\\)']],
-    displayMath: [['$$', '$$'], ['\\[', '\\]']],
-    processEscapes: true,
-    processEnvironments: true
-  },
-  options: {
-    skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
-    ignoreHtmlClass: 'tex2jax_ignore',
-    processHtmlClass: 'tex2jax_process'
-  },
-  svg: {
-    fontCache: 'global'
-  }
-};
-</script>
-<script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
-
-<style>
-/* MathJax equation styling */
-mjx-container {
-  overflow-x: auto;
-  overflow-y: hidden;
-  max-width: 100%;
-}
-
-mjx-container[display="true"] {
-  display: block !important;
-  margin: 1.5em 0 !important;
-  text-align: center;
-}
-
-mjx-container[display="true"] svg {
-  max-width: 100%;
-  height: auto;
-}
-
-/* Inline equations */
-mjx-container:not([display="true"]) {
-  display: inline !important;
-  margin: 0 0.1em;
-}
-
-/* Equation numbering (if used) */
-.MathJax .mjx-mtr {
-  margin: 0.25em 0;
-}
-
-/* Better scrolling for wide equations on mobile */
-@media (max-width: 768px) {
-  mjx-container[display="true"] {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-}
-</style>
-
-<!-- Custom styles for documentation -->
-<link rel="stylesheet" href="/Documentation/style.css?v=2.0.1">
-<link rel="stylesheet" href="/Documentation/assets/css/condensed.css?v=2.0.1">
-<style>
-  /* Widescreen optimized layout */
-  body {
-    overflow-x: hidden;
-    margin: 0;
-    padding: 0;
-  }
-  
-  /* Main container - full width */
-  #main {
-    display: flex;
-    position: relative;
-    min-height: 100vh;
-    width: 100%;
-    max-width: 100%;
-  }
-  
-  /* Sidebar fixed to left edge */
-  .sidebar.sticky {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 280px;
-    height: 100vh;
-    overflow-y: auto;
-    background-color: #f7f8fa;
-    border-right: 1px solid #e1e4e8;
-    padding: 2rem 1rem;
-    z-index: 100;
-    /* Subtle shadow to separate from content */
-    box-shadow: 2px 0 8px rgba(27, 31, 36, 0.04);
-  }
-  
-  /* Sidebar brand / home link */
-  .sidebar__brand {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    margin: 0 0 1.25rem;
-    padding: 0 0 1rem;
-    font-size: 1.05rem;
-    font-weight: 700;
-    color: #1a1f24;
-    text-decoration: none;
-    border-bottom: 1px solid #e1e4e8;
-    transition: color 0.15s ease;
-  }
-
-  .sidebar__brand i {
-    color: #0066cc;
-    font-size: 1.15rem;
-  }
-
-  .sidebar__brand:hover {
-    color: #0066cc;
-    text-decoration: none;
-  }
-
-  /* Sidebar navigation styling */
-  .nav__list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  
-  .nav__title {
-    margin: 1.5rem 0 0.5rem;
-    padding: 0.25rem 0;
-    font-size: 0.75rem;
-    font-weight: bold;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: #666;
-    border-bottom: 1px solid #e1e4e8;
-  }
-  
-  .nav__items {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  
-  .nav__items a {
-    display: block;
-    padding: 0.3rem 0.75rem;
-    font-size: 0.875rem;
-    color: #333;
-    text-decoration: none;
-    border-left: 3px solid transparent;
-    transition: all 0.2s ease;
-  }
-  
-  .nav__items a:hover {
-    color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-    border-left-color: #0066cc;
-  }
-  
-  .nav__items a.active {
-    color: #0066cc;
-    font-weight: 600;
-    border-left-color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-  }
-
-  /* Collapsible navigation sections */
-  .nav__item--collapsible {
-    margin: 0.25rem 0;
-  }
-
-  .nav__item--collapsible details {
-    margin: 0;
-  }
-
-  .nav__item--collapsible summary {
-    display: flex;
-    align-items: center;
-    padding: 0.3rem 0.75rem;
-    font-size: 0.875rem;
-    color: #333;
-    cursor: pointer;
-    border-left: 3px solid transparent;
-    transition: all 0.2s ease;
-    list-style: none;
-  }
-
-  .nav__item--collapsible summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .nav__item--collapsible summary::before {
-    content: "▸";
-    display: inline-block;
-    margin-right: 0.5rem;
-    font-size: 0.7rem;
-    transition: transform 0.2s ease;
-  }
-
-  .nav__item--collapsible details[open] > summary::before {
-    transform: rotate(90deg);
-  }
-
-  .nav__item--collapsible summary:hover {
-    color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-    border-left-color: #0066cc;
-  }
-
-  .nav__item--collapsible summary a {
-    display: inline;
-    padding: 0;
-    border-left: none;
-    font-weight: 500;
-  }
-
-  .nav__item--collapsible summary a:hover {
-    background: none;
-    border-left: none;
-  }
-
-  .nav__item--collapsible summary a.active {
-    color: #0066cc;
-    font-weight: 600;
-    background: none;
-    border-left: none;
-  }
-
-  /* Nested sub-items */
-  .nav__subitems {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    padding-left: 1.25rem;
-    border-left: 1px solid #e1e4e8;
-    margin-left: 1rem;
-  }
-
-  .nav__subitems li {
-    margin: 0;
-  }
-
-  .nav__subitems a {
-    display: block;
-    padding: 0.25rem 0.5rem;
-    font-size: 0.8125rem;
-    color: #555;
-    text-decoration: none;
-    border-left: 2px solid transparent;
-    transition: all 0.2s ease;
-  }
-
-  .nav__subitems a:hover {
-    color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.03);
-    border-left-color: #0066cc;
-  }
-
-  .nav__subitems a.active {
-    color: #0066cc;
-    font-weight: 600;
-    border-left-color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-  }
-
-  /* Content area with left margin for sidebar */
-  article.page {
-    margin-left: 280px;
-    min-height: 100vh;
-    background: white;
-    width: calc(100% - 280px);
-    max-width: none;
-  }
-  
-  /* Content wrapper - use full width */
-  .page__inner-wrap {
-    max-width: none;
-    margin: 0;
-    padding: 2rem 3rem;
-  }
-  
-  .page__title {
-    margin-top: 0;
-    margin-bottom: 2rem;
-    font-size: 2.5rem;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-  
-  /* Let content use available width */
-  .page__content {
-    max-width: none;
-    width: 100%;
-  }
-  
-  /* For optimal reading, constrain just the text paragraphs */
-  .page__content > p,
-  .page__content > ul,
-  .page__content > ol {
-    max-width: 65ch;
-  }
-  
-  /* Let code blocks, tables, and special content use full width */
-  .page__content pre,
-  .page__content table,
-  .page__content .noteBoxes,
-  .page__content figure,
-  .page__content .highlight {
-    max-width: 100%;
-  }
-  
-  /* Wide note boxes */
-  .noteBoxes {
-    width: 90% !important;
-    max-width: 800px;
-  }
-  
-  /* Tables use available width */
-  table {
-    width: 100%;
-    max-width: 100%;
-  }
-  
-  /* Code blocks optimization */
-  pre {
-    max-width: 100%;
-    overflow-x: auto;
-  }
-  
-  .highlight {
-    max-width: 100%;
-    margin: 1rem 0;
-  }
-  
-  /* Responsive adjustments */
-  @media (min-width: 2000px) {
-    .sidebar.sticky {
-      width: 320px;
-    }
-    
-    article.page {
-      margin-left: 320px;
-      width: calc(100% - 320px);
-    }
-    
-    .page__inner-wrap {
-      padding: 2rem 4rem;
-    }
-    
-    .page__content > p,
-    .page__content > ul,
-    .page__content > ol {
-      max-width: 75ch;
-    }
-  }
-  
-  @media (min-width: 1024px) and (max-width: 1439px) {
-    .sidebar.sticky {
-      width: 250px;
-    }
-    
-    article.page {
-      margin-left: 250px;
-      width: calc(100% - 250px);
-    }
-    
-    .page__inner-wrap {
-      padding: 2rem 2rem;
-    }
-  }
-  
-  /* Tablet and mobile */
-  @media (max-width: 1023px) {
-    #main {
-      flex-direction: column;
-    }
-    
-    .sidebar.sticky {
-      position: relative;
-      width: 100%;
-      height: auto;
-      border-right: none;
-      border-bottom: 1px solid #e1e4e8;
-      padding: 1rem;
-    }
-    
-    article.page {
-      margin-left: 0;
-      width: 100%;
-    }
-    
-    .page__inner-wrap {
-      padding: 1rem;
-    }
-    
-    .page__content > p,
-    .page__content > ul,
-    .page__content > ol {
-      max-width: 100%;
-    }
-  }
-  
-  /* Mobile navigation toggle */
-  .nav-toggle {
-    display: none;
-  }
-  
-  @media (max-width: 1023px) {
-    .nav-toggle {
-      display: block;
-      position: fixed;
-      top: 1rem;
-      right: 1rem;
-      z-index: 200;
-      background: #0066cc;
-      color: white;
-      border: none;
-      padding: 0.5rem 1rem;
-      border-radius: 4px;
-      cursor: pointer;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-    }
-    
-    .sidebar.sticky {
-      position: fixed;
-      left: -100%;
-      top: 0;
-      transition: left 0.3s ease;
-      z-index: 150;
-      height: 100vh;
-      width: 280px;
-    }
-    
-    .sidebar.sticky.active {
-      left: 0;
-    }
-    
-    .sidebar-overlay {
-      display: none;
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: rgba(0,0,0,0.5);
-      z-index: 140;
-    }
-    
-    .sidebar-overlay.active {
-      display: block;
-    }
-    
-    article.page {
-      margin-left: 0;
-      width: 100%;
-    }
-  }
-</style>
-
-<!-- Mobile navigation toggle script -->
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-  // Mobile menu functionality.
-  // The toggle/overlay are always created; CSS media queries control whether
-  // the toggle is visible, so resizing across the breakpoint behaves correctly.
-  var sidebar = document.querySelector('.sidebar.sticky');
-  if (sidebar && !document.querySelector('.nav-toggle')) {
-    var toggleBtn = document.createElement('button');
-    toggleBtn.className = 'nav-toggle';
-    toggleBtn.type = 'button';
-    toggleBtn.innerHTML = '☰ Menu';
-    toggleBtn.setAttribute('aria-label', 'Toggle navigation menu');
-    toggleBtn.setAttribute('aria-expanded', 'false');
-    document.body.appendChild(toggleBtn);
-
-    var overlay = document.createElement('div');
-    overlay.className = 'sidebar-overlay';
-    document.body.appendChild(overlay);
-
-    function closeNav() {
-      sidebar.classList.remove('active');
-      overlay.classList.remove('active');
-      toggleBtn.setAttribute('aria-expanded', 'false');
-    }
-
-    toggleBtn.addEventListener('click', function() {
-      var open = sidebar.classList.toggle('active');
-      overlay.classList.toggle('active', open);
-      toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-
-    overlay.addEventListener('click', closeNav);
-
-    // Close the menu after following a link, and on Escape.
-    sidebar.addEventListener('click', function(e) {
-      if (e.target.closest('a')) { closeNav(); }
-    });
-    document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') { closeNav(); }
-    });
-
-    // Reset state when resizing back to desktop.
-    var resizeTimer;
-    window.addEventListener('resize', function() {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(function() {
-        if (window.innerWidth > 1023) { closeNav(); }
-      }, 200);
-    });
-  }
-});
-</script>
-
-<!-- Light/dark theme toggle button -->
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  if (document.querySelector('.theme-toggle')) return;
-  var root = document.documentElement;
-  var btn = document.createElement('button');
-  btn.className = 'theme-toggle';
-  btn.type = 'button';
-
-  function isDark() { return root.getAttribute('data-theme') === 'dark'; }
-  function render() {
-    var dark = isDark();
-    btn.innerHTML = dark ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
-    var label = dark ? 'Switch to light theme' : 'Switch to dark theme';
-    btn.setAttribute('aria-label', label);
-    btn.setAttribute('title', label);
-  }
-  render();
-
-  btn.addEventListener('click', function () {
-    var next = isDark() ? 'light' : 'dark';
-    root.setAttribute('data-theme', next);
-    try { localStorage.setItem('theme', next); } catch (e) {}
-    render();
-  });
-
-  // Follow OS changes only when the user hasn't made an explicit choice.
-  if (window.matchMedia) {
-    var mq = window.matchMedia('(prefers-color-scheme: dark)');
-    var onChange = function (e) {
-      var saved;
-      try { saved = localStorage.getItem('theme'); } catch (err) { saved = null; }
-      if (!saved) { root.setAttribute('data-theme', e.matches ? 'dark' : 'light'); render(); }
-    };
-    if (mq.addEventListener) { mq.addEventListener('change', onChange); }
-    else if (mq.addListener) { mq.addListener(onChange); }
-  }
-
-  document.body.appendChild(btn);
-});
-</script>
-
-<!-- ============================================================
-     On-page Table of Contents ("On This Page") + reading enhancers
-     ============================================================ -->
-<style>
-  /* Right-hand sticky On This Page navigation (docs pages only) */
-  .doc-toc {
-    position: fixed;
-    top: 0;
-    right: 0;
-    width: 240px;
-    height: 100vh;
-    overflow-y: auto;
-    padding: 2.5rem 1.25rem 2rem;
-    border-left: 1px solid #e1e4e8;
-    background: #f9fafc;
-    z-index: 90;
-    font-size: 0.8125rem;
-    /* Subtle shadow to visually separate from content */
-    box-shadow: -2px 0 8px rgba(27, 31, 36, 0.04);
-  }
-
-  .doc-toc__title {
-    margin: 0 0 0.85rem;
-    font-size: 0.68rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: #6a737d;
-  }
-
-  .doc-toc ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .doc-toc li { margin: 0; }
-
-  .doc-toc a {
-    display: block;
-    padding: 0.22rem 0.55rem;
-    color: #57606a;
-    text-decoration: none;
-    border-left: 2px solid transparent;
-    border-radius: 0 3px 3px 0;
-    line-height: 1.35;
-    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-  }
-
-  .doc-toc a:hover {
-    color: #0066cc;
-    background: rgba(0, 102, 204, 0.05);
-    border-left-color: rgba(0, 102, 204, 0.3);
-  }
-
-  .doc-toc a.toc-h3 {
-    padding-left: 1.35rem;
-    font-size: 0.76rem;
-    color: #6b7280;
-  }
-
-  .doc-toc a.is-active {
-    color: #0066cc;
-    font-weight: 600;
-    border-left-color: #0066cc;
-    background: rgba(0, 102, 204, 0.07);
-  }
-
-  /* When the TOC is present, leave room for it on wide screens */
-  body.has-doc-toc article.page { padding-right: 240px; }
-
-  /* Heading anchor affordance */
-  .page__content h2,
-  .page__content h3,
-  .page__content h4 { scroll-margin-top: 1.5rem; }
-
-  .heading-anchor {
-    opacity: 0;
-    margin-left: 0.45rem;
-    font-size: 0.75em;
-    color: #b0b8c0;
-    text-decoration: none;
-    border-bottom: none !important;
-    /* Vertically center the icon with the heading baseline */
-    vertical-align: middle;
-    transition: opacity 0.15s ease, color 0.15s ease;
-  }
-
-  .page__content h2:hover .heading-anchor,
-  .page__content h3:hover .heading-anchor,
-  .page__content h4:hover .heading-anchor { opacity: 1; }
-
-  .heading-anchor:hover {
-    color: #0066cc;
-    text-decoration: none;
-    border-bottom: none !important;
-    background: none !important;
-  }
-
-  /* Copy-to-clipboard button on code blocks */
-  .page__content pre { position: relative; }
-
-  .code-copy-btn {
-    position: absolute;
-    top: 0.45rem;
-    right: 0.45rem;
-    padding: 0.18rem 0.5rem;
-    font-size: 0.68rem;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    color: #57606a;
-    background: rgba(255, 255, 255, 0.9);
-    border: 1px solid #d0d7de;
-    border-radius: 4px;
-    cursor: pointer;
-    opacity: 0;
-    transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.1s ease;
-    letter-spacing: 0.01em;
-  }
-
-  .page__content pre:hover .code-copy-btn { opacity: 1; }
-  .code-copy-btn:hover {
-    background: #0066cc;
-    color: #fff;
-    border-color: #0066cc;
-    transform: scale(1.04);
-  }
-  .code-copy-btn.copied {
-    background: #28a745;
-    color: #fff;
-    border-color: #28a745;
-    opacity: 1;
-  }
-
-  /* Mermaid rendered diagrams center nicely */
-  .mermaid {
-    margin: 1.5rem 0;
-    text-align: center;
-    overflow-x: auto;
-  }
-  .mermaid svg { max-width: 100%; height: auto; }
-
-  /* Hide the right TOC on narrower viewports and on mobile */
-  @media (max-width: 1399px) {
-    .doc-toc { display: none; }
-    body.has-doc-toc article.page { padding-right: 0; }
-  }
-</style>
-
-<!-- Mermaid diagram rendering -->
-<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  /* ---- Mermaid: convert fenced ```mermaid blocks into rendered diagrams ----
-     kramdown + rouge wraps fenced ```mermaid as:
-       <div class="language-mermaid highlighter-rouge"><div class="highlight">
-         <pre class="highlight"><code>...</code></pre></div></div>
-     (or, without highlighting, <pre><code class="language-mermaid">...). We
-     collect the raw text, replace the wrapper with a <div class="mermaid">,
-     then run mermaid on those nodes. */
-  if (typeof mermaid !== 'undefined') {
-    // The diagrams in this site hard-code LIGHT node fills (e.g. fill:#e3f2fd)
-    // via classDef/style, so mermaid's 'dark' theme would render light text on
-    // light boxes (unreadable). We therefore always render with the light
-    // 'neutral' theme and, in dark mode, sit the diagram on a light card (see
-    // the .mermaid dark-mode rule in style.css) so it stays readable.
-    mermaid.initialize({
-      startOnLoad: false,
-      theme: 'neutral',
-      securityLevel: 'loose'
-    });
-
-    var mermaidBlocks = [];
-    // rouge-highlighted form
-    document.querySelectorAll('div.language-mermaid, code.language-mermaid').forEach(function (node) {
-      var codeEl = node.matches('code') ? node : node.querySelector('code');
-      var source = (codeEl ? codeEl.textContent : node.textContent) || '';
-      // The outermost replaceable wrapper: the .language-mermaid wrapper div,
-      // else the enclosing <pre>, else the node itself.
-      var wrapper = node.closest('div.language-mermaid') || node.closest('pre') || node;
-      var holder = document.createElement('div');
-      holder.className = 'mermaid';
-      holder.textContent = source.trim();
-      wrapper.parentNode.replaceChild(holder, wrapper);
-      mermaidBlocks.push(holder);
-    });
-
-    if (mermaidBlocks.length) {
-      try {
-        mermaid.run({ nodes: mermaidBlocks });
-      } catch (e) {
-        // mermaid <10.3 fallback
-        if (mermaid.init) { mermaid.init(undefined, mermaidBlocks); }
-      }
-    }
-  }
-
-  /* ---- Heading anchor links (h2/h3/h4 inside content) ---- */
-  var content = document.querySelector('.page__content');
-  if (content) {
-    var slugCounts = {};
-    function slugify(text) {
-      var base = text.toLowerCase().trim()
-        .replace(/[^\w\s-]/g, '')
-        .replace(/\s+/g, '-')
-        .replace(/-+/g, '-');
-      if (!base) base = 'section';
-      if (slugCounts[base] === undefined) { slugCounts[base] = 0; return base; }
-      slugCounts[base] += 1;
-      return base + '-' + slugCounts[base];
-    }
-
-    var headings = content.querySelectorAll('h2, h3, h4');
-    headings.forEach(function (h) {
-      if (!h.id) { h.id = slugify(h.textContent || ''); }
-      else { slugCounts[h.id] = 0; }
-      var a = document.createElement('a');
-      a.className = 'heading-anchor';
-      a.href = '#' + h.id;
-      a.setAttribute('aria-label', 'Link to this section');
-      a.innerHTML = '<i class="fas fa-link"></i>';
-      h.appendChild(a);
-    });
-
-    /* ---- Build the "On This Page" TOC when page front matter sets toc:true ---- */
-    var wantsToc = true;
-    var tocHeadings = Array.prototype.filter.call(
-      content.querySelectorAll('h2, h3'),
-      function (h) { return (h.textContent || '').trim().length > 0; }
-    );
-    if (wantsToc && tocHeadings.length >= 3 && window.innerWidth >= 1400) {
-      var nav = document.createElement('nav');
-      nav.className = 'doc-toc';
-      nav.setAttribute('aria-label', 'On this page');
-      var html = '<p class="doc-toc__title">On This Page</p><ul>';
-      tocHeadings.forEach(function (h) {
-        var cls = h.tagName.toLowerCase() === 'h3' ? 'toc-h3' : 'toc-h2';
-        var label = h.textContent.replace(/\s*$/, '');
-        html += '<li><a class="' + cls + '" href="#' + h.id + '">' + label + '</a></li>';
-      });
-      html += '</ul>';
-      nav.innerHTML = html;
-      document.body.appendChild(nav);
-      document.body.classList.add('has-doc-toc');
-
-      /* Scroll-spy: highlight the current section */
-      var links = nav.querySelectorAll('a');
-      var byId = {};
-      links.forEach(function (l) { byId[l.getAttribute('href').slice(1)] = l; });
-      if ('IntersectionObserver' in window) {
-        var observer = new IntersectionObserver(function (entries) {
-          entries.forEach(function (entry) {
-            var l = byId[entry.target.id];
-            if (!l) return;
-            if (entry.isIntersecting) {
-              links.forEach(function (x) { x.classList.remove('is-active'); });
-              l.classList.add('is-active');
-            }
-          });
-        }, { rootMargin: '0px 0px -75% 0px', threshold: 0 });
-        tocHeadings.forEach(function (h) { observer.observe(h); });
-      }
-    }
-
-    /* ---- Copy-to-clipboard buttons on code blocks ---- */
-    content.querySelectorAll('pre').forEach(function (pre) {
-      if (pre.querySelector('.mermaid')) return;
-      var code = pre.querySelector('code');
-      if (!code) return;
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'code-copy-btn';
-      btn.textContent = 'Copy';
-      btn.addEventListener('click', function () {
-        var text = code.innerText;
-        function done() {
-          btn.textContent = 'Copied!';
-          btn.classList.add('copied');
-          setTimeout(function () { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1600);
-        }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(done, done);
-        } else {
-          var ta = document.createElement('textarea');
-          ta.value = text; document.body.appendChild(ta); ta.select();
-          try { document.execCommand('copy'); } catch (e) {}
-          document.body.removeChild(ta); done();
-        }
-      });
-      pre.appendChild(btn);
-    });
-  }
-
-  /* ---- Smooth scroll for in-page anchor links ---- */
-  document.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
-    anchor.addEventListener('click', function (e) {
-      var id = this.getAttribute('href');
-      if (id.length <= 1) return;
-      var target = document.getElementById(id.slice(1));
-      if (target) {
-        e.preventDefault();
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        if (history.pushState) { history.pushState(null, '', id); }
-      }
-    });
-  });
-});
-</script>
-
-
-  
-    <script src="/Documentation/assets/js/custom.js"></script>
-  
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256",math:true};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
 
 </head>
-<body>
-  <a class="skip-link" href="#page-content">Skip to content</a>
+<body data-section="platform" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/" aria-current="true">Platform</a><a href="/Documentation/docs/systems/">Systems</a><a href="/Documentation/docs/artificial-intelligence/">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
 
-<div id="main" role="main">
-  <aside class="sidebar sticky">
-    <a class="sidebar__brand" href="/Documentation/index.html">
-      <i class="fas fa-book-open"></i>
-      <span>Andrew's Notebook</span>
-    </a>
-    <nav class="nav__list" aria-label="Documentation">
-      
-        
-          <h3 class="nav__title">Start Here</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/index.html"
-                       >
-                      <span class="nav__sub-title">Home</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/getting-started.html"
-                       >
-                      <span class="nav__sub-title">Getting Started</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/index.html"
-                       >
-                      <span class="nav__sub-title">All Documentation</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/topic-map.html"
-                       >
-                      <span class="nav__sub-title">Topic Map</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/search.html"
-                       >
-                      <span class="nav__sub-title">Search</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Technology</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/technology/index.html"
-                       >
-                      <span class="nav__sub-title">Technology Overview</span>
-                    </a>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="docker">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/docker/"
-                             >
-                            Docker
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker-essentials.html"
-                               >
-                              Docker Essentials (Quick Ref)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/fundamentals.html"
-                               >
-                              Fundamentals
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/storage-security.html"
-                               >
-                              Storage & Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/dockerfiles.html"
-                               >
-                              Dockerfiles & CI/CD
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/docker-networking.html"
-                               >
-                              Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/registry.html"
-                               >
-                              Registry & Distribution
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/docker-design-patterns.html"
-                               >
-                              Design Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/advanced.html"
-                               >
-                              Advanced Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/container-runtimes.html"
-                               >
-                              Container Runtimes
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="kubernetes">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/kubernetes/"
-                             >
-                            Kubernetes
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/fundamentals.html"
-                               >
-                              Fundamentals
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/fundamentals-resources.html"
-                               >
-                              Fundamentals: Resources
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/fundamentals-networking.html"
-                               >
-                              Fundamentals: Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/workloads.html"
-                               >
-                              Workloads & Storage
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/persistence.html"
-                               >
-                              Persistence
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/operations.html"
-                               >
-                              Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/advanced.html"
-                               >
-                              Advanced Topics
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details open data-nav-section="aws">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/aws/"
-                             >
-                            AWS
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/compute.html"
-                               >
-                              Compute
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/storage.html"
-                               class="active">
-                              Storage
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/databases.html"
-                               >
-                              Databases
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/networking.html"
-                               >
-                              Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/security.html"
-                               >
-                              Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/monitoring.html"
-                               >
-                              Monitoring & Messaging
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/iac.html"
-                               >
-                              Infrastructure as Code
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/cost.html"
-                               >
-                              Cost Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/architecture.html"
-                               >
-                              Architecture & Case Studies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/troubleshooting.html"
-                               >
-                              Troubleshooting
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="terraform">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/terraform/"
-                             >
-                            Terraform
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/core-concepts.html"
-                               >
-                              Core Concepts
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/state-modules.html"
-                               >
-                              State & Modules
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/patterns.html"
-                               >
-                              Enterprise Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/advanced.html"
-                               >
-                              Advanced Topics
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="version-control">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/git/"
-                             >
-                            Version Control
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git-crash-course.html"
-                               >
-                              Git Crash Course
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/"
-                               >
-                              Git Internals
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/object-model.html"
-                               >
-                              Git: Object Model & Storage
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/protocols-and-performance.html"
-                               >
-                              Git: Protocols, Packs & Performance
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/algorithms-and-operations.html"
-                               >
-                              Git: Algorithms & Advanced Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/conflict-and-recovery.html"
-                               >
-                              Git: Conflict & Recovery
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/auth-and-access-control.html"
-                               >
-                              Git: Auth & Access Control
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git-reference.html"
-                               >
-                              Command Reference
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/branching.html"
-                               >
-                              Branching Strategies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/advanced-branching-techniques.html"
-                               >
-                              Advanced Branching Techniques
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="devops-ci-cd">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/ci-cd/"
-                             >
-                            DevOps & CI/CD
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/"
-                               >
-                              CI/CD Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/platforms-and-pipelines.html"
-                               >
-                              Platforms & Pipeline Design
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/deployment.html"
-                               >
-                              Deployment Strategies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/security-and-operations.html"
-                               >
-                              Security, GitOps & Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/please-build.html"
-                               >
-                              Please Build
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="networking">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/networking/"
-                             >
-                            Networking
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/"
-                               >
-                              Networking Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/fundamentals.html"
-                               >
-                              Net: Layers & Addressing
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/transport-and-protocols.html"
-                               >
-                              Net: Transport & Protocols
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/routing.html"
-                               >
-                              Net: Routing & Switching
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/performance-and-security.html"
-                               >
-                              Net: Performance, QoS & Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/cloud-networking.html"
-                               >
-                              Net: Cloud Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/wireless-and-mobile.html"
-                               >
-                              Net: Wireless & Mobile
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/programmable-networks.html"
-                               >
-                              Net: Programmable Networks
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/modern-architecture.html"
-                               >
-                              Net: Modern & Future Networking
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="cybersecurity">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/cybersecurity/"
-                             >
-                            Cybersecurity
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/"
-                               >
-                              Cybersecurity Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/cryptography.html"
-                               >
-                              Sec: Cryptography
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/application-and-cloud-security.html"
-                               >
-                              Sec: Web, Cloud & Container
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/cloud-and-container-security.html"
-                               >
-                              Sec: Cloud & Container Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/attacks-and-defense.html"
-                               >
-                              Sec: Attacks & Network Defense
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/operations-and-response.html"
-                               >
-                              Sec: Operations, Response & Compliance
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/security-operations.html"
-                               >
-                              Sec: Security Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/incident-response.html"
-                               >
-                              Sec: Incident Response
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/compliance-and-governance.html"
-                               >
-                              Sec: Compliance & Governance
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/privacy-engineering.html"
-                               >
-                              Sec: Privacy Engineering
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="databases">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/database-design/"
-                             >
-                            Databases
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-crash-course.html"
-                               >
-                              Database Crash Course
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/"
-                               >
-                              Database Design Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/modeling.html"
-                               >
-                              DB: Modeling & Normalization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/indexing-and-queries.html"
-                               >
-                              DB: Indexing & Query Execution
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/transactions-and-concurrency.html"
-                               >
-                              DB: Transactions & Concurrency
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/distributed-transactions.html"
-                               >
-                              DB: Distributed Transactions
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/storage-internals.html"
-                               >
-                              DB: Storage Engines & Recovery
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/replication-and-consensus.html"
-                               >
-                              DB: Replication & Consensus
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/distributed-and-nosql.html"
-                               >
-                              DB: Distributed Databases & NoSQL
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/nosql-data-models.html"
-                               >
-                              DB: NoSQL Data Models
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/schema-evolution-and-migrations.html"
-                               >
-                              DB: Schema Evolution & Migrations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/orm-patterns.html"
-                               >
-                              DB: ORM Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/operations-and-monitoring.html"
-                               >
-                              DB: Operations & Monitoring
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="ai-foundations">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/ai/"
-                             >
-                            AI Foundations
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai-fundamentals-simple.html"
-                               >
-                              AI Fundamentals (Simplified)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/"
-                               >
-                              AI & ML Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/ml-foundations.html"
-                               >
-                              AI: ML Foundations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/core-ml-algorithms.html"
-                               >
-                              AI: Core ML Algorithms
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/architectures.html"
-                               >
-                              AI: Neural Network Architectures
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/deep-learning-architectures.html"
-                               >
-                              AI: Deep Learning Architectures
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/deep-learning-theory.html"
-                               >
-                              AI: Deep Learning Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/loss-functions.html"
-                               >
-                              AI: Loss Functions
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/generative-models.html"
-                               >
-                              AI: Generative Models
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/fine-tuning.html"
-                               >
-                              AI: Fine-Tuning
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/reinforcement-learning.html"
-                               >
-                              AI: Reinforcement Learning
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/frontier-and-ethics.html"
-                               >
-                              AI: Frontier Research & Ethics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai-lecture-2023.html"
-                               >
-                              AI Deep Dive (Lecture)
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="game-real-time">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/unreal.html"
-                             >
-                            Game & Real-Time
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/unreal.html"
-                               >
-                              Unreal Engine
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/index.html"
-                               >
-                              Game Development
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/multiplayer-networking.html"
-                               >
-                              GameDev: Multiplayer Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/procedural-generation.html"
-                               >
-                              GameDev: Procedural Generation
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/save-systems.html"
-                               >
-                              GameDev: Save Systems
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/ui-design.html"
-                               >
-                              GameDev: UI Design
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/audio-design.html"
-                               >
-                              GameDev: Audio Design
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/testing-qa.html"
-                               >
-                              GameDev: Testing & QA
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/monetization.html"
-                               >
-                              GameDev: Monetization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/graphics/3d-rendering.html"
-                               >
-                              3D Graphics & Rendering
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/graphics/shaders.html"
-                               >
-                              Shaders
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/vr-ar/index.html"
-                               >
-                              VR / AR Development
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/game-ai.html"
-                               >
-                              Game AI
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">AI / ML - Generative AI</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/ai-ml/index.html"
-                       >
-                      <span class="nav__sub-title">AI/ML Overview</span>
-                    </a>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="fundamentals">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/ai-ml/stable-diffusion-fundamentals.html"
-                             >
-                            Fundamentals
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/stable-diffusion-fundamentals.html"
-                               >
-                              Stable Diffusion
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/base-models-comparison.html"
-                               >
-                              Base Models Comparison
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/model-types.html"
-                               >
-                              Model Types
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/sdxl-guide.html"
-                               >
-                              SDXL Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/sd3-guide.html"
-                               >
-                              SD3 Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/flux-guide.html"
-                               >
-                              FLUX Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/pony-and-finetunes.html"
-                               >
-                              Pony & Finetunes
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="training-tools">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/ai-ml/lora-training.html"
-                             >
-                            Training & Tools
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/lora-training.html"
-                               >
-                              LoRA Training
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/controlnet.html"
-                               >
-                              ControlNet
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/comfyui-guide.html"
-                               >
-                              ComfyUI Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/inpainting-editing.html"
-                               >
-                              Inpainting & Editing
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="production">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/ai-ml/output-formats.html"
-                             >
-                            Production
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/output-formats.html"
-                               >
-                              Output Formats
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/advanced-techniques.html"
-                               >
-                              Advanced Techniques
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/optimization-guide.html"
-                               >
-                              Optimization Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/model-compression.html"
-                               >
-                              Model Compression
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/production-pipelines.html"
-                               >
-                              Production Pipelines
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/mlops-production.html"
-                               >
-                              MLOps & Production
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Physics</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/physics/index.html"
-                       >
-                      <span class="nav__sub-title">Physics Overview</span>
-                    </a>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="classical-physics">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/physics/classical-mechanics/"
-                             >
-                            Classical Physics
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/"
-                               >
-                              Classical Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/newtonian.html"
-                               >
-                              CM: Newtonian & Conservation Laws
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/lagrangian-hamiltonian.html"
-                               >
-                              CM: Lagrangian & Hamiltonian
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/rigid-body-dynamics.html"
-                               >
-                              CM: Rigid Body Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/waves.html"
-                               >
-                              CM: Waves & Oscillations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/geometric-mechanics.html"
-                               >
-                              CM: Geometric Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/chaos-and-computational.html"
-                               >
-                              CM: Chaos, Modern Topics & Computation
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/computational-classical-mechanics.html"
-                               >
-                              CM: Computational Classical Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/fluid-mechanics.html"
-                               >
-                              Fluid Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/thermodynamics.html"
-                               >
-                              Thermodynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/thermodynamics-advanced.html"
-                               >
-                              Thermodynamics (Advanced)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/statistical-mechanics/"
-                               >
-                              Statistical Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/statistical-mechanics/classical-and-quantum.html"
-                               >
-                              Stat Mech: Classical & Quantum
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/statistical-mechanics/phase-transitions-and-advanced.html"
-                               >
-                              Stat Mech: Phase Transitions & Formalism
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="quantum-modern">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/physics/quantum-mechanics/"
-                             >
-                            Quantum & Modern
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/"
-                               >
-                              Quantum Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/formalism.html"
-                               >
-                              QM: States, Operators & Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/systems-and-phenomena.html"
-                               >
-                              QM: Systems & Phenomena
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/bell-inequalities-and-tests.html"
-                               >
-                              QM: Bell Inequalities & Tests
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-advanced-formalism.html"
-                               >
-                              QM: Advanced Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-computing.html"
-                               >
-                              QM: Computing
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-computational-methods.html"
-                               >
-                              QM: Computational Methods
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/computing-and-advanced.html"
-                               >
-                              QM: Computing, Information & Advanced
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-research-frontiers.html"
-                               >
-                              QM: Research Frontiers
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/"
-                               >
-                              Relativity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/special-relativity.html"
-                               >
-                              Relativity: Special Relativity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/general-relativity.html"
-                               >
-                              Relativity: General Relativity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/tensor-formalism.html"
-                               >
-                              Relativity: Tensor Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/black-holes.html"
-                               >
-                              Relativity: Black Holes
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/gravitational-waves.html"
-                               >
-                              Relativity: Gravitational Waves
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/cosmology.html"
-                               >
-                              Relativity: Cosmology
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/quantum-gravity.html"
-                               >
-                              Relativity: Quantum Gravity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/advanced.html"
-                               >
-                              Relativity: Graduate Formalism & Frontiers
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-field-theory.html"
-                               >
-                              Quantum Field Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/qft-quantization.html"
-                               >
-                              QFT: Quantization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/qft-methods.html"
-                               >
-                              QFT: Methods
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/qft-frontiers.html"
-                               >
-                              QFT: Frontiers
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/gauge-and-standard-model.html"
-                               >
-                              Gauge Theory & Standard Model
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/renormalization.html"
-                               >
-                              Renormalization
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="advanced-computational">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/physics/condensed-matter/"
-                             >
-                            Advanced & Computational
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/"
-                               >
-                              Condensed Matter
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/emergent-phases.html"
-                               >
-                              CM: Emergent Phases (Superconductivity, QHE, Topology)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/metals-and-magnetism.html"
-                               >
-                              CM: Metals & Magnetism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/lattice-dynamics.html"
-                               >
-                              CM: Lattice Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/disorder-and-localization.html"
-                               >
-                              CM: Disorder & Localization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/experimental-techniques.html"
-                               >
-                              CM: Experimental Techniques
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/advanced-formalism.html"
-                               >
-                              CM: Graduate Formalism & Experiment
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/"
-                               >
-                              String Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/dualities-and-branes.html"
-                               >
-                              String Theory: D-Branes, Dualities & M-Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/frontiers-and-formalism.html"
-                               >
-                              String Theory: Criticisms, Research & Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/string-theory-formalism.html"
-                               >
-                              String Theory: Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/"
-                               >
-                              Computational Physics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/monte-carlo-and-md.html"
-                               >
-                              Comp Phys: Monte Carlo & Molecular Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/fem-and-cfd.html"
-                               >
-                              Comp Phys: Finite Elements & Fluid Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/quantum-methods.html"
-                               >
-                              Comp Phys: Quantum Methods
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/electronic-structure-beyond-dft.html"
-                               >
-                              Comp Phys: Electronic Structure Beyond DFT
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/hpc-and-ml.html"
-                               >
-                              Comp Phys: Parallel Computing & ML
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/ml-for-physics.html"
-                               >
-                              Comp Phys: ML for Physics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/tools-and-practices.html"
-                               >
-                              Comp Phys: Visualization, Libraries & Practices
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Hubs & Theory</h3>
-          
-            <ul class="nav__items">
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="distributed-systems">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/distributed-systems/index.html"
-                             >
-                            Distributed Systems
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/consensus-and-coordination.html"
-                               >
-                              Consensus & Coordination
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/replication-strategies.html"
-                               >
-                              Replication Strategies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/client-side-consistency.html"
-                               >
-                              Client-Side Consistency
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/failure-detection.html"
-                               >
-                              Failure Detection
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/service-discovery.html"
-                               >
-                              Service Discovery
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/resilience-patterns.html"
-                               >
-                              Resilience Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/microservices-and-event-driven.html"
-                               >
-                              Microservices & Event-Driven
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/observability.html"
-                               >
-                              Observability
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/testing-distributed-systems.html"
-                               >
-                              Testing Distributed Systems
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="observability">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/observability/"
-                             >
-                            Observability
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/observability/metrics.html"
-                               >
-                              Metrics & Monitoring
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/observability/logging.html"
-                               >
-                              Logging
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/observability/tracing.html"
-                               >
-                              Tracing
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="api-design-communication">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/api-design/"
-                             >
-                            API Design & Communication
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/rest.html"
-                               >
-                              REST
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/graphql.html"
-                               >
-                              GraphQL
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/grpc-and-protobuf.html"
-                               >
-                              gRPC & Protobuf
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/async-and-events.html"
-                               >
-                              Async & Events
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="event-driven-architecture">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/event-driven/"
-                             >
-                            Event-Driven Architecture
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/event-driven/message-brokers.html"
-                               >
-                              Message Brokers & Streaming
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/event-driven/patterns.html"
-                               >
-                              Patterns
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="software-testing-qa">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/testing/"
-                             >
-                            Software Testing & QA
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/testing/unit-and-integration.html"
-                               >
-                              Unit & Integration
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/testing/advanced-testing.html"
-                               >
-                              Advanced Testing
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="performance-optimization">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/optimization/index.html"
-                             >
-                            Performance Optimization
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/algorithmic-optimization.html"
-                               >
-                              Algorithmic Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/cpu-optimization.html"
-                               >
-                              CPU Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/gpu-optimization.html"
-                               >
-                              GPU Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/memory-optimization.html"
-                               >
-                              Memory Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/network-io-optimization.html"
-                               >
-                              Network & I/O Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/platform-tuning.html"
-                               >
-                              Platform Tuning
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/artificial-intelligence/index.html"
-                       >
-                      <span class="nav__sub-title">Artificial Intelligence Hub</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/quantum-computing/index.html"
-                       >
-                      <span class="nav__sub-title">Quantum Computing Hub</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/technology/quantumcomputing.html"
-                       >
-                      <span class="nav__sub-title">Quantum Computing (Tech)</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Advanced Research</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/index.html"
-                       >
-                      <span class="nav__sub-title">Research Hub</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/ai-mathematics/"
-                       >
-                      <span class="nav__sub-title">AI Mathematics</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/distributed-systems-theory/"
-                       >
-                      <span class="nav__sub-title">Distributed Systems Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/quantum-algorithms-research/"
-                       >
-                      <span class="nav__sub-title">Quantum Algorithms Research</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/complexity-theory/"
-                       >
-                      <span class="nav__sub-title">Computational Complexity Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/approximation-algorithms/"
-                       >
-                      <span class="nav__sub-title">Approximation Algorithms</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/automata-and-formal-languages/"
-                       >
-                      <span class="nav__sub-title">Automata & Formal Languages</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/category-and-type-theory/"
-                       >
-                      <span class="nav__sub-title">Category & Type Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/topology-and-geometry-in-computation/"
-                       >
-                      <span class="nav__sub-title">Topology & Geometry in Computation</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/information-coding-theory/"
-                       >
-                      <span class="nav__sub-title">Information & Coding Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/cryptography/"
-                       >
-                      <span class="nav__sub-title">Cryptography (Foundations & PQ)</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/monorepo/"
-                       >
-                      <span class="nav__sub-title">Monorepo Architecture</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/monorepo-scaling/"
-                       >
-                      <span class="nav__sub-title">Monorepos: Scaling & Engineering</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/monorepo-tooling/"
-                       >
-                      <span class="nav__sub-title">Monorepo Tooling</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Quick Reference</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html"
-                       >
-                      <span class="nav__sub-title">Reference Guide</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#command-line-references"
-                       >
-                      <span class="nav__sub-title">Command Cheat Sheets</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#physics-formulas--constants"
-                       >
-                      <span class="nav__sub-title">Physics Formulas</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#algorithms--data-structures"
-                       >
-                      <span class="nav__sub-title">Algorithms & Big O</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#api-reference-patterns"
-                       >
-                      <span class="nav__sub-title">API Patterns</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#troubleshooting-flowcharts"
-                       >
-                      <span class="nav__sub-title">Troubleshooting</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#best-practices-checklists"
-                       >
-                      <span class="nav__sub-title">Best Practices</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-      
-    </nav>
-  </aside>
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/" aria-current="true">Platform & Cloud</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/technology/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
+Platform & Cloud</a><p class="sidebar__group">Runtime</p><details>
+      <summary>Linux</summary>
+      <ul>
+        <li><a href="/Documentation/docs/linux/">Overview</a></li><li><a href="/Documentation/docs/linux/processes-and-memory.html">Processes &amp; Memory</a></li><li><a href="/Documentation/docs/linux/filesystems-and-storage.html">Filesystems &amp; Storage</a></li><li><a href="/Documentation/docs/linux/networking-and-ebpf.html">Kernel Networking &amp; eBPF</a></li><li><a href="/Documentation/docs/linux/diagnostics.html">Diagnosing a Live System</a></li></ul>
+    </details><details>
+      <summary>Docker</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/docker/">Overview</a></li><li><a href="/Documentation/docs/technology/docker-essentials.html">Command Essentials</a></li><li><a href="/Documentation/docs/technology/docker/fundamentals.html">Fundamentals</a></li><li><a href="/Documentation/docs/technology/docker/dockerfiles.html">Dockerfiles &amp; CI/CD</a></li><li><a href="/Documentation/docs/technology/docker/docker-networking.html">Networking</a></li><li><a href="/Documentation/docs/technology/docker/storage-security.html">Storage &amp; Security</a></li><li><a href="/Documentation/docs/technology/docker/registry.html">Registries &amp; Supply Chain</a></li><li><a href="/Documentation/docs/technology/docker/docker-design-patterns.html">Design Patterns</a></li><li><a href="/Documentation/docs/technology/docker/advanced.html">Production Patterns</a></li><li><a href="/Documentation/docs/technology/container-runtimes.html">Container Runtimes</a></li></ul>
+    </details><details>
+      <summary>Kubernetes</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/kubernetes/">Overview</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals.html">Architecture &amp; Core Objects</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals-networking.html">Networking &amp; Configuration</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals-resources.html">Health &amp; Resources</a></li><li><a href="/Documentation/docs/technology/kubernetes/workloads.html">Workloads &amp; Storage</a></li><li><a href="/Documentation/docs/technology/kubernetes/persistence.html">Stateful Workloads</a></li><li><a href="/Documentation/docs/technology/kubernetes/operations.html">Operations</a></li><li><a href="/Documentation/docs/technology/kubernetes/advanced.html">Advanced Topics</a></li></ul>
+    </details><p class="sidebar__group">Cloud & Provisioning</p><details open>
+      <summary>AWS</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/aws/">Overview</a></li><li><a href="/Documentation/docs/technology/aws/compute.html">Compute</a></li><li><a href="/Documentation/docs/technology/aws/storage.html" aria-current="page">Storage</a></li><li><a href="/Documentation/docs/technology/aws/databases.html">Databases</a></li><li><a href="/Documentation/docs/technology/aws/networking.html">Networking</a></li><li><a href="/Documentation/docs/technology/aws/security.html">Security &amp; Identity</a></li><li><a href="/Documentation/docs/technology/aws/monitoring.html">Monitoring &amp; Messaging</a></li><li><a href="/Documentation/docs/technology/aws/iac.html">Infrastructure as Code</a></li><li><a href="/Documentation/docs/technology/aws/cost.html">Cost Optimization</a></li><li><a href="/Documentation/docs/technology/aws/architecture.html">Architecture &amp; Case Studies</a></li><li><a href="/Documentation/docs/technology/aws/troubleshooting.html">Troubleshooting</a></li></ul>
+    </details><details>
+      <summary>Terraform</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/terraform/">Overview</a></li><li><a href="/Documentation/docs/technology/terraform/core-concepts.html">Core Concepts</a></li><li><a href="/Documentation/docs/technology/terraform/state-modules.html">State &amp; Modules</a></li><li><a href="/Documentation/docs/technology/terraform/patterns.html">Enterprise Patterns</a></li><li><a href="/Documentation/docs/technology/terraform/advanced.html">Advanced Topics</a></li></ul>
+    </details><p class="sidebar__group">Delivery</p><details>
+      <summary>Git</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/git/">Overview</a></li><li><a href="/Documentation/docs/technology/git-crash-course.html">Git Crash Course</a></li><li><a href="/Documentation/docs/technology/git-reference.html">Command Reference</a></li><li><a href="/Documentation/docs/technology/branching.html">Branching Strategies</a></li><li><a href="/Documentation/docs/technology/advanced-branching-techniques.html">Advanced Branching</a></li><li><a href="/Documentation/docs/technology/git/conflict-and-recovery.html">Conflicts &amp; Recovery</a></li><li><a href="/Documentation/docs/technology/git/auth-and-access-control.html">Authentication &amp; Access</a></li><li><a href="/Documentation/docs/technology/git/object-model.html">Object Model &amp; Storage</a></li><li><a href="/Documentation/docs/technology/git/algorithms-and-operations.html">Algorithms &amp; Operations</a></li><li><a href="/Documentation/docs/technology/git/protocols-and-performance.html">Protocols &amp; Performance</a></li></ul>
+    </details><details>
+      <summary>CI/CD</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/ci-cd/">Overview</a></li><li><a href="/Documentation/docs/technology/ci-cd/platforms-and-pipelines.html">Platforms &amp; Pipeline Design</a></li><li><a href="/Documentation/docs/technology/ci-cd/deployment.html">Deployment Strategies</a></li><li><a href="/Documentation/docs/technology/ci-cd/security-and-operations.html">Security, GitOps &amp; Operations</a></li></ul>
+    </details><details>
+      <summary>Monorepos & Builds</summary>
+      <ul>
+        <li><a href="/Documentation/docs/advanced/monorepo/">Overview</a></li><li><a href="/Documentation/docs/advanced/monorepo-tooling/">Tooling &amp; Build Systems</a></li><li><a href="/Documentation/docs/advanced/monorepo-scaling/">Scaling &amp; Engineering</a></li><li><a href="/Documentation/docs/technology/please-build.html">Please Build</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
 
-  <article class="page">
-    <div class="page__inner-wrap">
-      <header>
-        
-      </header>
-
-      <section id="page-content" class="page__content">
-        <p>AWS storage comes in three access models: <strong>object</strong> storage reached over an HTTP API (Amazon S3), <strong>block</strong> volumes attached to a single instance (Amazon EBS), and <strong>file</strong> systems mounted by many clients at once (Amazon EFS and the Amazon FSx family). This page describes each model, the storage classes and volume types within it, how to protect and cost-optimize the data, and how to choose between them. Figures are as of 2026 and quoted for US East (N. Virginia) where prices appear; check the service pricing pages before relying on them.</p>
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/technology/aws/">AWS</a></nav>
+    <h1>Storage</h1>
+    <p class="doc__lead">S3 and its storage classes, EBS volumes, and the EFS and FSx file systems: how each behaves, what it really costs, and how to protect the data.</p>
+    <p class="doc__meta"><span>17 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/technology/aws/storage.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
+<p>AWS storage comes in three access models: <strong>object</strong> storage reached over an HTTP API (Amazon S3), <strong>block</strong> volumes attached to a single instance (Amazon EBS), and <strong>file</strong> systems mounted by many clients at once (Amazon EFS and the Amazon FSx family). This page helps you choose among them, pick the right class or volume type, and avoid the charges that catch people out. Limits were checked in December 2026; prices are from the AWS price list for US East (N. Virginia) in the same month and vary by Region.</p>
 
 <h2 id="storage-models-at-a-glance">Storage models at a glance</h2>
 
@@ -3154,14 +118,14 @@ document.addEventListener('DOMContentLoaded', function () {
     <tr>
       <td><strong>Attached to</strong></td>
       <td>Nothing; any authorized client anywhere</td>
-      <td>One EC2 instance (io2 Multi-Attach excepted) in one AZ</td>
+      <td>One EC2 instance in one AZ (io1/io2 Multi-Attach allows several)</td>
       <td>Many instances, containers, and on-premises hosts</td>
     </tr>
     <tr>
       <td><strong>Scope</strong></td>
       <td>Regional (most classes span 3+ AZs)</td>
-      <td>Single Availability Zone</td>
-      <td>Regional (Multi-AZ) or One Zone</td>
+      <td>Single AZ (optionally mirrored to a second)</td>
+      <td>Regional or One Zone</td>
     </tr>
     <tr>
       <td><strong>Capacity</strong></td>
@@ -3171,14 +135,14 @@ document.addEventListener('DOMContentLoaded', function () {
     </tr>
     <tr>
       <td><strong>Latency</strong></td>
-      <td>Tens of ms first byte (single-digit ms for Express One Zone)</td>
+      <td>Roughly 100-200 ms first byte for small objects; single-digit ms for Express One Zone</td>
       <td>Sub-ms (io2) to single-digit ms</td>
       <td>About 1 ms reads on EFS Standard</td>
     </tr>
     <tr>
       <td><strong>Billing</strong></td>
       <td>GB-month stored + requests + retrieval + egress</td>
-      <td>GB-month provisioned (+ provisioned IOPS/throughput)</td>
+      <td>GB-month provisioned, or used on gp3a/io2a (+ IOPS and throughput)</td>
       <td>GB-month used (EFS) or provisioned (FSx) + throughput</td>
     </tr>
     <tr>
@@ -3198,7 +162,8 @@ document.addEventListener('DOMContentLoaded', function () {
     Q1a --&gt;|General objects| S3[(S3 general&lt;br/&gt;purpose bucket)]
     Q1 --&gt;|No, needs a file system| Q2{Shared by&lt;br/&gt;multiple clients?}
     Q2 --&gt;|No, one instance| EBS[(EBS volume)]
-    Q2 --&gt;|Yes| Q3{Protocol or&lt;br/&gt;workload?}
+    Q2 --&gt;|Yes, over data in S3| S3F[(S3 Files)]
+    Q2 --&gt;|Yes, other files| Q3{Protocol or&lt;br/&gt;workload?}
     Q3 --&gt;|Linux NFS, elastic| EFS[(EFS)]
     Q3 --&gt;|Windows SMB / AD| FSxW[(FSx for&lt;br/&gt;Windows File Server)]
     Q3 --&gt;|HPC / ML training| FSxL[(FSx for Lustre)]
@@ -3277,95 +242,166 @@ document.addEventListener('DOMContentLoaded', function () {
   </tbody>
 </table>
 
+<p><strong>S3 Files</strong> (new in 2026) goes the other way and presents an ordinary bucket as a shared NFS file system to EC2, ECS, EKS and Lambda. It keeps recently used small files on a fast EFS-based layer (USD 0.30 per GB-month for that active data only), streams large reads directly from S3, and synchronizes changes in both directions. The bucket remains the authoritative copy, so file-based tools can work on S3 data without a copy step.</p>
+
 <p>Table and vector buckets use their own IAM namespaces (<code class="language-plaintext highlighter-rouge">s3tables</code>, <code class="language-plaintext highlighter-rouge">s3vectors</code>) and always have Block Public Access enabled.</p>
 
 <h3 id="storage-classes">Storage classes</h3>
 
 <p>Pick a class by how often data is read and how quickly it must be available.</p>
 
+<figure class="fig fig--wide">
+<svg viewBox="0 0 750 392" role="img" aria-label="Log-log chart of S3 storage price against first-byte latency: Express One Zone at 110 dollars per terabyte-month and single-digit milliseconds, down to Deep Archive at 0.99 dollars and 12 to 48 hours">
+  <path class="grid" d="M110 321.1H730" />
+  <text class="t2" x="102" y="325.078" text-anchor="end">$1</text>
+  <path class="grid" d="M110 198.9H730" />
+  <text class="t2" x="102" y="202.925" text-anchor="end">$10</text>
+  <path class="grid" d="M110 76.8H730" />
+  <text class="t2" x="102" y="80.7718" text-anchor="end">$100</text>
+  <path class="grid" d="M110.0 40V340" />
+  <text class="t2" x="110" y="358" text-anchor="middle">1 ms</text>
+  <path class="grid" d="M182.6 40V340" />
+  <text class="t2" x="182.612" y="358" text-anchor="middle">10 ms</text>
+  <path class="grid" d="M255.2 40V340" />
+  <text class="t2" x="255.223" y="358" text-anchor="middle">100 ms</text>
+  <path class="grid" d="M327.8 40V340" />
+  <text class="t2" x="327.835" y="358" text-anchor="middle">1 s</text>
+  <path class="grid" d="M456.9 40V340" />
+  <text class="t2" x="456.949" y="358" text-anchor="middle">1 min</text>
+  <path class="grid" d="M586.1 40V340" />
+  <text class="t2" x="586.064" y="358" text-anchor="middle">1 h</text>
+  <path class="grid" d="M664.4 40V340" />
+  <text class="t2" x="664.425" y="358" text-anchor="middle">12 h</text>
+  <path class="grid" d="M708.1 40V340" />
+  <text class="t2" x="708.142" y="358" text-anchor="middle">48 h</text>
+  <path class="axis" d="M110 340H730" />
+  <text class="t2" x="420" y="382" text-anchor="middle">time to first byte (log scale)</text>
+  <text class="t2" x="110" y="26">storage, USD per TB-month (log scale)</text>
+  <rect class="f1" x="106.0" y="66.7" width="77.3" height="10" rx="5" />
+  <text class="th" x="190.885" y="69.7155">Express One Zone</text>
+  <text class="t2" x="190.885" y="85.7155">reads $0.0006 per GB, one AZ</text>
+  <rect class="f2" x="251.2" y="149.7" width="29.9" height="10" rx="5" />
+  <text class="th" x="287.692" y="153.739">Standard</text>
+  <text class="t2" x="287.692" y="169.739">reads free</text>
+  <rect class="f3" x="251.2" y="182.1" width="29.9" height="10" rx="5" />
+  <text class="th" x="287.692" y="195.087">Standard-IA</text>
+  <text class="t2" x="287.692" y="211.087">reads $0.01 per GB</text>
+  <rect class="f4" x="251.2" y="242.5" width="29.9" height="10" rx="5" />
+  <text class="th" x="287.692" y="249.535">Glacier Instant Retrieval</text>
+  <text class="t2" x="287.692" y="265.535">reads $0.03 per GB</text>
+  <rect class="f5" x="452.9" y="248.1" width="58.8" height="10" rx="5" />
+  <rect class="f5" x="616.7" y="248.1" width="51.7" height="10" rx="5" />
+  <path class="edge dash" d="M513.7 253.1H614.7" />
+  <text class="th" x="730" y="207.124" text-anchor="end">Glacier Flexible Retrieval</text>
+  <text class="t2" x="730" y="223.124" text-anchor="end">expedited minutes, $0.03 per GB;</text>
+  <text class="t2" x="730" y="239.124" text-anchor="end">bulk 5 to 12 h, free</text>
+  <rect class="f6" x="660.4" y="316.6" width="51.7" height="10" rx="5" />
+  <text class="th" x="650.425" y="317.611" text-anchor="end">Glacier Deep Archive</text>
+  <text class="t2" x="650.425" y="333.611" text-anchor="end">restore 12 h ($0.02) or 48 h ($0.0025)</text>
+</svg>
+<figcaption>S3 storage price against wait. Three classes share the same latency at prices six times apart: what separates them is the charge to read. Prices: AWS price list, US East (N. Virginia), December 2026; 100 to 200 ms is AWS's guidance for typical small-object latency.</figcaption>
+</figure>
+
 <table>
   <thead>
     <tr>
       <th>Class</th>
       <th>Access pattern</th>
-      <th>First-byte latency</th>
       <th>Min. duration</th>
-      <th>Approx. storage USD per GB-month</th>
+      <th>Storage, USD per GB-month</th>
+      <th>Read fee, USD per GB</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td><strong>Standard</strong></td>
-      <td>Frequent</td>
-      <td>Milliseconds</td>
-      <td>None</td>
-      <td>0.023</td>
-    </tr>
-    <tr>
       <td><strong>Express One Zone</strong></td>
       <td>Very frequent, latency-sensitive, single AZ</td>
-      <td>Single-digit ms</td>
       <td>None</td>
-      <td>Higher than Standard; much cheaper requests</td>
+      <td>0.11</td>
+      <td>0.0006</td>
+    </tr>
+    <tr>
+      <td><strong>Standard</strong></td>
+      <td>Frequent</td>
+      <td>None</td>
+      <td>0.023</td>
+      <td>None</td>
     </tr>
     <tr>
       <td><strong>Intelligent-Tiering</strong></td>
       <td>Unknown or changing</td>
-      <td>Milliseconds (optional archive tiers: minutes to hours)</td>
       <td>None</td>
-      <td>0.023 down to archive rates, plus per-object monitoring fee</td>
+      <td>0.023, 0.0125, 0.004 by tier</td>
+      <td>None; 0.0025 per 1,000 objects a month for monitoring</td>
     </tr>
     <tr>
       <td><strong>Standard-IA</strong></td>
       <td>About monthly</td>
-      <td>Milliseconds</td>
       <td>30 days</td>
-      <td>0.0125 + retrieval fee</td>
+      <td>0.0125</td>
+      <td>0.01</td>
     </tr>
     <tr>
       <td><strong>One Zone-IA</strong></td>
       <td>About monthly, re-creatable data</td>
-      <td>Milliseconds</td>
       <td>30 days</td>
-      <td>0.01 + retrieval fee</td>
+      <td>0.01</td>
+      <td>0.01</td>
     </tr>
     <tr>
       <td><strong>Glacier Instant Retrieval</strong></td>
       <td>About quarterly</td>
-      <td>Milliseconds</td>
       <td>90 days</td>
-      <td>0.004 + retrieval fee</td>
+      <td>0.004</td>
+      <td>0.03</td>
     </tr>
     <tr>
       <td><strong>Glacier Flexible Retrieval</strong></td>
-      <td>About yearly</td>
-      <td>Minutes (expedited) to 12 hours (bulk) after restore</td>
+      <td>About yearly, after a restore</td>
       <td>90 days</td>
       <td>0.0036</td>
+      <td>0.03 expedited, 0.01 standard, bulk free</td>
     </tr>
     <tr>
       <td><strong>Glacier Deep Archive</strong></td>
-      <td>Less than yearly</td>
-      <td>Within 12 hours (standard) or 48 hours (bulk) after restore</td>
+      <td>Rarely, after a restore</td>
       <td>180 days</td>
       <td>0.00099</td>
+      <td>0.02 standard, 0.0025 bulk</td>
     </tr>
   </tbody>
 </table>
+
+<h4 id="what-a-class-really-costs">What a class really costs</h4>
+
+<p>The storage price is only part of the bill. For large objects the break-even between two classes is the storage saving divided by the extra read fee:</p>
+
+<ul>
+  <li>Standard against Standard-IA: (23 - 12.5) / 10, or 1.05 full reads a month.</li>
+  <li>Standard-IA against Glacier Instant Retrieval: (12.5 - 4) / (30 - 10), or 0.43 full reads a month.</li>
+</ul>
+
+<p>So Standard-IA is the cheapest choice only for data read in full between about 0.43 and 1.05 times a month. Data read less often than that belongs in Glacier Instant Retrieval, which is just as fast.</p>
+
+<figure class="lab" id="lab-s3-storage-cost" data-lab="s3-storage-cost">
+<div class="lab__head"><span class="lab__tag"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9" /></svg>
+Interactive</span><span class="lab__title">S3 classes, all charges included</span></div>
+<div class="lab__stage"><p class="lab__wait">Loads when scrolled into view. Requires JavaScript.</p></div>
+<figcaption>Drag across the chart to change how often the data is read. Then shrink the objects to 8 KB: per-object charges and the 128 KB minimum make the cold classes dearer than Standard at any read rate. Then cut the lifetime to 7 days. Requests, reads and early-deletion charges are included; data transfer is not.</figcaption>
+</figure>
 
 <p>Points that change the arithmetic:</p>
 
 <ul>
   <li>The IA and Glacier Instant Retrieval classes bill a <strong>minimum 128 KB</strong> per object and charge <strong>per-GB retrieval</strong>; small or frequently read objects can cost more there than in Standard.</li>
-  <li><strong>Intelligent-Tiering</strong> moves each object between Frequent, Infrequent (after 30 days without access) and Archive Instant (after 90 days) tiers with no retrieval fees. Objects under 128 KB are not monitored and stay in the Frequent tier. It is the safe default when access patterns are unknown.</li>
-  <li>Glacier Flexible Retrieval and Deep Archive objects must be <strong>restored</strong> (<code class="language-plaintext highlighter-rouge">RestoreObject</code>) before they can be read, and each archived object carries about 40 KB of billable metadata, so archive large objects or bundles, not millions of tiny files.</li>
+  <li><strong>Intelligent-Tiering</strong> moves each object between Frequent, Infrequent (after 30 days without access) and Archive Instant (after 90 days) tiers with no retrieval fees. Objects under 128 KB are not monitored and stay in the Frequent tier. It is the safe default when access patterns are unknown, and since late 2026 you can make it the default class of a bucket, so that uploads without a storage-class header land there.</li>
+  <li>Glacier Flexible Retrieval and Deep Archive objects must be <strong>restored</strong> (<code class="language-plaintext highlighter-rouge">RestoreObject</code>) before they can be read, and each archived object carries 40 KB of billable metadata, so archive large objects or bundles, not millions of tiny files.</li>
   <li>One Zone-IA and Express One Zone keep data in a single AZ and do not survive the loss of that AZ. Use them only for data you can re-create or that is replicated elsewhere.</li>
-  <li>Reduced Redundancy Storage is deprecated in practice; AWS recommends against it and Standard is cheaper.</li>
 </ul>
 
 <h3 id="lifecycle-rules">Lifecycle rules</h3>
 
-<p>Lifecycle configuration transitions or expires objects automatically. A common pattern for logs, plus two rules every versioned bucket should have:</p>
+<p>Lifecycle configuration transitions or expires objects automatically. Below is a common pattern for logs, plus two rules every versioned bucket should have:</p>
 
 <div class="language-json highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="p">{</span><span class="w">
   </span><span class="nl">"Rules"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w">
@@ -3399,14 +435,38 @@ document.addEventListener('DOMContentLoaded', function () {
   <span class="nt">--bucket</span> my-bucket <span class="nt">--lifecycle-configuration</span> file://lifecycle.json
 </code></pre></div></div>
 
-<pre><code class="language-mermaid">flowchart LR
-    Put([PUT]) --&gt; Std["Standard&lt;br/&gt;day 0-30"]
-    Std --&gt;|day 30| IA["Standard-IA&lt;br/&gt;day 30-90"]
-    IA --&gt;|day 90| GFR["Glacier Flexible&lt;br/&gt;Retrieval"]
-    GFR --&gt;|day 365| Del([Expired])
-</code></pre>
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 302" role="img" aria-label="Cumulative cost of storing one terabyte for a year: a straight line to 276 dollars in Standard, and a line that flattens at each transition to about 80 dollars">
+  <path class="grid" d="M70 250H690" />
+  <text class="t2" x="62" y="254" text-anchor="end">$0</text>
+  <path class="grid" d="M70 183.333H690" />
+  <text class="t2" x="62" y="187.333" text-anchor="end">$100</text>
+  <path class="grid" d="M70 116.667H690" />
+  <text class="t2" x="62" y="120.667" text-anchor="end">$200</text>
+  <path class="grid" d="M70 50H690" />
+  <text class="t2" x="62" y="54" text-anchor="end">$300</text>
+  <text class="t2" x="70" y="270" text-anchor="middle">0</text>
+  <text class="t2" x="120.959" y="270" text-anchor="middle">30</text>
+  <text class="t2" x="222.877" y="270" text-anchor="middle">90</text>
+  <text class="t2" x="375.753" y="270" text-anchor="middle">180</text>
+  <text class="t2" x="528.63" y="270" text-anchor="middle">270</text>
+  <text class="t2" x="690" y="270" text-anchor="middle">365</text>
+  <path class="axis" d="M70 250H690" />
+  <text class="t2" x="380" y="292" text-anchor="middle">days since upload</text>
+  <text class="t2" x="70" y="20">cumulative storage cost of 1 TB</text>
+  <path class="edge dash" d="M121.0 50V250" />
+  <path class="edge dash" d="M222.9 50V250" />
+  <text class="t2" x="228.877" y="62">to Glacier Flexible</text>
+  <text class="t2" x="126.959" y="62">to Std-IA</text>
+  <path class="s1" d="M70.0 250.0L690.0 66.0" />
+  <path class="s2" d="M70.0 250.0L121.0 234.8L222.9 218.2L690.0 196.5" />
+  <text x="571.589" y="88.7671" text-anchor="end">all in Standard: $276 a year</text>
+  <text x="690" y="218.531" text-anchor="end">with the lifecycle rule: $80 a year</text>
+</svg>
+<figcaption>The <code>logs-tiering</code> rule above applied to 1 TB of 128 MB log objects. Two transitions cut the yearly storage bill from USD 276 to 80, transition requests included, provided nobody reads the old logs.</figcaption>
+</figure>
 
-<p>Transitions only move data “down” the waterfall toward colder classes, and objects smaller than 128 KB are by default not transitioned, because the per-object overhead would exceed the savings. Use <strong>S3 Storage Lens</strong> and <strong>Storage Class Analysis</strong> to find prefixes worth tiering.</p>
+<p>Transitions only move data “down” the waterfall toward colder classes, and objects smaller than 128 KB are not transitioned by default, because the per-object request charge outweighs the savings. Use <strong>S3 Storage Lens</strong> and <strong>Storage Class Analysis</strong> to find prefixes worth tiering.</p>
 
 <h3 id="data-protection">Data protection</h3>
 
@@ -3493,7 +553,7 @@ aws cloudfront create-invalidation <span class="nt">--distribution-id</span> E12
   <li>Use <strong>multipart upload</strong> for objects over roughly 100 MB and parallelize parts; the AWS CLI and SDK transfer managers (built on the AWS Common Runtime) do this automatically.</li>
   <li>Use <strong>byte-range GETs</strong> to read large objects in parallel.</li>
   <li><strong>Transfer Acceleration</strong> routes long-distance uploads through CloudFront edge locations.</li>
-  <li>For request-heavy analytics, ML training data loaders, and checkpointing, <strong>Express One Zone</strong> in the same AZ as compute reduces both latency and request cost. <strong>Mountpoint for Amazon S3</strong> exposes a bucket as a read-heavy local file system for such workloads (it is not fully POSIX-compliant; for example, existing files cannot be modified in place).</li>
+  <li>For request-heavy analytics, ML training data loaders, and checkpointing, <strong>Express One Zone</strong> in the same AZ as compute reduces both latency and request cost. <strong>Mountpoint for Amazon S3</strong> exposes a bucket as a local file system for read-heavy workloads. It is not fully POSIX-compliant (existing files cannot be modified in place, for example); use S3 Files when you need full file semantics.</li>
 </ul>
 
 <h2 id="amazon-ebs">Amazon EBS</h2>
@@ -3517,10 +577,18 @@ aws cloudfront create-invalidation <span class="nt">--distribution-id</span> E12
     <tr>
       <td><strong>gp3</strong></td>
       <td>SSD</td>
-      <td>80,000 (3,000 baseline included)</td>
-      <td>2,000 MiB/s (125 baseline included)</td>
+      <td>80,000 (3,000 included)</td>
+      <td>2,000 MiB/s (125 included)</td>
       <td>1 GiB - 64 TiB</td>
       <td>Default for boot volumes and most workloads</td>
+    </tr>
+    <tr>
+      <td><strong>gp3a</strong></td>
+      <td>SSD</td>
+      <td>80,000 (none included)</td>
+      <td>2,000 MiB/s (none included)</td>
+      <td>1 GiB - 64 TiB</td>
+      <td>Volumes with a lot of free space: billed for data stored, not size</td>
     </tr>
     <tr>
       <td><strong>gp2</strong></td>
@@ -3531,12 +599,12 @@ aws cloudfront create-invalidation <span class="nt">--distribution-id</span> E12
       <td>Legacy; migrate to gp3</td>
     </tr>
     <tr>
-      <td><strong>io2 Block Express</strong></td>
+      <td><strong>io2 / io2a</strong></td>
       <td>SSD</td>
       <td>256,000 (1,000 IOPS/GiB)</td>
       <td>4,000 MiB/s</td>
       <td>4 GiB - 64 TiB</td>
-      <td>Latency-critical databases; 99.999% durability; sub-500 µs average latency</td>
+      <td>Latency-critical databases; 99.999% durability; under 500 µs average latency</td>
     </tr>
     <tr>
       <td><strong>io1</strong></td>
@@ -3544,7 +612,7 @@ aws cloudfront create-invalidation <span class="nt">--distribution-id</span> E12
       <td>64,000 (50 IOPS/GiB)</td>
       <td>1,000 MiB/s</td>
       <td>4 GiB - 16 TiB</td>
-      <td>Legacy; io2 is more durable at similar cost</td>
+      <td>Legacy; io2 is more durable at the same storage price</td>
     </tr>
     <tr>
       <td><strong>st1</strong></td>
@@ -3565,24 +633,99 @@ aws cloudfront create-invalidation <span class="nt">--distribution-id</span> E12
   </tbody>
 </table>
 
-<p>gp3 decouples performance from size: you provision IOPS (up to 500 per GiB) and throughput (up to 0.25 MiB/s per provisioned IOPS) independently, and it is about 20% cheaper per GB than gp2. The top limits need a 160 GiB volume for 80,000 IOPS and 8,000 IOPS for 2,000 MiB/s. Every existing io2 volume became io2 Block Express as of April 2025. The highest io2 figures require a Nitro-based instance, and every instance type also has its own <strong>EBS bandwidth and IOPS cap</strong>, which is often the real bottleneck.</p>
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 350" role="img" aria-label="IOPS limits against volume size for gp2, gp3 and io2 volumes on log axes">
+  <path class="grid" d="M80 300.0H680" />
+  <text class="t2" x="72" y="304" text-anchor="end">100</text>
+  <path class="grid" d="M80 223.7H680" />
+  <text class="t2" x="72" y="227.714" text-anchor="end">1,000</text>
+  <path class="grid" d="M80 187.3H680" />
+  <text class="t2" x="72" y="191.317" text-anchor="end">3,000</text>
+  <path class="grid" d="M80 131.9H680" />
+  <text class="t2" x="72" y="135.857" text-anchor="end">16,000</text>
+  <path class="grid" d="M80 78.5H680" />
+  <text class="t2" x="72" y="82.5357" text-anchor="end">80,000</text>
+  <path class="grid" d="M80 40.0H680" />
+  <text class="t2" x="72" y="44" text-anchor="end">256,000</text>
+  <path class="grid" d="M80.0 40V300" />
+  <text class="t2" x="80" y="318" text-anchor="middle">1 GiB</text>
+  <path class="grid" d="M251.4 40V300" />
+  <text class="t2" x="251.429" y="318" text-anchor="middle">16</text>
+  <path class="grid" d="M393.8 40V300" />
+  <text class="t2" x="393.797" y="318" text-anchor="middle">160</text>
+  <path class="grid" d="M508.6 40V300" />
+  <text class="t2" x="508.571" y="318" text-anchor="middle">1 TiB</text>
+  <path class="grid" d="M610.6 40V300" />
+  <text class="t2" x="610.614" y="318" text-anchor="middle">5.3 TiB</text>
+  <path class="grid" d="M680.0 40V300" />
+  <text class="t2" x="680" y="318" text-anchor="middle">16 TiB</text>
+  <path class="axis" d="M80 300H680" />
+  <text class="t2" x="380" y="340" text-anchor="middle">volume size (log scale)</text>
+  <text class="t2" x="80" y="24">IOPS (log scale)</text>
+  <path class="s3" d="M165.7 177.8L422.9 40.0L680.0 40.0" />
+  <path class="s1" d="M80.0 187.3L190.8 187.3L393.8 78.5L680.0 78.5" />
+  <path class="s2" d="M80.0 300.0L296.8 300.0L610.6 131.9L680.0 131.9" />
+  <path class="s2 dash" d="M296.8 192.3H507.1" />
+  <text x="432.664" y="31">io2 maximum: 1,000 per GiB</text>
+  <text x="432.664" y="69.5357">gp3 maximum: 500 per GiB</text>
+  <text x="512.998" y="210.71">gp2: 3 per GiB, fixed</text>
+  <text class="t2" x="308.083" y="209.317">gp2 burst credits</text>
+  <text class="t2" x="88.6415" y="178.317">gp3 included</text>
+</svg>
+<figcaption>What a volume of a given size can deliver. gp2 performance is tied to size, so people used to buy empty terabytes to get IOPS. gp3 includes 3,000 IOPS at any size and sells the rest separately, up to the line shown.</figcaption>
+</figure>
+
+<p>gp3 decouples performance from size: you provision IOPS (up to 500 per GiB) and throughput (up to 0.25 MiB/s per provisioned IOPS) independently. Suppose a small database needs 100 GiB at 6,000 IOPS:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Volume</th>
+      <th>What you have to buy</th>
+      <th>USD per month</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>gp3</td>
+      <td>100 GiB at 0.08, plus 3,000 extra IOPS at 0.005</td>
+      <td>23</td>
+    </tr>
+    <tr>
+      <td>gp2</td>
+      <td>2,000 GiB at 0.10, to reach 3 IOPS per GiB</td>
+      <td>200</td>
+    </tr>
+    <tr>
+      <td>io2</td>
+      <td>100 GiB at 0.125, plus 6,000 IOPS at 0.065</td>
+      <td>403</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>io2 earns its price through latency, durability and very high IOPS, not through capacity. Every instance type also has its own <strong>EBS bandwidth and IOPS cap</strong>, which is often the real bottleneck: check it before paying for a faster volume.</p>
+
+<p><strong>Adaptive volumes</strong> (gp3a and io2a, new in 2026) bill for the data stored on the volume instead of its provisioned size, and stop billing for deleted blocks once the file system issues TRIM. The storage rate matches gp3 and io2 up to 500 GB of data and is lower beyond that. gp3a has no included performance: its minimum of 1,000 IOPS and 125 MiB/s adds USD 10 a month, so it cannot beat gp3 until more than about 125 GB of the volume is empty. Matching gp3’s included 3,000 IOPS costs USD 20 and moves that point to about 250 GB.</p>
+
+<p><strong>Multi-AZ volumes</strong> keep a synchronous copy of a gp3 or io2 volume in a second AZ. Storage and IOPS cost twice as much and each write waits for the inter-AZ round trip. They give highly available storage to software that cannot replicate itself.</p>
 
 <h3 id="changing-volumes">Changing volumes</h3>
 
 <p>Elastic Volumes lets you increase size, change type, or adjust IOPS and throughput while the volume is in use:</p>
 
 <div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>aws ec2 modify-volume <span class="nt">--volume-id</span> vol-0abc123 <span class="nt">--volume-type</span> gp3 <span class="nt">--size</span> 200 <span class="nt">--iops</span> 6000 <span class="nt">--throughput</span> 250
-aws ec2 describe-volumes-modifications <span class="nt">--volume-ids</span> vol-0abc123   <span class="c"># wait for "optimizing" or "completed"</span>
+aws ec2 describe-volumes-modifications <span class="nt">--volume-ids</span> vol-0abc123   <span class="c"># new settings apply from "optimizing" on</span>
 </code></pre></div></div>
 
-<p>Two constraints catch people out: after a modification you must wait <strong>six hours</strong> before modifying the same volume again, and growing a volume does not grow the file system. Extend the partition and file system inside the guest:</p>
+<p>Two constraints catch people out. A volume can be modified up to four times in a rolling 24 hours, and each change must reach <code class="language-plaintext highlighter-rouge">completed</code> before the next can start, which can take hours. And growing a volume does not grow the file system. Extend the partition and file system inside the guest:</p>
 
 <div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">sudo </span>growpart /dev/nvme0n1 1        <span class="c"># if the file system sits on a partition</span>
 <span class="nb">sudo </span>xfs_growfs <span class="nt">-d</span> /                <span class="c"># XFS</span>
 <span class="nb">sudo </span>resize2fs /dev/nvme0n1p1       <span class="c"># ext4</span>
 </code></pre></div></div>
 
-<p>Volumes cannot be shrunk; to reduce size, copy the data to a new, smaller volume.</p>
+<p>Volumes cannot be shrunk; to reduce size, copy the data to a new, smaller volume, or move to gp3a and stop paying for the empty part.</p>
 
 <h3 id="snapshots-and-encryption">Snapshots and encryption</h3>
 
@@ -3617,13 +760,17 @@ aws ec2 describe-volumes-modifications <span class="nt">--volume-ids</span> vol-
       <td>Volumes created from the snapshot deliver full performance immediately, avoiding lazy-loading latency</td>
     </tr>
     <tr>
+      <td><strong>Provisioned initialization rate</strong></td>
+      <td>Loads the snapshot in the background at a rate you choose (100-300 MiB/s), for a per-GB fee</td>
+    </tr>
+    <tr>
       <td><strong>Snapshot Lock</strong></td>
       <td>WORM protection for snapshots against deletion</td>
     </tr>
   </tbody>
 </table>
 
-<p>Volumes restored from a snapshot load blocks lazily from S3 on first read; without Fast Snapshot Restore, a database on a freshly restored volume can be slow until the data is read once (or pre-warmed with <code class="language-plaintext highlighter-rouge">fio</code> or <code class="language-plaintext highlighter-rouge">dd</code>).</p>
+<p>Volumes restored from a snapshot load blocks lazily from S3 on first read; a database on a freshly restored volume can be slow until every block has been read once, unless you use Fast Snapshot Restore or a provisioned initialization rate.</p>
 
 <p>Turn on <strong>EBS encryption by default</strong> in every Region you use so every new volume and snapshot copy is encrypted with KMS; encryption has no measurable performance cost on Nitro instances.</p>
 
@@ -3668,7 +815,9 @@ aws ec2 create-snapshot <span class="nt">--volume-id</span> vol-0abc123 <span cl
   </tbody>
 </table>
 
-<p>Regional file systems with Elastic throughput reach roughly 1 ms read and 2.7 ms write latency, up to tens of GiB/s aggregate read throughput, and 1,500 MiB/s per client when mounted with a recent <code class="language-plaintext highlighter-rouge">amazon-efs-utils</code> (2.0 or later) or the EFS CSI driver; other clients are limited to 500 MiB/s. Because every operation crosses the network, EFS is slow for workloads dominated by small-file metadata operations (such as <code class="language-plaintext highlighter-rouge">npm install</code> or large Git checkouts) compared with a local EBS volume.</p>
+<p>Regional file systems with Elastic throughput reach roughly 1 ms read and 2.7 ms write latency, 20 to 60 GiB/s of aggregate read throughput depending on Region, and 1,500 MiB/s per client when mounted with a recent <code class="language-plaintext highlighter-rouge">amazon-efs-utils</code> (2.0 or later) or the EFS CSI driver; other clients are limited to 500 MiB/s. Because every operation crosses the network, EFS is slow for workloads dominated by small-file metadata operations (such as <code class="language-plaintext highlighter-rouge">npm install</code> or large Git checkouts) compared with an EBS volume.</p>
+
+<p>EFS Standard costs USD 0.30 per GB-month, nearly four times gp3, but you pay only for what is stored; Infrequent Access is 0.016 and Archive 0.008. Elastic throughput adds USD 0.03 per GB read and 0.06 per GB written. A lifecycle policy to IA therefore matters more here than any other setting.</p>
 
 <div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># Mount with the EFS mount helper: TLS in transit and IAM authorization</span>
 <span class="nb">sudo </span>mount <span class="nt">-t</span> efs <span class="nt">-o</span> tls,iam fs-0123456789abcdef0:/ /mnt/efs
@@ -3736,15 +885,15 @@ aws ec2 create-snapshot <span class="nt">--volume-id</span> vol-0abc123 <span cl
     </tr>
     <tr>
       <td>On-premises applications reading and writing cloud storage through a local cache</td>
-      <td><strong>Storage Gateway</strong> (S3 File Gateway, FSx File Gateway, Volume Gateway, Tape Gateway)</td>
+      <td><strong>Storage Gateway</strong> (S3 File Gateway, Volume Gateway, Tape Gateway; FSx File Gateway has been closed to new customers since October 2024)</td>
     </tr>
     <tr>
       <td>SFTP/FTPS/AS2 endpoints in front of S3 or EFS</td>
       <td><strong>Transfer Family</strong></td>
     </tr>
     <tr>
-      <td>Petabyte-scale offline transfer</td>
-      <td><strong>Snowball Edge</strong> devices (availability has been narrowed; check current offerings)</td>
+      <td>Physical transfer of very large data sets</td>
+      <td><strong>AWS Data Transfer Terminal</strong> (bring your own disks to an AWS site). Snowball Edge is closed to new customers</td>
     </tr>
     <tr>
       <td>Centralized backup policies across services and accounts</td>
@@ -3778,6 +927,11 @@ aws ec2 create-snapshot <span class="nt">--volume-id</span> vol-0abc123 <span cl
       <td>Application logs</td>
       <td>S3 with lifecycle rules</td>
       <td>Cheap, durable, queryable with Athena</td>
+    </tr>
+    <tr>
+      <td>File-based tools over a data lake</td>
+      <td>S3 Files</td>
+      <td>One copy of the data, NFS semantics, pay for the active set</td>
     </tr>
     <tr>
       <td>Shared web or CMS content</td>
@@ -3834,17 +988,25 @@ aws ec2 create-snapshot <span class="nt">--volume-id</span> vol-0abc123 <span cl
 <h2 id="see-also">See also</h2>
 
 <ul>
-  <li><a href="./">AWS Hub</a> - overview of all AWS documentation</li>
-  <li><a href="compute.html">Compute Services</a> - EC2 instance storage, Lambda with S3 and EFS</li>
-  <li><a href="databases.html">Databases</a> - managed alternatives to databases on EBS</li>
-  <li><a href="security.html">Security &amp; Identity</a> - bucket policies, KMS, and data perimeters</li>
-  <li><a href="cost.html">Cost Optimization</a> - storage cost analysis</li>
-  <li><a href="iac.html">Infrastructure as Code</a> - defining storage resources as code</li>
+  <li><a href="compute.html">Compute</a>: instance store, and Lambda with S3 and EFS</li>
+  <li><a href="databases.html">Databases</a>: managed alternatives to running a database on EBS</li>
+  <li><a href="networking.html">Networking</a>: the free S3 gateway endpoint and origin access control</li>
+  <li><a href="security.html">Security &amp; Identity</a>: bucket policies, KMS and data perimeters</li>
+  <li><a href="cost.html">Cost Optimization</a>: finding storage waste across accounts</li>
 </ul>
 
-      </section>
-    </div>
-  </article>
+  </div><nav class="pager" aria-label="Previous and next pages">
+    <a class="pager__prev" href="/Documentation/docs/technology/aws/compute.html"><span>Previous</span>Compute</a>
+    <a class="pager__next" href="/Documentation/docs/technology/aws/databases.html"><span>Next</span>Databases</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
 </div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
 </body>
 </html>

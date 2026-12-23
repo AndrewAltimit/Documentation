@@ -1,3151 +1,129 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-
-<!-- SEO Meta Tags -->
-<meta name="description" content="Numerical quantum mechanics: discretizing the Schrödinger equation, unitary time propagation (split-operator, Crank–Nicolson, Krylov), density functional the...">
-<meta name="author" content="Andrew">
-
-<!-- Open Graph -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Computational Physics: Quantum Computational Methods | Andrew&#39;s Notebook</title>
+<meta name="description" content="Putting a wavefunction on a grid, propagating it without losing probability, and solving the many-electron problem with density functional theory.">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/physics/computational-physics/quantum-methods.html">
 <meta property="og:title" content="Computational Physics: Quantum Computational Methods">
-<meta property="og:description" content="Numerical quantum mechanics: discretizing the Schrödinger equation, unitary time propagation (split-operator, Crank–Nicolson, Krylov), density functional the...">
-<meta property="og:type" content="website">
+<meta property="og:description" content="Putting a wavefunction on a grid, propagating it without losing probability, and solving the many-electron problem with density functional theory.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
 <meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/physics/computational-physics/quantum-methods.html">
-
-<!-- Twitter Card -->
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Computational Physics: Quantum Computational Methods">
-<meta name="twitter:description" content="Numerical quantum mechanics: discretizing the Schrödinger equation, unitary time propagation (split-operator, Crank–Nicolson, Krylov), density functional the...">
-
-<title>Computational Physics: Quantum Computational Methods | Andrews Notebook</title>
-
-
-  <link href="/Documentation/feed.xml" type="application/atom+xml" rel="alternate" title="Andrews Notebook Feed">
-
-
-<!-- https://t.co/dKP3o1e -->
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
 <script>
-  document.documentElement.className = document.documentElement.className.replace(/\bno-js\b/g, '') + ' js ';
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
 </script>
-
-<!-- For all browsers -->
-<link rel="stylesheet" href="/Documentation/assets/css/main.css">
-<link rel="preload" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
-<noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5/css/all.min.css"></noscript>
-
-<!-- Custom styles -->
-<!-- Theme (light/dark): apply saved/preferred theme before paint to avoid a flash -->
-<script>
-(function () {
-  try {
-    var saved = localStorage.getItem('theme');
-    var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    var theme = saved || (prefersDark ? 'dark' : 'light');
-    document.documentElement.setAttribute('data-theme', theme);
-  } catch (e) {
-    document.documentElement.setAttribute('data-theme', 'light');
-  }
-})();
-</script>
-
-<!-- MathJax for LaTeX equation rendering -->
-<script>
-MathJax = {
-  tex: {
-    inlineMath: [['$', '$'], ['\\(', '\\)']],
-    displayMath: [['$$', '$$'], ['\\[', '\\]']],
-    processEscapes: true,
-    processEnvironments: true
-  },
-  options: {
-    skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
-    ignoreHtmlClass: 'tex2jax_ignore',
-    processHtmlClass: 'tex2jax_process'
-  },
-  svg: {
-    fontCache: 'global'
-  }
-};
-</script>
-<script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
-
-<style>
-/* MathJax equation styling */
-mjx-container {
-  overflow-x: auto;
-  overflow-y: hidden;
-  max-width: 100%;
-}
-
-mjx-container[display="true"] {
-  display: block !important;
-  margin: 1.5em 0 !important;
-  text-align: center;
-}
-
-mjx-container[display="true"] svg {
-  max-width: 100%;
-  height: auto;
-}
-
-/* Inline equations */
-mjx-container:not([display="true"]) {
-  display: inline !important;
-  margin: 0 0.1em;
-}
-
-/* Equation numbering (if used) */
-.MathJax .mjx-mtr {
-  margin: 0.25em 0;
-}
-
-/* Better scrolling for wide equations on mobile */
-@media (max-width: 768px) {
-  mjx-container[display="true"] {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-}
-</style>
-
-<!-- Custom styles for documentation -->
-<link rel="stylesheet" href="/Documentation/style.css?v=2.0.1">
-<link rel="stylesheet" href="/Documentation/assets/css/condensed.css?v=2.0.1">
-<style>
-  /* Widescreen optimized layout */
-  body {
-    overflow-x: hidden;
-    margin: 0;
-    padding: 0;
-  }
-  
-  /* Main container - full width */
-  #main {
-    display: flex;
-    position: relative;
-    min-height: 100vh;
-    width: 100%;
-    max-width: 100%;
-  }
-  
-  /* Sidebar fixed to left edge */
-  .sidebar.sticky {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 280px;
-    height: 100vh;
-    overflow-y: auto;
-    background-color: #f7f8fa;
-    border-right: 1px solid #e1e4e8;
-    padding: 2rem 1rem;
-    z-index: 100;
-    /* Subtle shadow to separate from content */
-    box-shadow: 2px 0 8px rgba(27, 31, 36, 0.04);
-  }
-  
-  /* Sidebar brand / home link */
-  .sidebar__brand {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    margin: 0 0 1.25rem;
-    padding: 0 0 1rem;
-    font-size: 1.05rem;
-    font-weight: 700;
-    color: #1a1f24;
-    text-decoration: none;
-    border-bottom: 1px solid #e1e4e8;
-    transition: color 0.15s ease;
-  }
-
-  .sidebar__brand i {
-    color: #0066cc;
-    font-size: 1.15rem;
-  }
-
-  .sidebar__brand:hover {
-    color: #0066cc;
-    text-decoration: none;
-  }
-
-  /* Sidebar navigation styling */
-  .nav__list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  
-  .nav__title {
-    margin: 1.5rem 0 0.5rem;
-    padding: 0.25rem 0;
-    font-size: 0.75rem;
-    font-weight: bold;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: #666;
-    border-bottom: 1px solid #e1e4e8;
-  }
-  
-  .nav__items {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  
-  .nav__items a {
-    display: block;
-    padding: 0.3rem 0.75rem;
-    font-size: 0.875rem;
-    color: #333;
-    text-decoration: none;
-    border-left: 3px solid transparent;
-    transition: all 0.2s ease;
-  }
-  
-  .nav__items a:hover {
-    color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-    border-left-color: #0066cc;
-  }
-  
-  .nav__items a.active {
-    color: #0066cc;
-    font-weight: 600;
-    border-left-color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-  }
-
-  /* Collapsible navigation sections */
-  .nav__item--collapsible {
-    margin: 0.25rem 0;
-  }
-
-  .nav__item--collapsible details {
-    margin: 0;
-  }
-
-  .nav__item--collapsible summary {
-    display: flex;
-    align-items: center;
-    padding: 0.3rem 0.75rem;
-    font-size: 0.875rem;
-    color: #333;
-    cursor: pointer;
-    border-left: 3px solid transparent;
-    transition: all 0.2s ease;
-    list-style: none;
-  }
-
-  .nav__item--collapsible summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .nav__item--collapsible summary::before {
-    content: "▸";
-    display: inline-block;
-    margin-right: 0.5rem;
-    font-size: 0.7rem;
-    transition: transform 0.2s ease;
-  }
-
-  .nav__item--collapsible details[open] > summary::before {
-    transform: rotate(90deg);
-  }
-
-  .nav__item--collapsible summary:hover {
-    color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-    border-left-color: #0066cc;
-  }
-
-  .nav__item--collapsible summary a {
-    display: inline;
-    padding: 0;
-    border-left: none;
-    font-weight: 500;
-  }
-
-  .nav__item--collapsible summary a:hover {
-    background: none;
-    border-left: none;
-  }
-
-  .nav__item--collapsible summary a.active {
-    color: #0066cc;
-    font-weight: 600;
-    background: none;
-    border-left: none;
-  }
-
-  /* Nested sub-items */
-  .nav__subitems {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    padding-left: 1.25rem;
-    border-left: 1px solid #e1e4e8;
-    margin-left: 1rem;
-  }
-
-  .nav__subitems li {
-    margin: 0;
-  }
-
-  .nav__subitems a {
-    display: block;
-    padding: 0.25rem 0.5rem;
-    font-size: 0.8125rem;
-    color: #555;
-    text-decoration: none;
-    border-left: 2px solid transparent;
-    transition: all 0.2s ease;
-  }
-
-  .nav__subitems a:hover {
-    color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.03);
-    border-left-color: #0066cc;
-  }
-
-  .nav__subitems a.active {
-    color: #0066cc;
-    font-weight: 600;
-    border-left-color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-  }
-
-  /* Content area with left margin for sidebar */
-  article.page {
-    margin-left: 280px;
-    min-height: 100vh;
-    background: white;
-    width: calc(100% - 280px);
-    max-width: none;
-  }
-  
-  /* Content wrapper - use full width */
-  .page__inner-wrap {
-    max-width: none;
-    margin: 0;
-    padding: 2rem 3rem;
-  }
-  
-  .page__title {
-    margin-top: 0;
-    margin-bottom: 2rem;
-    font-size: 2.5rem;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-  
-  /* Let content use available width */
-  .page__content {
-    max-width: none;
-    width: 100%;
-  }
-  
-  /* For optimal reading, constrain just the text paragraphs */
-  .page__content > p,
-  .page__content > ul,
-  .page__content > ol {
-    max-width: 65ch;
-  }
-  
-  /* Let code blocks, tables, and special content use full width */
-  .page__content pre,
-  .page__content table,
-  .page__content .noteBoxes,
-  .page__content figure,
-  .page__content .highlight {
-    max-width: 100%;
-  }
-  
-  /* Wide note boxes */
-  .noteBoxes {
-    width: 90% !important;
-    max-width: 800px;
-  }
-  
-  /* Tables use available width */
-  table {
-    width: 100%;
-    max-width: 100%;
-  }
-  
-  /* Code blocks optimization */
-  pre {
-    max-width: 100%;
-    overflow-x: auto;
-  }
-  
-  .highlight {
-    max-width: 100%;
-    margin: 1rem 0;
-  }
-  
-  /* Responsive adjustments */
-  @media (min-width: 2000px) {
-    .sidebar.sticky {
-      width: 320px;
-    }
-    
-    article.page {
-      margin-left: 320px;
-      width: calc(100% - 320px);
-    }
-    
-    .page__inner-wrap {
-      padding: 2rem 4rem;
-    }
-    
-    .page__content > p,
-    .page__content > ul,
-    .page__content > ol {
-      max-width: 75ch;
-    }
-  }
-  
-  @media (min-width: 1024px) and (max-width: 1439px) {
-    .sidebar.sticky {
-      width: 250px;
-    }
-    
-    article.page {
-      margin-left: 250px;
-      width: calc(100% - 250px);
-    }
-    
-    .page__inner-wrap {
-      padding: 2rem 2rem;
-    }
-  }
-  
-  /* Tablet and mobile */
-  @media (max-width: 1023px) {
-    #main {
-      flex-direction: column;
-    }
-    
-    .sidebar.sticky {
-      position: relative;
-      width: 100%;
-      height: auto;
-      border-right: none;
-      border-bottom: 1px solid #e1e4e8;
-      padding: 1rem;
-    }
-    
-    article.page {
-      margin-left: 0;
-      width: 100%;
-    }
-    
-    .page__inner-wrap {
-      padding: 1rem;
-    }
-    
-    .page__content > p,
-    .page__content > ul,
-    .page__content > ol {
-      max-width: 100%;
-    }
-  }
-  
-  /* Mobile navigation toggle */
-  .nav-toggle {
-    display: none;
-  }
-  
-  @media (max-width: 1023px) {
-    .nav-toggle {
-      display: block;
-      position: fixed;
-      top: 1rem;
-      right: 1rem;
-      z-index: 200;
-      background: #0066cc;
-      color: white;
-      border: none;
-      padding: 0.5rem 1rem;
-      border-radius: 4px;
-      cursor: pointer;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-    }
-    
-    .sidebar.sticky {
-      position: fixed;
-      left: -100%;
-      top: 0;
-      transition: left 0.3s ease;
-      z-index: 150;
-      height: 100vh;
-      width: 280px;
-    }
-    
-    .sidebar.sticky.active {
-      left: 0;
-    }
-    
-    .sidebar-overlay {
-      display: none;
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: rgba(0,0,0,0.5);
-      z-index: 140;
-    }
-    
-    .sidebar-overlay.active {
-      display: block;
-    }
-    
-    article.page {
-      margin-left: 0;
-      width: 100%;
-    }
-  }
-</style>
-
-<!-- Mobile navigation toggle script -->
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-  // Mobile menu functionality.
-  // The toggle/overlay are always created; CSS media queries control whether
-  // the toggle is visible, so resizing across the breakpoint behaves correctly.
-  var sidebar = document.querySelector('.sidebar.sticky');
-  if (sidebar && !document.querySelector('.nav-toggle')) {
-    var toggleBtn = document.createElement('button');
-    toggleBtn.className = 'nav-toggle';
-    toggleBtn.type = 'button';
-    toggleBtn.innerHTML = '☰ Menu';
-    toggleBtn.setAttribute('aria-label', 'Toggle navigation menu');
-    toggleBtn.setAttribute('aria-expanded', 'false');
-    document.body.appendChild(toggleBtn);
-
-    var overlay = document.createElement('div');
-    overlay.className = 'sidebar-overlay';
-    document.body.appendChild(overlay);
-
-    function closeNav() {
-      sidebar.classList.remove('active');
-      overlay.classList.remove('active');
-      toggleBtn.setAttribute('aria-expanded', 'false');
-    }
-
-    toggleBtn.addEventListener('click', function() {
-      var open = sidebar.classList.toggle('active');
-      overlay.classList.toggle('active', open);
-      toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-
-    overlay.addEventListener('click', closeNav);
-
-    // Close the menu after following a link, and on Escape.
-    sidebar.addEventListener('click', function(e) {
-      if (e.target.closest('a')) { closeNav(); }
-    });
-    document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') { closeNav(); }
-    });
-
-    // Reset state when resizing back to desktop.
-    var resizeTimer;
-    window.addEventListener('resize', function() {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(function() {
-        if (window.innerWidth > 1023) { closeNav(); }
-      }, 200);
-    });
-  }
-});
-</script>
-
-<!-- Light/dark theme toggle button -->
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  if (document.querySelector('.theme-toggle')) return;
-  var root = document.documentElement;
-  var btn = document.createElement('button');
-  btn.className = 'theme-toggle';
-  btn.type = 'button';
-
-  function isDark() { return root.getAttribute('data-theme') === 'dark'; }
-  function render() {
-    var dark = isDark();
-    btn.innerHTML = dark ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
-    var label = dark ? 'Switch to light theme' : 'Switch to dark theme';
-    btn.setAttribute('aria-label', label);
-    btn.setAttribute('title', label);
-  }
-  render();
-
-  btn.addEventListener('click', function () {
-    var next = isDark() ? 'light' : 'dark';
-    root.setAttribute('data-theme', next);
-    try { localStorage.setItem('theme', next); } catch (e) {}
-    render();
-  });
-
-  // Follow OS changes only when the user hasn't made an explicit choice.
-  if (window.matchMedia) {
-    var mq = window.matchMedia('(prefers-color-scheme: dark)');
-    var onChange = function (e) {
-      var saved;
-      try { saved = localStorage.getItem('theme'); } catch (err) { saved = null; }
-      if (!saved) { root.setAttribute('data-theme', e.matches ? 'dark' : 'light'); render(); }
-    };
-    if (mq.addEventListener) { mq.addEventListener('change', onChange); }
-    else if (mq.addListener) { mq.addListener(onChange); }
-  }
-
-  document.body.appendChild(btn);
-});
-</script>
-
-<!-- ============================================================
-     On-page Table of Contents ("On This Page") + reading enhancers
-     ============================================================ -->
-<style>
-  /* Right-hand sticky On This Page navigation (docs pages only) */
-  .doc-toc {
-    position: fixed;
-    top: 0;
-    right: 0;
-    width: 240px;
-    height: 100vh;
-    overflow-y: auto;
-    padding: 2.5rem 1.25rem 2rem;
-    border-left: 1px solid #e1e4e8;
-    background: #f9fafc;
-    z-index: 90;
-    font-size: 0.8125rem;
-    /* Subtle shadow to visually separate from content */
-    box-shadow: -2px 0 8px rgba(27, 31, 36, 0.04);
-  }
-
-  .doc-toc__title {
-    margin: 0 0 0.85rem;
-    font-size: 0.68rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: #6a737d;
-  }
-
-  .doc-toc ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .doc-toc li { margin: 0; }
-
-  .doc-toc a {
-    display: block;
-    padding: 0.22rem 0.55rem;
-    color: #57606a;
-    text-decoration: none;
-    border-left: 2px solid transparent;
-    border-radius: 0 3px 3px 0;
-    line-height: 1.35;
-    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-  }
-
-  .doc-toc a:hover {
-    color: #0066cc;
-    background: rgba(0, 102, 204, 0.05);
-    border-left-color: rgba(0, 102, 204, 0.3);
-  }
-
-  .doc-toc a.toc-h3 {
-    padding-left: 1.35rem;
-    font-size: 0.76rem;
-    color: #6b7280;
-  }
-
-  .doc-toc a.is-active {
-    color: #0066cc;
-    font-weight: 600;
-    border-left-color: #0066cc;
-    background: rgba(0, 102, 204, 0.07);
-  }
-
-  /* When the TOC is present, leave room for it on wide screens */
-  body.has-doc-toc article.page { padding-right: 240px; }
-
-  /* Heading anchor affordance */
-  .page__content h2,
-  .page__content h3,
-  .page__content h4 { scroll-margin-top: 1.5rem; }
-
-  .heading-anchor {
-    opacity: 0;
-    margin-left: 0.45rem;
-    font-size: 0.75em;
-    color: #b0b8c0;
-    text-decoration: none;
-    border-bottom: none !important;
-    /* Vertically center the icon with the heading baseline */
-    vertical-align: middle;
-    transition: opacity 0.15s ease, color 0.15s ease;
-  }
-
-  .page__content h2:hover .heading-anchor,
-  .page__content h3:hover .heading-anchor,
-  .page__content h4:hover .heading-anchor { opacity: 1; }
-
-  .heading-anchor:hover {
-    color: #0066cc;
-    text-decoration: none;
-    border-bottom: none !important;
-    background: none !important;
-  }
-
-  /* Copy-to-clipboard button on code blocks */
-  .page__content pre { position: relative; }
-
-  .code-copy-btn {
-    position: absolute;
-    top: 0.45rem;
-    right: 0.45rem;
-    padding: 0.18rem 0.5rem;
-    font-size: 0.68rem;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    color: #57606a;
-    background: rgba(255, 255, 255, 0.9);
-    border: 1px solid #d0d7de;
-    border-radius: 4px;
-    cursor: pointer;
-    opacity: 0;
-    transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.1s ease;
-    letter-spacing: 0.01em;
-  }
-
-  .page__content pre:hover .code-copy-btn { opacity: 1; }
-  .code-copy-btn:hover {
-    background: #0066cc;
-    color: #fff;
-    border-color: #0066cc;
-    transform: scale(1.04);
-  }
-  .code-copy-btn.copied {
-    background: #28a745;
-    color: #fff;
-    border-color: #28a745;
-    opacity: 1;
-  }
-
-  /* Mermaid rendered diagrams center nicely */
-  .mermaid {
-    margin: 1.5rem 0;
-    text-align: center;
-    overflow-x: auto;
-  }
-  .mermaid svg { max-width: 100%; height: auto; }
-
-  /* Hide the right TOC on narrower viewports and on mobile */
-  @media (max-width: 1399px) {
-    .doc-toc { display: none; }
-    body.has-doc-toc article.page { padding-right: 0; }
-  }
-</style>
-
-<!-- Mermaid diagram rendering -->
-<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  /* ---- Mermaid: convert fenced ```mermaid blocks into rendered diagrams ----
-     kramdown + rouge wraps fenced ```mermaid as:
-       <div class="language-mermaid highlighter-rouge"><div class="highlight">
-         <pre class="highlight"><code>...</code></pre></div></div>
-     (or, without highlighting, <pre><code class="language-mermaid">...). We
-     collect the raw text, replace the wrapper with a <div class="mermaid">,
-     then run mermaid on those nodes. */
-  if (typeof mermaid !== 'undefined') {
-    // The diagrams in this site hard-code LIGHT node fills (e.g. fill:#e3f2fd)
-    // via classDef/style, so mermaid's 'dark' theme would render light text on
-    // light boxes (unreadable). We therefore always render with the light
-    // 'neutral' theme and, in dark mode, sit the diagram on a light card (see
-    // the .mermaid dark-mode rule in style.css) so it stays readable.
-    mermaid.initialize({
-      startOnLoad: false,
-      theme: 'neutral',
-      securityLevel: 'loose'
-    });
-
-    var mermaidBlocks = [];
-    // rouge-highlighted form
-    document.querySelectorAll('div.language-mermaid, code.language-mermaid').forEach(function (node) {
-      var codeEl = node.matches('code') ? node : node.querySelector('code');
-      var source = (codeEl ? codeEl.textContent : node.textContent) || '';
-      // The outermost replaceable wrapper: the .language-mermaid wrapper div,
-      // else the enclosing <pre>, else the node itself.
-      var wrapper = node.closest('div.language-mermaid') || node.closest('pre') || node;
-      var holder = document.createElement('div');
-      holder.className = 'mermaid';
-      holder.textContent = source.trim();
-      wrapper.parentNode.replaceChild(holder, wrapper);
-      mermaidBlocks.push(holder);
-    });
-
-    if (mermaidBlocks.length) {
-      try {
-        mermaid.run({ nodes: mermaidBlocks });
-      } catch (e) {
-        // mermaid <10.3 fallback
-        if (mermaid.init) { mermaid.init(undefined, mermaidBlocks); }
-      }
-    }
-  }
-
-  /* ---- Heading anchor links (h2/h3/h4 inside content) ---- */
-  var content = document.querySelector('.page__content');
-  if (content) {
-    var slugCounts = {};
-    function slugify(text) {
-      var base = text.toLowerCase().trim()
-        .replace(/[^\w\s-]/g, '')
-        .replace(/\s+/g, '-')
-        .replace(/-+/g, '-');
-      if (!base) base = 'section';
-      if (slugCounts[base] === undefined) { slugCounts[base] = 0; return base; }
-      slugCounts[base] += 1;
-      return base + '-' + slugCounts[base];
-    }
-
-    var headings = content.querySelectorAll('h2, h3, h4');
-    headings.forEach(function (h) {
-      if (!h.id) { h.id = slugify(h.textContent || ''); }
-      else { slugCounts[h.id] = 0; }
-      var a = document.createElement('a');
-      a.className = 'heading-anchor';
-      a.href = '#' + h.id;
-      a.setAttribute('aria-label', 'Link to this section');
-      a.innerHTML = '<i class="fas fa-link"></i>';
-      h.appendChild(a);
-    });
-
-    /* ---- Build the "On This Page" TOC when page front matter sets toc:true ---- */
-    var wantsToc = true;
-    var tocHeadings = Array.prototype.filter.call(
-      content.querySelectorAll('h2, h3'),
-      function (h) { return (h.textContent || '').trim().length > 0; }
-    );
-    if (wantsToc && tocHeadings.length >= 3 && window.innerWidth >= 1400) {
-      var nav = document.createElement('nav');
-      nav.className = 'doc-toc';
-      nav.setAttribute('aria-label', 'On this page');
-      var html = '<p class="doc-toc__title">On This Page</p><ul>';
-      tocHeadings.forEach(function (h) {
-        var cls = h.tagName.toLowerCase() === 'h3' ? 'toc-h3' : 'toc-h2';
-        var label = h.textContent.replace(/\s*$/, '');
-        html += '<li><a class="' + cls + '" href="#' + h.id + '">' + label + '</a></li>';
-      });
-      html += '</ul>';
-      nav.innerHTML = html;
-      document.body.appendChild(nav);
-      document.body.classList.add('has-doc-toc');
-
-      /* Scroll-spy: highlight the current section */
-      var links = nav.querySelectorAll('a');
-      var byId = {};
-      links.forEach(function (l) { byId[l.getAttribute('href').slice(1)] = l; });
-      if ('IntersectionObserver' in window) {
-        var observer = new IntersectionObserver(function (entries) {
-          entries.forEach(function (entry) {
-            var l = byId[entry.target.id];
-            if (!l) return;
-            if (entry.isIntersecting) {
-              links.forEach(function (x) { x.classList.remove('is-active'); });
-              l.classList.add('is-active');
-            }
-          });
-        }, { rootMargin: '0px 0px -75% 0px', threshold: 0 });
-        tocHeadings.forEach(function (h) { observer.observe(h); });
-      }
-    }
-
-    /* ---- Copy-to-clipboard buttons on code blocks ---- */
-    content.querySelectorAll('pre').forEach(function (pre) {
-      if (pre.querySelector('.mermaid')) return;
-      var code = pre.querySelector('code');
-      if (!code) return;
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'code-copy-btn';
-      btn.textContent = 'Copy';
-      btn.addEventListener('click', function () {
-        var text = code.innerText;
-        function done() {
-          btn.textContent = 'Copied!';
-          btn.classList.add('copied');
-          setTimeout(function () { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1600);
-        }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(done, done);
-        } else {
-          var ta = document.createElement('textarea');
-          ta.value = text; document.body.appendChild(ta); ta.select();
-          try { document.execCommand('copy'); } catch (e) {}
-          document.body.removeChild(ta); done();
-        }
-      });
-      pre.appendChild(btn);
-    });
-  }
-
-  /* ---- Smooth scroll for in-page anchor links ---- */
-  document.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
-    anchor.addEventListener('click', function (e) {
-      var id = this.getAttribute('href');
-      if (id.length <= 1) return;
-      var target = document.getElementById(id.slice(1));
-      if (target) {
-        e.preventDefault();
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        if (history.pushState) { history.pushState(null, '', id); }
-      }
-    });
-  });
-});
-</script>
-
-
-  
-    <script src="/Documentation/assets/js/custom.js"></script>
-  
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256",math:true};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
 
 </head>
-<body>
-  <a class="skip-link" href="#page-content">Skip to content</a>
+<body data-section="physics" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/">Platform</a><a href="/Documentation/docs/systems/">Systems</a><a href="/Documentation/docs/artificial-intelligence/">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/" aria-current="true">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
 
-<div id="main" role="main">
-  <aside class="sidebar sticky">
-    <a class="sidebar__brand" href="/Documentation/index.html">
-      <i class="fas fa-book-open"></i>
-      <span>Andrew's Notebook</span>
-    </a>
-    <nav class="nav__list" aria-label="Documentation">
-      
-        
-          <h3 class="nav__title">Start Here</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/index.html"
-                       >
-                      <span class="nav__sub-title">Home</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/getting-started.html"
-                       >
-                      <span class="nav__sub-title">Getting Started</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/index.html"
-                       >
-                      <span class="nav__sub-title">All Documentation</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/topic-map.html"
-                       >
-                      <span class="nav__sub-title">Topic Map</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/search.html"
-                       >
-                      <span class="nav__sub-title">Search</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Technology</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/technology/index.html"
-                       >
-                      <span class="nav__sub-title">Technology Overview</span>
-                    </a>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="docker">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/docker/"
-                             >
-                            Docker
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker-essentials.html"
-                               >
-                              Docker Essentials (Quick Ref)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/fundamentals.html"
-                               >
-                              Fundamentals
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/storage-security.html"
-                               >
-                              Storage & Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/dockerfiles.html"
-                               >
-                              Dockerfiles & CI/CD
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/docker-networking.html"
-                               >
-                              Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/registry.html"
-                               >
-                              Registry & Distribution
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/docker-design-patterns.html"
-                               >
-                              Design Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/advanced.html"
-                               >
-                              Advanced Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/container-runtimes.html"
-                               >
-                              Container Runtimes
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="kubernetes">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/kubernetes/"
-                             >
-                            Kubernetes
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/fundamentals.html"
-                               >
-                              Fundamentals
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/fundamentals-resources.html"
-                               >
-                              Fundamentals: Resources
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/fundamentals-networking.html"
-                               >
-                              Fundamentals: Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/workloads.html"
-                               >
-                              Workloads & Storage
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/persistence.html"
-                               >
-                              Persistence
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/operations.html"
-                               >
-                              Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/advanced.html"
-                               >
-                              Advanced Topics
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="aws">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/aws/"
-                             >
-                            AWS
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/compute.html"
-                               >
-                              Compute
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/storage.html"
-                               >
-                              Storage
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/databases.html"
-                               >
-                              Databases
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/networking.html"
-                               >
-                              Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/security.html"
-                               >
-                              Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/monitoring.html"
-                               >
-                              Monitoring & Messaging
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/iac.html"
-                               >
-                              Infrastructure as Code
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/cost.html"
-                               >
-                              Cost Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/architecture.html"
-                               >
-                              Architecture & Case Studies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/troubleshooting.html"
-                               >
-                              Troubleshooting
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="terraform">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/terraform/"
-                             >
-                            Terraform
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/core-concepts.html"
-                               >
-                              Core Concepts
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/state-modules.html"
-                               >
-                              State & Modules
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/patterns.html"
-                               >
-                              Enterprise Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/advanced.html"
-                               >
-                              Advanced Topics
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="version-control">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/git/"
-                             >
-                            Version Control
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git-crash-course.html"
-                               >
-                              Git Crash Course
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/"
-                               >
-                              Git Internals
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/object-model.html"
-                               >
-                              Git: Object Model & Storage
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/protocols-and-performance.html"
-                               >
-                              Git: Protocols, Packs & Performance
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/algorithms-and-operations.html"
-                               >
-                              Git: Algorithms & Advanced Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/conflict-and-recovery.html"
-                               >
-                              Git: Conflict & Recovery
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/auth-and-access-control.html"
-                               >
-                              Git: Auth & Access Control
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git-reference.html"
-                               >
-                              Command Reference
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/branching.html"
-                               >
-                              Branching Strategies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/advanced-branching-techniques.html"
-                               >
-                              Advanced Branching Techniques
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="devops-ci-cd">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/ci-cd/"
-                             >
-                            DevOps & CI/CD
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/"
-                               >
-                              CI/CD Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/platforms-and-pipelines.html"
-                               >
-                              Platforms & Pipeline Design
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/deployment.html"
-                               >
-                              Deployment Strategies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/security-and-operations.html"
-                               >
-                              Security, GitOps & Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/please-build.html"
-                               >
-                              Please Build
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="networking">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/networking/"
-                             >
-                            Networking
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/"
-                               >
-                              Networking Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/fundamentals.html"
-                               >
-                              Net: Layers & Addressing
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/transport-and-protocols.html"
-                               >
-                              Net: Transport & Protocols
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/routing.html"
-                               >
-                              Net: Routing & Switching
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/performance-and-security.html"
-                               >
-                              Net: Performance, QoS & Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/cloud-networking.html"
-                               >
-                              Net: Cloud Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/wireless-and-mobile.html"
-                               >
-                              Net: Wireless & Mobile
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/programmable-networks.html"
-                               >
-                              Net: Programmable Networks
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/modern-architecture.html"
-                               >
-                              Net: Modern & Future Networking
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="cybersecurity">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/cybersecurity/"
-                             >
-                            Cybersecurity
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/"
-                               >
-                              Cybersecurity Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/cryptography.html"
-                               >
-                              Sec: Cryptography
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/application-and-cloud-security.html"
-                               >
-                              Sec: Web, Cloud & Container
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/cloud-and-container-security.html"
-                               >
-                              Sec: Cloud & Container Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/attacks-and-defense.html"
-                               >
-                              Sec: Attacks & Network Defense
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/operations-and-response.html"
-                               >
-                              Sec: Operations, Response & Compliance
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/security-operations.html"
-                               >
-                              Sec: Security Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/incident-response.html"
-                               >
-                              Sec: Incident Response
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/compliance-and-governance.html"
-                               >
-                              Sec: Compliance & Governance
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/privacy-engineering.html"
-                               >
-                              Sec: Privacy Engineering
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="databases">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/database-design/"
-                             >
-                            Databases
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-crash-course.html"
-                               >
-                              Database Crash Course
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/"
-                               >
-                              Database Design Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/modeling.html"
-                               >
-                              DB: Modeling & Normalization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/indexing-and-queries.html"
-                               >
-                              DB: Indexing & Query Execution
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/transactions-and-concurrency.html"
-                               >
-                              DB: Transactions & Concurrency
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/distributed-transactions.html"
-                               >
-                              DB: Distributed Transactions
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/storage-internals.html"
-                               >
-                              DB: Storage Engines & Recovery
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/replication-and-consensus.html"
-                               >
-                              DB: Replication & Consensus
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/distributed-and-nosql.html"
-                               >
-                              DB: Distributed Databases & NoSQL
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/nosql-data-models.html"
-                               >
-                              DB: NoSQL Data Models
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/schema-evolution-and-migrations.html"
-                               >
-                              DB: Schema Evolution & Migrations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/orm-patterns.html"
-                               >
-                              DB: ORM Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/operations-and-monitoring.html"
-                               >
-                              DB: Operations & Monitoring
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="ai-foundations">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/ai/"
-                             >
-                            AI Foundations
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai-fundamentals-simple.html"
-                               >
-                              AI Fundamentals (Simplified)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/"
-                               >
-                              AI & ML Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/ml-foundations.html"
-                               >
-                              AI: ML Foundations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/core-ml-algorithms.html"
-                               >
-                              AI: Core ML Algorithms
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/architectures.html"
-                               >
-                              AI: Neural Network Architectures
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/deep-learning-architectures.html"
-                               >
-                              AI: Deep Learning Architectures
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/deep-learning-theory.html"
-                               >
-                              AI: Deep Learning Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/loss-functions.html"
-                               >
-                              AI: Loss Functions
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/generative-models.html"
-                               >
-                              AI: Generative Models
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/fine-tuning.html"
-                               >
-                              AI: Fine-Tuning
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/reinforcement-learning.html"
-                               >
-                              AI: Reinforcement Learning
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/frontier-and-ethics.html"
-                               >
-                              AI: Frontier Research & Ethics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai-lecture-2023.html"
-                               >
-                              AI Deep Dive (Lecture)
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="game-real-time">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/unreal.html"
-                             >
-                            Game & Real-Time
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/unreal.html"
-                               >
-                              Unreal Engine
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/index.html"
-                               >
-                              Game Development
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/multiplayer-networking.html"
-                               >
-                              GameDev: Multiplayer Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/procedural-generation.html"
-                               >
-                              GameDev: Procedural Generation
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/save-systems.html"
-                               >
-                              GameDev: Save Systems
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/ui-design.html"
-                               >
-                              GameDev: UI Design
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/audio-design.html"
-                               >
-                              GameDev: Audio Design
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/testing-qa.html"
-                               >
-                              GameDev: Testing & QA
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/monetization.html"
-                               >
-                              GameDev: Monetization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/graphics/3d-rendering.html"
-                               >
-                              3D Graphics & Rendering
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/graphics/shaders.html"
-                               >
-                              Shaders
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/vr-ar/index.html"
-                               >
-                              VR / AR Development
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/game-ai.html"
-                               >
-                              Game AI
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">AI / ML - Generative AI</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/ai-ml/index.html"
-                       >
-                      <span class="nav__sub-title">AI/ML Overview</span>
-                    </a>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="fundamentals">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/ai-ml/stable-diffusion-fundamentals.html"
-                             >
-                            Fundamentals
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/stable-diffusion-fundamentals.html"
-                               >
-                              Stable Diffusion
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/base-models-comparison.html"
-                               >
-                              Base Models Comparison
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/model-types.html"
-                               >
-                              Model Types
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/sdxl-guide.html"
-                               >
-                              SDXL Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/sd3-guide.html"
-                               >
-                              SD3 Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/flux-guide.html"
-                               >
-                              FLUX Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/pony-and-finetunes.html"
-                               >
-                              Pony & Finetunes
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="training-tools">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/ai-ml/lora-training.html"
-                             >
-                            Training & Tools
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/lora-training.html"
-                               >
-                              LoRA Training
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/controlnet.html"
-                               >
-                              ControlNet
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/comfyui-guide.html"
-                               >
-                              ComfyUI Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/inpainting-editing.html"
-                               >
-                              Inpainting & Editing
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="production">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/ai-ml/output-formats.html"
-                             >
-                            Production
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/output-formats.html"
-                               >
-                              Output Formats
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/advanced-techniques.html"
-                               >
-                              Advanced Techniques
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/optimization-guide.html"
-                               >
-                              Optimization Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/model-compression.html"
-                               >
-                              Model Compression
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/production-pipelines.html"
-                               >
-                              Production Pipelines
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/mlops-production.html"
-                               >
-                              MLOps & Production
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Physics</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/physics/index.html"
-                       >
-                      <span class="nav__sub-title">Physics Overview</span>
-                    </a>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="classical-physics">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/physics/classical-mechanics/"
-                             >
-                            Classical Physics
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/"
-                               >
-                              Classical Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/newtonian.html"
-                               >
-                              CM: Newtonian & Conservation Laws
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/lagrangian-hamiltonian.html"
-                               >
-                              CM: Lagrangian & Hamiltonian
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/rigid-body-dynamics.html"
-                               >
-                              CM: Rigid Body Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/waves.html"
-                               >
-                              CM: Waves & Oscillations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/geometric-mechanics.html"
-                               >
-                              CM: Geometric Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/chaos-and-computational.html"
-                               >
-                              CM: Chaos, Modern Topics & Computation
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/computational-classical-mechanics.html"
-                               >
-                              CM: Computational Classical Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/fluid-mechanics.html"
-                               >
-                              Fluid Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/thermodynamics.html"
-                               >
-                              Thermodynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/thermodynamics-advanced.html"
-                               >
-                              Thermodynamics (Advanced)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/statistical-mechanics/"
-                               >
-                              Statistical Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/statistical-mechanics/classical-and-quantum.html"
-                               >
-                              Stat Mech: Classical & Quantum
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/statistical-mechanics/phase-transitions-and-advanced.html"
-                               >
-                              Stat Mech: Phase Transitions & Formalism
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="quantum-modern">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/physics/quantum-mechanics/"
-                             >
-                            Quantum & Modern
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/"
-                               >
-                              Quantum Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/formalism.html"
-                               >
-                              QM: States, Operators & Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/systems-and-phenomena.html"
-                               >
-                              QM: Systems & Phenomena
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/bell-inequalities-and-tests.html"
-                               >
-                              QM: Bell Inequalities & Tests
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-advanced-formalism.html"
-                               >
-                              QM: Advanced Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-computing.html"
-                               >
-                              QM: Computing
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-computational-methods.html"
-                               >
-                              QM: Computational Methods
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/computing-and-advanced.html"
-                               >
-                              QM: Computing, Information & Advanced
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-research-frontiers.html"
-                               >
-                              QM: Research Frontiers
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/"
-                               >
-                              Relativity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/special-relativity.html"
-                               >
-                              Relativity: Special Relativity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/general-relativity.html"
-                               >
-                              Relativity: General Relativity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/tensor-formalism.html"
-                               >
-                              Relativity: Tensor Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/black-holes.html"
-                               >
-                              Relativity: Black Holes
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/gravitational-waves.html"
-                               >
-                              Relativity: Gravitational Waves
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/cosmology.html"
-                               >
-                              Relativity: Cosmology
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/quantum-gravity.html"
-                               >
-                              Relativity: Quantum Gravity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/advanced.html"
-                               >
-                              Relativity: Graduate Formalism & Frontiers
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-field-theory.html"
-                               >
-                              Quantum Field Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/qft-quantization.html"
-                               >
-                              QFT: Quantization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/qft-methods.html"
-                               >
-                              QFT: Methods
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/qft-frontiers.html"
-                               >
-                              QFT: Frontiers
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/gauge-and-standard-model.html"
-                               >
-                              Gauge Theory & Standard Model
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/renormalization.html"
-                               >
-                              Renormalization
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details open data-nav-section="advanced-computational">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/physics/condensed-matter/"
-                             >
-                            Advanced & Computational
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/"
-                               >
-                              Condensed Matter
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/emergent-phases.html"
-                               >
-                              CM: Emergent Phases (Superconductivity, QHE, Topology)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/metals-and-magnetism.html"
-                               >
-                              CM: Metals & Magnetism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/lattice-dynamics.html"
-                               >
-                              CM: Lattice Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/disorder-and-localization.html"
-                               >
-                              CM: Disorder & Localization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/experimental-techniques.html"
-                               >
-                              CM: Experimental Techniques
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/advanced-formalism.html"
-                               >
-                              CM: Graduate Formalism & Experiment
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/"
-                               >
-                              String Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/dualities-and-branes.html"
-                               >
-                              String Theory: D-Branes, Dualities & M-Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/frontiers-and-formalism.html"
-                               >
-                              String Theory: Criticisms, Research & Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/string-theory-formalism.html"
-                               >
-                              String Theory: Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/"
-                               >
-                              Computational Physics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/monte-carlo-and-md.html"
-                               >
-                              Comp Phys: Monte Carlo & Molecular Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/fem-and-cfd.html"
-                               >
-                              Comp Phys: Finite Elements & Fluid Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/quantum-methods.html"
-                               class="active">
-                              Comp Phys: Quantum Methods
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/electronic-structure-beyond-dft.html"
-                               >
-                              Comp Phys: Electronic Structure Beyond DFT
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/hpc-and-ml.html"
-                               >
-                              Comp Phys: Parallel Computing & ML
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/ml-for-physics.html"
-                               >
-                              Comp Phys: ML for Physics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/tools-and-practices.html"
-                               >
-                              Comp Phys: Visualization, Libraries & Practices
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Hubs & Theory</h3>
-          
-            <ul class="nav__items">
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="distributed-systems">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/distributed-systems/index.html"
-                             >
-                            Distributed Systems
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/consensus-and-coordination.html"
-                               >
-                              Consensus & Coordination
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/replication-strategies.html"
-                               >
-                              Replication Strategies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/client-side-consistency.html"
-                               >
-                              Client-Side Consistency
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/failure-detection.html"
-                               >
-                              Failure Detection
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/service-discovery.html"
-                               >
-                              Service Discovery
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/resilience-patterns.html"
-                               >
-                              Resilience Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/microservices-and-event-driven.html"
-                               >
-                              Microservices & Event-Driven
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/observability.html"
-                               >
-                              Observability
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/testing-distributed-systems.html"
-                               >
-                              Testing Distributed Systems
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="observability">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/observability/"
-                             >
-                            Observability
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/observability/metrics.html"
-                               >
-                              Metrics & Monitoring
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/observability/logging.html"
-                               >
-                              Logging
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/observability/tracing.html"
-                               >
-                              Tracing
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="api-design-communication">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/api-design/"
-                             >
-                            API Design & Communication
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/rest.html"
-                               >
-                              REST
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/graphql.html"
-                               >
-                              GraphQL
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/grpc-and-protobuf.html"
-                               >
-                              gRPC & Protobuf
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/async-and-events.html"
-                               >
-                              Async & Events
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="event-driven-architecture">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/event-driven/"
-                             >
-                            Event-Driven Architecture
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/event-driven/message-brokers.html"
-                               >
-                              Message Brokers & Streaming
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/event-driven/patterns.html"
-                               >
-                              Patterns
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="software-testing-qa">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/testing/"
-                             >
-                            Software Testing & QA
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/testing/unit-and-integration.html"
-                               >
-                              Unit & Integration
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/testing/advanced-testing.html"
-                               >
-                              Advanced Testing
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="performance-optimization">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/optimization/index.html"
-                             >
-                            Performance Optimization
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/algorithmic-optimization.html"
-                               >
-                              Algorithmic Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/cpu-optimization.html"
-                               >
-                              CPU Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/gpu-optimization.html"
-                               >
-                              GPU Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/memory-optimization.html"
-                               >
-                              Memory Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/network-io-optimization.html"
-                               >
-                              Network & I/O Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/platform-tuning.html"
-                               >
-                              Platform Tuning
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/artificial-intelligence/index.html"
-                       >
-                      <span class="nav__sub-title">Artificial Intelligence Hub</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/quantum-computing/index.html"
-                       >
-                      <span class="nav__sub-title">Quantum Computing Hub</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/technology/quantumcomputing.html"
-                       >
-                      <span class="nav__sub-title">Quantum Computing (Tech)</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Advanced Research</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/index.html"
-                       >
-                      <span class="nav__sub-title">Research Hub</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/ai-mathematics/"
-                       >
-                      <span class="nav__sub-title">AI Mathematics</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/distributed-systems-theory/"
-                       >
-                      <span class="nav__sub-title">Distributed Systems Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/quantum-algorithms-research/"
-                       >
-                      <span class="nav__sub-title">Quantum Algorithms Research</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/complexity-theory/"
-                       >
-                      <span class="nav__sub-title">Computational Complexity Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/approximation-algorithms/"
-                       >
-                      <span class="nav__sub-title">Approximation Algorithms</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/automata-and-formal-languages/"
-                       >
-                      <span class="nav__sub-title">Automata & Formal Languages</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/category-and-type-theory/"
-                       >
-                      <span class="nav__sub-title">Category & Type Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/topology-and-geometry-in-computation/"
-                       >
-                      <span class="nav__sub-title">Topology & Geometry in Computation</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/information-coding-theory/"
-                       >
-                      <span class="nav__sub-title">Information & Coding Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/cryptography/"
-                       >
-                      <span class="nav__sub-title">Cryptography (Foundations & PQ)</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/monorepo/"
-                       >
-                      <span class="nav__sub-title">Monorepo Architecture</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/monorepo-scaling/"
-                       >
-                      <span class="nav__sub-title">Monorepos: Scaling & Engineering</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/monorepo-tooling/"
-                       >
-                      <span class="nav__sub-title">Monorepo Tooling</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Quick Reference</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html"
-                       >
-                      <span class="nav__sub-title">Reference Guide</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#command-line-references"
-                       >
-                      <span class="nav__sub-title">Command Cheat Sheets</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#physics-formulas--constants"
-                       >
-                      <span class="nav__sub-title">Physics Formulas</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#algorithms--data-structures"
-                       >
-                      <span class="nav__sub-title">Algorithms & Big O</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#api-reference-patterns"
-                       >
-                      <span class="nav__sub-title">API Patterns</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#troubleshooting-flowcharts"
-                       >
-                      <span class="nav__sub-title">Troubleshooting</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#best-practices-checklists"
-                       >
-                      <span class="nav__sub-title">Best Practices</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-      
-    </nav>
-  </aside>
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/" aria-current="true">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/physics/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/></svg>
+Physics</a><p class="sidebar__group">Classical</p><details>
+      <summary>Classical Mechanics</summary>
+      <ul>
+        <li><a href="/Documentation/docs/physics/classical-mechanics/">Overview</a></li><li><a href="/Documentation/docs/physics/classical-mechanics/newtonian.html">Newtonian Mechanics</a></li><li><a href="/Documentation/docs/physics/classical-mechanics/waves.html">Oscillations &amp; Waves</a></li><li><a href="/Documentation/docs/physics/classical-mechanics/lagrangian-hamiltonian.html">Lagrangian &amp; Hamiltonian</a></li><li><a href="/Documentation/docs/physics/classical-mechanics/rigid-body-dynamics.html">Rigid Bodies</a></li><li><a href="/Documentation/docs/physics/classical-mechanics/chaos-and-computational.html">Chaos &amp; Nonlinear Dynamics</a></li><li><a href="/Documentation/docs/physics/classical-mechanics/geometric-mechanics.html">Geometric Formalism</a></li><li><a href="/Documentation/docs/physics/classical-mechanics/computational-classical-mechanics.html">Computational Methods</a></li><li><a href="/Documentation/docs/physics/fluid-mechanics.html">Fluid Mechanics</a></li></ul>
+    </details><details>
+      <summary>Electromagnetism</summary>
+      <ul>
+        <li><a href="/Documentation/docs/physics/electromagnetism/">Overview</a></li><li><a href="/Documentation/docs/physics/electromagnetism/statics.html">Electrostatics &amp; Magnetostatics</a></li><li><a href="/Documentation/docs/physics/electromagnetism/maxwell-and-waves.html">Maxwell&#39;s Equations &amp; Waves</a></li><li><a href="/Documentation/docs/physics/electromagnetism/radiation.html">Radiation &amp; Relativity</a></li><li><a href="/Documentation/docs/physics/electromagnetism/optics.html">Optics</a></li></ul>
+    </details><details>
+      <summary>Thermal Physics</summary>
+      <ul>
+        <li><a href="/Documentation/docs/physics/thermodynamics.html">Overview</a></li><li><a href="/Documentation/docs/physics/thermodynamics-advanced.html">Advanced Thermodynamics</a></li><li><a href="/Documentation/docs/physics/statistical-mechanics/">Statistical Mechanics</a></li><li><a href="/Documentation/docs/physics/statistical-mechanics/classical-and-quantum.html">Classical &amp; Quantum Statistics</a></li><li><a href="/Documentation/docs/physics/statistical-mechanics/phase-transitions-and-advanced.html">Phase Transitions</a></li></ul>
+    </details><p class="sidebar__group">Spacetime</p><details>
+      <summary>Relativity</summary>
+      <ul>
+        <li><a href="/Documentation/docs/physics/relativity/">Overview</a></li><li><a href="/Documentation/docs/physics/relativity/special-relativity.html">Special Relativity</a></li><li><a href="/Documentation/docs/physics/relativity/general-relativity.html">General Relativity</a></li><li><a href="/Documentation/docs/physics/relativity/tensor-formalism.html">Tensor Formalism</a></li><li><a href="/Documentation/docs/physics/relativity/advanced.html">Graduate Topics</a></li><li><a href="/Documentation/docs/physics/relativity/black-holes.html">Black Holes</a></li><li><a href="/Documentation/docs/physics/relativity/gravitational-waves.html">Gravitational Waves</a></li><li><a href="/Documentation/docs/physics/relativity/cosmology.html">Cosmology</a></li><li><a href="/Documentation/docs/physics/relativity/quantum-gravity.html">Toward Quantum Gravity</a></li></ul>
+    </details><details>
+      <summary>Astrophysics</summary>
+      <ul>
+        <li><a href="/Documentation/docs/physics/astrophysics/">Overview</a></li><li><a href="/Documentation/docs/physics/astrophysics/stars.html">Stellar Structure &amp; Evolution</a></li><li><a href="/Documentation/docs/physics/astrophysics/compact-objects.html">Compact Objects &amp; High Energy</a></li></ul>
+    </details><details>
+      <summary>String Theory</summary>
+      <ul>
+        <li><a href="/Documentation/docs/physics/string-theory/">Overview</a></li><li><a href="/Documentation/docs/physics/string-theory/dualities-and-branes.html">D-Branes, Dualities &amp; M-Theory</a></li><li><a href="/Documentation/docs/physics/string-theory/string-theory-formalism.html">Graduate Formalism</a></li><li><a href="/Documentation/docs/physics/string-theory/frontiers-and-formalism.html">Criticisms &amp; Frontiers</a></li></ul>
+    </details><p class="sidebar__group">Quantum</p><details>
+      <summary>Quantum Mechanics</summary>
+      <ul>
+        <li><a href="/Documentation/docs/physics/quantum-mechanics/">Overview</a></li><li><a href="/Documentation/docs/physics/quantum-mechanics/formalism.html">States, Operators &amp; Dynamics</a></li><li><a href="/Documentation/docs/physics/quantum-mechanics/systems-and-phenomena.html">Systems &amp; Phenomena</a></li><li><a href="/Documentation/docs/physics/quantum-mechanics/bell-inequalities-and-tests.html">Bell&#39;s Theorem</a></li><li><a href="/Documentation/docs/physics/quantum-mechanics/computing-and-advanced.html">Computing &amp; Advanced Topics</a></li><li><a href="/Documentation/docs/physics/quantum-mechanics/qm-advanced-formalism.html">Advanced Formalism</a></li><li><a href="/Documentation/docs/physics/quantum-mechanics/qm-computational-methods.html">Computational Methods</a></li><li><a href="/Documentation/docs/physics/quantum-mechanics/qm-research-frontiers.html">Research Frontiers</a></li></ul>
+    </details><details>
+      <summary>Quantum Computing</summary>
+      <ul>
+        <li><a href="/Documentation/docs/quantum-computing/">Overview</a></li><li><a href="/Documentation/docs/technology/quantumcomputing.html">Qubits to Hardware</a></li><li><a href="/Documentation/docs/physics/quantum-mechanics/qm-computing.html">The Physics of Qubits</a></li><li><a href="/Documentation/docs/advanced/quantum-algorithms-research/">Quantum Algorithms Research</a></li></ul>
+    </details><details>
+      <summary>Quantum Field Theory</summary>
+      <ul>
+        <li><a href="/Documentation/docs/physics/quantum-field-theory.html">Overview</a></li><li><a href="/Documentation/docs/physics/qft-quantization.html">Canonical Quantization</a></li><li><a href="/Documentation/docs/physics/qft-methods.html">Path Integrals &amp; Methods</a></li><li><a href="/Documentation/docs/physics/renormalization.html">Renormalization</a></li><li><a href="/Documentation/docs/physics/gauge-and-standard-model.html">Gauge Theory &amp; Standard Model</a></li><li><a href="/Documentation/docs/physics/qft-frontiers.html">Modern Frontiers</a></li></ul>
+    </details><details>
+      <summary>Nuclear & Particle Physics</summary>
+      <ul>
+        <li><a href="/Documentation/docs/physics/nuclear-and-particle/">Overview</a></li><li><a href="/Documentation/docs/physics/nuclear-and-particle/nuclear.html">Nuclear Physics</a></li><li><a href="/Documentation/docs/physics/nuclear-and-particle/particle.html">Particle Physics &amp; Detectors</a></li></ul>
+    </details><p class="sidebar__group">Matter & Computation</p><details>
+      <summary>Condensed Matter</summary>
+      <ul>
+        <li><a href="/Documentation/docs/physics/condensed-matter/">Overview</a></li><li><a href="/Documentation/docs/physics/condensed-matter/lattice-dynamics.html">Lattice Dynamics &amp; Phonons</a></li><li><a href="/Documentation/docs/physics/condensed-matter/metals-and-magnetism.html">Metals &amp; Magnetism</a></li><li><a href="/Documentation/docs/physics/condensed-matter/emergent-phases.html">Superconductivity &amp; Topology</a></li><li><a href="/Documentation/docs/physics/condensed-matter/disorder-and-localization.html">Disorder &amp; Localization</a></li><li><a href="/Documentation/docs/physics/condensed-matter/experimental-techniques.html">Experimental Techniques</a></li><li><a href="/Documentation/docs/physics/condensed-matter/advanced-formalism.html">Graduate Formalism</a></li></ul>
+    </details><details open>
+      <summary>Computational Physics</summary>
+      <ul>
+        <li><a href="/Documentation/docs/physics/computational-physics/">Overview</a></li><li><a href="/Documentation/docs/physics/computational-physics/monte-carlo-and-md.html">Monte Carlo &amp; Molecular Dynamics</a></li><li><a href="/Documentation/docs/physics/computational-physics/fem-and-cfd.html">Finite Elements &amp; CFD</a></li><li><a href="/Documentation/docs/physics/computational-physics/quantum-methods.html" aria-current="page">Quantum Methods</a></li><li><a href="/Documentation/docs/physics/computational-physics/electronic-structure-beyond-dft.html">Beyond DFT</a></li><li><a href="/Documentation/docs/physics/computational-physics/hpc-and-ml.html">High-Performance Computing</a></li><li><a href="/Documentation/docs/physics/computational-physics/ml-for-physics.html">Machine Learning for Physics</a></li><li><a href="/Documentation/docs/physics/computational-physics/tools-and-practices.html">Tools &amp; Practices</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
 
-  <article class="page">
-    <div class="page__inner-wrap">
-      <header>
-        
-      </header>
-
-      <section id="page-content" class="page__content">
-        <p><a href="./">Computational Physics</a> › Quantum Computational Methods</p>
-
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/physics/computational-physics/">Computational Physics</a></nav>
+    <h1>Quantum Computational Methods</h1>
+    <p class="doc__lead">Putting a wavefunction on a grid, propagating it without losing probability, and solving the many-electron problem with density functional theory.</p>
+    <p class="doc__meta"><span>12 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/physics/computational-physics/quantum-methods.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
 <p>This page covers the numerical core of quantum simulation. It explains how to represent a wavefunction on a computer, how to find stationary states, how to propagate a state in time without losing unitarity, and how <strong>density functional theory</strong> (DFT) turns the many-electron problem into a self-consistent one-electron problem. Wavefunction-based electronic-structure methods (Hartree–Fock, coupled cluster) are on <a href="electronic-structure-beyond-dft.html">Electronic Structure Beyond DFT</a>. Stochastic approaches are under <a href="monte-carlo-and-md.html#quantum-monte-carlo">Quantum Monte Carlo</a>.</p>
 
-<p>All equations use <strong>atomic units</strong> ($\hbar = m_e = e = 4\pi\varepsilon_0 = 1$). Energies are in hartree (1 Ha ≈ 27.211 eV) and lengths in bohr (≈ 0.529 Å).</p>
+<p>All equations use <strong>atomic units</strong> (\(\hbar = m_e = e = 4\pi\varepsilon_0 = 1\)). Energies are in hartree (1 Ha ≈ 27.211 eV) and lengths in bohr (≈ 0.529 Å).</p>
 
 <h2 id="representing-the-wavefunction">Representing the Wavefunction</h2>
 
-<p>Every method starts by choosing a finite representation of $\psi$. The Hamiltonian then becomes a matrix, and the Schrödinger equation becomes linear algebra.</p>
+<p>Every method starts by choosing a finite representation of \(\psi\). The Hamiltonian then becomes a matrix, and the Schrödinger equation becomes linear algebra.</p>
 
 <table>
   <thead>
     <tr>
       <th>Representation</th>
-      <th>$\hat{H}$ becomes</th>
+      <th>\(\hat{H}\) becomes</th>
       <th>Strengths</th>
       <th>Typical use</th>
     </tr>
@@ -3159,30 +137,30 @@ document.addEventListener('DOMContentLoaded', function () {
     </tr>
     <tr>
       <td><strong>Fourier (plane-wave) grid</strong></td>
-      <td>$\hat{T}$ diagonal in $k$-space, $\hat{V}$ diagonal in $x$-space; switch with FFTs</td>
-      <td>Spectral accuracy for smooth $\psi$; natural for periodic systems</td>
+      <td>\(\hat{T}\) diagonal in \(k\)-space, \(\hat{V}\) diagonal in \(x\)-space; switch with FFTs</td>
+      <td>Spectral accuracy for smooth \(\psi\); natural for periodic systems</td>
       <td>Split-operator dynamics, plane-wave DFT</td>
     </tr>
     <tr>
       <td><strong>Localized basis</strong> (Gaussians, atomic orbitals)</td>
-      <td>Small dense matrix plus overlap matrix $S$</td>
+      <td>Small dense matrix plus overlap matrix \(S\)</td>
       <td>Compact for molecules; analytic integrals</td>
       <td>Quantum chemistry</td>
     </tr>
     <tr>
       <td><strong>Discrete variable representation</strong> (DVR)</td>
-      <td>Diagonal $\hat{V}$, dense $\hat{T}$</td>
+      <td>Diagonal \(\hat{V}\), dense \(\hat{T}\)</td>
       <td>Spectral accuracy with grid-like simplicity</td>
       <td>Molecular vibrations, reactive scattering</td>
     </tr>
   </tbody>
 </table>
 
-<p>On a uniform grid with spacing $\Delta x$, the three-point stencil gives</p>
+<p>On a uniform grid with spacing \(\Delta x\), the three-point stencil gives</p>
 
 \[\hat{H}\psi_j \approx -\frac{1}{2}\, \frac{\psi_{j+1} - 2\psi_j + \psi_{j-1}}{\Delta x^2} + V_j\, \psi_j,\]
 
-<p>a real symmetric tridiagonal matrix with $O(\Delta x^2)$ truncation error. Stationary states come from a sparse or banded eigensolver. You rarely need a dense <code class="language-plaintext highlighter-rouge">eigh</code>. For the harmonic oscillator, whose exact levels are $E_n = n + \tfrac{1}{2}$:</p>
+<p>a real symmetric tridiagonal matrix with \(O(\Delta x^2)\) truncation error. Stationary states come from a sparse or banded eigensolver. You rarely need a dense <code class="language-plaintext highlighter-rouge">eigh</code>. For the harmonic oscillator, whose exact levels are \(E_n = n + \tfrac{1}{2}\):</p>
 
 <div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">numpy</span> <span class="k">as</span> <span class="n">np</span>
 <span class="kn">from</span> <span class="n">scipy.linalg</span> <span class="kn">import</span> <span class="n">eigh_tridiagonal</span>
@@ -3197,11 +175,11 @@ document.addEventListener('DOMContentLoaded', function () {
 </span><span class="n">phi</span> <span class="o">/=</span> <span class="n">np</span><span class="p">.</span><span class="nf">sqrt</span><span class="p">(</span><span class="n">dx</span><span class="p">)</span>       <span class="c1"># normalize so that sum |phi|^2 dx = 1
 </span></code></pre></div></div>
 
-<p>The error grows with $n$ because higher states oscillate faster on the same grid. For 2D and 3D problems, build the Hamiltonian with <code class="language-plaintext highlighter-rouge">scipy.sparse</code> (Kronecker sums of 1D operators) and use <code class="language-plaintext highlighter-rouge">scipy.sparse.linalg.eigsh</code> with shift-invert (<code class="language-plaintext highlighter-rouge">sigma=</code>) for the lowest eigenpairs.</p>
+<p>The error grows with \(n\) because higher states oscillate faster on the same grid. For 2D and 3D problems, build the Hamiltonian with <code class="language-plaintext highlighter-rouge">scipy.sparse</code> (Kronecker sums of 1D operators) and use <code class="language-plaintext highlighter-rouge">scipy.sparse.linalg.eigsh</code> with shift-invert (<code class="language-plaintext highlighter-rouge">sigma=</code>) for the lowest eigenpairs.</p>
 
 <h2 id="time-dependent-schrödinger-equation">Time-Dependent Schrödinger Equation</h2>
 
-<p>The equation $i\, \partial_t \psi = \hat{H} \psi$ has the formal solution $\psi(t + \Delta t) = e^{-i\hat{H}\Delta t}\, \psi(t)$ when $\hat{H}$ is time-independent. A good propagator approximates this exponential while keeping its key properties:</p>
+<p>The equation \(i\, \partial_t \psi = \hat{H} \psi\) has the formal solution \(\psi(t + \Delta t) = e^{-i\hat{H}\Delta t}\, \psi(t)\) when \(\hat{H}\) is time-independent. A good propagator approximates this exponential while keeping its key properties:</p>
 
 <ul>
   <li><strong>Unitarity.</strong> The norm is conserved, so probability neither leaks nor grows.</li>
@@ -3211,26 +189,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
 <h3 id="split-operator-fourier-method">Split-operator Fourier method</h3>
 
-<p>The kinetic operator $\hat{T} = \hat{p}^2/2$ is diagonal in momentum space and $\hat{V}$ is diagonal in position space. <strong>Strang splitting</strong> factorizes the propagator into pieces that are each trivial to apply in their own basis:</p>
+<p>The kinetic operator \(\hat{T} = \hat{p}^2/2\) is diagonal in momentum space and \(\hat{V}\) is diagonal in position space. <strong>Strang splitting</strong> factorizes the propagator into pieces that are each trivial to apply in their own basis:</p>
 
 \[e^{-i(\hat{T} + \hat{V})\Delta t} = e^{-i\hat{V}\Delta t/2}\, e^{-i\hat{T}\Delta t}\, e^{-i\hat{V}\Delta t/2} + O(\Delta t^3).\]
 
-<p>The splitting error comes from the commutator $[\hat{T}, \hat{V}]$. It is $O(\Delta t^3)$ per step and $O(\Delta t^2)$ globally. Each factor is a pure phase, so the scheme is <strong>exactly unitary</strong> whatever the time step. Each step costs two FFTs, $O(N \log N)$. Higher-order compositions (Yoshida, Suzuki) and time-dependent potentials fit the same pattern.</p>
+<p>The splitting error comes from the commutator \([\hat{T}, \hat{V}]\). It is \(O(\Delta t^3)\) per step and \(O(\Delta t^2)\) globally. Each factor is a pure phase, so the scheme is <strong>exactly unitary</strong> whatever the time step. Each step costs two FFTs, \(O(N \log N)\). Fourth-order compositions (Yoshida, Suzuki) chain three such steps of lengths \(1.35\,\Delta t\), \(-1.70\,\Delta t\) and \(1.35\,\Delta t\).</p>
 
-<pre><code class="language-mermaid">flowchart LR
-    A["psi(x, t)"] --&gt; B["Multiply by exp(-i V dt/2)"]
-    B --&gt; C["FFT to k-space"]
-    C --&gt; D["Multiply by exp(-i k^2 dt/2)"]
-    D --&gt; E["Inverse FFT to x-space"]
-    E --&gt; F["Multiply by exp(-i V dt/2)"]
-    F --&gt; G["psi(x, t + dt)"]
-</code></pre>
-
-<p>The example sends a Gaussian wavepacket with mean energy $E = k_0^2/2 = 0.72$ at a rectangular barrier of height $V_0 = 1$ and width $a = 1$. The energy is below the barrier top, so any transmission is tunnelling.</p>
+<p>The example sends a Gaussian wavepacket with mean energy \(E = k_0^2/2 = 0.72\) at a rectangular barrier of height \(V_0 = 1\) and width \(a = 1\). The energy is below the barrier top, so any transmission is tunnelling.</p>
 
 <div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">numpy</span> <span class="k">as</span> <span class="n">np</span>
 
-<span class="n">n</span><span class="p">,</span> <span class="n">L</span> <span class="o">=</span> <span class="mi">2048</span><span class="p">,</span> <span class="mf">200.0</span>                                   <span class="c1"># periodic box for the FFT
+<span class="n">n</span><span class="p">,</span> <span class="n">L</span> <span class="o">=</span> <span class="mi">2200</span><span class="p">,</span> <span class="mf">200.0</span>                                   <span class="c1"># periodic box; barrier = 11 cells
 </span><span class="n">x</span> <span class="o">=</span> <span class="p">(</span><span class="n">np</span><span class="p">.</span><span class="nf">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">-</span> <span class="n">n</span> <span class="o">//</span> <span class="mi">2</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">L</span> <span class="o">/</span> <span class="n">n</span><span class="p">)</span>
 <span class="n">dx</span> <span class="o">=</span> <span class="n">x</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">x</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 <span class="n">k</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="p">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">np</span><span class="p">.</span><span class="n">fft</span><span class="p">.</span><span class="nf">fftfreq</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">d</span><span class="o">=</span><span class="n">dx</span><span class="p">)</span>              <span class="c1"># angular wavenumbers in FFT order
@@ -3253,15 +222,49 @@ document.addEventListener('DOMContentLoaded', function () {
 <span class="n">psi</span> <span class="o">=</span> <span class="nf">split_operator</span><span class="p">(</span><span class="nf">wavepacket</span><span class="p">(</span><span class="n">x0</span><span class="o">=-</span><span class="mf">40.0</span><span class="p">,</span> <span class="n">k0</span><span class="o">=</span><span class="n">k0</span><span class="p">,</span> <span class="n">sigma</span><span class="o">=</span><span class="mf">5.0</span><span class="p">),</span> <span class="n">V</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">0.02</span><span class="p">,</span> <span class="n">n_steps</span><span class="o">=</span><span class="mi">4000</span><span class="p">)</span>
 
 <span class="n">norm</span> <span class="o">=</span> <span class="n">np</span><span class="p">.</span><span class="nf">sum</span><span class="p">(</span><span class="nf">abs</span><span class="p">(</span><span class="n">psi</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span> <span class="o">*</span> <span class="n">dx</span>                    <span class="c1"># 1.000000000000 (unitary)
-</span><span class="n">T</span> <span class="o">=</span> <span class="n">np</span><span class="p">.</span><span class="nf">sum</span><span class="p">(</span><span class="nf">abs</span><span class="p">(</span><span class="n">psi</span><span class="p">[</span><span class="n">x</span> <span class="o">&gt;</span> <span class="n">a</span> <span class="o">/</span> <span class="mi">2</span><span class="p">])</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span> <span class="o">*</span> <span class="n">dx</span>            <span class="c1"># ~0.50
+</span><span class="n">T</span> <span class="o">=</span> <span class="n">np</span><span class="p">.</span><span class="nf">sum</span><span class="p">(</span><span class="nf">abs</span><span class="p">(</span><span class="n">psi</span><span class="p">[</span><span class="n">x</span> <span class="o">&gt;</span> <span class="n">a</span> <span class="o">/</span> <span class="mi">2</span><span class="p">])</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span> <span class="o">*</span> <span class="n">dx</span>            <span class="c1"># 0.543
 </span><span class="nf">print</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">norm = </span><span class="si">{</span><span class="n">norm</span><span class="si">:</span><span class="p">.</span><span class="mi">12</span><span class="n">f</span><span class="si">}</span><span class="s">, transmission = </span><span class="si">{</span><span class="n">T</span><span class="si">:</span><span class="p">.</span><span class="mi">3</span><span class="n">f</span><span class="si">}</span><span class="sh">"</span><span class="p">)</span>
 </code></pre></div></div>
 
-<p>The simulated transmission (about 0.50) is below the plane-wave value at $k_0$,</p>
+<figure class="fig">
+<svg viewBox="0 0 720 366" role="img" aria-label="Three snapshots of a wavepacket hitting a barrier: approach, interference, and split into reflected and transmitted parts">
+  <rect class="w2" x="368.1" y="18" width="3.9" height="84" />
+  <path class="s1" d="M40.0 102.0L41.1 102.0L42.1 102.0L43.2 102.0L44.2 102.0L45.3 102.0L46.4 102.0L47.4 102.0L48.5 102.0L49.5 102.0L50.6 102.0L51.6 102.0L52.7 102.0L53.8 102.0L54.8 102.0L55.9 102.0L56.9 102.0L58.0 102.0L59.1 102.0L60.1 102.0L61.2 102.0L62.2 102.0L63.3 102.0L64.4 102.0L65.4 102.0L66.5 102.0L67.5 102.0L68.6 102.0L69.6 102.0L70.7 102.0L71.8 102.0L72.8 102.0L73.9 102.0L74.9 102.0L76.0 102.0L77.1 102.0L78.1 102.0L79.2 102.0L80.2 102.0L81.3 102.0L82.4 102.0L83.4 102.0L84.5 102.0L85.5 102.0L86.6 102.0L87.6 102.0L88.7 102.0L89.8 102.0L90.8 102.0L91.9 102.0L92.9 102.0L94.0 102.0L95.1 102.0L96.1 102.0L97.2 102.0L98.2 102.0L99.3 102.0L100.4 102.0L101.4 102.0L102.5 102.0L103.5 102.0L104.6 102.0L105.6 102.0L106.7 102.0L107.8 102.0L108.8 102.0L109.9 102.0L110.9 102.0L112.0 102.0L113.1 102.0L114.1 102.0L115.2 102.0L116.2 102.0L117.3 102.0L118.4 102.0L119.4 102.0L120.5 102.0L121.5 102.0L122.6 102.0L123.6 102.0L124.7 102.0L125.8 102.0L126.8 102.0L127.9 102.0L128.9 102.0L130.0 102.0L131.1 102.0L132.1 102.0L133.2 102.0L134.2 102.0L135.3 102.0L136.4 102.0L137.4 102.0L138.5 102.0L139.5 102.0L140.6 102.0L141.6 102.0L142.7 102.0L143.8 102.0L144.8 101.9L145.9 101.9L146.9 101.9L148.0 101.9L149.1 101.9L150.1 101.9L151.2 101.8L152.2 101.8L153.3 101.8L154.4 101.7L155.4 101.7L156.5 101.6L157.5 101.5L158.6 101.5L159.6 101.4L160.7 101.3L161.8 101.1L162.8 101.0L163.9 100.9L164.9 100.7L166.0 100.5L167.1 100.3L168.1 100.0L169.2 99.7L170.2 99.4L171.3 99.1L172.4 98.7L173.4 98.3L174.5 97.9L175.5 97.4L176.6 96.9L177.6 96.3L178.7 95.7L179.8 95.0L180.8 94.3L181.9 93.6L182.9 92.8L184.0 91.9L185.1 91.0L186.1 90.1L187.2 89.1L188.2 88.1L189.3 87.0L190.4 85.9L191.4 84.8L192.5 83.7L193.5 82.5L194.6 81.4L195.6 80.2L196.7 79.1L197.8 77.9L198.8 76.8L199.9 75.6L200.9 74.6L202.0 73.5L203.1 72.5L204.1 71.6L205.2 70.7L206.2 69.9L207.3 69.2L208.4 68.6L209.4 68.0L210.5 67.6L211.5 67.2L212.6 66.9L213.6 66.8L214.7 66.7L215.8 66.8L216.8 66.9L217.9 67.2L218.9 67.6L220.0 68.0L221.1 68.6L222.1 69.2L223.2 69.9L224.2 70.7L225.3 71.6L226.4 72.5L227.4 73.5L228.5 74.6L229.5 75.6L230.6 76.8L231.6 77.9L232.7 79.1L233.8 80.2L234.8 81.4L235.9 82.5L236.9 83.7L238.0 84.8L239.1 85.9L240.1 87.0L241.2 88.1L242.2 89.1L243.3 90.1L244.4 91.0L245.4 91.9L246.5 92.8L247.5 93.6L248.6 94.3L249.6 95.0L250.7 95.7L251.8 96.3L252.8 96.9L253.9 97.4L254.9 97.9L256.0 98.3L257.1 98.7L258.1 99.1L259.2 99.4L260.2 99.7L261.3 100.0L262.4 100.3L263.4 100.5L264.5 100.7L265.5 100.9L266.6 101.0L267.6 101.1L268.7 101.3L269.8 101.4L270.8 101.5L271.9 101.5L272.9 101.6L274.0 101.7L275.1 101.7L276.1 101.8L277.2 101.8L278.2 101.8L279.3 101.9L280.4 101.9L281.4 101.9L282.5 101.9L283.5 101.9L284.6 101.9L285.6 102.0L286.7 102.0L287.8 102.0L288.8 102.0L289.9 102.0L290.9 102.0L292.0 102.0L293.1 102.0L294.1 102.0L295.2 102.0L296.2 102.0L297.3 102.0L298.4 102.0L299.4 102.0L300.5 102.0L301.5 102.0L302.6 102.0L303.6 102.0L304.7 102.0L305.8 102.0L306.8 102.0L307.9 102.0L308.9 102.0L310.0 102.0L311.1 102.0L312.1 102.0L313.2 102.0L314.2 102.0L315.3 102.0L316.4 102.0L317.4 102.0L318.5 102.0L319.5 102.0L320.6 102.0L321.6 102.0L322.7 102.0L323.8 102.0L324.8 102.0L325.9 102.0L326.9 102.0L328.0 102.0L329.1 102.0L330.1 102.0L331.2 102.0L332.2 102.0L333.3 102.0L334.4 102.0L335.4 102.0L336.5 102.0L337.5 102.0L338.6 102.0L339.6 102.0L340.7 102.0L341.8 102.0L342.8 102.0L343.9 102.0L344.9 102.0L346.0 102.0L347.1 102.0L348.1 102.0L349.2 102.0L350.2 102.0L351.3 102.0L352.4 102.0L353.4 102.0L354.5 102.0L355.5 102.0L356.6 102.0L357.6 102.0L358.7 102.0L359.8 102.0L360.8 102.0L361.9 102.0L362.9 102.0L364.0 102.0L365.1 102.0L366.1 102.0L367.2 102.0L368.2 102.0L369.3 102.0L370.4 102.0L371.4 102.0L372.5 102.0L373.5 102.0L374.6 102.0L375.6 102.0L376.7 102.0L377.8 102.0L378.8 102.0L379.9 102.0L380.9 102.0L382.0 102.0L383.1 102.0L384.1 102.0L385.2 102.0L386.2 102.0L387.3 102.0L388.4 102.0L389.4 102.0L390.5 102.0L391.5 102.0L392.6 102.0L393.6 102.0L394.7 102.0L395.8 102.0L396.8 102.0L397.9 102.0L398.9 102.0L400.0 102.0L401.1 102.0L402.1 102.0L403.2 102.0L404.2 102.0L405.3 102.0L406.4 102.0L407.4 102.0L408.5 102.0L409.5 102.0L410.6 102.0L411.6 102.0L412.7 102.0L413.8 102.0L414.8 102.0L415.9 102.0L416.9 102.0L418.0 102.0L419.1 102.0L420.1 102.0L421.2 102.0L422.2 102.0L423.3 102.0L424.4 102.0L425.4 102.0L426.5 102.0L427.5 102.0L428.6 102.0L429.6 102.0L430.7 102.0L431.8 102.0L432.8 102.0L433.9 102.0L434.9 102.0L436.0 102.0L437.1 102.0L438.1 102.0L439.2 102.0L440.2 102.0L441.3 102.0L442.4 102.0L443.4 102.0L444.5 102.0L445.5 102.0L446.6 102.0L447.6 102.0L448.7 102.0L449.8 102.0L450.8 102.0L451.9 102.0L452.9 102.0L454.0 102.0L455.1 102.0L456.1 102.0L457.2 102.0L458.2 102.0L459.3 102.0L460.4 102.0L461.4 102.0L462.5 102.0L463.5 102.0L464.6 102.0L465.6 102.0L466.7 102.0L467.8 102.0L468.8 102.0L469.9 102.0L470.9 102.0L472.0 102.0L473.1 102.0L474.1 102.0L475.2 102.0L476.2 102.0L477.3 102.0L478.4 102.0L479.4 102.0L480.5 102.0L481.5 102.0L482.6 102.0L483.6 102.0L484.7 102.0L485.8 102.0L486.8 102.0L487.9 102.0L488.9 102.0L490.0 102.0L491.1 102.0L492.1 102.0L493.2 102.0L494.2 102.0L495.3 102.0L496.4 102.0L497.4 102.0L498.5 102.0L499.5 102.0L500.6 102.0L501.6 102.0L502.7 102.0L503.8 102.0L504.8 102.0L505.9 102.0L506.9 102.0L508.0 102.0L509.1 102.0L510.1 102.0L511.2 102.0L512.2 102.0L513.3 102.0L514.4 102.0L515.4 102.0L516.5 102.0L517.5 102.0L518.6 102.0L519.6 102.0L520.7 102.0L521.8 102.0L522.8 102.0L523.9 102.0L524.9 102.0L526.0 102.0L527.1 102.0L528.1 102.0L529.2 102.0L530.2 102.0L531.3 102.0L532.4 102.0L533.4 102.0L534.5 102.0L535.5 102.0L536.6 102.0L537.6 102.0L538.7 102.0L539.8 102.0L540.8 102.0L541.9 102.0L542.9 102.0L544.0 102.0L545.1 102.0L546.1 102.0L547.2 102.0L548.2 102.0L549.3 102.0L550.4 102.0L551.4 102.0L552.5 102.0L553.5 102.0L554.6 102.0L555.6 102.0L556.7 102.0L557.8 102.0L558.8 102.0L559.9 102.0L560.9 102.0L562.0 102.0L563.1 102.0L564.1 102.0L565.2 102.0L566.2 102.0L567.3 102.0L568.4 102.0L569.4 102.0L570.5 102.0L571.5 102.0L572.6 102.0L573.6 102.0L574.7 102.0L575.8 102.0L576.8 102.0L577.9 102.0L578.9 102.0L580.0 102.0L581.1 102.0L582.1 102.0L583.2 102.0L584.2 102.0L585.3 102.0L586.4 102.0L587.4 102.0L588.5 102.0L589.5 102.0L590.6 102.0L591.6 102.0L592.7 102.0L593.8 102.0L594.8 102.0L595.9 102.0L596.9 102.0L598.0 102.0L599.1 102.0L600.1 102.0L601.2 102.0L602.2 102.0L603.3 102.0L604.4 102.0L605.4 102.0L606.5 102.0L607.5 102.0L608.6 102.0L609.6 102.0L610.7 102.0L611.8 102.0L612.8 102.0L613.9 102.0L614.9 102.0L616.0 102.0L617.1 102.0L618.1 102.0L619.2 102.0L620.2 102.0L621.3 102.0L622.4 102.0L623.4 102.0L624.5 102.0L625.5 102.0L626.6 102.0L627.6 102.0L628.7 102.0L629.8 102.0L630.8 102.0L631.9 102.0L632.9 102.0L634.0 102.0L635.1 102.0L636.1 102.0L637.2 102.0L638.2 102.0L639.3 102.0L640.4 102.0L641.4 102.0L642.5 102.0L643.5 102.0L644.6 102.0L645.6 102.0L646.7 102.0L647.8 102.0L648.8 102.0L649.9 102.0L650.9 102.0L652.0 102.0L653.1 102.0L654.1 102.0L655.2 102.0L656.2 102.0L657.3 102.0L658.4 102.0L659.4 102.0L660.5 102.0L661.5 102.0L662.6 102.0L663.6 102.0L664.7 102.0L665.8 102.0L666.8 102.0L667.9 102.0L668.9 102.0L670.0 102.0L671.1 102.0L672.1 102.0L673.2 102.0L674.2 102.0L675.3 102.0L676.4 102.0L677.4 102.0L678.5 102.0L679.5 102.0L680.6 102.0L681.6 102.0L682.7 102.0L683.8 102.0L684.8 102.0L685.9 102.0L686.9 102.0L688.0 102.0L689.1 102.0L690.1 102.0L691.2 102.0L692.2 102.0L693.3 102.0L694.4 102.0L695.4 102.0L696.5 102.0L697.5 102.0L698.6 102.0L699.6 102.0" />
+  <path class="axis" d="M40 102H700" />
+  <text class="th" x="44" y="32">t = 0</text><text class="t2" x="692" y="32" text-anchor="end">incoming packet, momentum 1.2</text>
+  <rect class="w2" x="368.1" y="126" width="3.9" height="84" />
+  <path class="s1" d="M40.0 210.0L41.1 210.0L42.1 210.0L43.2 210.0L44.2 210.0L45.3 210.0L46.4 210.0L47.4 210.0L48.5 210.0L49.5 210.0L50.6 210.0L51.6 210.0L52.7 210.0L53.8 210.0L54.8 210.0L55.9 210.0L56.9 210.0L58.0 210.0L59.1 210.0L60.1 210.0L61.2 210.0L62.2 210.0L63.3 210.0L64.4 210.0L65.4 210.0L66.5 210.0L67.5 210.0L68.6 210.0L69.6 210.0L70.7 210.0L71.8 210.0L72.8 210.0L73.9 210.0L74.9 210.0L76.0 210.0L77.1 210.0L78.1 210.0L79.2 210.0L80.2 210.0L81.3 210.0L82.4 210.0L83.4 210.0L84.5 210.0L85.5 210.0L86.6 210.0L87.6 210.0L88.7 210.0L89.8 210.0L90.8 210.0L91.9 210.0L92.9 210.0L94.0 210.0L95.1 210.0L96.1 210.0L97.2 210.0L98.2 210.0L99.3 210.0L100.4 210.0L101.4 210.0L102.5 210.0L103.5 210.0L104.6 210.0L105.6 210.0L106.7 210.0L107.8 210.0L108.8 210.0L109.9 210.0L110.9 210.0L112.0 210.0L113.1 210.0L114.1 210.0L115.2 210.0L116.2 210.0L117.3 210.0L118.4 210.0L119.4 210.0L120.5 210.0L121.5 210.0L122.6 210.0L123.6 210.0L124.7 210.0L125.8 210.0L126.8 210.0L127.9 210.0L128.9 210.0L130.0 210.0L131.1 210.0L132.1 210.0L133.2 210.0L134.2 210.0L135.3 210.0L136.4 210.0L137.4 210.0L138.5 210.0L139.5 210.0L140.6 210.0L141.6 210.0L142.7 210.0L143.8 210.0L144.8 210.0L145.9 210.0L146.9 210.0L148.0 210.0L149.1 210.0L150.1 210.0L151.2 210.0L152.2 210.0L153.3 210.0L154.4 210.0L155.4 210.0L156.5 210.0L157.5 210.0L158.6 210.0L159.6 210.0L160.7 210.0L161.8 210.0L162.8 210.0L163.9 210.0L164.9 210.0L166.0 210.0L167.1 210.0L168.1 210.0L169.2 210.0L170.2 210.0L171.3 210.0L172.4 210.0L173.4 210.0L174.5 210.0L175.5 210.0L176.6 210.0L177.6 210.0L178.7 210.0L179.8 210.0L180.8 210.0L181.9 210.0L182.9 210.0L184.0 210.0L185.1 210.0L186.1 210.0L187.2 210.0L188.2 210.0L189.3 210.0L190.4 210.0L191.4 210.0L192.5 210.0L193.5 210.0L194.6 210.0L195.6 210.0L196.7 210.0L197.8 210.0L198.8 210.0L199.9 210.0L200.9 210.0L202.0 210.0L203.1 210.0L204.1 210.0L205.2 210.0L206.2 210.0L207.3 210.0L208.4 210.0L209.4 210.0L210.5 210.0L211.5 210.0L212.6 210.0L213.6 210.0L214.7 210.0L215.8 210.0L216.8 210.0L217.9 210.0L218.9 210.0L220.0 210.0L221.1 210.0L222.1 210.0L223.2 210.0L224.2 210.0L225.3 210.0L226.4 210.0L227.4 210.0L228.5 210.0L229.5 210.0L230.6 210.0L231.6 210.0L232.7 210.0L233.8 210.0L234.8 210.0L235.9 210.0L236.9 210.0L238.0 210.0L239.1 210.0L240.1 210.0L241.2 210.0L242.2 210.0L243.3 210.0L244.4 210.0L245.4 210.0L246.5 210.0L247.5 210.0L248.6 210.0L249.6 210.0L250.7 210.0L251.8 210.0L252.8 210.0L253.9 210.0L254.9 210.0L256.0 210.0L257.1 210.0L258.1 210.0L259.2 210.0L260.2 210.0L261.3 210.0L262.4 210.0L263.4 210.0L264.5 210.0L265.5 210.0L266.6 210.0L267.6 210.0L268.7 210.0L269.8 210.0L270.8 210.0L271.9 210.0L272.9 210.0L274.0 210.0L275.1 210.0L276.1 210.0L277.2 210.0L278.2 210.0L279.3 210.0L280.4 210.0L281.4 210.0L282.5 209.9L283.5 209.9L284.6 209.9L285.6 209.9L286.7 209.9L287.8 209.9L288.8 209.9L289.9 209.9L290.9 209.9L292.0 209.8L293.1 209.7L294.1 209.6L295.2 209.5L296.2 209.4L297.3 209.4L298.4 209.5L299.4 209.6L300.5 209.6L301.5 209.5L302.6 209.2L303.6 208.7L304.7 208.3L305.8 208.0L306.8 208.0L307.9 208.2L308.9 208.6L310.0 208.9L311.1 208.8L312.1 208.2L313.2 207.1L314.2 205.8L315.3 204.7L316.4 204.2L317.4 204.6L318.5 205.7L319.5 207.0L320.6 207.6L321.6 206.9L322.7 204.7L323.8 201.4L324.8 198.1L325.9 196.1L326.9 196.3L328.0 198.8L329.1 202.4L330.1 205.2L331.2 205.5L332.2 202.2L333.3 195.8L334.4 188.6L335.4 183.2L336.5 182.0L337.5 185.8L338.6 193.0L339.6 200.4L340.7 204.0L341.8 201.4L342.8 192.4L343.9 179.8L344.9 168.6L346.0 163.3L347.1 166.4L348.1 177.1L349.2 190.8L350.2 201.2L351.3 202.8L352.4 193.8L353.4 176.8L354.5 158.2L355.5 145.9L356.6 145.2L357.6 157.0L358.7 176.4L359.8 195.1L360.8 204.5L361.9 199.7L362.9 182.1L364.0 158.6L365.1 139.3L366.1 132.3L367.2 141.2L368.2 161.6L369.3 179.3L370.4 189.4L371.4 194.3L372.5 195.1L373.5 195.4L374.6 195.7L375.6 196.0L376.7 196.4L377.8 196.7L378.8 197.1L379.9 197.4L380.9 197.9L382.0 198.3L383.1 198.8L384.1 199.3L385.2 199.7L386.2 200.1L387.3 200.6L388.4 201.0L389.4 201.5L390.5 202.0L391.5 202.5L392.6 202.9L393.6 203.3L394.7 203.7L395.8 204.0L396.8 204.4L397.9 204.8L398.9 205.2L400.0 205.5L401.1 205.8L402.1 206.1L403.2 206.3L404.2 206.6L405.3 206.9L406.4 207.1L407.4 207.4L408.5 207.6L409.5 207.8L410.6 208.0L411.6 208.1L412.7 208.3L413.8 208.5L414.8 208.6L415.9 208.8L416.9 208.9L418.0 209.0L419.1 209.1L420.1 209.2L421.2 209.3L422.2 209.4L423.3 209.5L424.4 209.5L425.4 209.6L426.5 209.6L427.5 209.7L428.6 209.7L429.6 209.8L430.7 209.8L431.8 209.8L432.8 209.8L433.9 209.9L434.9 209.9L436.0 209.9L437.1 209.9L438.1 209.9L439.2 209.9L440.2 209.9L441.3 209.9L442.4 210.0L443.4 210.0L444.5 210.0L445.5 210.0L446.6 210.0L447.6 210.0L448.7 210.0L449.8 210.0L450.8 210.0L451.9 210.0L452.9 210.0L454.0 210.0L455.1 210.0L456.1 210.0L457.2 210.0L458.2 210.0L459.3 210.0L460.4 210.0L461.4 210.0L462.5 210.0L463.5 210.0L464.6 210.0L465.6 210.0L466.7 210.0L467.8 210.0L468.8 210.0L469.9 210.0L470.9 210.0L472.0 210.0L473.1 210.0L474.1 210.0L475.2 210.0L476.2 210.0L477.3 210.0L478.4 210.0L479.4 210.0L480.5 210.0L481.5 210.0L482.6 210.0L483.6 210.0L484.7 210.0L485.8 210.0L486.8 210.0L487.9 210.0L488.9 210.0L490.0 210.0L491.1 210.0L492.1 210.0L493.2 210.0L494.2 210.0L495.3 210.0L496.4 210.0L497.4 210.0L498.5 210.0L499.5 210.0L500.6 210.0L501.6 210.0L502.7 210.0L503.8 210.0L504.8 210.0L505.9 210.0L506.9 210.0L508.0 210.0L509.1 210.0L510.1 210.0L511.2 210.0L512.2 210.0L513.3 210.0L514.4 210.0L515.4 210.0L516.5 210.0L517.5 210.0L518.6 210.0L519.6 210.0L520.7 210.0L521.8 210.0L522.8 210.0L523.9 210.0L524.9 210.0L526.0 210.0L527.1 210.0L528.1 210.0L529.2 210.0L530.2 210.0L531.3 210.0L532.4 210.0L533.4 210.0L534.5 210.0L535.5 210.0L536.6 210.0L537.6 210.0L538.7 210.0L539.8 210.0L540.8 210.0L541.9 210.0L542.9 210.0L544.0 210.0L545.1 210.0L546.1 210.0L547.2 210.0L548.2 210.0L549.3 210.0L550.4 210.0L551.4 210.0L552.5 210.0L553.5 210.0L554.6 210.0L555.6 210.0L556.7 210.0L557.8 210.0L558.8 210.0L559.9 210.0L560.9 210.0L562.0 210.0L563.1 210.0L564.1 210.0L565.2 210.0L566.2 210.0L567.3 210.0L568.4 210.0L569.4 210.0L570.5 210.0L571.5 210.0L572.6 210.0L573.6 210.0L574.7 210.0L575.8 210.0L576.8 210.0L577.9 210.0L578.9 210.0L580.0 210.0L581.1 210.0L582.1 210.0L583.2 210.0L584.2 210.0L585.3 210.0L586.4 210.0L587.4 210.0L588.5 210.0L589.5 210.0L590.6 210.0L591.6 210.0L592.7 210.0L593.8 210.0L594.8 210.0L595.9 210.0L596.9 210.0L598.0 210.0L599.1 210.0L600.1 210.0L601.2 210.0L602.2 210.0L603.3 210.0L604.4 210.0L605.4 210.0L606.5 210.0L607.5 210.0L608.6 210.0L609.6 210.0L610.7 210.0L611.8 210.0L612.8 210.0L613.9 210.0L614.9 210.0L616.0 210.0L617.1 210.0L618.1 210.0L619.2 210.0L620.2 210.0L621.3 210.0L622.4 210.0L623.4 210.0L624.5 210.0L625.5 210.0L626.6 210.0L627.6 210.0L628.7 210.0L629.8 210.0L630.8 210.0L631.9 210.0L632.9 210.0L634.0 210.0L635.1 210.0L636.1 210.0L637.2 210.0L638.2 210.0L639.3 210.0L640.4 210.0L641.4 210.0L642.5 210.0L643.5 210.0L644.6 210.0L645.6 210.0L646.7 210.0L647.8 210.0L648.8 210.0L649.9 210.0L650.9 210.0L652.0 210.0L653.1 210.0L654.1 210.0L655.2 210.0L656.2 210.0L657.3 210.0L658.4 210.0L659.4 210.0L660.5 210.0L661.5 210.0L662.6 210.0L663.6 210.0L664.7 210.0L665.8 210.0L666.8 210.0L667.9 210.0L668.9 210.0L670.0 210.0L671.1 210.0L672.1 210.0L673.2 210.0L674.2 210.0L675.3 210.0L676.4 210.0L677.4 210.0L678.5 210.0L679.5 210.0L680.6 210.0L681.6 210.0L682.7 210.0L683.8 210.0L684.8 210.0L685.9 210.0L686.9 210.0L688.0 210.0L689.1 210.0L690.1 210.0L691.2 210.0L692.2 210.0L693.3 210.0L694.4 210.0L695.4 210.0L696.5 210.0L697.5 210.0L698.6 210.0L699.6 210.0" />
+  <path class="axis" d="M40 210H700" />
+  <text class="th" x="44" y="140">t = 32</text><text class="t2" x="692" y="140" text-anchor="end">incident and reflected parts interfere</text>
+  <rect class="w2" x="368.1" y="234" width="3.9" height="84" />
+  <path class="s1" d="M40.0 318.0L41.1 318.0L42.1 318.0L43.2 318.0L44.2 318.0L45.3 318.0L46.4 318.0L47.4 318.0L48.5 318.0L49.5 318.0L50.6 318.0L51.6 318.0L52.7 318.0L53.8 318.0L54.8 318.0L55.9 318.0L56.9 318.0L58.0 318.0L59.1 318.0L60.1 318.0L61.2 318.0L62.2 318.0L63.3 318.0L64.4 318.0L65.4 318.0L66.5 318.0L67.5 318.0L68.6 318.0L69.6 318.0L70.7 318.0L71.8 318.0L72.8 318.0L73.9 318.0L74.9 318.0L76.0 318.0L77.1 318.0L78.1 318.0L79.2 318.0L80.2 318.0L81.3 318.0L82.4 318.0L83.4 318.0L84.5 318.0L85.5 318.0L86.6 318.0L87.6 318.0L88.7 318.0L89.8 318.0L90.8 318.0L91.9 318.0L92.9 318.0L94.0 318.0L95.1 318.0L96.1 318.0L97.2 318.0L98.2 318.0L99.3 318.0L100.4 318.0L101.4 318.0L102.5 318.0L103.5 318.0L104.6 318.0L105.6 318.0L106.7 318.0L107.8 318.0L108.8 318.0L109.9 318.0L110.9 318.0L112.0 318.0L113.1 318.0L114.1 318.0L115.2 318.0L116.2 318.0L117.3 318.0L118.4 318.0L119.4 318.0L120.5 318.0L121.5 318.0L122.6 318.0L123.6 318.0L124.7 318.0L125.8 318.0L126.8 318.0L127.9 318.0L128.9 318.0L130.0 317.9L131.1 317.9L132.1 317.9L133.2 317.9L134.2 317.9L135.3 317.9L136.4 317.9L137.4 317.9L138.5 317.9L139.5 317.9L140.6 317.8L141.6 317.8L142.7 317.8L143.8 317.8L144.8 317.8L145.9 317.8L146.9 317.7L148.0 317.7L149.1 317.7L150.1 317.7L151.2 317.7L152.2 317.6L153.3 317.6L154.4 317.5L155.4 317.5L156.5 317.5L157.5 317.4L158.6 317.4L159.6 317.3L160.7 317.2L161.8 317.2L162.8 317.1L163.9 317.1L164.9 317.0L166.0 316.9L167.1 316.8L168.1 316.7L169.2 316.6L170.2 316.5L171.3 316.5L172.4 316.4L173.4 316.2L174.5 316.1L175.5 316.0L176.6 315.9L177.6 315.8L178.7 315.7L179.8 315.6L180.8 315.4L181.9 315.2L182.9 315.1L184.0 315.0L185.1 314.8L186.1 314.7L187.2 314.5L188.2 314.3L189.3 314.1L190.4 313.9L191.4 313.7L192.5 313.6L193.5 313.4L194.6 313.2L195.6 312.9L196.7 312.6L197.8 312.4L198.8 312.3L199.9 312.1L200.9 312.0L202.0 311.7L203.1 311.5L204.1 311.2L205.2 311.1L206.2 310.9L207.3 310.8L208.4 310.7L209.4 310.4L210.5 310.2L211.5 310.0L212.6 309.8L213.6 309.8L214.7 309.7L215.8 309.5L216.8 309.3L217.9 309.1L218.9 308.9L220.0 308.8L221.1 308.7L222.1 308.7L223.2 308.6L224.2 308.4L225.3 308.2L226.4 308.1L227.4 308.1L228.5 308.1L229.5 308.1L230.6 308.1L231.6 308.1L232.7 308.0L233.8 308.0L234.8 308.0L235.9 308.1L236.9 308.3L238.0 308.4L239.1 308.4L240.1 308.4L241.2 308.5L242.2 308.6L243.3 308.7L244.4 308.9L245.4 309.1L246.5 309.1L247.5 309.2L248.6 309.3L249.6 309.4L250.7 309.6L251.8 309.8L252.8 310.0L253.9 310.2L254.9 310.3L256.0 310.4L257.1 310.6L258.1 310.8L259.2 311.1L260.2 311.3L261.3 311.5L262.4 311.7L263.4 311.9L264.5 312.1L265.5 312.3L266.6 312.6L267.6 312.8L268.7 313.0L269.8 313.2L270.8 313.3L271.9 313.5L272.9 313.7L274.0 313.9L275.1 314.1L276.1 314.3L277.2 314.4L278.2 314.5L279.3 314.6L280.4 314.8L281.4 315.0L282.5 315.2L283.5 315.4L284.6 315.5L285.6 315.6L286.7 315.7L287.8 315.8L288.8 316.0L289.9 316.2L290.9 316.3L292.0 316.4L293.1 316.5L294.1 316.6L295.2 316.6L296.2 316.7L297.3 316.8L298.4 316.9L299.4 317.0L300.5 317.1L301.5 317.1L302.6 317.1L303.6 317.2L304.7 317.3L305.8 317.3L306.8 317.4L307.9 317.4L308.9 317.5L310.0 317.5L311.1 317.5L312.1 317.6L313.2 317.6L314.2 317.7L315.3 317.7L316.4 317.7L317.4 317.8L318.5 317.8L319.5 317.8L320.6 317.8L321.6 317.8L322.7 317.8L323.8 317.9L324.8 317.9L325.9 317.9L326.9 317.9L328.0 317.9L329.1 317.9L330.1 317.9L331.2 317.9L332.2 317.9L333.3 317.9L334.4 317.9L335.4 317.9L336.5 318.0L337.5 318.0L338.6 318.0L339.6 318.0L340.7 318.0L341.8 318.0L342.8 318.0L343.9 318.0L344.9 318.0L346.0 318.0L347.1 318.0L348.1 318.0L349.2 318.0L350.2 318.0L351.3 318.0L352.4 318.0L353.4 318.0L354.5 318.0L355.5 318.0L356.6 318.0L357.6 318.0L358.7 318.0L359.8 318.0L360.8 318.0L361.9 318.0L362.9 318.0L364.0 318.0L365.1 318.0L366.1 318.0L367.2 318.0L368.2 318.0L369.3 318.0L370.4 318.0L371.4 318.0L372.5 318.0L373.5 318.0L374.6 318.0L375.6 318.0L376.7 318.0L377.8 318.0L378.8 318.0L379.9 318.0L380.9 318.0L382.0 318.0L383.1 318.0L384.1 318.0L385.2 318.0L386.2 318.0L387.3 318.0L388.4 318.0L389.4 318.0L390.5 318.0L391.5 318.0L392.6 318.0L393.6 318.0L394.7 318.0L395.8 318.0L396.8 318.0L397.9 318.0L398.9 318.0L400.0 318.0L401.1 318.0L402.1 318.0L403.2 318.0L404.2 318.0L405.3 318.0L406.4 318.0L407.4 318.0L408.5 317.9L409.5 317.9L410.6 317.9L411.6 317.9L412.7 317.9L413.8 317.9L414.8 317.9L415.9 317.9L416.9 317.9L418.0 317.9L419.1 317.9L420.1 317.9L421.2 317.9L422.2 317.8L423.3 317.8L424.4 317.8L425.4 317.8L426.5 317.7L427.5 317.7L428.6 317.7L429.6 317.7L430.7 317.6L431.8 317.6L432.8 317.5L433.9 317.5L434.9 317.4L436.0 317.4L437.1 317.4L438.1 317.3L439.2 317.3L440.2 317.2L441.3 317.1L442.4 317.1L443.4 317.0L444.5 317.0L445.5 316.9L446.6 316.8L447.6 316.7L448.7 316.6L449.8 316.5L450.8 316.4L451.9 316.3L452.9 316.2L454.0 316.1L455.1 315.9L456.1 315.7L457.2 315.6L458.2 315.4L459.3 315.3L460.4 315.2L461.4 315.0L462.5 314.8L463.5 314.6L464.6 314.4L465.6 314.3L466.7 314.1L467.8 314.0L468.8 313.8L469.9 313.6L470.9 313.3L472.0 313.1L473.1 312.9L474.1 312.7L475.2 312.5L476.2 312.3L477.3 312.0L478.4 311.7L479.4 311.4L480.5 311.1L481.5 310.9L482.6 310.7L483.6 310.5L484.7 310.3L485.8 310.0L486.8 309.7L487.9 309.4L488.9 309.2L490.0 309.1L491.1 308.9L492.1 308.7L493.2 308.5L494.2 308.2L495.3 308.0L496.4 307.9L497.4 307.8L498.5 307.7L499.5 307.5L500.6 307.3L501.6 307.1L502.7 306.9L503.8 306.8L504.8 306.7L505.9 306.6L506.9 306.6L508.0 306.4L509.1 306.2L510.1 306.1L511.2 306.1L512.2 306.1L513.3 306.2L514.4 306.2L515.4 306.2L516.5 306.1L517.5 306.1L518.6 306.2L519.6 306.4L520.7 306.6L521.8 306.7L522.8 306.8L523.9 306.8L524.9 306.9L526.0 307.1L527.1 307.3L528.1 307.5L529.2 307.7L530.2 307.8L531.3 307.9L532.4 308.1L533.4 308.3L534.5 308.5L535.5 308.8L536.6 309.0L537.6 309.1L538.7 309.3L539.8 309.5L540.8 309.7L541.9 310.0L542.9 310.3L544.0 310.6L545.1 310.7L546.1 310.9L547.2 311.2L548.2 311.4L549.3 311.7L550.4 312.0L551.4 312.3L552.5 312.5L553.5 312.7L554.6 312.9L555.6 313.1L556.7 313.4L557.8 313.7L558.8 313.9L559.9 314.0L560.9 314.2L562.0 314.3L563.1 314.6L564.1 314.8L565.2 315.0L566.2 315.1L567.3 315.2L568.4 315.3L569.4 315.5L570.5 315.6L571.5 315.8L572.6 315.9L573.6 316.0L574.7 316.1L575.8 316.2L576.8 316.3L577.9 316.5L578.9 316.6L580.0 316.7L581.1 316.8L582.1 316.8L583.2 316.9L584.2 317.0L585.3 317.1L586.4 317.2L587.4 317.3L588.5 317.3L589.5 317.3L590.6 317.4L591.6 317.5L592.7 317.5L593.8 317.6L594.8 317.6L595.9 317.6L596.9 317.6L598.0 317.7L599.1 317.7L600.1 317.7L601.2 317.8L602.2 317.8L603.3 317.8L604.4 317.8L605.4 317.8L606.5 317.8L607.5 317.9L608.6 317.9L609.6 317.9L610.7 317.9L611.8 317.9L612.8 317.9L613.9 317.9L614.9 317.9L616.0 317.9L617.1 317.9L618.1 317.9L619.2 317.9L620.2 318.0L621.3 318.0L622.4 318.0L623.4 318.0L624.5 318.0L625.5 318.0L626.6 318.0L627.6 318.0L628.7 318.0L629.8 318.0L630.8 318.0L631.9 318.0L632.9 318.0L634.0 318.0L635.1 318.0L636.1 318.0L637.2 318.0L638.2 318.0L639.3 318.0L640.4 318.0L641.4 318.0L642.5 318.0L643.5 318.0L644.6 318.0L645.6 318.0L646.7 318.0L647.8 318.0L648.8 318.0L649.9 318.0L650.9 318.0L652.0 318.0L653.1 318.0L654.1 318.0L655.2 318.0L656.2 318.0L657.3 318.0L658.4 318.0L659.4 318.0L660.5 318.0L661.5 318.0L662.6 318.0L663.6 318.0L664.7 318.0L665.8 318.0L666.8 318.0L667.9 318.0L668.9 318.0L670.0 318.0L671.1 318.0L672.1 318.0L673.2 318.0L674.2 318.0L675.3 318.0L676.4 318.0L677.4 318.0L678.5 318.0L679.5 318.0L680.6 318.0L681.6 318.0L682.7 318.0L683.8 318.0L684.8 318.0L685.9 318.0L686.9 318.0L688.0 318.0L689.1 318.0L690.1 318.0L691.2 318.0L692.2 318.0L693.3 318.0L694.4 318.0L695.4 318.0L696.5 318.0L697.5 318.0L698.6 318.0L699.6 318.0" />
+  <path class="axis" d="M40 318H700" />
+  <text class="th" x="44" y="248">t = 64</text><text class="t2" x="692" y="248" text-anchor="end">half reflected, half transmitted</text>
+  <text class="t2" x="59.4" y="338" text-anchor="middle">-80</text>
+  <text class="t2" x="137.1" y="338" text-anchor="middle">-60</text>
+  <text class="t2" x="214.7" y="338" text-anchor="middle">-40</text>
+  <text class="t2" x="292.4" y="338" text-anchor="middle">-20</text>
+  <text class="t2" x="370.0" y="338" text-anchor="middle">0</text>
+  <text class="t2" x="447.6" y="338" text-anchor="middle">20</text>
+  <text class="t2" x="525.3" y="338" text-anchor="middle">40</text>
+  <text class="t2" x="602.9" y="338" text-anchor="middle">60</text>
+  <text class="t2" x="680.6" y="338" text-anchor="middle">80</text>
+  <text class="t2" x="370" y="358" text-anchor="middle">position (bohr); orange: barrier, 1 bohr wide and 1 hartree high</text>
+</svg>
+<figcaption>Probability density from the code above. The packet carries 0.72 hartree against a 1 hartree barrier. In the middle frame the fringes are spaced π/k ≈ 2.6 bohr, the half wavelength of the electron.</figcaption>
+</figure>
+
+<p>Compare the simulated transmission, 0.543, with the plane-wave value at \(k_0\),</p>
 
 \[T(E) = \left[ 1 + \frac{V_0^2 \sinh^2(\kappa a)}{4E(V_0 - E)} \right]^{-1}, \qquad \kappa = \sqrt{2(V_0 - E)},\]
 
-<p>which gives 0.545. The difference is expected: a wavepacket is a superposition of momenta and the result is $T(k)$ averaged over its momentum distribution. Narrowing the spread (a larger $\sigma$) brings the two together. Two practical points apply. First, the FFT imposes <strong>periodic boundaries</strong>, so a packet leaving one side re-enters on the other. Either make the box large enough, as here, or add a <strong>complex absorbing potential</strong> $-i W(x)$ near the edges. Second, the grid must resolve the largest momentum present: $k_{\max} = \pi/\Delta x$.</p>
+<p>which gives 0.545. A packet is a superposition of momenta, and averaging \(T(k)\) over this packet’s momentum distribution gives 0.544.</p>
+
+<blockquote class="warning">
+  <p><strong>Check the grid before blaming the physics.</strong> With 2,048 points instead of 2,200 the same code returns 0.502. The spacing is then 0.098, the condition <code class="language-plaintext highlighter-rouge">abs(x) &lt; a/2</code> selects 11 cells, and the barrier is really 1.07 wide. The formula with that width gives 0.502 too. A discontinuous potential is only as accurate as its edges, so align them with cell boundaries or smooth them over a cell.</p>
+</blockquote>
+
+<p>The FFT also imposes <strong>periodic boundaries</strong>: a packet leaving one side re-enters on the other. Make the box large enough, as here, or add a <strong>complex absorbing potential</strong> \(-iW(x)\) near the edges. And the grid must resolve the largest momentum present, \(k_{\max} = \pi/\Delta x\). To vary the packet and the barrier by hand, use the lab in <a href="../quantum-mechanics/systems-and-phenomena.html">Systems and Phenomena</a>.</p>
 
 <h3 id="cranknicolson">Crank–Nicolson</h3>
 
@@ -3269,7 +272,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
 \[\left(1 + \frac{i\Delta t}{2}\hat{H}\right) \psi^{n+1} = \left(1 - \frac{i\Delta t}{2}\hat{H}\right) \psi^{n}.\]
 
-<p>For Hermitian $\hat{H}$ the resulting map is exactly unitary and unconditionally stable, with second-order accuracy. It needs a linear solve every step. With a finite-difference $\hat{H}$ the matrix is sparse (tridiagonal in 1D), so factorize it <strong>once</strong> and reuse the factors. Never form a dense matrix or call <code class="language-plaintext highlighter-rouge">np.linalg.solve</code> in the loop.</p>
+<p>For Hermitian \(\hat{H}\) the resulting map is exactly unitary and unconditionally stable, with second-order accuracy. It needs a linear solve every step. With a finite-difference \(\hat{H}\) the matrix is sparse (tridiagonal in 1D), so factorize it <strong>once</strong> and reuse the factors. Never form a dense matrix or call <code class="language-plaintext highlighter-rouge">np.linalg.solve</code> in the loop.</p>
 
 <div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">from</span> <span class="n">scipy</span> <span class="kn">import</span> <span class="n">sparse</span>
 <span class="kn">from</span> <span class="n">scipy.sparse.linalg</span> <span class="kn">import</span> <span class="n">splu</span>
@@ -3289,9 +292,94 @@ document.addEventListener('DOMContentLoaded', function () {
     <span class="n">psi</span> <span class="o">=</span> <span class="n">lu</span><span class="p">.</span><span class="nf">solve</span><span class="p">(</span><span class="n">B</span> <span class="o">@</span> <span class="n">psi</span><span class="p">)</span>                  <span class="c1"># each step is O(n)
 </span></code></pre></div></div>
 
-<p>With hard-wall (Dirichlet) boundaries instead of periodic ones, this gives the same transmission as the split-operator run to within about 0.001.</p>
+<p>The boundaries are now hard walls instead of periodic, and the transmission is again 0.543.</p>
 
 <h3 id="choosing-a-propagator">Choosing a propagator</h3>
+
+<figure class="fig">
+<svg viewBox="0 0 720 392" role="img" aria-label="Log-log plot of wavefunction error against time step for four propagators">
+  <path class="grid" d="M60 307.9H700" /><text class="t2" x="52" y="311.9" text-anchor="end">10⁻¹⁰</text>
+  <path class="grid" d="M60 255.6H700" /><text class="t2" x="52" y="259.6" text-anchor="end">10⁻⁸</text>
+  <path class="grid" d="M60 203.3H700" /><text class="t2" x="52" y="207.3" text-anchor="end">10⁻⁶</text>
+  <path class="grid" d="M60 151.0H700" /><text class="t2" x="52" y="155.0" text-anchor="end">10⁻⁴</text>
+  <path class="grid" d="M60 98.7H700" /><text class="t2" x="52" y="102.7" text-anchor="end">10⁻²</text>
+  <path class="grid" d="M60 46.5H700" /><text class="t2" x="52" y="50.5" text-anchor="end">10⁰</text>
+  <path class="grid" d="M60.0 34V334" /><text class="t2" x="60.0" y="352" text-anchor="middle">0.001</text>
+  <path class="grid" d="M297.1 34V334" /><text class="t2" x="297.1" y="352" text-anchor="middle">0.01</text>
+  <path class="grid" d="M534.3 34V334" /><text class="t2" x="534.3" y="352" text-anchor="middle">0.1</text>
+  <path class="axis" d="M60 34V334H700" />
+  <text class="t2" x="380" y="372" text-anchor="middle">time step (atomic units)</text>
+  <text class="t2" x="20" y="20">error after one period</text>
+  <path class="s4" d="M675.1 42.6L633.4 42.8L603.7 43.3L562.0 45.0L532.4 47.4L490.6 52.8L461.0 58.0L419.2 66.4L389.6 72.7L347.8 81.8L318.2 88.3L276.5 97.5L246.8 104.0L205.1 113.2L175.4 119.8L133.7 129.0L104.1 135.5" />
+  <circle class="f4" cx="675.1" cy="42.6" r="3" />
+  <circle class="f4" cx="633.4" cy="42.8" r="3" />
+  <circle class="f4" cx="603.7" cy="43.3" r="3" />
+  <circle class="f4" cx="562.0" cy="45.0" r="3" />
+  <circle class="f4" cx="532.4" cy="47.4" r="3" />
+  <circle class="f4" cx="490.6" cy="52.8" r="3" />
+  <circle class="f4" cx="461.0" cy="58.0" r="3" />
+  <circle class="f4" cx="419.2" cy="66.4" r="3" />
+  <circle class="f4" cx="389.6" cy="72.7" r="3" />
+  <circle class="f4" cx="347.8" cy="81.8" r="3" />
+  <circle class="f4" cx="318.2" cy="88.3" r="3" />
+  <circle class="f4" cx="276.5" cy="97.5" r="3" />
+  <circle class="f4" cx="246.8" cy="104.0" r="3" />
+  <circle class="f4" cx="205.1" cy="113.2" r="3" />
+  <circle class="f4" cx="175.4" cy="119.8" r="3" />
+  <circle class="f4" cx="133.7" cy="129.0" r="3" />
+  <circle class="f4" cx="104.1" cy="135.5" r="3" />
+  <path class="s1" d="M675.1 63.7L633.4 72.9L603.7 79.4L562.0 88.6L532.4 95.2L490.6 104.4L461.0 110.9L419.2 120.1L389.6 126.6L347.8 135.9L318.2 142.4L276.5 151.6L246.8 158.1L205.1 167.3L175.4 173.9L133.7 183.1L104.1 189.6" />
+  <circle class="f1" cx="675.1" cy="63.7" r="3" />
+  <circle class="f1" cx="633.4" cy="72.9" r="3" />
+  <circle class="f1" cx="603.7" cy="79.4" r="3" />
+  <circle class="f1" cx="562.0" cy="88.6" r="3" />
+  <circle class="f1" cx="532.4" cy="95.2" r="3" />
+  <circle class="f1" cx="490.6" cy="104.4" r="3" />
+  <circle class="f1" cx="461.0" cy="110.9" r="3" />
+  <circle class="f1" cx="419.2" cy="120.1" r="3" />
+  <circle class="f1" cx="389.6" cy="126.6" r="3" />
+  <circle class="f1" cx="347.8" cy="135.9" r="3" />
+  <circle class="f1" cx="318.2" cy="142.4" r="3" />
+  <circle class="f1" cx="276.5" cy="151.6" r="3" />
+  <circle class="f1" cx="246.8" cy="158.1" r="3" />
+  <circle class="f1" cx="205.1" cy="167.3" r="3" />
+  <circle class="f1" cx="175.4" cy="173.9" r="3" />
+  <circle class="f1" cx="133.7" cy="183.1" r="3" />
+  <circle class="f1" cx="104.1" cy="189.6" r="3" />
+  <path class="s2" d="M276.5 180.2L246.8 193.3L205.1 211.7L175.4 224.8L133.7 243.2L104.1 256.3" />
+  <circle class="f2" cx="276.5" cy="180.2" r="3" />
+  <circle class="f2" cx="246.8" cy="193.3" r="3" />
+  <circle class="f2" cx="205.1" cy="211.7" r="3" />
+  <circle class="f2" cx="175.4" cy="224.8" r="3" />
+  <circle class="f2" cx="133.7" cy="243.2" r="3" />
+  <circle class="f2" cx="104.1" cy="256.3" r="3" />
+  <path class="s3" d="M675.1 79.4L633.4 98.0L603.7 111.1L562.0 129.5L532.4 142.6L490.6 161.0L461.0 174.1L419.2 192.5L389.6 205.6L347.8 224.0L318.2 237.0L276.5 255.5L246.8 268.5L205.1 286.9L175.4 300.0L133.7 318.4L104.1 331.6" />
+  <circle class="f3" cx="675.1" cy="79.4" r="3" />
+  <circle class="f3" cx="633.4" cy="98.0" r="3" />
+  <circle class="f3" cx="603.7" cy="111.1" r="3" />
+  <circle class="f3" cx="562.0" cy="129.5" r="3" />
+  <circle class="f3" cx="532.4" cy="142.6" r="3" />
+  <circle class="f3" cx="490.6" cy="161.0" r="3" />
+  <circle class="f3" cx="461.0" cy="174.1" r="3" />
+  <circle class="f3" cx="419.2" cy="192.5" r="3" />
+  <circle class="f3" cx="389.6" cy="205.6" r="3" />
+  <circle class="f3" cx="347.8" cy="224.0" r="3" />
+  <circle class="f3" cx="318.2" cy="237.0" r="3" />
+  <circle class="f3" cx="276.5" cy="255.5" r="3" />
+  <circle class="f3" cx="246.8" cy="268.5" r="3" />
+  <circle class="f3" cx="205.1" cy="286.9" r="3" />
+  <circle class="f3" cx="175.4" cy="300.0" r="3" />
+  <circle class="f3" cx="133.7" cy="318.4" r="3" />
+  <circle class="f3" cx="104.1" cy="331.6" r="3" />
+  <path class="s2 dash" d="M315.1 163.4L315.1 34.0" />
+  <text class="t2" x="323.1" y="166.4" text-anchor="start">RK4 diverges past here</text>
+  <text class="th" x="240.2" y="94.0" text-anchor="end">Crank–Nicolson</text>
+  <text class="th" x="201.3" y="155.2" text-anchor="end">Strang splitting</text>
+  <text class="th" x="256.2" y="215.4" text-anchor="start">RK4</text>
+  <text class="th" x="542.2" y="158.6" text-anchor="start">4th-order splitting</text>
+</svg>
+<figcaption>A displaced Gaussian in a harmonic trap, propagated for one classical period on a 128-point Fourier grid and compared with the exact state. Slopes 2 and 4 show the order of each method. RK4 is accurate where it is stable, but it has no gradual failure: past the limit set by the largest eigenvalue on the grid (238 hartree here) it diverges, however smooth the wavefunction is. Every other curve stays at norm 1 for any step.</figcaption>
+</figure>
 
 <table>
   <thead>
@@ -3322,42 +410,42 @@ document.addEventListener('DOMContentLoaded', function () {
       <td>Chebyshev expansion</td>
       <td>Spectral</td>
       <td>To machine precision</td>
-      <td>Many $\hat{H}\psi$ products</td>
-      <td>Long steps with time-independent $\hat{H}$</td>
+      <td>Many \(\hat{H}\psi\) products</td>
+      <td>Long steps with time-independent \(\hat{H}\)</td>
     </tr>
     <tr>
       <td>Short-iterative Lanczos / Krylov</td>
       <td>Adaptive</td>
       <td>To tolerance</td>
-      <td>$m$ products of $\hat{H}\psi$</td>
-      <td>Large sparse $\hat{H}$, including many-body</td>
+      <td>\(m\) products of \(\hat{H}\psi\)</td>
+      <td>Large sparse \(\hat{H}\), including many-body</td>
     </tr>
     <tr>
       <td>RK4</td>
       <td>4</td>
-      <td>No (slow norm drift)</td>
-      <td>4 products of $\hat{H}\psi$</td>
-      <td>Quick prototypes only</td>
+      <td>No (slow norm drift); stable only for \(\Delta t &lt; 2.83/E_{\max}\)</td>
+      <td>4 products of \(\hat{H}\psi\)</td>
+      <td>Prototypes, coarse grids</td>
     </tr>
   </tbody>
 </table>
 
-<p>For time-dependent Hamiltonians, such as a laser pulse coupling as $-\mathbf{E}(t)\cdot\mathbf{r}$, use midpoint-in-time evaluation or Magnus expansions to keep the method’s order.</p>
+<p>For time-dependent Hamiltonians, such as a laser pulse coupling as \(-\mathbf{E}(t)\cdot\mathbf{r}\), use midpoint-in-time evaluation or Magnus expansions to keep the method’s order.</p>
 
 <h3 id="imaginary-time-propagation">Imaginary-time propagation</h3>
 
-<p>Substituting $t \to -i\tau$ turns the propagator into $e^{-\hat{H}\tau}$, which damps each eigencomponent as $e^{-E_n \tau}$. Propagating any starting state that overlaps the ground state and renormalizing each step converges to the <strong>ground state</strong>. Orthogonalizing against lower states gives the excited states one at a time. The split-operator code above does this with <code class="language-plaintext highlighter-rouge">dt</code> replaced by <code class="language-plaintext highlighter-rouge">-1j * dtau</code>. The same idea underlies diffusion Monte Carlo and imaginary-time TEBD for tensor networks.</p>
+<p>Substituting \(t \to -i\tau\) turns the propagator into \(e^{-\hat{H}\tau}\), which damps each eigencomponent as \(e^{-E_n \tau}\). Propagating any starting state that overlaps the ground state and renormalizing each step converges to the <strong>ground state</strong>. Orthogonalizing against lower states gives the excited states one at a time. The split-operator code above does this with <code class="language-plaintext highlighter-rouge">dt</code> replaced by <code class="language-plaintext highlighter-rouge">-1j * dtau</code>. The same idea underlies diffusion Monte Carlo and imaginary-time TEBD for tensor networks.</p>
 
 <h2 id="density-functional-theory-dft">Density Functional Theory (DFT)</h2>
 
-<p>For $N$ interacting electrons the wavefunction depends on $3N$ coordinates, and storing it on any grid is impossible beyond a few electrons. <strong>Density functional theory</strong> reformulates the problem in terms of the electron density $\rho(\mathbf{r})$, which has three coordinates. Two theorems underpin it:</p>
+<p>For \(N\) interacting electrons the wavefunction depends on \(3N\) coordinates, and storing it on any grid is impossible beyond a few electrons. <strong>Density functional theory</strong> reformulates the problem in terms of the electron density \(\rho(\mathbf{r})\), which has three coordinates. Two theorems underpin it:</p>
 
 <ol>
   <li><strong>Hohenberg–Kohn I.</strong> The ground-state density determines the external potential up to a constant, and therefore every ground-state property.</li>
-  <li><strong>Hohenberg–Kohn II.</strong> A universal functional $E[\rho]$ exists whose minimum over valid densities is the exact ground-state energy.</li>
+  <li><strong>Hohenberg–Kohn II.</strong> A universal functional \(E[\rho]\) exists whose minimum over valid densities is the exact ground-state energy.</li>
 </ol>
 
-<p>The theorems say nothing about what the functional looks like. The <strong>Kohn–Sham</strong> construction makes DFT practical by introducing a fictitious system of <em>non-interacting</em> electrons with the same density. Its kinetic energy $T_s$ is computed exactly from orbitals, and everything that is not known exactly goes into one term, the <strong>exchange–correlation energy</strong> $E_{xc}$:</p>
+<p>The theorems say nothing about what the functional looks like. The <strong>Kohn–Sham</strong> construction makes DFT practical by introducing a fictitious system of <em>non-interacting</em> electrons with the same density. Its kinetic energy \(T_s\) is computed exactly from orbitals, and everything that is not known exactly goes into one term, the <strong>exchange–correlation energy</strong> \(E_{xc}\):</p>
 
 \[E[\rho] = T_s[\rho] + \int v_{\text{ext}}(\mathbf{r})\, \rho(\mathbf{r})\, d\mathbf{r} + \frac{1}{2} \iint \frac{\rho(\mathbf{r})\, \rho(\mathbf{r}')}{\lvert \mathbf{r} - \mathbf{r}' \rvert}\, d\mathbf{r}\, d\mathbf{r}' + E_{xc}[\rho].\]
 
@@ -3367,7 +455,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
 \[v_H(\mathbf{r}) = \int \frac{\rho(\mathbf{r}')}{\lvert \mathbf{r} - \mathbf{r}' \rvert}\, d\mathbf{r}', \qquad v_{xc}(\mathbf{r}) = \frac{\delta E_{xc}[\rho]}{\delta \rho(\mathbf{r})}.\]
 
-<p>Here $f_i$ are occupation numbers. The effective potential depends on the density, and the density depends on the orbitals, so the equations must be solved <strong>self-consistently</strong>.</p>
+<p>Here \(f_i\) are occupation numbers. The effective potential depends on the density, and the density depends on the orbitals, so the equations must be solved <strong>self-consistently</strong>.</p>
 
 <h3 id="the-self-consistent-field-loop">The self-consistent field loop</h3>
 
@@ -3381,9 +469,16 @@ document.addEventListener('DOMContentLoaded', function () {
     C --&gt;|"yes"| E["Total energy, forces, stress,&lt;br/&gt;band structure, properties"]
 </code></pre>
 
-<p>Feeding $\rho_{\text{out}}$ straight back in usually oscillates or diverges (“charge sloshing”, which is worst in large metallic systems). <strong>Density mixing</strong> is therefore essential. Simple linear mixing, $\rho_{\text{in}} \leftarrow (1-\alpha)\rho_{\text{in}} + \alpha\rho_{\text{out}}$, is robust but slow. Pulay/DIIS and Broyden methods extrapolate from the history of residuals. Kerker preconditioning damps long-wavelength charge oscillations in metals.</p>
+<p>Feeding \(\rho_{\text{out}}\) straight back in usually oscillates or diverges (“charge sloshing”, which is worst in large metallic systems). <strong>Density mixing</strong> is therefore essential. Simple linear mixing, \(\rho_{\text{in}} \leftarrow (1-\alpha)\rho_{\text{in}} + \alpha\rho_{\text{out}}\), is robust but slow. Pulay/DIIS and Broyden methods extrapolate from the history of residuals. Kerker preconditioning damps long-wavelength charge oscillations in metals.</p>
 
-<p>The minimal but numerically valid Kohn–Sham solver below treats four electrons in a 1D harmonic trap. It uses a soft-Coulomb interaction $1/\sqrt{(x-x’)^2 + 1}$, the standard regularization for 1D model systems, and a placeholder local exchange term. Every step is real: the Hamiltonian is built on a grid, diagonalized for the occupied orbitals, and used to rebuild the density.</p>
+<figure class="lab" id="lab-scf-loop" data-lab="scf-loop">
+<div class="lab__head"><span class="lab__tag"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9" /></svg>
+Interactive</span><span class="lab__title">Reaching self-consistency</span></div>
+<div class="lab__stage"><p class="lab__wait">Loads when scrolled into view. Requires JavaScript.</p></div>
+<figcaption>Six electrons in a one-dimensional trap, starting from a density pushed two bohr to the right. With linear mixing at α = 0.4 the loop settles in about 50 iterations. Raise α to 0.8: the charge now sloshes from side to side for ever, because each step overcorrects the last. Lower α to 0.1 and it is safe but slow. Then switch to Pulay, which uses the history of errors, and try both values again.</figcaption>
+</figure>
+
+<p>The Kohn–Sham solver below treats four electrons in a 1D harmonic trap. It uses a soft-Coulomb interaction \(1/\sqrt{(x-x&#39;)^2 + 1}\), the standard regularization for 1D model systems, and a placeholder local exchange term.</p>
 
 <div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">numpy</span> <span class="k">as</span> <span class="n">np</span>
 <span class="kn">from</span> <span class="n">scipy.linalg</span> <span class="kn">import</span> <span class="n">eigh_tridiagonal</span>
@@ -3420,19 +515,19 @@ document.addEventListener('DOMContentLoaded', function () {
 </span><span class="nf">print</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">converged in </span><span class="si">{</span><span class="n">it</span><span class="si">}</span><span class="s"> iterations, eigenvalues </span><span class="si">{</span><span class="n">eps</span><span class="p">.</span><span class="nf">round</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span><span class="si">}</span><span class="sh">"</span><span class="p">)</span>   <span class="c1"># ~60 iterations
 </span></code></pre></div></div>
 
-<p>In 3D production codes the same loop runs with plane waves or Gaussians, $k$-point sampling of the Brillouin zone, and pseudopotentials. The code for a real molecule is just as short. With <a href="https://pyscf.org/">PySCF</a>:</p>
+<p>In 3D production codes the same loop runs with plane waves or Gaussians, \(k\)-point sampling of the Brillouin zone, and pseudopotentials. A real molecule takes less code still, using <a href="https://pyscf.org/">PySCF</a>:</p>
 
 <div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">from</span> <span class="n">pyscf</span> <span class="kn">import</span> <span class="n">gto</span><span class="p">,</span> <span class="n">dft</span>
 
 <span class="n">mol</span> <span class="o">=</span> <span class="n">gto</span><span class="p">.</span><span class="nc">M</span><span class="p">(</span><span class="n">atom</span><span class="o">=</span><span class="sh">"</span><span class="s">O 0 0 0.117; H 0 0.757 -0.469; H 0 -0.757 -0.469</span><span class="sh">"</span><span class="p">,</span> <span class="n">basis</span><span class="o">=</span><span class="sh">"</span><span class="s">def2-svp</span><span class="sh">"</span><span class="p">)</span>
 <span class="n">mf</span> <span class="o">=</span> <span class="n">dft</span><span class="p">.</span><span class="nc">RKS</span><span class="p">(</span><span class="n">mol</span><span class="p">)</span>
 <span class="n">mf</span><span class="p">.</span><span class="n">xc</span> <span class="o">=</span> <span class="sh">"</span><span class="s">r2scan</span><span class="sh">"</span>               <span class="c1"># any Libxc functional name: "pbe", "b3lyp", "wb97m-v", ...
-</span><span class="n">energy</span> <span class="o">=</span> <span class="n">mf</span><span class="p">.</span><span class="nf">kernel</span><span class="p">()</span>           <span class="c1"># runs the SCF loop above; prints the converged energy in Ha
+</span><span class="n">energy</span> <span class="o">=</span> <span class="n">mf</span><span class="p">.</span><span class="nf">kernel</span><span class="p">()</span>           <span class="c1"># runs the SCF loop above: -76.31729 Ha
 </span></code></pre></div></div>
 
 <h3 id="exchangecorrelation-functionals">Exchange–correlation functionals</h3>
 
-<p>Everything about DFT’s accuracy lies in $E_{xc}$. Perdew’s “Jacob’s ladder” orders approximations by the ingredients they use. Each rung adds accuracy and cost:</p>
+<p>Everything about DFT’s accuracy lies in \(E_{xc}\). Perdew’s “Jacob’s ladder” orders approximations by the ingredients they use. Each rung adds accuracy and cost:</p>
 
 <table>
   <thead>
@@ -3446,31 +541,31 @@ document.addEventListener('DOMContentLoaded', function () {
   <tbody>
     <tr>
       <td>LDA</td>
-      <td>$\rho$</td>
+      <td>\(\rho\)</td>
       <td>SVWN, PW92</td>
       <td>Overbinds; good densities for nearly uniform systems</td>
     </tr>
     <tr>
       <td>GGA</td>
-      <td>$\rho$, $\nabla\rho$</td>
+      <td>\(\rho\), \(\nabla\rho\)</td>
       <td>PBE, PBEsol, BLYP</td>
       <td>Solid-state workhorse; underestimates band gaps</td>
     </tr>
     <tr>
       <td>meta-GGA</td>
-      <td>$+\ \tau$ (kinetic-energy density)</td>
+      <td>\(+\ \tau\) (kinetic-energy density)</td>
       <td>SCAN, r2SCAN</td>
       <td>Better energetics at near-GGA cost; r2SCAN fixes SCAN’s numerical instability</td>
     </tr>
     <tr>
       <td>Hybrid</td>
-      <td>$+$ exact (Hartree–Fock) exchange</td>
+      <td>\(+\) exact (Hartree–Fock) exchange</td>
       <td>B3LYP, PBE0, HSE06, ωB97X-V</td>
       <td>Better gaps and barriers; much costlier in plane waves</td>
     </tr>
     <tr>
       <td>Double hybrid</td>
-      <td>$+$ MP2-like correlation</td>
+      <td>\(+\) MP2-like correlation</td>
       <td>B2PLYP, DSD-PBEP86</td>
       <td>Near-chemical accuracy for molecules</td>
     </tr>
@@ -3519,7 +614,7 @@ document.addEventListener('DOMContentLoaded', function () {
     </tr>
     <tr>
       <td>Brillouin zone</td>
-      <td>Monkhorst–Pack $k$-point meshes</td>
+      <td>Monkhorst–Pack \(k\)-point meshes</td>
       <td>Metals need dense meshes and smearing</td>
     </tr>
     <tr>
@@ -3547,7 +642,7 @@ document.addEventListener('DOMContentLoaded', function () {
   <tbody>
     <tr>
       <td><strong>Exact diagonalization</strong></td>
-      <td>Build $\hat{H}$ in a symmetry-reduced basis and find the low eigenstates with Lanczos</td>
+      <td>Build \(\hat{H}\) in a symmetry-reduced basis and find the low eigenstates with Lanczos</td>
       <td>About 40–50 spins on large machines; exact benchmarks (e.g. QuSpin)</td>
     </tr>
     <tr>
@@ -3573,13 +668,9 @@ document.addEventListener('DOMContentLoaded', function () {
   </tbody>
 </table>
 
-<p>Quantum computers are a potential long-term route to simulating strongly correlated quantum systems. The algorithms (Trotterized time evolution, phase estimation, variational methods) are covered on the <a href="../quantum-mechanics/qm-computing.html">quantum computing</a> page.</p>
+<p>Quantum computers are a potential long-term route to simulating strongly correlated quantum systems. The algorithms (Trotterized time evolution, phase estimation, variational methods) are covered in <a href="../../technology/quantumcomputing.html#modern-quantum-algorithms-beyond-the-classics">Qubits to Hardware</a>.</p>
 
-<hr />
-
-<p><em>Previous: <a href="fem-and-cfd.html">Finite Elements &amp; Fluid Dynamics</a> · Next: <a href="hpc-and-ml.html">Parallel Computing &amp; Machine Learning</a></em></p>
-
-<h2 id="see-also">See Also</h2>
+<h2 id="see-also">See also</h2>
 
 <ul>
   <li><a href="../quantum-mechanics/">Quantum Mechanics</a>: the Schrödinger equation, operators, and analytic solutions these methods reproduce.</li>
@@ -3589,9 +680,18 @@ document.addEventListener('DOMContentLoaded', function () {
   <li><a href="monte-carlo-and-md.html">Monte Carlo &amp; Molecular Dynamics</a>: variational and diffusion Monte Carlo, and <em>ab initio</em> MD.</li>
 </ul>
 
-      </section>
-    </div>
-  </article>
+  </div><nav class="pager" aria-label="Previous and next pages">
+    <a class="pager__prev" href="/Documentation/docs/physics/computational-physics/fem-and-cfd.html"><span>Previous</span>Finite Elements &amp; CFD</a>
+    <a class="pager__next" href="/Documentation/docs/physics/computational-physics/electronic-structure-beyond-dft.html"><span>Next</span>Beyond DFT</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
 </div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
 </body>
 </html>

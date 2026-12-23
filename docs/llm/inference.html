@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLMs: Inference &amp; Serving | Andrew&#39;s Notebook</title>
+<meta name="description" content="What limits the speed and cost of running a language model: prefill and decode, KV-cache arithmetic, batching, caching, speculative decoding, quantisation, sampling, and a worked capacity estimate.">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/llm/inference.html">
+<meta property="og:title" content="LLMs: Inference &amp; Serving">
+<meta property="og:description" content="What limits the speed and cost of running a language model: prefill and decode, KV-cache arithmetic, batching, caching, speculative decoding, quantisation, sampling, and a worked capacity estimate.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
+<meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/llm/inference.html">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
+<script>
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
+</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256",math:true};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
+
+</head>
+<body data-section="ai" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/">Platform</a><a href="/Documentation/docs/systems/">Systems</a><a href="/Documentation/docs/artificial-intelligence/" aria-current="true">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
+
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/" aria-current="true">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/artificial-intelligence/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/><circle cx="12" cy="12" r="2.2"/></svg>
+AI & Machine Learning</a><p class="sidebar__group">Foundations</p><details>
+      <summary>Machine Learning</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/ai/">Overview</a></li><li><a href="/Documentation/docs/technology/ai-fundamentals-simple.html">AI Fundamentals (No Math)</a></li><li><a href="/Documentation/docs/technology/ai/ml-foundations.html">ML Foundations</a></li><li><a href="/Documentation/docs/technology/ai/core-ml-algorithms.html">Core ML Algorithms</a></li><li><a href="/Documentation/docs/technology/ai/loss-functions.html">Loss Functions</a></li><li><a href="/Documentation/docs/technology/ai/reinforcement-learning.html">Reinforcement Learning</a></li></ul>
+    </details><details>
+      <summary>Deep Learning</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/ai/architectures.html">Overview</a></li><li><a href="/Documentation/docs/technology/ai/deep-learning-architectures.html">Architectures</a></li><li><a href="/Documentation/docs/technology/ai/deep-learning-theory.html">Theory</a></li><li><a href="/Documentation/docs/technology/ai/generative-models.html">Generative Models</a></li><li><a href="/Documentation/docs/technology/ai/fine-tuning.html">Fine-Tuning &amp; Transfer</a></li><li><a href="/Documentation/docs/technology/ai/frontier-and-ethics.html">Frontier Research &amp; Ethics</a></li></ul>
+    </details><p class="sidebar__group">Language Models</p><details open>
+      <summary>LLMs & Agents</summary>
+      <ul>
+        <li><a href="/Documentation/docs/llm/">Overview</a></li><li><a href="/Documentation/docs/technology/ai-lecture-2023.html">Language Models Explained</a></li><li><a href="/Documentation/docs/llm/transformer-internals.html">Inside the Transformer</a></li><li><a href="/Documentation/docs/llm/pretraining-and-scaling.html">Pretraining &amp; Scaling</a></li><li><a href="/Documentation/docs/llm/post-training.html">Post-Training &amp; Reasoning</a></li><li><a href="/Documentation/docs/llm/inference.html" aria-current="page">Inference &amp; Serving</a></li><li><a href="/Documentation/docs/llm/context-engineering.html">Prompting &amp; Context</a></li><li><a href="/Documentation/docs/llm/retrieval.html">Retrieval &amp; RAG</a></li><li><a href="/Documentation/docs/llm/agents.html">Agents &amp; Tool Use</a></li><li><a href="/Documentation/docs/llm/evaluation.html">Evaluation</a></li></ul>
+    </details><p class="sidebar__group">Generative Media</p><details>
+      <summary>Image Generation</summary>
+      <ul>
+        <li><a href="/Documentation/docs/ai-ml/">Overview</a></li><li><a href="/Documentation/docs/ai-ml/stable-diffusion-fundamentals.html">Diffusion Fundamentals</a></li><li><a href="/Documentation/docs/ai-ml/model-types.html">Model Types</a></li><li><a href="/Documentation/docs/ai-ml/base-models-comparison.html">Base Models Compared</a></li><li><a href="/Documentation/docs/ai-ml/sdxl-guide.html">SDXL</a></li><li><a href="/Documentation/docs/ai-ml/sd3-guide.html">Stable Diffusion 3</a></li><li><a href="/Documentation/docs/ai-ml/flux-guide.html">FLUX</a></li><li><a href="/Documentation/docs/ai-ml/pony-and-finetunes.html">Community Fine-Tunes</a></li></ul>
+    </details><details>
+      <summary>Tools & Control</summary>
+      <ul>
+        <li><a href="/Documentation/docs/ai-ml/comfyui-guide.html">Overview</a></li><li><a href="/Documentation/docs/ai-ml/controlnet.html">ControlNet</a></li><li><a href="/Documentation/docs/ai-ml/inpainting-editing.html">Inpainting &amp; Editing</a></li><li><a href="/Documentation/docs/ai-ml/lora-training.html">LoRA Training</a></li><li><a href="/Documentation/docs/ai-ml/advanced-techniques.html">Advanced Techniques</a></li><li><a href="/Documentation/docs/ai-ml/video-generation.html">Video Generation</a></li><li><a href="/Documentation/docs/ai-ml/output-formats.html">Output Formats</a></li></ul>
+    </details><details>
+      <summary>Production ML</summary>
+      <ul>
+        <li><a href="/Documentation/docs/ai-ml/mlops-production.html">Overview</a></li><li><a href="/Documentation/docs/ai-ml/production-pipelines.html">Production Pipelines</a></li><li><a href="/Documentation/docs/ai-ml/optimization-guide.html">Optimization</a></li><li><a href="/Documentation/docs/ai-ml/model-compression.html">Model Compression</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
+
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a><a href="/Documentation/docs/llm/">LLMs & Agents</a></nav>
+    <h1>Inference & Serving</h1>
+    <p class="doc__lead">What limits the speed and cost of running a language model: prefill and decode, KV-cache arithmetic, batching, caching, speculative decoding, quantisation, sampling, and a worked capacity estimate.</p>
+    <p class="doc__meta"><span>13 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/llm/inference.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
+<p>Serving a language model is mostly a memory problem. After this page you should be able to estimate, from a model card and a GPU data sheet, how many users a machine can hold, how fast each will see text, and which optimisation is worth trying. The <a href="transformer-internals.html">transformer page</a> explains the computation itself; here it is treated as a workload.</p>
+
+<h2 id="prefill-and-decode">Prefill and decode</h2>
+
+<p>Every request passes through two phases with opposite bottlenecks.</p>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 200" role="img" aria-label="Timeline of one request: queue, prefill, then a run of decode steps, with time to first token and time per output token marked">
+  <defs><marker id="tl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <text class="t2" x="8" y="28">Request arrives</text>
+  <path class="edge" d="M60 36V66" marker-end="url(#tl-a)" />
+  <rect class="box" x="60" y="70" width="70" height="42" />
+  <text class="t2" x="95" y="96" text-anchor="middle">queue</text>
+  <rect class="w2" x="130" y="70" width="150" height="42" />
+  <text class="th" x="205" y="88" text-anchor="middle">prefill</text>
+  <text class="t2" x="205" y="105" text-anchor="middle">all 3,000 tokens at once</text>
+  <rect class="w1" x="280" y="70" width="40" height="42" />
+  <text class="t2" x="300" y="96" text-anchor="middle">2</text>
+  <rect class="w1" x="320" y="70" width="40" height="42" />
+  <text class="t2" x="340" y="96" text-anchor="middle">3</text>
+  <rect class="w1" x="360" y="70" width="40" height="42" />
+  <text class="t2" x="380" y="96" text-anchor="middle">4</text>
+  <rect class="w1" x="400" y="70" width="40" height="42" />
+  <text class="t2" x="420" y="96" text-anchor="middle">5</text>
+  <rect class="w1" x="440" y="70" width="40" height="42" />
+  <text class="t2" x="460" y="96" text-anchor="middle">6</text>
+  <rect class="w1" x="480" y="70" width="40" height="42" />
+  <text class="t2" x="500" y="96" text-anchor="middle">7</text>
+  <rect class="w1" x="520" y="70" width="40" height="42" />
+  <text class="t2" x="540" y="96" text-anchor="middle">8</text>
+  <rect class="w1" x="560" y="70" width="40" height="42" />
+  <text class="t2" x="580" y="96" text-anchor="middle">9</text>
+  <rect class="w1" x="600" y="70" width="40" height="42" />
+  <text class="t2" x="620" y="96" text-anchor="middle">10</text>
+  <rect class="w1" x="640" y="70" width="40" height="42" />
+  <text class="t2" x="660" y="96" text-anchor="middle">11</text>
+  <path class="edge" d="M60 136H278" marker-start="url(#tl-a)" marker-end="url(#tl-a)" />
+  <text x="169" y="156" text-anchor="middle">time to first token (TTFT)</text>
+  <path class="edge" d="M322 136H358" marker-start="url(#tl-a)" marker-end="url(#tl-a)" />
+  <text x="322" y="156">time per output token (TPOT)</text>
+  <text class="th" x="480" y="28" text-anchor="middle">decode: one token per step</text>
+  <path class="edge" d="M280 58V48H680V58" />
+  <text class="t2" x="205" y="186" text-anchor="middle">limited by arithmetic (FLOP/s)</text>
+  <text class="t2" x="480" y="186" text-anchor="middle">limited by memory bandwidth (bytes/s)</text>
+</svg>
+<figcaption>The two phases of one request. Prefill reads the whole prompt in one parallel pass and yields the first output token. Each decode step after that must stream every weight through the chip to produce one more. Widths are not to scale.</figcaption>
+</figure>
+
+<p><strong>Prefill</strong> pushes all prompt tokens through the model together. Each weight is loaded once and used thousands of times, so arithmetic is the limit. The cost is about 2 floating-point operations per parameter per token: a 3,000-token prompt on a 70-billion-parameter model takes \(2 \times 70 \times 10^9 \times 3000 = 4.2 \times 10^{14}\) operations.</p>
+
+<p><strong>Decode</strong> produces one token at a time, and each depends on the last. For a single stream, every step loads all the weights to do a trivial amount of arithmetic, so memory bandwidth sets the ceiling:</p>
+
+\[\text{tokens per second} \le \frac{\text{memory bandwidth}}{\text{bytes of weights read}}\]
+
+<p>A 70 GB model on a GPU with 3.35 TB/s of bandwidth cannot exceed 48 tokens per second for one user, however many FLOP/s the chip advertises. For a mixture-of-experts model, count only the experts that are active.</p>
+
+<p>Two user-facing measurements follow. <strong>Time to first token</strong> (TTFT) is queueing plus prefill. <strong>Time per output token</strong> (TPOT, or inter-token latency) is the length of a decode step. A request takes roughly TTFT + TPOT × output tokens. At 50 ms per token the stream runs at 20 tokens per second, already faster than most people read, but an agent or a reasoning model that emits 5,000 tokens before answering takes over four minutes.</p>
+
+<h2 id="the-kv-cache">The KV cache</h2>
+
+<p>To produce the next token, attention needs the key and value vectors of every earlier token. Recomputing them would make each step as expensive as a prefill, so they are kept:</p>
+
+\[\text{bytes per token} = 2 \times \text{layers} \times \text{KV heads} \times \text{head dimension} \times \text{bytes per value}\]
+
+<p>For Llama 3.1 70B in 16-bit precision that is \(2 \times 80 \times 8 \times 128 \times 2 = 327{,}680\) bytes, or 320 KiB for every token of every active conversation.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Model</th>
+      <th>Layers</th>
+      <th>Cached values per layer</th>
+      <th>Per token (16-bit)</th>
+      <th>32,000-token context</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Llama 3.1 8B</td>
+      <td>32</td>
+      <td>2 × 8 heads × 128</td>
+      <td>128 KiB</td>
+      <td>4.2 GB</td>
+    </tr>
+    <tr>
+      <td>Llama 3.1 70B</td>
+      <td>80</td>
+      <td>2 × 8 heads × 128</td>
+      <td>320 KiB</td>
+      <td>10.5 GB</td>
+    </tr>
+    <tr>
+      <td>Llama 3.1 70B, if every query head had its own KV head</td>
+      <td>80</td>
+      <td>2 × 64 heads × 128</td>
+      <td>2,560 KiB</td>
+      <td>83.9 GB</td>
+    </tr>
+    <tr>
+      <td>DeepSeek-V3 (latent attention)</td>
+      <td>61</td>
+      <td>576</td>
+      <td>69 KiB</td>
+      <td>2.2 GB</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Sharing KV heads across query heads, or caching a compressed latent as DeepSeek does, is therefore a serving decision made at architecture time. DeepSeek-V3 has 671 billion parameters and a smaller cache per token than the 8B Llama.</p>
+
+<h3 id="paged-attention">Paged attention</h3>
+
+<p>Output length is unknown in advance. Early servers reserved a contiguous region for the longest possible output, and most of it stayed empty: the vLLM authors (2023) found that only 20.4% to 38.2% of reserved cache memory held real token states. Their fix borrows virtual memory from operating systems.</p>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 206" role="img" aria-label="Two memory maps of 48 blocks. Left: three requests each reserve 16 blocks and use only 16 in total. Right: six requests interleaved with 6 blocks free">
+  <text class="th" x="8" y="20">Reserve the maximum per request</text>
+  <text class="th" x="376" y="20">Allocate fixed-size blocks on demand</text>
+  <rect class="w1" x="8" y="36" width="20" height="30" />
+  <rect class="w1" x="28" y="36" width="20" height="30" />
+  <rect class="w1" x="48" y="36" width="20" height="30" />
+  <rect class="w1" x="68" y="36" width="20" height="30" />
+  <rect class="w1" x="88" y="36" width="20" height="30" />
+  <rect class="box" x="108" y="36" width="220" height="30" />
+  <text class="t2" x="116" y="56">reserved, empty</text>
+  <rect class="w2" x="8" y="76" width="20" height="30" />
+  <rect class="w2" x="28" y="76" width="20" height="30" />
+  <rect class="w2" x="48" y="76" width="20" height="30" />
+  <rect class="box" x="68" y="76" width="260" height="30" />
+  <text class="t2" x="76" y="96">reserved, empty</text>
+  <rect class="w3" x="8" y="116" width="20" height="30" />
+  <rect class="w3" x="28" y="116" width="20" height="30" />
+  <rect class="w3" x="48" y="116" width="20" height="30" />
+  <rect class="w3" x="68" y="116" width="20" height="30" />
+  <rect class="w3" x="88" y="116" width="20" height="30" />
+  <rect class="w3" x="108" y="116" width="20" height="30" />
+  <rect class="w3" x="128" y="116" width="20" height="30" />
+  <rect class="w3" x="148" y="116" width="20" height="30" />
+  <rect class="box" x="168" y="116" width="160" height="30" />
+  <text class="t2" x="176" y="136">reserved, empty</text>
+  <text class="t2" x="8" y="176">16 of 48 blocks hold data: 33%. Memory is full</text>
+  <text class="t2" x="8" y="193">at three requests.</text>
+  <rect class="w1" x="376" y="36" width="20" height="30" />
+  <text class="t2" x="386" y="56" text-anchor="middle">1</text>
+  <rect class="w2" x="396" y="36" width="20" height="30" />
+  <text class="t2" x="406" y="56" text-anchor="middle">2</text>
+  <rect class="w3" x="416" y="36" width="20" height="30" />
+  <text class="t2" x="426" y="56" text-anchor="middle">3</text>
+  <rect class="w3" x="436" y="36" width="20" height="30" />
+  <text class="t2" x="446" y="56" text-anchor="middle">3</text>
+  <rect class="w1" x="456" y="36" width="20" height="30" />
+  <text class="t2" x="466" y="56" text-anchor="middle">1</text>
+  <rect class="w4" x="476" y="36" width="20" height="30" />
+  <text class="t2" x="486" y="56" text-anchor="middle">4</text>
+  <rect class="w5" x="496" y="36" width="20" height="30" />
+  <text class="t2" x="506" y="56" text-anchor="middle">5</text>
+  <rect class="w2" x="516" y="36" width="20" height="30" />
+  <text class="t2" x="526" y="56" text-anchor="middle">2</text>
+  <rect class="w3" x="536" y="36" width="20" height="30" />
+  <text class="t2" x="546" y="56" text-anchor="middle">3</text>
+  <rect class="w1" x="556" y="36" width="20" height="30" />
+  <text class="t2" x="566" y="56" text-anchor="middle">1</text>
+  <rect class="w6" x="576" y="36" width="20" height="30" />
+  <text class="t2" x="586" y="56" text-anchor="middle">6</text>
+  <rect class="w4" x="596" y="36" width="20" height="30" />
+  <text class="t2" x="606" y="56" text-anchor="middle">4</text>
+  <rect class="w3" x="616" y="36" width="20" height="30" />
+  <text class="t2" x="626" y="56" text-anchor="middle">3</text>
+  <rect class="w5" x="636" y="36" width="20" height="30" />
+  <text class="t2" x="646" y="56" text-anchor="middle">5</text>
+  <rect class="w5" x="656" y="36" width="20" height="30" />
+  <text class="t2" x="666" y="56" text-anchor="middle">5</text>
+  <rect class="w2" x="676" y="36" width="20" height="30" />
+  <text class="t2" x="686" y="56" text-anchor="middle">2</text>
+  <rect class="w1" x="376" y="76" width="20" height="30" />
+  <text class="t2" x="386" y="96" text-anchor="middle">1</text>
+  <rect class="w3" x="396" y="76" width="20" height="30" />
+  <text class="t2" x="406" y="96" text-anchor="middle">3</text>
+  <rect class="w6" x="416" y="76" width="20" height="30" />
+  <text class="t2" x="426" y="96" text-anchor="middle">6</text>
+  <rect class="w4" x="436" y="76" width="20" height="30" />
+  <text class="t2" x="446" y="96" text-anchor="middle">4</text>
+  <rect class="w3" x="456" y="76" width="20" height="30" />
+  <text class="t2" x="466" y="96" text-anchor="middle">3</text>
+  <rect class="w1" x="476" y="76" width="20" height="30" />
+  <text class="t2" x="486" y="96" text-anchor="middle">1</text>
+  <rect class="w5" x="496" y="76" width="20" height="30" />
+  <text class="t2" x="506" y="96" text-anchor="middle">5</text>
+  <rect class="w5" x="516" y="76" width="20" height="30" />
+  <text class="t2" x="526" y="96" text-anchor="middle">5</text>
+  <rect class="w6" x="536" y="76" width="20" height="30" />
+  <text class="t2" x="546" y="96" text-anchor="middle">6</text>
+  <rect class="w3" x="556" y="76" width="20" height="30" />
+  <text class="t2" x="566" y="96" text-anchor="middle">3</text>
+  <rect class="w4" x="576" y="76" width="20" height="30" />
+  <text class="t2" x="586" y="96" text-anchor="middle">4</text>
+  <rect class="w5" x="596" y="76" width="20" height="30" />
+  <text class="t2" x="606" y="96" text-anchor="middle">5</text>
+  <rect class="box" x="616" y="76" width="20" height="30" />
+  <rect class="box" x="636" y="76" width="20" height="30" />
+  <rect class="w6" x="656" y="76" width="20" height="30" />
+  <text class="t2" x="666" y="96" text-anchor="middle">6</text>
+  <rect class="w4" x="676" y="76" width="20" height="30" />
+  <text class="t2" x="686" y="96" text-anchor="middle">4</text>
+  <rect class="w5" x="376" y="116" width="20" height="30" />
+  <text class="t2" x="386" y="136" text-anchor="middle">5</text>
+  <rect class="w3" x="396" y="116" width="20" height="30" />
+  <text class="t2" x="406" y="136" text-anchor="middle">3</text>
+  <rect class="w6" x="416" y="116" width="20" height="30" />
+  <text class="t2" x="426" y="136" text-anchor="middle">6</text>
+  <rect class="w4" x="436" y="116" width="20" height="30" />
+  <text class="t2" x="446" y="136" text-anchor="middle">4</text>
+  <rect class="w5" x="456" y="116" width="20" height="30" />
+  <text class="t2" x="466" y="136" text-anchor="middle">5</text>
+  <rect class="w6" x="476" y="116" width="20" height="30" />
+  <text class="t2" x="486" y="136" text-anchor="middle">6</text>
+  <rect class="w4" x="496" y="116" width="20" height="30" />
+  <text class="t2" x="506" y="136" text-anchor="middle">4</text>
+  <rect class="w5" x="516" y="116" width="20" height="30" />
+  <text class="t2" x="526" y="136" text-anchor="middle">5</text>
+  <rect class="w6" x="536" y="116" width="20" height="30" />
+  <text class="t2" x="546" y="136" text-anchor="middle">6</text>
+  <rect class="w4" x="556" y="116" width="20" height="30" />
+  <text class="t2" x="566" y="136" text-anchor="middle">4</text>
+  <rect class="w6" x="576" y="116" width="20" height="30" />
+  <text class="t2" x="586" y="136" text-anchor="middle">6</text>
+  <rect class="w6" x="596" y="116" width="20" height="30" />
+  <text class="t2" x="606" y="136" text-anchor="middle">6</text>
+  <rect class="box" x="616" y="116" width="20" height="30" />
+  <rect class="box" x="636" y="116" width="20" height="30" />
+  <rect class="box" x="656" y="116" width="20" height="30" />
+  <rect class="box" x="676" y="116" width="20" height="30" />
+  <text class="t2" x="376" y="176">42 of 48 blocks hold data: 88%. The same three</text>
+  <text class="t2" x="376" y="193">requests (1, 2, 3) plus three more now fit.</text>
+</svg>
+<figcaption>KV-cache memory under the two policies. Blocks of one request need not be adjacent: a per-request block table maps position to block, as an operating system's page table does. Waste is limited to the last, partly filled block of each request.</figcaption>
+</figure>
+
+<p>More requests in memory means larger batches, which gave vLLM 2 to 4 times the throughput of the systems it was compared with at equal latency. Paging is now standard. When blocks run out, the scheduler evicts a request and later either recomputes its cache or copies it back from CPU memory.</p>
+
+<h3 id="prefix-caching">Prefix caching</h3>
+
+<p>Because blocks are addressed through a table, two requests that begin with the same tokens can point at the same blocks. The second skips that part of its prefill. Shared system prompts, tool definitions, few-shot examples and the growing history of a chat or agent all qualify, and hosted APIs commonly charge less for cached input.</p>
+
+<p>The match is on an exact token prefix. One changed character near the start, such as a timestamp in the system prompt, invalidates everything after it. Put stable content first and variable content last; <a href="context-engineering.html">Prompting &amp; Context</a> covers how to arrange it.</p>
+
+<h2 id="batching">Batching</h2>
+
+<p>A decode step loads the weights once whether it serves one request or a hundred, so batching is what makes serving affordable. The complication is that outputs differ in length.</p>
+
+<p><strong>Static batching</strong> collects a group, runs it until the longest member finishes, then starts the next. <strong>Continuous batching</strong> (Orca, 2022) reschedules after every step: finished requests leave and waiting ones take their slot at once.</p>
+
+<figure class="lab" id="lab-continuous-batching" data-lab="continuous-batching">
+<div class="lab__head"><span class="lab__tag"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9" /></svg>
+Interactive</span><span class="lab__title">Static and continuous batching</span></div>
+<div class="lab__stage"><p class="lab__wait">Loads when scrolled into view. Requires JavaScript.</p></div>
+<figcaption>The same 24 requests under both policies. Grey is a slot held by a finished request while its batch-mates run on. Set the length variation to none and the gap mostly closes; with one slot they are identical. The gain comes from uneven lengths, and grows with them.</figcaption>
+</figure>
+
+<p>Orca reported 36.9 times the throughput of NVIDIA’s FasterTransformer at equal latency on a 175-billion-parameter model. The size of the gain depends on the baseline and the traffic, but no current server uses static batching for interactive work.</p>
+
+<h3 id="long-prompts-and-running-streams">Long prompts and running streams</h3>
+
+<p>A newcomer’s prefill competes with everyone else’s decode. Run a long prompt whole and every active stream pauses.</p>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 314" role="img" aria-label="Three timelines showing how a long prefill affects running decode steps: it blocks them, is interleaved with them, or runs on another GPU">
+  <text class="th" x="8" y="20">Prefill first</text>
+  <text class="t2" x="8" y="50">One GPU</text>
+  <rect class="w1" x="150" y="30" width="36" height="30" />
+  <rect class="w1" x="186" y="30" width="36" height="30" />
+  <rect class="w1" x="222" y="30" width="36" height="30" />
+  <rect class="w2" x="258" y="30" width="216" height="30" />
+  <text class="t2" x="366" y="50" text-anchor="middle">prefill, new request</text>
+  <rect class="w1" x="474" y="30" width="36" height="30" />
+  <rect class="w1" x="510" y="30" width="36" height="30" />
+  <rect class="w1" x="546" y="30" width="36" height="30" />
+  <rect class="w1" x="582" y="30" width="36" height="30" />
+  <rect class="w1" x="618" y="30" width="36" height="30" />
+  <rect class="w1" x="654" y="30" width="36" height="30" />
+  <path class="edge" d="M258 68V74H474V68" />
+  <text class="t2" x="366" y="90" text-anchor="middle">every running stream stalls</text>
+  <text class="th" x="8" y="118">Chunked prefill</text>
+  <text class="t2" x="8" y="148">One GPU</text>
+  <rect class="w1" x="150" y="128" width="36" height="30" />
+  <rect class="w2" x="186" y="128" width="36" height="30" />
+  <rect class="w1" x="222" y="128" width="36" height="30" />
+  <rect class="w2" x="258" y="128" width="36" height="30" />
+  <rect class="w1" x="294" y="128" width="36" height="30" />
+  <rect class="w2" x="330" y="128" width="36" height="30" />
+  <rect class="w1" x="366" y="128" width="36" height="30" />
+  <rect class="w2" x="402" y="128" width="36" height="30" />
+  <rect class="w1" x="438" y="128" width="36" height="30" />
+  <rect class="w2" x="474" y="128" width="36" height="30" />
+  <rect class="w1" x="510" y="128" width="36" height="30" />
+  <rect class="w2" x="546" y="128" width="36" height="30" />
+  <rect class="w1" x="582" y="128" width="36" height="30" />
+  <rect class="w1" x="618" y="128" width="36" height="30" />
+  <rect class="w1" x="654" y="128" width="36" height="30" />
+  <text class="t2" x="150" y="178">prefill split in pieces: steps get longer, none stalls</text>
+  <text class="th" x="8" y="206">Disaggregated</text>
+  <text class="t2" x="8" y="236">Prefill GPU</text>
+  <rect class="box" x="150" y="216" width="108" height="30" />
+  <text class="t2" x="204" y="236" text-anchor="middle">idle</text>
+  <rect class="w2" x="258" y="216" width="216" height="30" />
+  <text class="t2" x="366" y="236" text-anchor="middle">prefill, new request</text>
+  <rect class="box" x="474" y="216" width="216" height="30" />
+  <text class="t2" x="582" y="236" text-anchor="middle">next prompt</text>
+  <text class="t2" x="8" y="278">Decode GPU</text>
+  <rect class="w1" x="150" y="258" width="36" height="30" />
+  <rect class="w1" x="186" y="258" width="36" height="30" />
+  <rect class="w1" x="222" y="258" width="36" height="30" />
+  <rect class="w1" x="258" y="258" width="36" height="30" />
+  <rect class="w1" x="294" y="258" width="36" height="30" />
+  <rect class="w1" x="330" y="258" width="36" height="30" />
+  <rect class="w1" x="366" y="258" width="36" height="30" />
+  <rect class="w1" x="402" y="258" width="36" height="30" />
+  <rect class="w1" x="438" y="258" width="36" height="30" />
+  <rect class="w1" x="474" y="258" width="36" height="30" />
+  <rect class="w1" x="510" y="258" width="36" height="30" />
+  <rect class="w1" x="546" y="258" width="36" height="30" />
+  <rect class="w1" x="582" y="258" width="36" height="30" />
+  <rect class="w1" x="618" y="258" width="36" height="30" />
+  <rect class="w1" x="654" y="258" width="36" height="30" />
+  <defs><marker id="if-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <path class="edge" d="M474 246V256" marker-end="url(#if-a)" />
+  <text class="t2" x="476" y="304" text-anchor="middle">KV cache copied over the network</text>
+</svg>
+<figcaption>What a long prompt does to requests already streaming. Blue: decode steps of the running batch. Orange: prefill of one newcomer. Chunking bounds the stall; disaggregation removes it at the price of moving the cache between machines. Schematic.</figcaption>
+</figure>
+
+<ul>
+  <li><strong>Chunked prefill</strong> cuts the prompt into pieces of, say, 512 tokens and adds one to each decode step. Steps get slightly longer; none stalls.</li>
+  <li><strong>Disaggregation</strong> gives prefill and decode separate GPUs and ships the cache between them. Each pool can be sized, batched and even bought for its own bottleneck. DistServe (2024) reported up to 7.4 times more requests served within latency targets.</li>
+</ul>
+
+<p>Disaggregation is a latency tool. The vLLM documentation says plainly that it does not improve raw throughput, and it needs a fast interconnect: the cache of a 3,000-token prompt on the 70B model is about 1 GB. Start with chunked prefill, and disaggregate when a strict latency target at scale justifies the machinery.</p>
+
+<h2 id="speculative-decoding">Speculative decoding</h2>
+
+<p>Decode wastes arithmetic because it handles one token per weight load. Speculative decoding uses the spare arithmetic. A cheap <strong>draft</strong> proposes several tokens, and the large model checks them all in one parallel pass, just as in a prefill. The longest acceptable run is kept, and the pass always yields one extra token of the target’s own.</p>
+
+<figure class="lab" id="lab-speculative-decoding" data-lab="speculative-decoding">
+<div class="lab__head"><span class="lab__tag"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9" /></svg>
+Interactive</span><span class="lab__title">Speculative decoding</span></div>
+<div class="lab__stage"><p class="lab__wait">Loads when scrolled into view. Requires JavaScript.</p></div>
+<figcaption>With 75% acceptance and 4 drafted tokens, each target pass yields 3.05 tokens on average. Lower the acceptance rate or raise the draft cost and the best draft length shrinks, until speculation loses to doing nothing.</figcaption>
+</figure>
+
+<p>If each draft token is accepted with probability \(a\), drafting \(g\) tokens yields</p>
+
+\[\mathbb{E}[\text{tokens per pass}] = 1 + a + a^2 + \dots + a^g = \frac{1 - a^{g+1}}{1 - a}\]
+
+<p>and with a draft cost of \(c\) target passes per token the speedup is that figure divided by \(1 + cg\). For \(a = 0.75\), \(g = 4\), \(c = 0.08\): \(3.05 / 1.32 = 2.3\).</p>
+
+<p>The output distribution is exactly that of the target model. The draft changes speed, never content:</p>
+
+<details>
+  <summary>Why the output is unchanged</summary>
+
+  <p>Let the draft propose token \(x\) from \(q\), and let \(p\) be the target’s distribution. Accept with probability \(\min(1, p(x)/q(x))\). On rejection, sample instead from \(\max(0, p - q)\), normalised. The probability of ending with \(x\) is</p>
+
+\[\min(q(x), p(x)) + \left(1 - \sum_y \min(p(y), q(y))\right) \frac{\max(0, p(x) - q(x))}{\sum_y \max(0, p(y) - q(y))}\]
+
+  <p>Since \(p\) and \(q\) each sum to one, \(\sum_y \max(0, p - q) = 1 - \sum_y \min(p, q)\). The factors cancel, leaving \(\min(p, q) + \max(0, p - q) = p(x)\). The acceptance rate is \(\sum_y \min(p(y), q(y))\), the overlap of the two distributions.</p>
+
+</details>
+
+<p>Drafts come from a small model of the same family, from extra prediction heads trained on the target (Medusa, EAGLE, multi-token prediction), or from copying matching text in the prompt, which costs almost nothing and works well for code edits. The original paper reported 2 to 3 times faster decoding. The benefit fades as batches grow, because a busy GPU has no spare arithmetic to use, so many servers enable it for low-load or latency-critical traffic.</p>
+
+<h2 id="quantisation">Quantisation</h2>
+
+<p>Storing weights in fewer bits helps twice: the model takes less memory, leaving more for cache, and each decode step reads fewer bytes.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Format</th>
+      <th>70B weights</th>
+      <th>Single-stream ceiling at 3.35 TB/s</th>
+      <th>Typical quality cost</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>BF16</td>
+      <td>141 GB</td>
+      <td>24 tokens/s</td>
+      <td>Reference</td>
+    </tr>
+    <tr>
+      <td>FP8 or INT8</td>
+      <td>71 GB</td>
+      <td>47 tokens/s</td>
+      <td>Usually small</td>
+    </tr>
+    <tr>
+      <td>4-bit (AWQ, GPTQ, NVFP4)</td>
+      <td>about 35 GB</td>
+      <td>95 tokens/s</td>
+      <td>Task-dependent; test it</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>(At 16 bits the model does not fit on one 80 GB GPU; the ceiling is shown for comparison.)</p>
+
+<p>The cache can be quantised too, separately from the weights. Averages hide the damage, which tends to concentrate in long reasoning chains, rare languages and exact formats, so measure on your own task. <a href="../ai-ml/model-compression.html#quantization">Model Compression</a> explains the methods.</p>
+
+<h2 id="worked-example-sizing-a-node">Worked example: sizing a node</h2>
+
+<p>How many requests per second can four H100 GPUs serve with Llama 3.1 70B, if requests average 3,000 input and 500 output tokens?</p>
+
+<p><strong>Assumptions.</strong> Weights in FP8 (70.6 GB), cache in 16-bit. Each GPU has 80 GB, 3.35 TB/s and 1,979 dense FP8 teraFLOP/s. Real kernels reach about 60% of peak bandwidth and 50% of peak FLOP/s; those two fractions are guesses to replace with measurements.</p>
+
+<ol>
+  <li><strong>Memory.</strong> Using 90% of 320 GB leaves 288 GB. Subtract weights and about 10 GB of working buffers: 207 GB for cache. An average request is halfway through its output, so it holds 3,250 tokens, or 1.06 GB. That allows <strong>194 concurrent requests</strong>.</li>
+  <li><strong>Decode step.</strong> Read the weights once and every cache in full: \(70.6 + 1.06 B\) gigabytes for a batch of \(B\), at an effective 8.04 TB/s. This is \(8.8 + 0.13B\) milliseconds.</li>
+  <li><strong>Prefill.</strong> One prompt costs \(4.24 \times 10^{14}\) operations at an effective \(3.96 \times 10^{15}\) per second: 107 ms. Each request needs that once per 500 decode steps, so prefill adds \(0.21B\) milliseconds to the average step.</li>
+  <li><strong>Together.</strong> TPOT is about \(8.8 + 0.35B\) milliseconds, and throughput is \(B\) divided by TPOT.</li>
+</ol>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 322" role="img" aria-label="Throughput against time per output token for the worked example, with and without prefix caching. Both curves rise steeply and then flatten">
+  <path class="grid" d="M70 270H670" />
+  <text class="t2" x="62" y="274" text-anchor="end">0</text>
+  <path class="grid" d="M70 224H670" />
+  <text class="t2" x="62" y="228" text-anchor="end">1,000</text>
+  <path class="grid" d="M70 178H670" />
+  <text class="t2" x="62" y="182" text-anchor="end">2,000</text>
+  <path class="grid" d="M70 132H670" />
+  <text class="t2" x="62" y="136" text-anchor="end">3,000</text>
+  <path class="grid" d="M70 86H670" />
+  <text class="t2" x="62" y="90" text-anchor="end">4,000</text>
+  <path class="grid" d="M70 40H670" />
+  <text class="t2" x="62" y="44" text-anchor="end">5,000</text>
+  <text class="t2" x="70" y="290" text-anchor="middle">0</text>
+  <text class="t2" x="145" y="290" text-anchor="middle">10</text>
+  <text class="t2" x="220" y="290" text-anchor="middle">20</text>
+  <text class="t2" x="295" y="290" text-anchor="middle">30</text>
+  <text class="t2" x="370" y="290" text-anchor="middle">40</text>
+  <text class="t2" x="445" y="290" text-anchor="middle">50</text>
+  <text class="t2" x="520" y="290" text-anchor="middle">60</text>
+  <text class="t2" x="595" y="290" text-anchor="middle">70</text>
+  <text class="t2" x="670" y="290" text-anchor="middle">80</text>
+  <path class="axis" d="M70 270H670" />
+  <text class="t2" x="370" y="312" text-anchor="middle">time per output token under load (ms)</text>
+  <text class="t2" x="12" y="20">output tokens per second, whole node</text>
+  <path class="s1" d="M135.9 270.0L146.3 251.9L156.6 238.1L167.0 227.3L177.4 218.6L187.8 211.4L198.2 205.4L208.6 200.3L219.0 195.9L229.4 192.1L239.8 188.7L250.2 185.8L260.6 183.1L271.0 180.7L281.4 178.6L291.8 176.7L302.2 174.9L312.6 173.3L323.0 171.8L333.4 170.4L343.8 169.2L354.2 168.0L364.6 166.9L374.9 165.9L385.3 165.0L395.7 164.1L406.1 163.3L416.5 162.5L426.9 161.7L437.3 161.0L447.7 160.4L458.1 159.8L468.5 159.2L478.9 158.6L489.3 158.1L499.7 157.6L510.1 157.1L520.5 156.7L530.9 156.2L541.3 155.8L551.7 155.4L562.1 155.0L572.5 154.6L582.8 154.3L593.2 154.0L603.6 153.6L614.0 153.3L624.4 153.0L634.8 152.7L640.0 152.6" />
+  <circle class="f1" cx="177.4" cy="218.6" r="4.5" />
+  <text class="t2" x="185.439" y="234.622">16</text>
+  <circle class="f1" cx="302.2" cy="174.9" r="4.5" />
+  <text class="t2" x="310.181" y="190.902">64</text>
+  <circle class="f1" cx="640.0" cy="152.6" r="4.5" />
+  <text class="t2" x="648.023" y="143.584">194</text>
+  <path class="s2" d="M135.9 270.0L142.0 250.8L148.1 234.7L154.2 220.8L160.3 208.9L166.4 198.4L172.5 189.3L178.7 181.1L184.8 173.8L190.9 167.3L197.0 161.3L203.1 156.0L209.2 151.1L215.3 146.6L221.5 142.4L227.6 138.6L233.7 135.1L239.8 131.8L245.9 128.8L252.0 126.0L258.1 123.3L264.3 120.8L270.4 118.5L276.5 116.3L282.6 114.2L288.7 112.3L294.8 110.4L300.9 108.7L307.1 107.0L313.2 105.4L319.3 103.9L325.4 102.5L331.5 101.1L337.6 99.8L343.7 98.6L349.9 97.4L356.0 96.3L362.1 95.2L368.2 94.1L374.3 93.1L380.4 92.2L386.5 91.3L392.7 90.4L398.8 89.5L404.9 88.7L411.0 87.9L417.1 87.1L423.2 86.4L429.3 85.7L432.4 85.3" />
+  <circle class="f2" cx="160.3" cy="208.9" r="4.5" />
+  <text class="t2" x="152.315" y="212.881" text-anchor="end">16</text>
+  <circle class="f2" cx="233.7" cy="135.1" r="4.5" />
+  <text class="t2" x="241.686" y="139.107">64</text>
+  <circle class="f2" cx="432.4" cy="85.3" r="4.5" />
+  <text class="t2" x="424.397" y="76.3132" text-anchor="end">194</text>
+  <text class="th" x="490" y="174.32">no prefix cache</text>
+  <text class="th" x="197.5" y="60.24">2,000 of 3,000 prompt tokens cached</text>
+  <path class="axis dash" d="M445 40V270" />
+  <text class="t2" x="453" y="247">50 ms target</text>
+</svg>
+<figcaption>The worked example at every batch size; dots mark 16, 64 and 194 concurrent requests, the last filling memory. The curve bends early: past the knee, extra concurrency buys latency and almost no throughput.</figcaption>
+</figure>
+
+<table>
+  <thead>
+    <tr>
+      <th>Batch</th>
+      <th>TPOT</th>
+      <th>Output tokens/s</th>
+      <th>Requests/s</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>16</td>
+      <td>14 ms</td>
+      <td>1,117</td>
+      <td>2.2</td>
+    </tr>
+    <tr>
+      <td>64</td>
+      <td>31 ms</td>
+      <td>2,067</td>
+      <td>4.1</td>
+    </tr>
+    <tr>
+      <td>119</td>
+      <td>50 ms</td>
+      <td>2,379</td>
+      <td>4.8</td>
+    </tr>
+    <tr>
+      <td>194</td>
+      <td>76 ms</td>
+      <td>2,553</td>
+      <td>5.1</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Three conclusions depend less on the assumptions than the numbers do:</p>
+
+<ul>
+  <li><strong>Filling memory is not the goal.</strong> Going from 119 to 194 requests adds 7% throughput and makes every user wait 52% longer per token. Choose the latency target, then read off the batch.</li>
+  <li><strong>Prefill dominates here.</strong> It takes more time per request (107 ms) than its share of decode (89 ms at full batch). With 2,000 prompt tokens cached, capacity at full batch rises from 5.1 to 8.0 requests per second. Doubling decode speed instead would give 6.6.</li>
+  <li><strong>Averages understate the load.</strong> Arrivals are bursty, and queueing delay grows without bound as utilisation nears 100%. Plan for perhaps 60 to 70% of this figure, then check with a load test.</li>
+</ul>
+
+<p>Little’s law is a useful check: concurrency equals arrival rate times time in the system. At full batch, 5.1 requests per second × 500 tokens × 76 ms ≈ 194.</p>
+
+<p>Measure it against a real server (vLLM 0.35, December 2026):</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>vllm serve Qwen/Qwen3-8B <span class="nt">--max-model-len</span> 16384 <span class="nt">--max-num-seqs</span> 128
+
+<span class="c"># in another shell: offered load of 4 requests per second</span>
+vllm bench serve <span class="nt">--model</span> Qwen/Qwen3-8B <span class="nt">--dataset-name</span> random <span class="se">\</span>
+  <span class="nt">--random-input-len</span> 3000 <span class="nt">--random-output-len</span> 500 <span class="se">\</span>
+  <span class="nt">--num-prompts</span> 500 <span class="nt">--request-rate</span> 4
+</code></pre></div></div>
+
+<p>Repeat at several request rates and plot 95th-percentile TTFT and TPOT against load. The useful capacity is the highest rate at which both stay inside your targets, called <strong>goodput</strong>. Random prompts defeat prefix caching, so replay real traffic before trusting the answer.</p>
+
+<h2 id="sampling">Sampling</h2>
+
+<p>The model outputs a probability for every token in its vocabulary; a sampling rule picks one. Temperature \(T\) divides the logits before the softmax, which raises each probability to the power \(1/T\) and renormalises. The others cut off the tail.</p>
+
+<figure class="lab" id="lab-sampling" data-lab="sampling">
+<div class="lab__head"><span class="lab__tag"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9" /></svg>
+Interactive</span><span class="lab__title">Sampling from a token distribution</span></div>
+<div class="lab__stage"><p class="lab__wait">Loads when scrolled into view. Requires JavaScript.</p></div>
+<figcaption>The probabilities are invented but have a realistic long tail. With every filter off, at temperature 1.3, most samples already come from the thousands of individually unlikely tokens. Then add top-p or min-p and watch the tail vanish. Switch the context to compare how each filter behaves when the model is sure.</figcaption>
+</figure>
+
+<table>
+  <thead>
+    <tr>
+      <th>Rule</th>
+      <th>Keeps</th>
+      <th>Character</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Greedy, \(T = 0\)</td>
+      <td>The top token</td>
+      <td>Repeatable in principle; prone to loops in long text</td>
+    </tr>
+    <tr>
+      <td>Top-k</td>
+      <td>The \(k\) most likely tokens</td>
+      <td>Fixed count, whether the model is sure or not</td>
+    </tr>
+    <tr>
+      <td>Top-p (nucleus)</td>
+      <td>The smallest set with total probability \(p\)</td>
+      <td>Adapts to confidence; admits much of the tail when the distribution is flat</td>
+    </tr>
+    <tr>
+      <td>Min-p</td>
+      <td>Tokens with at least \(m\) times the top probability</td>
+      <td>Adapts to confidence; stays tight at high temperature</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The tail is why truncation exists. Each of 30,000 tokens may be nearly impossible, yet together they hold real probability, and over a 500-token answer even a 1% chance per step of a bad token means \(1 - 0.99^{500} = 99.3\%\) of answers contain one.</p>
+
+<p>Practical points:</p>
+
+<ul>
+  <li>Change temperature or one truncation rule, not everything at once. Order matters: Hugging Face Transformers applies temperature before truncation, while llama.cpp by default applies it after, so the same numbers give different text.</li>
+  <li>Evidence that one rule beats another is thin. The min-p paper (2024) claimed gains in quality and diversity; a 2025 re-analysis found none once baselines were tuned equally.</li>
+  <li>Reasoning models are usually tuned for one setting, and some hosted APIs reject these parameters altogether. Claude Opus 5.6, for example, can return an error if <code class="language-plaintext highlighter-rouge">temperature</code>, <code class="language-plaintext highlighter-rouge">top_p</code> or <code class="language-plaintext highlighter-rouge">top_k</code> is sent.</li>
+  <li>To get valid JSON, use <strong>constrained decoding</strong>, which masks tokens that would break a grammar. It guarantees syntax, not sensible values.</li>
+</ul>
+
+<p><strong>Temperature 0 is not deterministic.</strong> Thinking Machines (2025) sent one prompt 1,000 times at temperature 0 to a Qwen3 235B server and got 80 different completions, identical for the first 102 tokens. The main cause was batch size: kernels group floating-point additions differently for different batches, so other users’ traffic changed the rounding. Batch-invariant kernels fixed it at a cost in speed. This matters for <a href="evaluation.html">evaluation</a> and for debugging.</p>
+
+<h2 id="what-to-try-first">What to try first</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Symptom</th>
+      <th>Likely cause</th>
+      <th>First remedy</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>High TTFT, low load</td>
+      <td>Long prompts</td>
+      <td>Reorder prompts for prefix caching</td>
+    </tr>
+    <tr>
+      <td>High TTFT, high load</td>
+      <td>Queueing</td>
+      <td>More replicas, or admission limits</td>
+    </tr>
+    <tr>
+      <td>Streams stutter</td>
+      <td>Prefill blocking decode</td>
+      <td>Chunked prefill, then disaggregation</td>
+    </tr>
+    <tr>
+      <td>Slow tokens, low load</td>
+      <td>Memory bandwidth</td>
+      <td>Quantise; speculative decoding</td>
+    </tr>
+    <tr>
+      <td>Slow tokens, high load</td>
+      <td>Batch past the knee</td>
+      <td>Cap concurrent requests</td>
+    </tr>
+    <tr>
+      <td>Requests evicted and recomputed</td>
+      <td>Cache memory full</td>
+      <td>Shorter context limit; quantise weights or cache</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="sources">Sources</h2>
+
+<ul>
+  <li>Kwon et al., <a href="https://arxiv.org/abs/2309.06180">Efficient Memory Management for LLM Serving with PagedAttention</a> (vLLM, 2023)</li>
+  <li>Yu et al., <a href="https://www.usenix.org/conference/osdi22/presentation/yu">Orca</a> (OSDI 2022); Zhong et al., <a href="https://arxiv.org/abs/2401.09670">DistServe</a> (2024)</li>
+  <li>Leviathan, Kalman and Matias, <a href="https://arxiv.org/abs/2211.17192">Fast Inference from Transformers via Speculative Decoding</a> (2022)</li>
+  <li><a href="https://docs.vllm.ai/en/latest/features/disagg_prefill.html">vLLM: disaggregated prefilling</a>; <a href="https://www.nvidia.com/en-us/data-center/h100/">NVIDIA H100 specifications</a> (NVIDIA lists FP8 with sparsity; the dense figure is half)</li>
+  <li>Thinking Machines, <a href="https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/">Defeating Nondeterminism in LLM Inference</a> (2025)</li>
+  <li>Nguyen et al., <a href="https://arxiv.org/abs/2407.01082">Min-p Sampling</a> (2024); Schaeffer et al., <a href="https://arxiv.org/abs/2506.13681">the re-analysis</a> (2025)</li>
+</ul>
+
+<h2 id="see-also">See also</h2>
+
+<ul>
+  <li><a href="transformer-internals.html">Inside the Transformer</a>: attention, KV-head sharing and mixture of experts.</li>
+  <li><a href="../ai-ml/model-compression.html">Model Compression</a>: quantisation, pruning and distillation in detail.</li>
+  <li><a href="context-engineering.html">Prompting &amp; Context</a>: arranging prompts so the cache works.</li>
+  <li><a href="evaluation.html">Evaluation</a>: checking that a faster configuration is still a good one.</li>
+</ul>
+
+  </div><nav class="pager" aria-label="Previous and next pages">
+    <a class="pager__prev" href="/Documentation/docs/llm/post-training.html"><span>Previous</span>Post-Training &amp; Reasoning</a>
+    <a class="pager__next" href="/Documentation/docs/llm/context-engineering.html"><span>Next</span>Prompting &amp; Context</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
+</div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
+</body>
+</html>

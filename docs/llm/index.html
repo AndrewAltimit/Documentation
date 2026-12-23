@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLMs &amp; Agents | Andrew&#39;s Notebook</title>
+<meta name="description" content="How large language models are built, run, supplied with context, turned into agents and evaluated.">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/llm/">
+<meta property="og:title" content="LLMs &amp; Agents">
+<meta property="og:description" content="How large language models are built, run, supplied with context, turned into agents and evaluated.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
+<meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/llm/">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
+<script>
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
+</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256",math:true};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
+
+</head>
+<body data-section="ai" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/">Platform</a><a href="/Documentation/docs/systems/">Systems</a><a href="/Documentation/docs/artificial-intelligence/" aria-current="true">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
+
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/" aria-current="true">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/artificial-intelligence/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/><circle cx="12" cy="12" r="2.2"/></svg>
+AI & Machine Learning</a><p class="sidebar__group">Foundations</p><details>
+      <summary>Machine Learning</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/ai/">Overview</a></li><li><a href="/Documentation/docs/technology/ai-fundamentals-simple.html">AI Fundamentals (No Math)</a></li><li><a href="/Documentation/docs/technology/ai/ml-foundations.html">ML Foundations</a></li><li><a href="/Documentation/docs/technology/ai/core-ml-algorithms.html">Core ML Algorithms</a></li><li><a href="/Documentation/docs/technology/ai/loss-functions.html">Loss Functions</a></li><li><a href="/Documentation/docs/technology/ai/reinforcement-learning.html">Reinforcement Learning</a></li></ul>
+    </details><details>
+      <summary>Deep Learning</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/ai/architectures.html">Overview</a></li><li><a href="/Documentation/docs/technology/ai/deep-learning-architectures.html">Architectures</a></li><li><a href="/Documentation/docs/technology/ai/deep-learning-theory.html">Theory</a></li><li><a href="/Documentation/docs/technology/ai/generative-models.html">Generative Models</a></li><li><a href="/Documentation/docs/technology/ai/fine-tuning.html">Fine-Tuning &amp; Transfer</a></li><li><a href="/Documentation/docs/technology/ai/frontier-and-ethics.html">Frontier Research &amp; Ethics</a></li></ul>
+    </details><p class="sidebar__group">Language Models</p><details open>
+      <summary>LLMs & Agents</summary>
+      <ul>
+        <li><a href="/Documentation/docs/llm/" aria-current="page">Overview</a></li><li><a href="/Documentation/docs/technology/ai-lecture-2023.html">Language Models Explained</a></li><li><a href="/Documentation/docs/llm/transformer-internals.html">Inside the Transformer</a></li><li><a href="/Documentation/docs/llm/pretraining-and-scaling.html">Pretraining &amp; Scaling</a></li><li><a href="/Documentation/docs/llm/post-training.html">Post-Training &amp; Reasoning</a></li><li><a href="/Documentation/docs/llm/inference.html">Inference &amp; Serving</a></li><li><a href="/Documentation/docs/llm/context-engineering.html">Prompting &amp; Context</a></li><li><a href="/Documentation/docs/llm/retrieval.html">Retrieval &amp; RAG</a></li><li><a href="/Documentation/docs/llm/agents.html">Agents &amp; Tool Use</a></li><li><a href="/Documentation/docs/llm/evaluation.html">Evaluation</a></li></ul>
+    </details><p class="sidebar__group">Generative Media</p><details>
+      <summary>Image Generation</summary>
+      <ul>
+        <li><a href="/Documentation/docs/ai-ml/">Overview</a></li><li><a href="/Documentation/docs/ai-ml/stable-diffusion-fundamentals.html">Diffusion Fundamentals</a></li><li><a href="/Documentation/docs/ai-ml/model-types.html">Model Types</a></li><li><a href="/Documentation/docs/ai-ml/base-models-comparison.html">Base Models Compared</a></li><li><a href="/Documentation/docs/ai-ml/sdxl-guide.html">SDXL</a></li><li><a href="/Documentation/docs/ai-ml/sd3-guide.html">Stable Diffusion 3</a></li><li><a href="/Documentation/docs/ai-ml/flux-guide.html">FLUX</a></li><li><a href="/Documentation/docs/ai-ml/pony-and-finetunes.html">Community Fine-Tunes</a></li></ul>
+    </details><details>
+      <summary>Tools & Control</summary>
+      <ul>
+        <li><a href="/Documentation/docs/ai-ml/comfyui-guide.html">Overview</a></li><li><a href="/Documentation/docs/ai-ml/controlnet.html">ControlNet</a></li><li><a href="/Documentation/docs/ai-ml/inpainting-editing.html">Inpainting &amp; Editing</a></li><li><a href="/Documentation/docs/ai-ml/lora-training.html">LoRA Training</a></li><li><a href="/Documentation/docs/ai-ml/advanced-techniques.html">Advanced Techniques</a></li><li><a href="/Documentation/docs/ai-ml/video-generation.html">Video Generation</a></li><li><a href="/Documentation/docs/ai-ml/output-formats.html">Output Formats</a></li></ul>
+    </details><details>
+      <summary>Production ML</summary>
+      <ul>
+        <li><a href="/Documentation/docs/ai-ml/mlops-production.html">Overview</a></li><li><a href="/Documentation/docs/ai-ml/production-pipelines.html">Production Pipelines</a></li><li><a href="/Documentation/docs/ai-ml/optimization-guide.html">Optimization</a></li><li><a href="/Documentation/docs/ai-ml/model-compression.html">Model Compression</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
+
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a></nav>
+    <h1>LLMs & Agents</h1>
+    <p class="doc__lead">How large language models are built, run, supplied with context, turned into agents and evaluated.</p>
+    <p class="doc__meta"><span>3 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/llm/index.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
+<p>A large language model (LLM) is a neural network trained to predict the next token of text. A token is a word or a piece of one. Given everything so far, the model outputs a probability for every token in its vocabulary; one is chosen, appended, and the process repeats. Chat, translation, code, tool calls and long chains of reasoning are all produced by this one loop.</p>
+
+<p>Two facts explain most of how these systems behave:</p>
+
+<ul>
+  <li><strong>The weights are frozen.</strong> Training happens once. A deployed model does not learn from your conversation. What it appears to remember is text that the application puts back into its input.</li>
+  <li><strong>The context is everything else.</strong> Instructions, documents, earlier turns and tool results all arrive as tokens in one sequence. Building a product on an LLM is mostly the work of deciding what goes into that sequence and what to do with what comes out.</li>
+</ul>
+
+<h2 id="from-raw-text-to-a-working-agent">From raw text to a working agent</h2>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 724 436" role="img" aria-label="Lifecycle of a language model from data collection through pretraining, extension and post-training to serving, context assembly and an agent loop">
+<defs><marker id="lc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10Z" /></marker></defs>
+<rect class="w3" x="8" y="34" width="166" height="92" rx="5" />
+<text x="91" y="60" class="th" text-anchor="middle">1. Collect</text>
+<text x="91" y="84" class="t2" text-anchor="middle">252.6B web documents</text>
+<text x="91" y="104" class="t2" text-anchor="middle">filtered to a 5.9T-token mix</text>
+<path class="edge" d="M91 126V150" marker-end="url(#lc)" />
+<text x="91" y="167" text-anchor="middle">Dataset</text>
+<path class="edge" d="M174 80H185" marker-end="url(#lc)" />
+<rect class="w1" x="187" y="34" width="166" height="92" rx="5" />
+<text x="270" y="60" class="th" text-anchor="middle">2. Pretrain</text>
+<text x="270" y="84" class="t2" text-anchor="middle">5.5T tokens, about 45 days</text>
+<text x="270" y="104" class="t2" text-anchor="middle">512, then 1,024 H100s</text>
+<path class="edge" d="M270 126V150" marker-end="url(#lc)" />
+<text x="270" y="167" text-anchor="middle">Base model</text>
+<path class="edge" d="M353 80H364" marker-end="url(#lc)" />
+<rect class="w1" x="366" y="34" width="166" height="92" rx="5" />
+<text x="449" y="60" class="th" text-anchor="middle">3. Extend</text>
+<text x="449" y="84" class="t2" text-anchor="middle">2 x 100B curated, 100B long</text>
+<text x="449" y="104" class="t2" text-anchor="middle">2.5 days; context 8K to 65K</text>
+<path class="edge" d="M449 126V150" marker-end="url(#lc)" />
+<text x="449" y="167" text-anchor="middle">Better base</text>
+<path class="edge" d="M532 80H543" marker-end="url(#lc)" />
+<rect class="w2" x="545" y="34" width="166" height="92" rx="5" />
+<text x="628" y="60" class="th" text-anchor="middle">4. Post-train</text>
+<text x="628" y="84" class="t2" text-anchor="middle">2.25M examples, 200K pairs,</text>
+<text x="628" y="104" class="t2" text-anchor="middle">105K RL prompts; 9 days</text>
+<path class="edge" d="M628 126V150" marker-end="url(#lc)" />
+<text x="628" y="167" text-anchor="middle">Reasoning model</text>
+<text x="8" y="20" class="th">Built once: weeks of training</text>
+<text x="8" y="212" class="th">Run for every request: milliseconds per token</text>
+<path class="edge" d="M628 174V196Q628 206 618 206H520Q510 206 510 216V252" marker-end="url(#lc)" />
+<rect class="box" x="8" y="228" width="205" height="136" rx="5" />
+<text x="24" y="252" class="th">5. Context</text>
+<rect class="w3" x="24" y="262" width="173" height="20" rx="3" />
+<text x="32" y="277" class="t2">system prompt and rules</text>
+<rect class="w3" x="24" y="286" width="173" height="20" rx="3" />
+<text x="32" y="301" class="t2">retrieved documents</text>
+<rect class="w3" x="24" y="310" width="173" height="20" rx="3" />
+<text x="32" y="325" class="t2">conversation so far</text>
+<rect class="w4" x="24" y="334" width="173" height="20" rx="3" />
+<text x="32" y="349" class="t2">tool results</text>
+<rect class="hot" x="400" y="256" width="220" height="80" rx="5" />
+<text x="510" y="284" class="th" text-anchor="middle">6. Serve the model</text>
+<text x="510" y="306" class="t2" text-anchor="middle">reads the whole context,</text>
+<text x="510" y="323" class="t2" text-anchor="middle">emits one token at a time</text>
+<path class="edge" d="M213 280H396" marker-end="url(#lc)" />
+<text x="305" y="272" class="t2" text-anchor="middle">tokens in</text>
+<path class="edge" d="M620 296H650Q662 296 662 308V388Q662 400 650 400H624" marker-end="url(#lc)" />
+<text x="668" y="350" class="t2">tool call</text>
+<rect class="w4" x="400" y="376" width="220" height="48" rx="5" />
+<text x="510" y="396" class="th" text-anchor="middle">7. Agent loop</text>
+<text x="510" y="414" class="t2" text-anchor="middle">your code runs the tool</text>
+<path class="edge" d="M400 400H122Q110 400 110 388V368" marker-end="url(#lc)" />
+<text x="255" y="392" class="t2" text-anchor="middle">result joins the context</text>
+<path class="edge" d="M400 318H330" marker-end="url(#lc)" />
+<text x="322" y="322" text-anchor="end">answer</text>
+</svg>
+<figcaption>One real model from crawl to agent. The numbers in the top row are for Olmo 3 32B Think, whose developers published <a href="https://arxiv.org/abs/2512.13961">every stage</a>. Training happens once and freezes the weights. Everything in the bottom row happens per request, and only the context changes.</figcaption>
+</figure>
+
+<p>The top row costs a fixed amount, paid by the developer: about 56 days on up to 1,024 GPUs for the model shown, which its authors price at $2.75 million before any research or failed experiments. The bottom row costs a little per token, paid for every request for as long as the model is used. Much of the engineering in this field is a trade between the two, such as training a smaller model for longer so that it is cheaper to serve.</p>
+
+<h2 id="which-page-answers-which-question">Which page answers which question</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Question</th>
+      <th>Page</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>What is a language model, without the heavy mathematics?</td>
+      <td><a href="../technology/ai-lecture-2023.html">Language Models Explained</a></td>
+    </tr>
+    <tr>
+      <td>What happens inside, number by number? Where do the parameters and the compute go?</td>
+      <td><a href="transformer-internals.html">Inside the Transformer</a></td>
+    </tr>
+    <tr>
+      <td>Where does the training data come from, how big should a model be, and what does a run cost?</td>
+      <td><a href="pretraining-and-scaling.html">Pretraining &amp; Scaling</a></td>
+    </tr>
+    <tr>
+      <td>How does a text predictor become an assistant that reasons?</td>
+      <td><a href="post-training.html">Post-Training &amp; Reasoning</a></td>
+    </tr>
+    <tr>
+      <td>Why is the first token slow, and how are models served cheaply?</td>
+      <td><a href="inference.html">Inference &amp; Serving</a></td>
+    </tr>
+    <tr>
+      <td>What should go into the prompt, and in what order?</td>
+      <td><a href="context-engineering.html">Prompting &amp; Context</a></td>
+    </tr>
+    <tr>
+      <td>How do I ground answers in my own documents?</td>
+      <td><a href="retrieval.html">Retrieval &amp; RAG</a></td>
+    </tr>
+    <tr>
+      <td>How do tool calls and agent loops work, and how do they fail?</td>
+      <td><a href="agents.html">Agents &amp; Tool Use</a></td>
+    </tr>
+    <tr>
+      <td>How do I know whether a change made things better?</td>
+      <td><a href="evaluation.html">Evaluation</a></td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>If you build with models</strong>, read the first page, then go straight to Prompting &amp; Context and continue from there. <strong>If you want to understand or train them</strong>, read in order. Inside the Transformer and Pretraining &amp; Scaling assume matrix multiplication and a rough idea of gradient descent; <a href="../technology/ai/ml-foundations.html">ML Foundations</a> covers both.</p>
+
+<h2 id="the-vocabulary-in-one-place">The vocabulary, in one place</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Term</th>
+      <th>Meaning</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Token</td>
+      <td>The unit of text a model reads and writes; in English about three quarters of a word on average</td>
+    </tr>
+    <tr>
+      <td>Parameters, weights</td>
+      <td>The learned numbers. Llama 3.1 8B has 8.03 billion of them</td>
+    </tr>
+    <tr>
+      <td>Context window</td>
+      <td>The most tokens the model can take into account at once, input and output together</td>
+    </tr>
+    <tr>
+      <td>Base model</td>
+      <td>The result of pretraining: continues text, does not reliably follow instructions</td>
+    </tr>
+    <tr>
+      <td>Post-training</td>
+      <td>Fine-tuning and reinforcement learning that turn a base model into an assistant</td>
+    </tr>
+    <tr>
+      <td>Mixture of experts (MoE)</td>
+      <td>A model that holds many parameters but uses only a few of them for each token. “1.6T (49B active)” gives both counts</td>
+    </tr>
+    <tr>
+      <td>Reasoning model</td>
+      <td>One trained to write out intermediate thinking before its answer</td>
+    </tr>
+    <tr>
+      <td>KV cache</td>
+      <td>Stored attention keys and values for the tokens already read; the main memory cost of long contexts</td>
+    </tr>
+    <tr>
+      <td>Open-weight</td>
+      <td>The trained parameters can be downloaded. The training data and code usually cannot; when they can, as with Olmo, the model is called fully open</td>
+    </tr>
+    <tr>
+      <td>Agent</td>
+      <td>A model in a loop with tools: it acts, sees the result, and decides what to do next</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="see-also">See also</h2>
+
+<ul>
+  <li><a href="../technology/ai/deep-learning-architectures.html">Deep Learning Architectures</a>: transformers beside convolutional, recurrent and state-space networks</li>
+  <li><a href="../technology/ai/fine-tuning.html">Fine-Tuning &amp; Transfer</a>: adapting an existing model, including LoRA</li>
+  <li><a href="../technology/ai/frontier-and-ethics.html">Frontier Research &amp; Ethics</a>: interpretability, alignment and regulation</li>
+  <li><a href="../ai-ml/">Image Generation</a>: the other large family of generative models</li>
+</ul>
+
+  </div><nav class="pager" aria-label="Previous and next pages">
+    
+    <a class="pager__next" href="/Documentation/docs/technology/ai-lecture-2023.html"><span>Next</span>Language Models Explained</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
+</div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
+</body>
+</html>

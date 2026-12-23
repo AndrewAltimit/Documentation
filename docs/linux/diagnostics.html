@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux: Diagnosing a Live System | Andrew&#39;s Notebook</title>
+<meta name="description" content="A method for finding out why a Linux machine is slow or failing, and the commands to use at each step, with real output explained.">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/linux/diagnostics.html">
+<meta property="og:title" content="Linux: Diagnosing a Live System">
+<meta property="og:description" content="A method for finding out why a Linux machine is slow or failing, and the commands to use at each step, with real output explained.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
+<meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/linux/diagnostics.html">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
+<script>
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
+</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256",math:true};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
+
+</head>
+<body data-section="platform" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/" aria-current="true">Platform</a><a href="/Documentation/docs/systems/">Systems</a><a href="/Documentation/docs/artificial-intelligence/">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
+
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/" aria-current="true">Platform & Cloud</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/technology/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
+Platform & Cloud</a><p class="sidebar__group">Runtime</p><details open>
+      <summary>Linux</summary>
+      <ul>
+        <li><a href="/Documentation/docs/linux/">Overview</a></li><li><a href="/Documentation/docs/linux/processes-and-memory.html">Processes &amp; Memory</a></li><li><a href="/Documentation/docs/linux/filesystems-and-storage.html">Filesystems &amp; Storage</a></li><li><a href="/Documentation/docs/linux/networking-and-ebpf.html">Kernel Networking &amp; eBPF</a></li><li><a href="/Documentation/docs/linux/diagnostics.html" aria-current="page">Diagnosing a Live System</a></li></ul>
+    </details><details>
+      <summary>Docker</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/docker/">Overview</a></li><li><a href="/Documentation/docs/technology/docker-essentials.html">Command Essentials</a></li><li><a href="/Documentation/docs/technology/docker/fundamentals.html">Fundamentals</a></li><li><a href="/Documentation/docs/technology/docker/dockerfiles.html">Dockerfiles &amp; CI/CD</a></li><li><a href="/Documentation/docs/technology/docker/docker-networking.html">Networking</a></li><li><a href="/Documentation/docs/technology/docker/storage-security.html">Storage &amp; Security</a></li><li><a href="/Documentation/docs/technology/docker/registry.html">Registries &amp; Supply Chain</a></li><li><a href="/Documentation/docs/technology/docker/docker-design-patterns.html">Design Patterns</a></li><li><a href="/Documentation/docs/technology/docker/advanced.html">Production Patterns</a></li><li><a href="/Documentation/docs/technology/container-runtimes.html">Container Runtimes</a></li></ul>
+    </details><details>
+      <summary>Kubernetes</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/kubernetes/">Overview</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals.html">Architecture &amp; Core Objects</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals-networking.html">Networking &amp; Configuration</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals-resources.html">Health &amp; Resources</a></li><li><a href="/Documentation/docs/technology/kubernetes/workloads.html">Workloads &amp; Storage</a></li><li><a href="/Documentation/docs/technology/kubernetes/persistence.html">Stateful Workloads</a></li><li><a href="/Documentation/docs/technology/kubernetes/operations.html">Operations</a></li><li><a href="/Documentation/docs/technology/kubernetes/advanced.html">Advanced Topics</a></li></ul>
+    </details><p class="sidebar__group">Cloud & Provisioning</p><details>
+      <summary>AWS</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/aws/">Overview</a></li><li><a href="/Documentation/docs/technology/aws/compute.html">Compute</a></li><li><a href="/Documentation/docs/technology/aws/storage.html">Storage</a></li><li><a href="/Documentation/docs/technology/aws/databases.html">Databases</a></li><li><a href="/Documentation/docs/technology/aws/networking.html">Networking</a></li><li><a href="/Documentation/docs/technology/aws/security.html">Security &amp; Identity</a></li><li><a href="/Documentation/docs/technology/aws/monitoring.html">Monitoring &amp; Messaging</a></li><li><a href="/Documentation/docs/technology/aws/iac.html">Infrastructure as Code</a></li><li><a href="/Documentation/docs/technology/aws/cost.html">Cost Optimization</a></li><li><a href="/Documentation/docs/technology/aws/architecture.html">Architecture &amp; Case Studies</a></li><li><a href="/Documentation/docs/technology/aws/troubleshooting.html">Troubleshooting</a></li></ul>
+    </details><details>
+      <summary>Terraform</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/terraform/">Overview</a></li><li><a href="/Documentation/docs/technology/terraform/core-concepts.html">Core Concepts</a></li><li><a href="/Documentation/docs/technology/terraform/state-modules.html">State &amp; Modules</a></li><li><a href="/Documentation/docs/technology/terraform/patterns.html">Enterprise Patterns</a></li><li><a href="/Documentation/docs/technology/terraform/advanced.html">Advanced Topics</a></li></ul>
+    </details><p class="sidebar__group">Delivery</p><details>
+      <summary>Git</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/git/">Overview</a></li><li><a href="/Documentation/docs/technology/git-crash-course.html">Git Crash Course</a></li><li><a href="/Documentation/docs/technology/git-reference.html">Command Reference</a></li><li><a href="/Documentation/docs/technology/branching.html">Branching Strategies</a></li><li><a href="/Documentation/docs/technology/advanced-branching-techniques.html">Advanced Branching</a></li><li><a href="/Documentation/docs/technology/git/conflict-and-recovery.html">Conflicts &amp; Recovery</a></li><li><a href="/Documentation/docs/technology/git/auth-and-access-control.html">Authentication &amp; Access</a></li><li><a href="/Documentation/docs/technology/git/object-model.html">Object Model &amp; Storage</a></li><li><a href="/Documentation/docs/technology/git/algorithms-and-operations.html">Algorithms &amp; Operations</a></li><li><a href="/Documentation/docs/technology/git/protocols-and-performance.html">Protocols &amp; Performance</a></li></ul>
+    </details><details>
+      <summary>CI/CD</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/ci-cd/">Overview</a></li><li><a href="/Documentation/docs/technology/ci-cd/platforms-and-pipelines.html">Platforms &amp; Pipeline Design</a></li><li><a href="/Documentation/docs/technology/ci-cd/deployment.html">Deployment Strategies</a></li><li><a href="/Documentation/docs/technology/ci-cd/security-and-operations.html">Security, GitOps &amp; Operations</a></li></ul>
+    </details><details>
+      <summary>Monorepos & Builds</summary>
+      <ul>
+        <li><a href="/Documentation/docs/advanced/monorepo/">Overview</a></li><li><a href="/Documentation/docs/advanced/monorepo-tooling/">Tooling &amp; Build Systems</a></li><li><a href="/Documentation/docs/advanced/monorepo-scaling/">Scaling &amp; Engineering</a></li><li><a href="/Documentation/docs/technology/please-build.html">Please Build</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
+
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/linux/">Linux</a></nav>
+    <h1>Diagnosing a Live System</h1>
+    <p class="doc__lead">A method for finding out why a Linux machine is slow or failing, and the commands to use at each step, with real output explained.</p>
+    <p class="doc__meta"><span>10 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/linux/diagnostics.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
+<p>A machine is slow, someone is waiting, and there are two hundred tools. The way through is to ask questions in an order that discards possibilities quickly. This page gives that order, explains how to read the output, and ends with worked cases. The mechanisms are explained in <a href="processes-and-memory.html">Processes &amp; Memory</a>, <a href="filesystems-and-storage.html">Filesystems &amp; Storage</a> and <a href="networking-and-ebpf.html">Kernel Networking</a>.</p>
+
+<h2 id="before-touching-the-machine">Before touching the machine</h2>
+
+<p>Write down answers to four questions. They solve a surprising number of cases.</p>
+
+<ol>
+  <li><strong>What exactly is wrong, in numbers?</strong> “Checkout p99 went from 200 ms to 3 s” can be tested. “It is slow” cannot.</li>
+  <li><strong>When did it start, and what changed then?</strong> Deployments, configuration, traffic, a kernel update, a full disk, an expired certificate.</li>
+  <li><strong>Who is affected?</strong> One user, one host, one zone, or everyone. If one host in ten is slow, compare it with a healthy one.</li>
+  <li><strong>Is it slow or is it failing?</strong> Errors come first, because retries and timeouts often look like slowness.</li>
+</ol>
+
+<p>If the fault is an outage, restore service first: roll back, drain the host, fail over. Before restarting anything, spend thirty seconds saving evidence, since a restart destroys it.</p>
+
+<h2 id="the-first-minute">The first minute</h2>
+
+<p>Ten commands, all read-only, all cheap. <code class="language-plaintext highlighter-rouge">vmstat</code>, <code class="language-plaintext highlighter-rouge">iostat</code>, <code class="language-plaintext highlighter-rouge">mpstat</code> and <code class="language-plaintext highlighter-rouge">sar</code> come from the <em>procps</em> and <em>sysstat</em> packages. Install them, and bpftrace, before you need them.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Command</th>
+      <th>Question</th>
+      <th>Look for</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">uptime</code></td>
+      <td>Rising or falling?</td>
+      <td>The three load averages, compared with each other and with <code class="language-plaintext highlighter-rouge">nproc</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">dmesg -T</code>, last lines</td>
+      <td>Is the kernel complaining?</td>
+      <td>OOM kills, disk errors, “table full”, “hung task”</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">tail /proc/pressure/*</code></td>
+      <td>What are tasks waiting for?</td>
+      <td>Any <code class="language-plaintext highlighter-rouge">some avg10</code> above a few percent</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">vmstat 1 5</code></td>
+      <td>Overall picture</td>
+      <td><code class="language-plaintext highlighter-rouge">r</code> above CPU count, <code class="language-plaintext highlighter-rouge">b</code> above 0, <code class="language-plaintext highlighter-rouge">si</code>/<code class="language-plaintext highlighter-rouge">so</code> not 0, <code class="language-plaintext highlighter-rouge">wa</code>, <code class="language-plaintext highlighter-rouge">st</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">mpstat -P ALL 1 3</code></td>
+      <td>Is one CPU overloaded?</td>
+      <td>One core at 100% while others idle</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">pidstat 1 3</code></td>
+      <td>Which process?</td>
+      <td>CPU by process; add <code class="language-plaintext highlighter-rouge">-d</code> for I/O, <code class="language-plaintext highlighter-rouge">-w</code> for context switches</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">iostat -xz 1 3</code></td>
+      <td>Are disks slow?</td>
+      <td><code class="language-plaintext highlighter-rouge">r_await</code>, <code class="language-plaintext highlighter-rouge">w_await</code>, <code class="language-plaintext highlighter-rouge">aqu-sz</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">free -m</code></td>
+      <td>Is memory short?</td>
+      <td><code class="language-plaintext highlighter-rouge">available</code>, not <code class="language-plaintext highlighter-rouge">free</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">ss -s</code>; <code class="language-plaintext highlighter-rouge">nstat</code></td>
+      <td>Sockets and TCP errors</td>
+      <td>Many <code class="language-plaintext highlighter-rouge">timewait</code>, growing retransmits or <code class="language-plaintext highlighter-rouge">ListenOverflows</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">df -h</code>; <code class="language-plaintext highlighter-rouge">df -i</code></td>
+      <td>Is something full?</td>
+      <td>Space, then inodes</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The first line <code class="language-plaintext highlighter-rouge">vmstat</code> and <code class="language-plaintext highlighter-rouge">iostat</code> print is the average since boot. Ignore it. In <code class="language-plaintext highlighter-rouge">vmstat</code>, <code class="language-plaintext highlighter-rouge">st</code> is steal: time the hypervisor gave to another virtual machine. Nothing inside the guest can fix that.</p>
+
+<h2 id="the-use-method">The USE method</h2>
+
+<p>Brendan Gregg’s <strong>USE method</strong> turns the list above into something systematic. For every resource, check <strong>U</strong>tilization (how busy), <strong>S</strong>aturation (how much work is queued) and <strong>E</strong>rrors.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Resource</th>
+      <th>Utilization</th>
+      <th>Saturation</th>
+      <th>Errors</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>CPU</td>
+      <td><code class="language-plaintext highlighter-rouge">mpstat -P ALL 1</code></td>
+      <td><code class="language-plaintext highlighter-rouge">/proc/pressure/cpu</code>, <code class="language-plaintext highlighter-rouge">vmstat</code> <code class="language-plaintext highlighter-rouge">r</code></td>
+      <td>Rare; <code class="language-plaintext highlighter-rouge">dmesg</code> for machine checks</td>
+    </tr>
+    <tr>
+      <td>CPU quota</td>
+      <td><code class="language-plaintext highlighter-rouge">cpu.stat</code>: <code class="language-plaintext highlighter-rouge">usage_usec</code></td>
+      <td><code class="language-plaintext highlighter-rouge">cpu.stat</code>: <code class="language-plaintext highlighter-rouge">nr_throttled</code></td>
+      <td> </td>
+    </tr>
+    <tr>
+      <td>Memory</td>
+      <td><code class="language-plaintext highlighter-rouge">free -m</code>, <code class="language-plaintext highlighter-rouge">memory.current</code></td>
+      <td><code class="language-plaintext highlighter-rouge">/proc/pressure/memory</code>, <code class="language-plaintext highlighter-rouge">vmstat</code> <code class="language-plaintext highlighter-rouge">si</code>/<code class="language-plaintext highlighter-rouge">so</code></td>
+      <td><code class="language-plaintext highlighter-rouge">dmesg</code> OOM lines, <code class="language-plaintext highlighter-rouge">memory.events</code></td>
+    </tr>
+    <tr>
+      <td>Disk</td>
+      <td><code class="language-plaintext highlighter-rouge">iostat -x</code>: <code class="language-plaintext highlighter-rouge">%util</code></td>
+      <td><code class="language-plaintext highlighter-rouge">aqu-sz</code>, <code class="language-plaintext highlighter-rouge">/proc/pressure/io</code></td>
+      <td><code class="language-plaintext highlighter-rouge">dmesg</code>, <code class="language-plaintext highlighter-rouge">smartctl -a</code>, <code class="language-plaintext highlighter-rouge">nvme smart-log</code></td>
+    </tr>
+    <tr>
+      <td>Network card</td>
+      <td><code class="language-plaintext highlighter-rouge">sar -n DEV 1</code> against link speed</td>
+      <td><code class="language-plaintext highlighter-rouge">ethtool -S</code> drops, <code class="language-plaintext highlighter-rouge">tc -s qdisc</code></td>
+      <td><code class="language-plaintext highlighter-rouge">ip -s link</code></td>
+    </tr>
+    <tr>
+      <td>TCP listener</td>
+      <td> </td>
+      <td><code class="language-plaintext highlighter-rouge">ss -ltn</code>: <code class="language-plaintext highlighter-rouge">Recv-Q</code> near <code class="language-plaintext highlighter-rouge">Send-Q</code></td>
+      <td><code class="language-plaintext highlighter-rouge">nstat TcpExtListenOverflows</code></td>
+    </tr>
+    <tr>
+      <td>File descriptors</td>
+      <td>Entries in <code class="language-plaintext highlighter-rouge">/proc/&lt;pid&gt;/fd</code> against <code class="language-plaintext highlighter-rouge">ulimit -n</code></td>
+      <td> </td>
+      <td><code class="language-plaintext highlighter-rouge">EMFILE</code> in logs or <code class="language-plaintext highlighter-rouge">strace</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Saturation tells you more than utilization. A CPU at 100% with nothing waiting is well used. A CPU at 70%, averaged over a minute, may have been overloaded for ten seconds of it.</p>
+
+<p>USE examines resources. For services use its counterpart, <strong>RED</strong> (rate, errors, duration), described under <a href="../observability/metrics.html">Metrics &amp; Monitoring</a>. RED tells you which service is hurt, USE tells you which resource is hurting it.</p>
+
+<h3 id="load-average">Load average</h3>
+
+<p>Linux load counts tasks that are running, runnable, <strong>or in uninterruptible sleep</strong>. A load of 40 on 8 CPUs can mean that 32 tasks wait for a CPU, or that 40 tasks wait for a dead NFS server while the CPUs are idle. The averages are also slow to respond:</p>
+
+<figure class="fig">
+<svg viewBox="0 0 700 282" role="img" aria-label="Response of the 1, 5 and 15 minute load averages to eight runnable tasks for ten minutes. At the end they read 8.0, 6.9 and 3.9, then decay.">
+<path class="grid" d="M50 232H674" />
+<text class="t2" x="42" y="236" text-anchor="end">0</text>
+<path class="grid" d="M50 186H674" />
+<text class="t2" x="42" y="190" text-anchor="end">2</text>
+<path class="grid" d="M50 140H674" />
+<text class="t2" x="42" y="144" text-anchor="end">4</text>
+<path class="grid" d="M50 94H674" />
+<text class="t2" x="42" y="98" text-anchor="end">6</text>
+<path class="grid" d="M50 48H674" />
+<text class="t2" x="42" y="52" text-anchor="end">8</text>
+<text class="t2" x="50" y="251" text-anchor="middle">0</text>
+<text class="t2" x="154" y="251" text-anchor="middle">5</text>
+<text class="t2" x="258" y="251" text-anchor="middle">10</text>
+<text class="t2" x="362" y="251" text-anchor="middle">15</text>
+<text class="t2" x="466" y="251" text-anchor="middle">20</text>
+<text class="t2" x="570" y="251" text-anchor="middle">25</text>
+<text class="t2" x="674" y="251" text-anchor="middle">30</text>
+<path class="axis" d="M50 232H674" />
+<text class="t2" x="8" y="16">load</text>
+<text class="t2" x="362" y="272" text-anchor="middle">minutes</text>
+<path class="edge dash" d="M50 232H91.6V48H299.6V232H674" />
+<text class="t2" x="195.6" y="41" text-anchor="middle">8 tasks runnable for 10 minutes</text>
+<path class="s1" d="M50 232L60.4 232L70.8 232L81.2 232L91.6 232L102 159.6L112.4 115.7L122.8 89.1L133.2 72.9L143.6 63.1L154 57.2L164.4 53.6L174.8 51.4L185.2 50L195.6 49.2L206 48.8L216.4 48.5L226.8 48.3L237.2 48.2L247.6 48.1L258 48.1L268.4 48L278.8 48L289.2 48L299.6 48L310 120.4L320.4 164.3L330.8 190.9L341.2 207.1L351.6 216.9L362 222.8L372.4 226.4L382.8 228.6L393.2 230L403.6 230.8L414 231.2L424.4 231.5L434.8 231.7L445.2 231.8L455.6 231.9L466 231.9L476.4 232L486.8 232L497.2 232L507.6 232L518 232L528.4 232L538.8 232L549.2 232L559.6 232L570 232L580.4 232L590.8 232L601.2 232L611.6 232L622 232L632.4 232L642.8 232L653.2 232L663.6 232L674 232" />
+<path class="s2" d="M50 232L60.4 232L70.8 232L81.2 232L91.6 232L102 214.5L112.4 198.6L122.8 184.3L133.2 171.3L143.6 159.6L154 149L164.4 139.4L174.8 130.7L185.2 122.8L195.6 115.7L206 109.2L216.4 103.4L226.8 98.1L237.2 93.4L247.6 89.1L258 85.1L268.4 81.6L278.8 78.4L289.2 75.5L299.6 72.9L310 88L320.4 101.7L330.8 114.1L341.2 125.4L351.6 135.5L362 144.7L372.4 153L382.8 160.5L393.2 167.3L403.6 173.5L414 179L424.4 184.1L434.8 188.6L445.2 192.8L455.6 196.5L466 199.9L476.4 202.9L486.8 205.7L497.2 208.2L507.6 210.5L518 212.5L528.4 214.4L538.8 216L549.2 217.6L559.6 218.9L570 220.2L580.4 221.3L590.8 222.3L601.2 223.2L611.6 224.1L622 224.8L632.4 225.5L642.8 226.1L653.2 226.7L663.6 227.2L674 227.7" />
+<path class="s3" d="M50 232L60.4 232L70.8 232L81.2 232L91.6 232L102 226L112.4 220.1L122.8 214.5L133.2 209L143.6 203.8L154 198.6L164.4 193.7L174.8 188.9L185.2 184.3L195.6 179.8L206 175.5L216.4 171.3L226.8 167.3L237.2 163.4L247.6 159.6L258 155.9L268.4 152.4L278.8 149L289.2 145.7L299.6 142.5L310 145.4L320.4 148.2L330.8 151L341.2 153.6L351.6 156.2L362 158.7L372.4 161.1L382.8 163.4L393.2 165.7L403.6 167.8L414 170L424.4 172L434.8 174L445.2 175.9L455.6 177.7L466 179.5L476.4 181.2L486.8 182.9L497.2 184.5L507.6 186L518 187.5L528.4 189L538.8 190.4L549.2 191.8L559.6 193.1L570 194.4L580.4 195.6L590.8 196.8L601.2 197.9L611.6 199.1L622 200.1L632.4 201.2L642.8 202.2L653.2 203.2L663.6 204.1L674 205" />
+<text class="th" x="135.2" y="103.2">1 min</text>
+<text class="th" x="220.6" y="122.8">5 min</text>
+<text class="th" x="237.2" y="179.1">15 min</text>
+</svg>
+<figcaption>The three load averages responding to a burst, computed with the kernel's update rule (an exponential filter stepped every 5 seconds). After ten minutes of a load of 8, the "15 minute" figure has only reached 3.9. Read the three together for direction: 1 &gt; 5 &gt; 15 is rising.</figcaption>
+</figure>
+
+<p>Use load to see direction, then pressure to see the cause.</p>
+
+<h2 id="pressure-stall-information">Pressure stall information</h2>
+
+<p><strong>PSI</strong> (Linux 4.20 and later) measures what we want to know: how much time tasks lost because a resource was not available.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 250" role="img" aria-label="Two tasks over ten seconds. PSI some covers the five seconds in which at least one task is stalled, full covers the two seconds in which every non-idle task is stalled.">
+<path class="grid" d="M110 26V206" />
+<text class="t2" x="110" y="224" text-anchor="middle">0</text>
+<path class="grid" d="M226 26V206" />
+<text class="t2" x="226" y="224" text-anchor="middle">2</text>
+<path class="grid" d="M342 26V206" />
+<text class="t2" x="342" y="224" text-anchor="middle">4</text>
+<path class="grid" d="M458 26V206" />
+<text class="t2" x="458" y="224" text-anchor="middle">6</text>
+<path class="grid" d="M574 26V206" />
+<text class="t2" x="574" y="224" text-anchor="middle">8</text>
+<path class="grid" d="M690 26V206" />
+<text class="t2" x="690" y="224" text-anchor="middle">10</text>
+<text class="t2" x="400" y="242" text-anchor="middle">time (s)</text>
+<text class="th" x="98" y="50" text-anchor="end">task X</text>
+<rect class="w1" x="110" y="32" width="114.5" height="26" rx="2" />
+<text class="t2" x="168" y="50" text-anchor="middle">working</text>
+<rect class="w2" x="226" y="32" width="172.5" height="26" rx="2" />
+<text class="t2" x="313" y="50" text-anchor="middle">stalled on I/O</text>
+<rect class="w1" x="400" y="32" width="172.5" height="26" rx="2" />
+<text class="t2" x="487" y="50" text-anchor="middle">working</text>
+<rect class="w2" x="574" y="32" width="56.5" height="26" rx="2" />
+<text class="t2" x="603" y="50" text-anchor="middle">stall</text>
+<rect class="w1" x="632" y="32" width="56.5" height="26" rx="2" />
+<text class="th" x="98" y="86" text-anchor="end">task Y</text>
+<rect class="w1" x="110" y="68" width="230.5" height="26" rx="2" />
+<text class="t2" x="226" y="86" text-anchor="middle">working</text>
+<rect class="w2" x="342" y="68" width="114.5" height="26" rx="2" />
+<text class="t2" x="400" y="86" text-anchor="middle">stalled</text>
+<rect class="w1" x="458" y="68" width="85.5" height="26" rx="2" />
+<text class="t2" x="501.5" y="86" text-anchor="middle">working</text>
+<rect class="box" x="545" y="68" width="143.5" height="26" rx="2" />
+<text class="t2" x="617.5" y="86" text-anchor="middle">idle (sleeping)</text>
+<path class="axis" d="M110 110H690" />
+<text class="th" x="98" y="142" text-anchor="end">some</text>
+<rect class="w4" x="226" y="124" width="230.5" height="26" rx="2" />
+<text class="t2" x="342" y="142" text-anchor="middle">at least one stalled: 4 s</text>
+<rect class="w4" x="574" y="124" width="56.5" height="26" rx="2" />
+<text class="t2" x="603" y="142" text-anchor="middle">1 s</text>
+<text class="th" x="98" y="180" text-anchor="end">full</text>
+<rect class="w2" x="342" y="162" width="56.5" height="26" rx="2" />
+<text class="t2" x="371" y="180" text-anchor="middle">1 s</text>
+<rect class="w2" x="574" y="162" width="56.5" height="26" rx="2" />
+<text class="t2" x="603" y="180" text-anchor="middle">1 s</text>
+</svg>
+<figcaption>How PSI counts. Here <code>some</code> is 50% and <code>full</code> is 20%. An idle task does not count, so when only X has work to do, its stall alone is a <code>full</code> stall.</figcaption>
+</figure>
+
+<p>This was one of our test machines while other jobs were writing to its disk:</p>
+
+<div class="language-console highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="gp">$</span><span class="w"> </span><span class="nb">cat</span> /proc/pressure/io
+<span class="go">some avg10=8.21 avg60=3.94 avg300=4.17 total=1589012402
+full avg10=7.77 avg60=3.73 avg300=3.80 total=1449846193
+</span></code></pre></div></div>
+
+<p>In the last ten seconds, some task was waiting for I/O 8.2% of the time, and 7.8% of the time every non-idle task was. <code class="language-plaintext highlighter-rouge">total</code> is in microseconds; sample it twice for an exact figure over any interval.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Reading</th>
+      <th>Meaning</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">cpu some</code> high</td>
+      <td>More runnable tasks than CPUs, or a cgroup being throttled</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">memory some</code> above a few percent</td>
+      <td>Reclaim is slowing programs down: memory is too small for the working set</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">memory full</code> above a few percent</td>
+      <td>Thrashing. An OOM kill or a hang may be close</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">io full</code> high</td>
+      <td>Storage is the bottleneck for everything that runs</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Each cgroup has its own files (<code class="language-plaintext highlighter-rouge">cpu.pressure</code>, <code class="language-plaintext highlighter-rouge">memory.pressure</code>, <code class="language-plaintext highlighter-rouge">io.pressure</code>), so you can ask which service is suffering. Reading them for every service takes one line:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">grep</span> <span class="nt">-H</span> some /sys/fs/cgroup/system.slice/<span class="k">*</span>.service/memory.pressure | <span class="nb">sort</span> <span class="nt">-t</span><span class="o">=</span> <span class="nt">-k2</span> <span class="nt">-rn</span> | <span class="nb">head</span>
+</code></pre></div></div>
+
+<h2 id="choosing-the-next-tool">Choosing the next tool</h2>
+
+<pre><code class="language-mermaid">flowchart TD
+    S["One process is slow"] --&gt; Q{"Is it using CPU?"}
+    Q --&gt;|"yes, a full core"| P["perf record: which code?"]
+    Q --&gt;|"a little"| T{"nr_throttled growing?"}
+    T --&gt;|yes| K["CPU quota too small"]
+    T --&gt;|no| W{"What is it waiting for?"}
+    W --&gt;|"state D"| D["iostat, biolatency"]
+    W --&gt;|"state S, in recv or epoll"| N["ss -tinp, then the peer"]
+    W --&gt;|"state S, in futex"| L["Lock: thread dump, off-CPU profile"]
+    W --&gt;|"state R but not running"| R["CPU queue: runqlat"]
+</code></pre>
+
+<p>To see the state and the kernel function in which each thread sleeps:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>ps <span class="nt">-L</span> <span class="nt">-o</span> tid,state,wchan:30,comm <span class="nt">-p</span> <span class="s2">"</span><span class="nv">$PID</span><span class="s2">"</span>
+<span class="nb">sudo cat</span> /proc/<span class="nv">$PID</span>/stack           <span class="c"># kernel stack of a task stuck in D</span>
+</code></pre></div></div>
+
+<h3 id="perf-where-cpu-time-goes">perf: where CPU time goes</h3>
+
+<p><code class="language-plaintext highlighter-rouge">perf</code> samples the program counter many times per second. The cost is small and the program needs no change.</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">sudo </span>perf top <span class="nt">-p</span> <span class="s2">"</span><span class="nv">$PID</span><span class="s2">"</span>                          <span class="c"># live view</span>
+<span class="nb">sudo </span>perf record <span class="nt">-F</span> 99 <span class="nt">-g</span> <span class="nt">-p</span> <span class="s2">"</span><span class="nv">$PID</span><span class="s2">"</span> <span class="nt">--</span> <span class="nb">sleep </span>30  <span class="c"># sample with call stacks</span>
+<span class="nb">sudo </span>perf report <span class="nt">--stdio</span> | <span class="nb">head</span> <span class="nt">-50</span>
+</code></pre></div></div>
+
+<p>Sampling at 99 Hz rather than 100 avoids running in step with timers. If stacks are broken, the program was built without frame pointers. <a href="../optimization/cpu-optimization.html">CPU Profiling &amp; Tuning</a> covers flame graphs and hardware counters.</p>
+
+<p>A CPU profile says nothing about a program that is waiting. For that you need tracing.</p>
+
+<h3 id="strace-what-it-asks-of-the-kernel">strace: what it asks of the kernel</h3>
+
+<p><code class="language-plaintext highlighter-rouge">strace</code> prints each system call with arguments and result. It is the quickest way to answer “which file is it looking for?” or “what is it stuck on?”</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>strace <span class="nt">-f</span> <span class="nt">-p</span> <span class="s2">"</span><span class="nv">$PID</span><span class="s2">"</span> <span class="nt">-e</span> <span class="nv">trace</span><span class="o">=</span>network <span class="nt">-T</span>     <span class="c"># network calls with duration</span>
+strace <span class="nt">-c</span> <span class="nt">-f</span> <span class="nt">-p</span> <span class="s2">"</span><span class="nv">$PID</span><span class="s2">"</span>                      <span class="c"># totals per call, Ctrl-C to print</span>
+strace <span class="nt">-y</span> <span class="nt">-e</span> <span class="nv">trace</span><span class="o">=</span>openat,read ./program    <span class="c"># -y shows paths beside descriptors</span>
+</code></pre></div></div>
+
+<blockquote class="danger">
+  <p><strong>strace can stop a production service.</strong> It pauses the program twice for each system call. A worst case, <code class="language-plaintext highlighter-rouge">dd</code> copying single bytes, went from 0.3 s to between 100 and 190 s in our tests, several hundred times slower. If you need only a few calls from a program you start yourself, <code class="language-plaintext highlighter-rouge">strace -f --seccomp-bpf -e trace=openat</code> leaves the others at full speed: the same test then took 0.25 s. For a running process under load, use bpftrace.</p>
+</blockquote>
+
+<h3 id="ss-the-state-of-connections">ss: the state of connections</h3>
+
+<p><code class="language-plaintext highlighter-rouge">ss -tinp</code> shows what TCP itself knows. The useful fields are:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Field</th>
+      <th>Meaning</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">Recv-Q</code> large</td>
+      <td>The local application is not reading</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">Send-Q</code> large</td>
+      <td>The peer or the network is not taking data</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">rtt:48.1/2.3</code></td>
+      <td>Smoothed round-trip time and its variation, in ms</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">retrans:0/17</code></td>
+      <td>Retransmissions now and in total</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">cwnd:10</code></td>
+      <td>Congestion window, in segments</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">rwnd_limited</code>, <code class="language-plaintext highlighter-rouge">sndbuf_limited</code></td>
+      <td>Share of time blocked by the receiver or by a small send buffer</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">app_limited</code></td>
+      <td>The application is not supplying data fast enough</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>These settle the argument about whether the network, the client or the server is slow.</p>
+
+<h3 id="bpftrace-questions-nobody-anticipated">bpftrace: questions nobody anticipated</h3>
+
+<p><code class="language-plaintext highlighter-rouge">bpftrace</code> compiles a one-line script into an <a href="networking-and-ebpf.html#ebpf">eBPF</a> program. Aggregation happens in the kernel, so even frequent events are affordable. Averages hide problems; histograms show them. This one records how long each disk request took:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">sudo </span>bpftrace <span class="nt">-e</span> <span class="s1">'
+tracepoint:block:block_rq_issue    { @t[args.dev, args.sector] = nsecs; }
+tracepoint:block:block_rq_complete /@t[args.dev, args.sector]/ {
+  @usecs = hist((nsecs - @t[args.dev, args.sector]) / 1000);
+  delete(@t[args.dev, args.sector]);
+}
+END { clear(@t); }'</span>
+</code></pre></div></div>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>@usecs:
+[16, 32)               1 |                                                    |
+[32, 64)               1 |                                                    |
+[64, 128)             30 |@@@@@@@                                             |
+[128, 256)           124 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                       |
+[256, 512)           151 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                |
+[512, 1K)             60 |@@@@@@@@@@@@@@                                      |
+[1K, 2K)              42 |@@@@@@@@@@                                          |
+[2K, 4K)              84 |@@@@@@@@@@@@@@@@@@@@                                |
+[4K, 8K)             216 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[8K, 16K)              7 |@                                                   |
+</code></pre></div></div>
+
+<p>There are two humps, one near 0.3 ms and one near 6 ms. An average of about 2.5 ms would describe almost no request. Two humps mean two kinds of work, for example cached writes and cache flushes, and the next step is to split the histogram by request type.</p>
+
+<p>More that are worth keeping:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># Time from wakeup to running: the CPU queue as tasks experience it (microseconds)</span>
+<span class="nb">sudo </span>bpftrace <span class="nt">-e</span> <span class="s1">'
+tracepoint:sched:sched_wakeup, tracepoint:sched:sched_wakeup_new { @q[args.pid] = nsecs; }
+tracepoint:sched:sched_switch {
+  $t = @q[args.next_pid];
+  if ($t) { @usecs = hist((nsecs - $t) / 1000); delete(@q[args.next_pid]); }
+}
+END { clear(@q); }'</span>
+
+<span class="c"># Who opens which files</span>
+<span class="nb">sudo </span>bpftrace <span class="nt">-e</span> <span class="s1">'tracepoint:syscalls:sys_enter_openat { printf("%s %s\n", comm, str(args.filename)); }'</span>
+
+<span class="c"># TCP retransmissions by destination</span>
+<span class="nb">sudo </span>bpftrace <span class="nt">-e</span> <span class="s1">'tracepoint:tcp:tcp_retransmit_skb { @[ntop(args.daddr), args.dport] = count(); }'</span>
+
+<span class="c"># System calls by process</span>
+<span class="nb">sudo </span>bpftrace <span class="nt">-e</span> <span class="s1">'tracepoint:raw_syscalls:sys_enter { @[comm] = count(); }'</span>
+</code></pre></div></div>
+
+<p>The <em>bcc</em> and <em>bpftrace</em> packages include finished versions of these and many more: <code class="language-plaintext highlighter-rouge">runqlat</code>, <code class="language-plaintext highlighter-rouge">biolatency</code>, <code class="language-plaintext highlighter-rouge">opensnoop</code>, <code class="language-plaintext highlighter-rouge">tcpretrans</code>, <code class="language-plaintext highlighter-rouge">execsnoop</code> (short-lived processes that <code class="language-plaintext highlighter-rouge">top</code> misses) and <code class="language-plaintext highlighter-rouge">offcputime</code> (stacks of waiting threads).</p>
+
+<h2 id="worked-cases">Worked cases</h2>
+
+<h3 id="slow-at-20-cpu">Slow at 20% CPU</h3>
+
+<p><strong>Symptom.</strong> An API in a container has p99 latency of 200 ms and more. Its dashboard shows 20% CPU.</p>
+
+<p><strong>Wrong turn.</strong> CPU is low, so blame the database.</p>
+
+<p><strong>Evidence.</strong> <code class="language-plaintext highlighter-rouge">cat /sys/fs/cgroup/cpu.stat</code> in the container shows <code class="language-plaintext highlighter-rouge">nr_throttled 131</code> of <code class="language-plaintext highlighter-rouge">nr_periods 135</code>. Twenty percent <em>is</em> the limit: <code class="language-plaintext highlighter-rouge">cpu.max</code> reads <code class="language-plaintext highlighter-rouge">20000 100000</code>. The four worker threads use up the budget in 5 ms and wait for the remaining 95.</p>
+
+<p><strong>Fix.</strong> Raise or remove the limit, and match the worker count to it. The <a href="processes-and-memory.html#quotas-and-throttling">quota section</a> has the timeline and the measurements.</p>
+
+<h3 id="memory-at-98-nothing-wrong">Memory at 98%, nothing wrong</h3>
+
+<p><strong>Symptom.</strong> An alert fires because a container uses 98% of its memory limit. A restart brings it down, and it climbs again within an hour.</p>
+
+<p><strong>Evidence.</strong> <code class="language-plaintext highlighter-rouge">memory.stat</code> shows a small, constant <code class="language-plaintext highlighter-rouge">anon</code> and a large <code class="language-plaintext highlighter-rouge">file</code>. <code class="language-plaintext highlighter-rouge">memory.pressure</code> is zero, and <code class="language-plaintext highlighter-rouge">oom_kill</code> in <code class="language-plaintext highlighter-rouge">memory.events</code> is 0. The container reads files and the kernel caches them.</p>
+
+<p><strong>Fix.</strong> Change the alert, not the service: watch <code class="language-plaintext highlighter-rouge">anon</code>, pressure and <code class="language-plaintext highlighter-rouge">oom_kill</code>. A real leak shows as <code class="language-plaintext highlighter-rouge">anon</code> that grows without levelling off.</p>
+
+<h3 id="new-connections-take-one-extra-second">New connections take one extra second</h3>
+
+<p><strong>Symptom.</strong> Most requests take 20 ms. A few take 1.02 s, and some 2.02 s.</p>
+
+<p><strong>Reasoning.</strong> Those are not random numbers. They are the TCP retransmission timer for a lost SYN: one second per try on current kernels, and 1 s then 1 + 2 s before Linux 6.5. Something drops the first packet of some connections.</p>
+
+<p><strong>Evidence.</strong> <code class="language-plaintext highlighter-rouge">nstat -az TcpExtListenOverflows</code> rises on the server, and <code class="language-plaintext highlighter-rouge">ss -ltn</code> shows <code class="language-plaintext highlighter-rouge">Recv-Q</code> at its limit during bursts. If those are clean, check <code class="language-plaintext highlighter-rouge">nf_conntrack_count</code> on every hop that does NAT.</p>
+
+<p><strong>Fix.</strong> Make the server accept faster (often an event loop blocked by something else), and raise the backlog in both the application and <code class="language-plaintext highlighter-rouge">somaxconn</code>.</p>
+
+<h3 id="high-load-idle-cpus">High load, idle CPUs</h3>
+
+<p><strong>Symptom.</strong> Load 60 on 16 CPUs, 95% idle. SSH works, <code class="language-plaintext highlighter-rouge">df</code> hangs.</p>
+
+<p><strong>Evidence.</strong> <code class="language-plaintext highlighter-rouge">ps -eo state,pid,wchan:30,comm | awk '$1=="D"'</code> lists dozens of processes, all with an <code class="language-plaintext highlighter-rouge">nfs</code> or <code class="language-plaintext highlighter-rouge">rpc</code> function in the <code class="language-plaintext highlighter-rouge">wchan</code> column.</p>
+
+<p><strong>Cause.</strong> A network mount whose server is gone. Every process that touches it blocks in <code class="language-plaintext highlighter-rouge">D</code> and adds one to the load. <code class="language-plaintext highlighter-rouge">df</code> hung because it asks every mount.</p>
+
+<p><strong>Fix.</strong> Restore the server, or detach with <code class="language-plaintext highlighter-rouge">umount -l</code>. For mounts that are not essential, use automounting so that boot and monitoring do not depend on them.</p>
+
+<h2 id="being-ready-beforehand">Being ready beforehand</h2>
+
+<p>Most incidents are over before anyone logs in, so record in advance:</p>
+
+<ul>
+  <li><strong>History at short intervals.</strong> <code class="language-plaintext highlighter-rouge">sysstat</code> collects every ten minutes by default. One minute or less is far more useful. <code class="language-plaintext highlighter-rouge">atop</code> also records each process.</li>
+  <li><strong>PSI, throttling, <code class="language-plaintext highlighter-rouge">ListenOverflows</code>, retransmits and conntrack usage</strong> in the <a href="../observability/metrics.html">metrics system</a>. Few default dashboards include them.</li>
+  <li><strong>Tools and symbols on the machine,</strong> or a tested debug image. For Kubernetes, <code class="language-plaintext highlighter-rouge">kubectl debug node/&lt;name&gt; -it --image=&lt;image&gt;</code> starts one.</li>
+  <li><strong>What normal looks like.</strong> <code class="language-plaintext highlighter-rouge">iostat</code> reporting 8 ms means nothing unless you know last week’s figure.</li>
+</ul>
+
+<p>Change one thing at a time, and check that the number from your first question moved. If you cannot explain why a change helped, the cause is probably still there.</p>
+
+<h2 id="see-also">See also</h2>
+
+<ul>
+  <li><a href="processes-and-memory.html">Processes &amp; Memory</a>: throttling, reclaim and the OOM killer.</li>
+  <li><a href="../optimization/cpu-optimization.html">CPU Profiling &amp; Tuning</a>: from a flame graph to faster code.</li>
+  <li><a href="../observability/">Observability</a>: metrics, logs and traces across many machines.</li>
+  <li><a href="../technology/cybersecurity/incident-response.html">Incident Response</a>: when the cause may be an intruder.</li>
+  <li>Brendan Gregg, <a href="https://www.brendangregg.com/usemethod.html">The USE Method</a>.</li>
+</ul>
+
+  </div><nav class="pager" aria-label="Previous and next pages">
+    <a class="pager__prev" href="/Documentation/docs/linux/networking-and-ebpf.html"><span>Previous</span>Kernel Networking &amp; eBPF</a>
+    <a class="pager__next" href="/Documentation/docs/technology/docker/"><span>Next</span>Docker</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
+</div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
+</body>
+</html>

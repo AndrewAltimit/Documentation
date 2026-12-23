@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Languages &amp; Runtimes: Concurrency &amp; Memory Models | Andrew&#39;s Notebook</title>
+<meta name="description" content="Races, locks, atomics and memory models, then the ways languages organise concurrent work: threads, async, actors, channels and structured concurrency.">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/languages/concurrency.html">
+<meta property="og:title" content="Languages &amp; Runtimes: Concurrency &amp; Memory Models">
+<meta property="og:description" content="Races, locks, atomics and memory models, then the ways languages organise concurrent work: threads, async, actors, channels and structured concurrency.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
+<meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/languages/concurrency.html">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
+<script>
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
+</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256"};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
+
+</head>
+<body data-section="systems" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/">Platform</a><a href="/Documentation/docs/systems/" aria-current="true">Systems</a><a href="/Documentation/docs/artificial-intelligence/">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
+
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/systems/" aria-current="true">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/systems/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="m10.8 7.2-4.6 8.6M13.2 7.2l4.6 8.6M7.5 18h9"/></svg>
+Systems & Engineering</a><p class="sidebar__group">Foundations</p><details>
+      <summary>Algorithms & Data Structures</summary>
+      <ul>
+        <li><a href="/Documentation/docs/algorithms/">Overview</a></li><li><a href="/Documentation/docs/algorithms/data-structures.html">Core Data Structures</a></li><li><a href="/Documentation/docs/algorithms/graphs-and-search.html">Graphs &amp; Search</a></li><li><a href="/Documentation/docs/algorithms/design-techniques.html">Algorithm Design Techniques</a></li><li><a href="/Documentation/docs/algorithms/probabilistic-structures.html">Probabilistic Data Structures</a></li></ul>
+    </details><details open>
+      <summary>Languages & Runtimes</summary>
+      <ul>
+        <li><a href="/Documentation/docs/languages/">Overview</a></li><li><a href="/Documentation/docs/languages/compilers-and-runtimes.html">Compilers &amp; Runtimes</a></li><li><a href="/Documentation/docs/languages/concurrency.html" aria-current="page">Concurrency &amp; Memory Models</a></li></ul>
+    </details><details>
+      <summary>Networking</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/networking/">Overview</a></li><li><a href="/Documentation/docs/technology/networking/fundamentals.html">Layers &amp; Addressing</a></li><li><a href="/Documentation/docs/technology/networking/routing.html">Routing &amp; Switching</a></li><li><a href="/Documentation/docs/technology/networking/transport-and-protocols.html">Transport &amp; Protocols</a></li><li><a href="/Documentation/docs/technology/networking/performance-and-security.html">Performance, QoS &amp; Security</a></li><li><a href="/Documentation/docs/technology/networking/cloud-networking.html">Cloud Networking</a></li><li><a href="/Documentation/docs/technology/networking/wireless-and-mobile.html">Wireless &amp; Mobile</a></li><li><a href="/Documentation/docs/technology/networking/programmable-networks.html">Programmable Networks</a></li><li><a href="/Documentation/docs/technology/networking/modern-architecture.html">Modern Architecture</a></li></ul>
+    </details><details>
+      <summary>Databases</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/database-design/">Overview</a></li><li><a href="/Documentation/docs/technology/database-crash-course.html">Database Crash Course</a></li><li><a href="/Documentation/docs/technology/database-design/modeling.html">Modeling &amp; Normalization</a></li><li><a href="/Documentation/docs/technology/database-design/indexing-and-queries.html">Indexing &amp; Queries</a></li><li><a href="/Documentation/docs/technology/database-design/transactions-and-concurrency.html">Transactions &amp; Concurrency</a></li><li><a href="/Documentation/docs/technology/database-design/storage-internals.html">Storage Engines &amp; Recovery</a></li><li><a href="/Documentation/docs/technology/database-design/orm-patterns.html">ORMs &amp; Data Access</a></li><li><a href="/Documentation/docs/technology/database-design/schema-evolution-and-migrations.html">Schema Evolution</a></li><li><a href="/Documentation/docs/technology/database-design/operations-and-monitoring.html">Operations &amp; Monitoring</a></li><li><a href="/Documentation/docs/technology/database-design/distributed-and-nosql.html">Distributed &amp; NoSQL</a></li><li><a href="/Documentation/docs/technology/database-design/nosql-data-models.html">NoSQL Data Models</a></li><li><a href="/Documentation/docs/technology/database-design/replication-and-consensus.html">Replication &amp; Consensus</a></li><li><a href="/Documentation/docs/technology/database-design/distributed-transactions.html">Distributed Transactions</a></li></ul>
+    </details><p class="sidebar__group">Architecture</p><details>
+      <summary>Distributed Systems</summary>
+      <ul>
+        <li><a href="/Documentation/docs/distributed-systems/">Overview</a></li><li><a href="/Documentation/docs/distributed-systems/consensus-and-coordination.html">Consensus &amp; Coordination</a></li><li><a href="/Documentation/docs/distributed-systems/replication-strategies.html">Replication Strategies</a></li><li><a href="/Documentation/docs/distributed-systems/failure-detection.html">Failure Detection &amp; Gossip</a></li><li><a href="/Documentation/docs/distributed-systems/service-discovery.html">Service Discovery</a></li><li><a href="/Documentation/docs/distributed-systems/resilience-patterns.html">Resilience Patterns</a></li><li><a href="/Documentation/docs/distributed-systems/client-side-consistency.html">Client-Side Consistency</a></li><li><a href="/Documentation/docs/distributed-systems/microservices-and-event-driven.html">Microservices</a></li><li><a href="/Documentation/docs/distributed-systems/observability.html">Observability in Practice</a></li><li><a href="/Documentation/docs/distributed-systems/testing-distributed-systems.html">Testing &amp; Chaos</a></li></ul>
+    </details><details>
+      <summary>API Design</summary>
+      <ul>
+        <li><a href="/Documentation/docs/api-design/">Overview</a></li><li><a href="/Documentation/docs/api-design/rest.html">REST</a></li><li><a href="/Documentation/docs/api-design/graphql.html">GraphQL</a></li><li><a href="/Documentation/docs/api-design/grpc-and-protobuf.html">gRPC &amp; Protobuf</a></li><li><a href="/Documentation/docs/api-design/async-and-events.html">Async &amp; Event APIs</a></li></ul>
+    </details><details>
+      <summary>Event-Driven Architecture</summary>
+      <ul>
+        <li><a href="/Documentation/docs/event-driven/">Overview</a></li><li><a href="/Documentation/docs/event-driven/message-brokers.html">Message Brokers &amp; Streaming</a></li><li><a href="/Documentation/docs/event-driven/patterns.html">Sagas, CQRS &amp; Event Sourcing</a></li></ul>
+    </details><p class="sidebar__group">Quality & Operations</p><details>
+      <summary>Security</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/cybersecurity/">Overview</a></li><li><a href="/Documentation/docs/technology/cybersecurity/operations-and-response.html">Foundations &amp; Research</a></li><li><a href="/Documentation/docs/technology/cybersecurity/cryptography.html">Cryptography</a></li><li><a href="/Documentation/docs/technology/cybersecurity/attacks-and-defense.html">Attacks &amp; Network Defense</a></li><li><a href="/Documentation/docs/technology/cybersecurity/application-and-cloud-security.html">Application Security</a></li><li><a href="/Documentation/docs/technology/cybersecurity/cloud-and-container-security.html">Cloud &amp; Container Security</a></li><li><a href="/Documentation/docs/technology/cybersecurity/security-operations.html">Security Operations</a></li><li><a href="/Documentation/docs/technology/cybersecurity/incident-response.html">Incident Response</a></li><li><a href="/Documentation/docs/technology/cybersecurity/privacy-engineering.html">Privacy Engineering</a></li><li><a href="/Documentation/docs/technology/cybersecurity/compliance-and-governance.html">Compliance &amp; Governance</a></li></ul>
+    </details><details>
+      <summary>Observability</summary>
+      <ul>
+        <li><a href="/Documentation/docs/observability/">Overview</a></li><li><a href="/Documentation/docs/observability/metrics.html">Metrics &amp; Monitoring</a></li><li><a href="/Documentation/docs/observability/logging.html">Logging</a></li><li><a href="/Documentation/docs/observability/tracing.html">Distributed Tracing</a></li></ul>
+    </details><details>
+      <summary>Testing</summary>
+      <ul>
+        <li><a href="/Documentation/docs/testing/">Overview</a></li><li><a href="/Documentation/docs/testing/unit-and-integration.html">Unit &amp; Integration</a></li><li><a href="/Documentation/docs/testing/advanced-testing.html">Advanced Strategies</a></li></ul>
+    </details><details>
+      <summary>Performance</summary>
+      <ul>
+        <li><a href="/Documentation/docs/optimization/">Overview</a></li><li><a href="/Documentation/docs/optimization/algorithmic-optimization.html">Algorithmic Optimization</a></li><li><a href="/Documentation/docs/optimization/cpu-optimization.html">CPU Profiling &amp; Tuning</a></li><li><a href="/Documentation/docs/optimization/memory-optimization.html">Memory</a></li><li><a href="/Documentation/docs/optimization/gpu-optimization.html">GPU</a></li><li><a href="/Documentation/docs/optimization/network-io-optimization.html">Network &amp; I/O</a></li><li><a href="/Documentation/docs/optimization/platform-tuning.html">Platform Tuning</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
+
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/languages/">Languages & Runtimes</a></nav>
+    <h1>Concurrency & Memory Models</h1>
+    <p class="doc__lead">Races, locks, atomics and memory models, then the ways languages organise concurrent work: threads, async, actors, channels and structured concurrency.</p>
+    <p class="doc__meta"><span>16 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/languages/concurrency.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
+<p><strong>Concurrency</strong> is dealing with several things whose lifetimes overlap. <strong>Parallelism</strong> is doing several at the same instant. A single-threaded server juggling a thousand connections is concurrent and not parallel; a matrix multiplication on 16 cores is parallel and barely concurrent. The first is about structure and the second about speed.</p>
+
+<p>This page starts with what goes wrong when threads share memory, works down to what the hardware promises, and then climbs back up to the structures that keep most code away from those problems.</p>
+
+<h2 id="a-lost-update">A lost update</h2>
+
+<p><code class="language-plaintext highlighter-rouge">x = x + 1</code> looks like one action. It is three: read <code class="language-plaintext highlighter-rouge">x</code> into a register, add one, write it back. If two threads interleave those steps, one increment can disappear.</p>
+
+<figure class="lab" id="lab-race-condition" data-lab="race-condition">
+<div class="lab__head"><span class="lab__tag"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9" /></svg>
+Interactive</span><span class="lab__title">Two threads, one counter</span></div>
+<div class="lab__stage"><p class="lab__wait">Loads when scrolled into view. Requires JavaScript.</p></div>
+<figcaption>Both threads have just read 0, so an update is already certain to be lost: the bars show every schedule still possible. Press Reset and step the threads yourself. Then try two increments per thread, and compare the mutex, the CAS loop and fetch_add.</figcaption>
+</figure>
+
+<p>With one increment each there are 20 possible schedules and only 2 are correct: those in which one thread finishes before the other starts. With two increments each there are 924 schedules and 6 are correct. These are counts of schedules, not probabilities. On a real machine the unlucky ones may be so rare that tests pass for months.</p>
+
+<p>Or they may be common. Two threads each adding one to a shared counter a million times, with separate atomic loads and stores, should reach 2,000,000. Four runs on a desktop PC gave 1,031,061, 1,171,821, 1,038,583 and 1,287,336.</p>
+
+<p>Two terms are often confused:</p>
+
+<ul>
+  <li>A <strong>race condition</strong> is a flaw in logic: the result depends on timing. “Check that the balance is enough, then withdraw” is one, even if each step is perfectly synchronised.</li>
+  <li>A <strong>data race</strong> is a specific technical event: two threads access the same location, at least one writes, at least one access is not atomic, and nothing orders them. The program above has a race condition and no data race.</li>
+</ul>
+
+<p>Removing all data races does not remove all race conditions. It is still the first step, because a data race can void every guarantee the language gives.</p>
+
+<h2 id="three-ways-out">Three ways out</h2>
+
+<p>Trouble needs memory that is <strong>shared</strong>, <strong>mutable</strong> and <strong>unsynchronised</strong>. Remove any one of the three and it goes away. The cheapest fix is usually not to share (give each thread its own data and combine at the end), and the next cheapest is not to mutate (publish immutable values). When state must be shared and mutable, synchronise it.</p>
+
+<h3 id="locks">Locks</h3>
+
+<p>A mutex turns a sequence of steps into one indivisible step, as seen by everyone else who takes the same lock. The lock protects data, not code, so the discipline is to know which lock guards which data. Rust puts this in the type: the counter is <em>inside</em> the mutex and cannot be reached without locking.</p>
+
+<div class="language-rust highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">use</span> <span class="nn">std</span><span class="p">::</span><span class="nn">sync</span><span class="p">::</span><span class="n">Mutex</span><span class="p">;</span>
+<span class="k">use</span> <span class="nn">std</span><span class="p">::</span><span class="n">thread</span><span class="p">;</span>
+
+<span class="k">fn</span> <span class="nf">main</span><span class="p">()</span> <span class="p">{</span>
+    <span class="k">let</span> <span class="n">x</span> <span class="o">=</span> <span class="nn">Mutex</span><span class="p">::</span><span class="nf">new</span><span class="p">(</span><span class="mi">0</span><span class="p">);</span>
+    <span class="nn">thread</span><span class="p">::</span><span class="nf">scope</span><span class="p">(|</span><span class="n">s</span><span class="p">|</span> <span class="p">{</span>
+        <span class="k">for</span> <span class="n">_</span> <span class="k">in</span> <span class="mi">0</span><span class="o">..</span><span class="mi">2</span> <span class="p">{</span>
+            <span class="n">s</span><span class="nf">.spawn</span><span class="p">(||</span> <span class="p">{</span>
+                <span class="k">for</span> <span class="n">_</span> <span class="k">in</span> <span class="mi">0</span><span class="o">..</span><span class="mi">1_000_000</span> <span class="p">{</span>
+                    <span class="o">*</span><span class="n">x</span><span class="nf">.lock</span><span class="p">()</span><span class="nf">.unwrap</span><span class="p">()</span> <span class="o">+=</span> <span class="mi">1</span><span class="p">;</span>
+                <span class="p">}</span>
+            <span class="p">});</span>
+        <span class="p">}</span>
+    <span class="p">});</span> <span class="c1">// both threads have been joined here</span>
+    <span class="nd">println!</span><span class="p">(</span><span class="s">"{}"</span><span class="p">,</span> <span class="n">x</span><span class="nf">.into_inner</span><span class="p">()</span><span class="nf">.unwrap</span><span class="p">());</span> <span class="c1">// 2000000</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>Use a plain integer and <code class="language-plaintext highlighter-rouge">x += 1</code> in both closures, and this does not compile: <code class="language-plaintext highlighter-rouge">cannot borrow x as mutable more than once at a time</code>.</p>
+
+<p>What goes wrong with locks:</p>
+
+<ul>
+  <li><strong>Deadlock.</strong> Thread 1 holds A and wants B while thread 2 holds B and wants A. It takes four conditions together: exclusive resources, holding one while waiting for another, no forced release, and a cycle of waiters. Break the cycle by always taking locks in one global order. <code class="language-plaintext highlighter-rouge">std::scoped_lock</code> in C++ acquires several at once safely.</li>
+  <li><strong>Calling out while holding a lock.</strong> A callback, a log call or an <code class="language-plaintext highlighter-rouge">await</code> inside a critical section may block, or may come back for the same lock.</li>
+  <li><strong>Waiting without a loop.</strong> A condition variable can wake for no reason, and another thread may consume the condition first. Always wait in a loop that tests the predicate.</li>
+  <li><strong>Convoys and priority inversion.</strong> One slow holder delays everyone. A low-priority holder can delay a high-priority waiter indefinitely unless the lock supports priority inheritance.</li>
+</ul>
+
+<p>An uncontended lock is cheap, often a single atomic instruction in user space. Contention is what costs, and the fix is to hold the lock for less time or to split the data across several locks. A reader-writer lock helps only when reads are long and writes are rare, since its own bookkeeping is a shared write.</p>
+
+<h3 id="atomics">Atomics</h3>
+
+<p>Processors provide indivisible read-modify-write instructions. <code class="language-plaintext highlighter-rouge">fetch_add</code> does a whole increment. <strong>Compare-and-swap</strong> (CAS) is the general tool: <em>if this location still holds <code class="language-plaintext highlighter-rouge">old</code>, store <code class="language-plaintext highlighter-rouge">new</code>; otherwise tell me what it holds</em>. Any single-word update can be built as a loop around it.</p>
+
+<div class="language-cpp highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="cp">#include</span> <span class="cpf">&lt;atomic&gt;</span><span class="cp">
+</span>
+<span class="c1">// Raise `hi` to at least v, whatever other threads are doing.</span>
+<span class="kt">void</span> <span class="nf">raise_to</span><span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">atomic</span><span class="o">&lt;</span><span class="kt">int</span><span class="o">&gt;&amp;</span> <span class="n">hi</span><span class="p">,</span> <span class="kt">int</span> <span class="n">v</span><span class="p">)</span> <span class="p">{</span>
+    <span class="kt">int</span> <span class="n">old</span> <span class="o">=</span> <span class="n">hi</span><span class="p">.</span><span class="n">load</span><span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">memory_order_relaxed</span><span class="p">);</span>
+    <span class="k">while</span> <span class="p">(</span><span class="n">old</span> <span class="o">&lt;</span> <span class="n">v</span> <span class="o">&amp;&amp;</span> <span class="o">!</span><span class="n">hi</span><span class="p">.</span><span class="n">compare_exchange_weak</span><span class="p">(</span><span class="n">old</span><span class="p">,</span> <span class="n">v</span><span class="p">))</span> <span class="p">{</span>
+        <span class="c1">// on failure, `old` has been refreshed with the current value: test again</span>
+    <span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>Atomic does not mean free. To write a cache line a core must own it exclusively, so threads updating one location pass its line around and take turns.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-label="Total increments per second against thread count for a mutex, one atomic, and per-thread counters">
+  <path class="grid" d="M66 280.0H560" />
+  <text class="t2" x="58" y="284" text-anchor="end">10 M</text>
+  <path class="grid" d="M66 196.0H560" />
+  <text class="t2" x="58" y="200" text-anchor="end">100 M</text>
+  <path class="grid" d="M66 112.0H560" />
+  <text class="t2" x="58" y="116" text-anchor="end">1 G</text>
+  <path class="grid" d="M66 28.0H560" />
+  <text class="t2" x="58" y="32" text-anchor="end">10 G</text>
+  <path class="axis" d="M66.0 280v5" />
+  <text class="t2" x="66" y="300" text-anchor="middle">1</text>
+  <path class="axis" d="M189.5 280v5" />
+  <text class="t2" x="189.5" y="300" text-anchor="middle">2</text>
+  <path class="axis" d="M313.0 280v5" />
+  <text class="t2" x="313" y="300" text-anchor="middle">4</text>
+  <path class="axis" d="M436.5 280v5" />
+  <text class="t2" x="436.5" y="300" text-anchor="middle">8</text>
+  <path class="axis" d="M560.0 280v5" />
+  <text class="t2" x="560" y="300" text-anchor="middle">16</text>
+  <path class="axis" d="M66 28V280H560" />
+  <text class="t2" x="66" y="14">increments per second, all threads together (log scale)</text>
+  <text class="t2" x="313" y="320" text-anchor="middle">threads</text>
+  <path class="s1" d="M66.0 133.5L189.5 109.5L313.0 83.2L436.5 64.8L560.0 49.6" />
+  <circle class="f1" cx="66" cy="133.486" r="4" />
+  <circle class="f1" cx="189.5" cy="109.515" r="4" />
+  <circle class="f1" cx="313" cy="83.2183" r="4" />
+  <circle class="f1" cx="436.5" cy="64.8304" r="4" />
+  <circle class="f1" cx="560" cy="49.6322" r="4" />
+  <text class="t2" x="570" y="53.6322">one counter per thread</text>
+  <path class="s2" d="M66.0 133.3L189.5 173.5L313.0 188.9L436.5 196.5L560.0 193.8" />
+  <circle class="f2" cx="66" cy="133.25" r="4" />
+  <circle class="f2" cx="189.5" cy="173.459" r="4" />
+  <circle class="f2" cx="313" cy="188.896" r="4" />
+  <circle class="f2" cx="436.5" cy="196.514" r="4" />
+  <circle class="f2" cx="560" cy="193.806" r="4" />
+  <text class="t2" x="570" y="189.806">one shared atomic</text>
+  <path class="s3" d="M66.0 164.4L189.5 175.7L313.0 191.1L436.5 207.1L560.0 213.0" />
+  <circle class="f3" cx="66" cy="164.383" r="4" />
+  <circle class="f3" cx="189.5" cy="175.668" r="4" />
+  <circle class="f3" cx="313" cy="191.06" r="4" />
+  <circle class="f3" cx="436.5" cy="207.083" r="4" />
+  <circle class="f3" cx="560" cy="212.971" r="4" />
+  <text class="t2" x="570" y="226.971">one mutex</text>
+</svg>
+<figcaption>Total throughput of threads doing nothing but incrementing, best of 25 runs on a 16-core Ryzen 9 7950X3D (GCC 14.2, Windows; other work was running, so read the shape and not the second digit). Adding threads to one shared counter makes the whole system slower than one thread. Giving each its own cache line, and summing at the end, scales.</figcaption>
+</figure>
+
+<p>At 16 threads the shared atomic manages less than a fifth of what one thread achieves alone. The per-thread counters are about 50 times faster than the shared one. In the same test, per-thread counters packed next to each other in one cache line were as slow as the shared atomic. That is <a href="../optimization/cpu-optimization.html#false-sharing">false sharing</a>.</p>
+
+<h2 id="memory-models">Memory models</h2>
+
+<p>So far we have imagined that threads take turns, one operation at a time, each seeing the latest value. That ideal is <strong>sequential consistency</strong>. Neither compilers nor processors provide it by default.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 300" role="img" aria-label="Two cores whose writes wait in private store buffers while their reads go to the cache">
+  <defs><marker id="ah10" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <rect class="box" x="20" y="10" width="320" height="186" rx="4" />
+  <text class="th" x="32" y="32">Core 1</text>
+  <rect class="w1" x="32" y="44" width="126" height="54" rx="4" />
+  <text class="tm" x="44" y="66">x = 1</text>
+  <text class="tm" x="44" y="86">r1 = y   // 0</text>
+  <rect class="box" x="200" y="122" width="126" height="56" rx="4" />
+  <text class="t2" x="263" y="142" text-anchor="middle">store buffer</text>
+  <text class="tm" x="263" y="164" text-anchor="middle">x = 1</text>
+  <path class="edge" d="M159 60H263V121" marker-end="url(#ah10)" />
+  <text class="t2" x="170" y="52">write: queued</text>
+  <path class="edge" d="M76 235V99" marker-end="url(#ah10)" />
+  <text class="t2" x="84" y="150">read: goes</text>
+  <text class="t2" x="84" y="166">straight through</text>
+  <path class="edge dash" d="M263 179V235" marker-end="url(#ah10)" />
+  <text class="t2" x="270" y="216">later</text>
+  <rect class="box" x="380" y="10" width="320" height="186" rx="4" />
+  <text class="th" x="392" y="32">Core 2</text>
+  <rect class="w2" x="392" y="44" width="126" height="54" rx="4" />
+  <text class="tm" x="404" y="66">y = 1</text>
+  <text class="tm" x="404" y="86">r2 = x   // 0</text>
+  <rect class="box" x="560" y="122" width="126" height="56" rx="4" />
+  <text class="t2" x="623" y="142" text-anchor="middle">store buffer</text>
+  <text class="tm" x="623" y="164" text-anchor="middle">y = 1</text>
+  <path class="edge" d="M519 60H623V121" marker-end="url(#ah10)" />
+  <text class="t2" x="530" y="52">write: queued</text>
+  <path class="edge" d="M436 235V99" marker-end="url(#ah10)" />
+  <text class="t2" x="444" y="150">read: goes</text>
+  <text class="t2" x="444" y="166">straight through</text>
+  <path class="edge dash" d="M623 179V235" marker-end="url(#ah10)" />
+  <text class="t2" x="630" y="216">later</text>
+  <rect class="hot" x="20" y="236" width="680" height="46" rx="4" />
+  <text class="tm" x="360" y="264" text-anchor="middle">coherent caches and memory:   x = 0,   y = 0</text>
+</svg>
+<figcaption>Both reads can return 0. Each write is waiting in its own core's buffer, invisible to the other core, when the reads are served. No interleaving of the four statements produces this result.</figcaption>
+</figure>
+
+<p>Start with <code class="language-plaintext highlighter-rouge">x = y = 0</code>. Core 1 runs <code class="language-plaintext highlighter-rouge">x = 1; r1 = y</code> while core 2 runs <code class="language-plaintext highlighter-rouge">y = 1; r2 = x</code>. Under any interleaving at least one core sees the other’s write, so <code class="language-plaintext highlighter-rouge">r1 = r2 = 0</code> should be impossible. It happens. On the same Ryzen desktop, five million rounds of this test with relaxed atomics produced both zeros between 306,000 and 409,000 times, or 6 to 8%. With sequentially consistent atomics the count was zero.</p>
+
+<p>The hardware is not broken. Waiting for each write to reach the cache would waste a great deal of time, and a single-threaded program can never tell the difference. Compilers do the same kind of thing when they keep a variable in a register or move a load out of a loop.</p>
+
+<p>Architectures differ in how much they relax. x86-64 allows only the reordering shown here, a later load passing an earlier store to a different address. Arm, POWER and RISC-V allow nearly any reordering of independent accesses. Code with a missing barrier can therefore run for years on x86 and fail on a phone or an Arm server.</p>
+
+<h3 id="happens-before">Happens-before</h3>
+
+<p>A language memory model hides these differences behind one relation. Within a thread, earlier statements are <em>sequenced before</em> later ones. Between threads, certain pairs of operations <em>synchronise</em>: unlocking a mutex with the next lock of it, sending on a channel with the matching receive, finishing a thread with joining it, a release store with an acquire load that reads its value. <strong>Happens-before</strong> is what you get by following those edges.</p>
+
+<blockquote class="key">
+  <p><strong>The contract.</strong> If every pair of conflicting accesses is ordered by happens-before, so that there are no data races, the program behaves as if it were sequentially consistent. You may then reason with simple interleavings. This is called DRF-SC, and it is the reason to care about data races even when they look harmless.</p>
+</blockquote>
+
+<p>The most common pattern is publishing data through a flag:</p>
+
+<div class="language-cpp highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="cp">#include</span> <span class="cpf">&lt;atomic&gt;</span><span class="cp">
+#include</span> <span class="cpf">&lt;cassert&gt;</span><span class="cp">
+#include</span> <span class="cpf">&lt;thread&gt;</span><span class="cp">
+</span>
+<span class="kt">int</span> <span class="n">payload</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span>                  <span class="c1">// ordinary memory</span>
+<span class="n">std</span><span class="o">::</span><span class="n">atomic</span><span class="o">&lt;</span><span class="kt">bool</span><span class="o">&gt;</span> <span class="n">ready</span><span class="p">{</span><span class="nb">false</span><span class="p">};</span>
+
+<span class="kt">void</span> <span class="nf">producer</span><span class="p">()</span> <span class="p">{</span>
+    <span class="n">payload</span> <span class="o">=</span> <span class="mi">42</span><span class="p">;</span>
+    <span class="n">ready</span><span class="p">.</span><span class="n">store</span><span class="p">(</span><span class="nb">true</span><span class="p">,</span> <span class="n">std</span><span class="o">::</span><span class="n">memory_order_release</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">void</span> <span class="nf">consumer</span><span class="p">()</span> <span class="p">{</span>
+    <span class="k">while</span> <span class="p">(</span><span class="o">!</span><span class="n">ready</span><span class="p">.</span><span class="n">load</span><span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">memory_order_acquire</span><span class="p">))</span> <span class="p">{</span> <span class="p">}</span>
+    <span class="n">assert</span><span class="p">(</span><span class="n">payload</span> <span class="o">==</span> <span class="mi">42</span><span class="p">);</span>        <span class="c1">// cannot fail</span>
+<span class="p">}</span>
+
+<span class="kt">int</span> <span class="nf">main</span><span class="p">()</span> <span class="p">{</span>
+    <span class="n">std</span><span class="o">::</span><span class="n">jthread</span> <span class="n">a</span><span class="p">(</span><span class="n">producer</span><span class="p">),</span> <span class="n">b</span><span class="p">(</span><span class="n">consumer</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<figure class="fig">
+<svg viewBox="0 0 720 250" role="img" aria-label="Happens-before edges in the message-passing example">
+  <defs><marker id="ah11" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <text class="th" x="150" y="20" text-anchor="middle">Producer</text>
+  <text class="th" x="560" y="20" text-anchor="middle">Consumer</text>
+  <rect class="w1" x="30" y="36" width="250" height="38" rx="4" />
+  <text class="tm" x="155" y="60" text-anchor="middle">payload = 42</text>
+  <rect class="w1" x="30" y="130" width="250" height="38" rx="4" />
+  <text class="tm" x="155" y="154" text-anchor="middle">ready.store(true, release)</text>
+  <rect class="w2" x="440" y="130" width="250" height="38" rx="4" />
+  <text class="tm" x="565" y="154" text-anchor="middle">ready.load(acquire) is true</text>
+  <rect class="w2" x="440" y="204" width="250" height="38" rx="4" />
+  <text class="tm" x="565" y="228" text-anchor="middle">read payload: 42</text>
+  <path class="edge" d="M155 75V129" marker-end="url(#ah11)" />
+  <text class="t2" x="163" y="106">sequenced before</text>
+  <path class="sa" d="M281 149H439" marker-end="url(#ah11)" />
+  <text class="t2" x="360" y="140" text-anchor="middle">synchronises with</text>
+  <path class="edge" d="M565 169V203" marker-end="url(#ah11)" />
+  <text class="t2" x="573" y="190">sequenced before</text>
+  <path class="edge dash" d="M281 55H708V223H691" marker-end="url(#ah11)" />
+  <text class="t2" x="300" y="47">so: happens before</text>
+</svg>
+<figcaption>Follow the arrows from the write of <code>payload</code> to the read. Sequenced-before inside each thread and synchronises-with between them make an unbroken path, so the read must see 42. Make <code>ready</code> relaxed and the middle edge disappears.</figcaption>
+</figure>
+
+<p>Without the release-acquire pair, the compiler or an Arm processor may let the consumer see <code class="language-plaintext highlighter-rouge">ready</code> before <code class="language-plaintext highlighter-rouge">payload</code>. If <code class="language-plaintext highlighter-rouge">ready</code> were an ordinary <code class="language-plaintext highlighter-rouge">bool</code>, the compiler could also read it once and loop forever.</p>
+
+<h3 id="choosing-an-ordering">Choosing an ordering</h3>
+
+<table>
+  <thead>
+    <tr>
+      <th>C++ and Rust ordering</th>
+      <th>Promises</th>
+      <th>Typical use</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">relaxed</code></td>
+      <td>Atomicity, and one agreed order per location. No ordering of other memory</td>
+      <td>Statistics counters</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">acquire</code> / <code class="language-plaintext highlighter-rouge">release</code></td>
+      <td>What came before the release is visible after the acquire</td>
+      <td>Flags, queues, locks</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">seq_cst</code> (C++ default)</td>
+      <td>The above, plus a single total order of all <code class="language-plaintext highlighter-rouge">seq_cst</code> operations</td>
+      <td>Anything you have not proved needs less</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Acquire and release are not enough for the store-buffer example, which needs a store ordered before a later load of something else. That is precisely what <code class="language-plaintext highlighter-rouge">seq_cst</code> adds, and it is why Dekker- and Peterson-style algorithms need it. Start with <code class="language-plaintext highlighter-rouge">seq_cst</code>, and weaken only with a measurement and a written argument.</p>
+
+<h3 id="what-a-data-race-means-in-each-language">What a data race means in each language</h3>
+
+<table>
+  <thead>
+    <tr>
+      <th>Language</th>
+      <th>Consequence of a data race</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>C, C++, unsafe Rust</td>
+      <td>Undefined behaviour: anything, including code the optimiser has deleted</td>
+    </tr>
+    <tr>
+      <td>Safe Rust</td>
+      <td>Does not compile</td>
+    </tr>
+    <tr>
+      <td>Java, Kotlin</td>
+      <td>Bounded. You read some value that was really written, perhaps a stale one. Plain <code class="language-plaintext highlighter-rouge">long</code> and <code class="language-plaintext highlighter-rouge">double</code> may tear. <code class="language-plaintext highlighter-rouge">volatile</code> gives ordering</td>
+    </tr>
+    <tr>
+      <td>Go</td>
+      <td>Reads of a machine word return some written value. Races on multi-word values (interfaces, slices, strings) can mix two writes and corrupt memory</td>
+    </tr>
+    <tr>
+      <td>C#</td>
+      <td>Aligned word-sized accesses do not tear; <code class="language-plaintext highlighter-rouge">volatile</code> and <code class="language-plaintext highlighter-rouge">Interlocked</code> give ordering</td>
+    </tr>
+    <tr>
+      <td>JavaScript</td>
+      <td>Possible only through <code class="language-plaintext highlighter-rouge">SharedArrayBuffer</code>; defined, but values may be stale or torn</td>
+    </tr>
+    <tr>
+      <td>Python</td>
+      <td>The language reference defines no formal model. Individual operations on built-in containers are protected; sequences of them are not</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="lock-free-code-and-why-to-avoid-writing-it">Lock-free code, and why to avoid writing it</h2>
+
+<p>An algorithm is <strong>lock-free</strong> if some thread always makes progress, even when others are stopped at the worst moment, and <strong>wait-free</strong> if every thread does. This matters in interrupt handlers, real-time audio and kernels. It is a guarantee about progress, not speed: under contention a lock-free structure still fights over cache lines, and a failed CAS is wasted work.</p>
+
+<p>The traps are subtle. The best known is <strong>ABA</strong>: a value changes from A to B and back to A, and a CAS that compares only the value sees no change.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 236" role="img" aria-label="The ABA problem on a lock-free stack in three steps">
+  <defs><marker id="ah12" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <rect class="box" x="2" y="46" width="228" height="184" rx="4" />
+  <text class="th" x="4" y="18">1. Thread 1 reads</text>
+  <text class="t2" x="4" y="37">top is A, next is B</text>
+  <text class="tm" x="16" y="74">top</text>
+  <path class="edge" d="M48 70H83" marker-end="url(#ah12)" />
+  <rect class="w1" x="84" y="56" width="64" height="30" rx="4" />
+  <text class="th" x="116" y="76" text-anchor="middle">A</text>
+  <text class="t2" x="156" y="76"></text>
+  <rect class="w1" x="84" y="116" width="64" height="30" rx="4" />
+  <text class="th" x="116" y="136" text-anchor="middle">B</text>
+  <text class="t2" x="156" y="136"></text>
+  <rect class="w1" x="84" y="176" width="64" height="30" rx="4" />
+  <text class="th" x="116" y="196" text-anchor="middle">C</text>
+  <text class="t2" x="156" y="196"></text>
+  <path class="edge" d="M116 87V115" marker-end="url(#ah12)" />
+  <path class="edge" d="M116 147V175" marker-end="url(#ah12)" />
+  <rect class="box" x="246" y="46" width="228" height="184" rx="4" />
+  <text class="th" x="248" y="18">2. Thread 2 runs</text>
+  <text class="t2" x="248" y="37">pop A, pop B, push A</text>
+  <text class="tm" x="260" y="74">top</text>
+  <path class="edge" d="M292 70H327" marker-end="url(#ah12)" />
+  <rect class="w1" x="328" y="56" width="64" height="30" rx="4" />
+  <text class="th" x="360" y="76" text-anchor="middle">A</text>
+  <text class="t2" x="400" y="76"></text>
+  <rect class="box dash" x="328" y="116" width="64" height="30" rx="4" />
+  <text class="th" x="360" y="136" text-anchor="middle">B</text>
+  <text class="t2" x="400" y="136">freed</text>
+  <rect class="w1" x="328" y="176" width="64" height="30" rx="4" />
+  <text class="th" x="360" y="196" text-anchor="middle">C</text>
+  <text class="t2" x="400" y="196"></text>
+  <path class="edge" d="M327 80C294 110 294 170 327 190" marker-end="url(#ah12)" />
+  <rect class="box" x="490" y="46" width="228" height="184" rx="4" />
+  <text class="th" x="492" y="18">3. Thread 1 resumes</text>
+  <text class="t2" x="492" y="37">CAS(top, A, B) succeeds</text>
+  <text class="tm" x="504" y="74">top</text>
+  <rect class="w1" x="572" y="56" width="64" height="30" rx="4" />
+  <text class="th" x="604" y="76" text-anchor="middle">A</text>
+  <text class="t2" x="644" y="76">popped</text>
+  <rect class="box dash" x="572" y="116" width="64" height="30" rx="4" />
+  <text class="th" x="604" y="136" text-anchor="middle">B</text>
+  <text class="t2" x="644" y="136">freed</text>
+  <rect class="w1" x="572" y="176" width="64" height="30" rx="4" />
+  <text class="th" x="604" y="196" text-anchor="middle">C</text>
+  <text class="t2" x="644" y="196"></text>
+  <path class="s2" d="M520 80V131H571" marker-end="url(#ah12)" />
+</svg>
+<figcaption>Popping a lock-free stack. Thread 1 read <code>top = A</code> and <code>next = B</code>, then stalled. The comparison succeeds because the address is the same, although the stack underneath has changed, and <code>top</code> now points at freed memory.</figcaption>
+</figure>
+
+<p>Behind ABA is a deeper problem, <strong>memory reclamation</strong>. In a lock-free structure you may unlink a node while another thread is still reading it, so when can it be freed?</p>
+
+<ul>
+  <li><strong>Tagged pointers</strong> pair the pointer with a counter that changes on every update, using a double-width CAS. This solves ABA but not reclamation.</li>
+  <li><strong>Hazard pointers</strong> let each thread announce which nodes it is reading. A node is freed only when nobody has announced it.</li>
+  <li><strong>Epochs and RCU</strong> free a node once every thread has passed through a point where it held no references. Reads become nearly free, at the cost of delayed freeing. The Linux kernel relies on this heavily.</li>
+  <li><strong>A garbage collector</strong> solves it outright, and with it ABA for freshly allocated nodes. This is one reason why <code class="language-plaintext highlighter-rouge">java.util.concurrent</code> is so rich.</li>
+</ul>
+
+<p>Use the library version: <code class="language-plaintext highlighter-rouge">ConcurrentHashMap</code>, <code class="language-plaintext highlighter-rouge">crossbeam</code>, <code class="language-plaintext highlighter-rouge">folly</code>, <code class="language-plaintext highlighter-rouge">moodycamel::ConcurrentQueue</code>. If you must write one, test it with a tool that explores interleavings, listed <a href="#finding-the-bugs">below</a>.</p>
+
+<h2 id="tasks-threads-async-and-fibres">Tasks: threads, async and fibres</h2>
+
+<p>The other half of concurrency is waiting. How many tasks must exist at once follows from Little’s law: concurrency = arrival rate × time in the system. A service handling 10,000 requests per second at 50 ms each holds 500 in flight. If a dependency slows to 2 seconds, it holds 20,000. One OS thread per request is comfortable in the first case and strained in the second.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th> </th>
+      <th>OS thread</th>
+      <th>Lightweight thread</th>
+      <th><code class="language-plaintext highlighter-rouge">async</code> task</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Scheduled by</td>
+      <td>Kernel, preemptive</td>
+      <td>Runtime, onto a few OS threads</td>
+      <td>Event loop or executor, at each <code class="language-plaintext highlighter-rouge">await</code></td>
+    </tr>
+    <tr>
+      <td>Stack</td>
+      <td>Fixed reservation, often 8 MB of address space on Linux</td>
+      <td>Small and growable; 2 KB initially in Go</td>
+      <td>None: the compiler builds a state machine</td>
+    </tr>
+    <tr>
+      <td>Blocking call</td>
+      <td>Fine</td>
+      <td>The runtime parks the task</td>
+      <td>Stalls every task on that thread</td>
+    </tr>
+    <tr>
+      <td>Examples</td>
+      <td>C, C++, Rust <code class="language-plaintext highlighter-rouge">std::thread</code></td>
+      <td>Go, Java virtual threads, Erlang</td>
+      <td>JavaScript, Python, C#, Rust</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>An <code class="language-plaintext highlighter-rouge">async</code> function is compiled into an object that remembers where it stopped. This is compact and makes every suspension point visible in the source, which is useful: between two <code class="language-plaintext highlighter-rouge">await</code>s in a single-threaded event loop, nothing else runs. <strong>Across an <code class="language-plaintext highlighter-rouge">await</code>, anything may have changed.</strong></p>
+
+<div class="language-javascript highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// Broken, although JavaScript is single-threaded</span>
+<span class="k">async</span> <span class="kd">function</span> <span class="nf">withdraw</span><span class="p">(</span><span class="nx">account</span><span class="p">,</span> <span class="nx">amount</span><span class="p">)</span> <span class="p">{</span>
+  <span class="kd">const</span> <span class="nx">balance</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">db</span><span class="p">.</span><span class="nf">read</span><span class="p">(</span><span class="nx">account</span><span class="p">);</span>        <span class="c1">// another withdraw can run here</span>
+  <span class="k">if </span><span class="p">(</span><span class="nx">balance</span> <span class="o">&gt;=</span> <span class="nx">amount</span><span class="p">)</span> <span class="p">{</span>
+    <span class="k">await</span> <span class="nx">db</span><span class="p">.</span><span class="nf">write</span><span class="p">(</span><span class="nx">account</span><span class="p">,</span> <span class="nx">balance</span> <span class="o">-</span> <span class="nx">amount</span><span class="p">);</span>   <span class="c1">// and overwrite it here</span>
+  <span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>This is the lost update again, with no threads at all. Do it in one step in the database, as <a href="../technology/database-design/transactions-and-concurrency.html">Transactions &amp; Concurrency</a> explains.</p>
+
+<p>The usual complaint about async is that it divides a language in two. An async function can be called properly only from another, so the property spreads upwards and libraries appear in two versions. Lightweight threads avoid this by making blocking cheap. Java took that route in version 21, and since JDK 24 a virtual thread that blocks inside <code class="language-plaintext highlighter-rouge">synchronized</code> no longer ties up its carrier thread. Zig 0.16 took another: functions that do I/O receive an <code class="language-plaintext highlighter-rouge">Io</code> object, and the caller decides whether it is threaded or something else.</p>
+
+<p>Two rules cover most async faults. Never run a long computation or a blocking call on the event loop; hand it to a thread pool. And never start a task without something that will await it, which is the subject of <a href="#structured-concurrency">structured concurrency</a>.</p>
+
+<h2 id="message-passing">Message passing</h2>
+
+<blockquote class="quote">
+  <p>Do not communicate by sharing memory; instead, share memory by communicating.</p>
+</blockquote>
+
+<p>The Go proverb describes a style much older than Go. There are two main forms.</p>
+
+<p><strong>Communicating sequential processes</strong> (CSP; Hoare, 1978) has anonymous workers and named <em>channels</em>. Sending on an unbuffered channel waits for a receiver, so communication is also synchronisation. This is the style of Go, Clojure’s core.async and Kotlin channels.</p>
+
+<p><strong>Actors</strong> (Hewitt, 1973) have named workers, each with private state and a mailbox. Sending never waits. Each actor handles one message at a time, so its state needs no lock. In Erlang and Akka an actor can live on another machine, and a <em>supervisor</em> restarts those that crash.</p>
+
+<div class="language-go highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">package</span> <span class="n">main</span>
+
+<span class="k">import</span> <span class="p">(</span>
+	<span class="s">"fmt"</span>
+	<span class="s">"sync"</span>
+<span class="p">)</span>
+
+<span class="k">func</span> <span class="n">main</span><span class="p">()</span> <span class="p">{</span>
+	<span class="n">jobs</span> <span class="o">:=</span> <span class="nb">make</span><span class="p">(</span><span class="k">chan</span> <span class="kt">int</span><span class="p">)</span>
+	<span class="n">results</span> <span class="o">:=</span> <span class="nb">make</span><span class="p">(</span><span class="k">chan</span> <span class="kt">int</span><span class="p">)</span>
+
+	<span class="k">var</span> <span class="n">wg</span> <span class="n">sync</span><span class="o">.</span><span class="n">WaitGroup</span>
+	<span class="k">for</span> <span class="k">range</span> <span class="m">4</span> <span class="p">{</span> <span class="c">// four workers share one queue</span>
+		<span class="n">wg</span><span class="o">.</span><span class="n">Go</span><span class="p">(</span><span class="k">func</span><span class="p">()</span> <span class="p">{</span>
+			<span class="k">for</span> <span class="n">n</span> <span class="o">:=</span> <span class="k">range</span> <span class="n">jobs</span> <span class="p">{</span> <span class="c">// ends when jobs is closed and empty</span>
+				<span class="n">results</span> <span class="o">&lt;-</span> <span class="n">n</span> <span class="o">*</span> <span class="n">n</span>
+			<span class="p">}</span>
+		<span class="p">})</span>
+	<span class="p">}</span>
+	<span class="k">go</span> <span class="k">func</span><span class="p">()</span> <span class="p">{</span>
+		<span class="k">for</span> <span class="n">i</span> <span class="o">:=</span> <span class="m">1</span><span class="p">;</span> <span class="n">i</span> <span class="o">&lt;=</span> <span class="m">100</span><span class="p">;</span> <span class="n">i</span><span class="o">++</span> <span class="p">{</span>
+			<span class="n">jobs</span> <span class="o">&lt;-</span> <span class="n">i</span>
+		<span class="p">}</span>
+		<span class="nb">close</span><span class="p">(</span><span class="n">jobs</span><span class="p">)</span>
+		<span class="n">wg</span><span class="o">.</span><span class="n">Wait</span><span class="p">()</span>
+		<span class="nb">close</span><span class="p">(</span><span class="n">results</span><span class="p">)</span>
+	<span class="p">}()</span>
+
+	<span class="n">sum</span> <span class="o">:=</span> <span class="m">0</span>
+	<span class="k">for</span> <span class="n">r</span> <span class="o">:=</span> <span class="k">range</span> <span class="n">results</span> <span class="p">{</span>
+		<span class="n">sum</span> <span class="o">+=</span> <span class="n">r</span>
+	<span class="p">}</span>
+	<span class="n">fmt</span><span class="o">.</span><span class="n">Println</span><span class="p">(</span><span class="n">sum</span><span class="p">)</span> <span class="c">// 338350</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>Messages do not abolish concurrency bugs. Two actors waiting for each other’s reply are deadlocked. A goroutine sending to a channel nobody reads leaks for ever; Go 1.27 includes a <code class="language-plaintext highlighter-rouge">goroutineleak</code> profile that finds many of these. An unbounded mailbox turns overload into memory exhaustion, so bound the queues and decide what happens when they are full. The same questions return between machines, in <a href="../event-driven/message-brokers.html">Message Brokers &amp; Streaming</a>.</p>
+
+<h2 id="structured-concurrency">Structured concurrency</h2>
+
+<p><code class="language-plaintext highlighter-rouge">go f()</code>, <code class="language-plaintext highlighter-rouge">create_task(f())</code> and <code class="language-plaintext highlighter-rouge">new Thread(f).start()</code> share a problem: the new task belongs to nobody. If it fails, who hears? If the caller gives up, who stops it? <strong>Structured concurrency</strong> applies the lesson of structured programming. A task may be started only inside a block, and the block does not end until all of its tasks have.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 270" role="img" aria-label="Task lifetimes with unstructured spawning and inside a task group">
+  <defs><marker id="ah13" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <text class="th" x="4" y="18">Spawn and forget</text>
+  <text class="tm" x="4" y="62">page()</text>
+  <text class="tm" x="4" y="108">user</text>
+  <text class="tm" x="4" y="154">ads</text>
+  <text class="tm" x="4" y="200">feed</text>
+  <rect class="w1" x="62" y="46" width="110" height="24" rx="4" />
+  <text class="t2" x="178" y="62">returns</text>
+  <rect class="w2" x="84" y="92" width="70" height="24" rx="4" />
+  <rect class="w2" x="94" y="138" width="100" height="24" rx="4" />
+  <rect class="w2" x="104" y="184" width="236" height="24" rx="4" />
+  <text class="t2" x="214" y="155">error, logged at best</text>
+  <text class="t2" x="212" y="201">still running</text>
+  <text class="th" x="200" y="155" text-anchor="middle">✕</text>
+  <path class="edge dash" d="M172 32V222" />
+  <path class="axis" d="M62 238H344" marker-end="url(#ah13)" />
+  <text class="t2" x="203" y="258" text-anchor="middle">time</text>
+  <text class="th" x="370" y="18">Task group</text>
+  <rect class="hot" x="432" y="32" width="206" height="190" rx="4" />
+  <text class="tm" x="370" y="62">page()</text>
+  <text class="tm" x="370" y="108">user</text>
+  <text class="tm" x="370" y="154">ads</text>
+  <text class="tm" x="370" y="200">feed</text>
+  <rect class="w1" x="428" y="46" width="282" height="24" rx="4" />
+  <rect class="w2" x="450" y="92" width="70" height="24" rx="4" />
+  <rect class="w2" x="460" y="138" width="110" height="24" rx="4" />
+  <text class="th" x="578" y="155" text-anchor="middle">✕</text>
+  <rect class="w2" x="470" y="184" width="118" height="24" rx="4" />
+  <text class="th" x="596" y="201" text-anchor="middle">✕</text>
+  <path class="s2" d="M584 156V183" marker-end="url(#ah13)" />
+  <text class="t2" x="476" y="201">cancelled</text>
+  <text class="t2" x="644" y="63">raises</text>
+  <path class="axis" d="M428 238H710" marker-end="url(#ah13)" />
+  <text class="t2" x="569" y="258" text-anchor="middle">time</text>
+</svg>
+<figcaption>Time runs right. Left: spawned tasks outlive the function that started them, and one failure goes unseen. Right: the block cannot be left until every child has finished; when <code>ads</code> fails, its siblings are cancelled and the error is raised in the parent.</figcaption>
+</figure>
+
+<p>In Python this is <code class="language-plaintext highlighter-rouge">asyncio.TaskGroup</code>:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">asyncio</span>
+
+<span class="k">async</span> <span class="k">def</span> <span class="nf">fetch</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">seconds</span><span class="p">,</span> <span class="n">fail</span><span class="o">=</span><span class="bp">False</span><span class="p">):</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">await</span> <span class="n">asyncio</span><span class="p">.</span><span class="nf">sleep</span><span class="p">(</span><span class="n">seconds</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">fail</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="nc">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s"> failed</span><span class="sh">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">name</span>
+    <span class="k">except</span> <span class="n">asyncio</span><span class="p">.</span><span class="n">CancelledError</span><span class="p">:</span>
+        <span class="nf">print</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s">: cancelled, cleaning up</span><span class="sh">"</span><span class="p">)</span>
+        <span class="k">raise</span>                      <span class="c1"># always re-raise after cleaning up
+</span>
+<span class="k">async</span> <span class="k">def</span> <span class="nf">page</span><span class="p">():</span>
+    <span class="k">async</span> <span class="k">with</span> <span class="n">asyncio</span><span class="p">.</span><span class="nc">TaskGroup</span><span class="p">()</span> <span class="k">as</span> <span class="n">tg</span><span class="p">:</span>
+        <span class="n">user</span> <span class="o">=</span> <span class="n">tg</span><span class="p">.</span><span class="nf">create_task</span><span class="p">(</span><span class="nf">fetch</span><span class="p">(</span><span class="sh">"</span><span class="s">user</span><span class="sh">"</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">))</span>
+        <span class="n">ads</span> <span class="o">=</span> <span class="n">tg</span><span class="p">.</span><span class="nf">create_task</span><span class="p">(</span><span class="nf">fetch</span><span class="p">(</span><span class="sh">"</span><span class="s">ads</span><span class="sh">"</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="n">fail</span><span class="o">=</span><span class="bp">True</span><span class="p">))</span>
+        <span class="n">feed</span> <span class="o">=</span> <span class="n">tg</span><span class="p">.</span><span class="nf">create_task</span><span class="p">(</span><span class="nf">fetch</span><span class="p">(</span><span class="sh">"</span><span class="s">feed</span><span class="sh">"</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">user</span><span class="p">.</span><span class="nf">result</span><span class="p">(),</span> <span class="n">ads</span><span class="p">.</span><span class="nf">result</span><span class="p">(),</span> <span class="n">feed</span><span class="p">.</span><span class="nf">result</span><span class="p">()</span>
+
+<span class="k">try</span><span class="p">:</span>
+    <span class="n">asyncio</span><span class="p">.</span><span class="nf">run</span><span class="p">(</span><span class="nf">page</span><span class="p">())</span>
+<span class="k">except</span><span class="o">*</span> <span class="nb">RuntimeError</span> <span class="k">as</span> <span class="n">group</span><span class="p">:</span>
+    <span class="nf">print</span><span class="p">(</span><span class="sh">"</span><span class="s">page failed:</span><span class="sh">"</span><span class="p">,</span> <span class="n">group</span><span class="p">.</span><span class="n">exceptions</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+</code></pre></div></div>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>feed: cancelled, cleaning up
+page failed: ads failed
+</code></pre></div></div>
+
+<p>It ends after 0.2 seconds, not 5, with nothing left running and the error where a caller can handle it. By contrast, <code class="language-plaintext highlighter-rouge">asyncio.gather</code> with default settings raises the first error and leaves the other tasks running.</p>
+
+<p>Cancellation is cooperative nearly everywhere. A task stops at its next suspension point, or when it checks a token, so a tight loop that never checks cannot be cancelled.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Language</th>
+      <th>Facility</th>
+      <th>Status, December 2026</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Kotlin</td>
+      <td><code class="language-plaintext highlighter-rouge">coroutineScope</code>, <code class="language-plaintext highlighter-rouge">supervisorScope</code></td>
+      <td>Stable; the default style</td>
+    </tr>
+    <tr>
+      <td>Swift</td>
+      <td><code class="language-plaintext highlighter-rouge">async let</code>, <code class="language-plaintext highlighter-rouge">withTaskGroup</code></td>
+      <td>Stable</td>
+    </tr>
+    <tr>
+      <td>Python</td>
+      <td><code class="language-plaintext highlighter-rouge">asyncio.TaskGroup</code> (3.11); the idea was popularised by Trio</td>
+      <td>Stable; 3.15 adds <code class="language-plaintext highlighter-rouge">TaskGroup.cancel()</code></td>
+    </tr>
+    <tr>
+      <td>Rust</td>
+      <td><code class="language-plaintext highlighter-rouge">std::thread::scope</code> for threads; <code class="language-plaintext highlighter-rouge">JoinSet</code> in Tokio</td>
+      <td>Stable; nothing for async in the standard library</td>
+    </tr>
+    <tr>
+      <td>Java</td>
+      <td><code class="language-plaintext highlighter-rouge">StructuredTaskScope</code></td>
+      <td>Seventh preview in JDK 27. Scoped values have been final since JDK 25</td>
+    </tr>
+    <tr>
+      <td>Go</td>
+      <td>By convention: <code class="language-plaintext highlighter-rouge">errgroup</code> with a <code class="language-plaintext highlighter-rouge">context</code></td>
+      <td>A library, not enforced</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="free-threaded-python">Free-threaded Python</h2>
+
+<p>CPython has traditionally held a <strong>global interpreter lock</strong> (GIL), so only one thread at a time executes Python bytecode. Threads helped with I/O and with native code that releases the lock, such as NumPy, but not with Python loops.</p>
+
+<p>The GIL protects the interpreter. It was never a promise about your code. This function, run by four threads three million times each on ordinary Python 3.13, ended at 7,243,504 instead of 12,000,000:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">def</span> <span class="nf">work</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+    <span class="k">global</span> <span class="n">counter</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nf">range</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+        <span class="n">counter</span> <span class="o">=</span> <span class="nf">ident</span><span class="p">(</span><span class="n">counter</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>    <span class="c1"># ident(x) just returns x
+</span></code></pre></div></div>
+
+<p>With a plain <code class="language-plaintext highlighter-rouge">counter += 1</code> the same test lost nothing, because CPython currently switches threads only at certain points, such as calls and backward jumps. That is an accident of the implementation and not something to rely on.</p>
+
+<p>A separate <strong>free-threaded build</strong> removes the GIL. As of December 2026:</p>
+
+<ul>
+  <li>It arrived as an experiment in 3.13 and became officially supported, though not the default, in 3.14 (<a href="https://peps.python.org/pep-0779/">PEP 779</a>). No date has been set for making it the default.</li>
+  <li>Single-threaded code is slower by about 1% on Apple silicon to 8% on x86-64 Linux, on average over the pyperformance suite, according to the <a href="https://docs.python.org/3/howto/free-threading-python.html">3.15 documentation</a>.</li>
+  <li><code class="language-plaintext highlighter-rouge">dict</code>, <code class="language-plaintext highlighter-rouge">list</code> and <code class="language-plaintext highlighter-rouge">set</code> use internal locks, so one operation will not corrupt them. Compound operations still need a <code class="language-plaintext highlighter-rouge">threading.Lock</code>, and sharing one iterator between threads is unsafe.</li>
+  <li>Importing an extension module that does not declare support turns the GIL back on, with a warning. Check with <code class="language-plaintext highlighter-rouge">sys._is_gil_enabled()</code>.</li>
+  <li>Python 3.15 adds <code class="language-plaintext highlighter-rouge">abi3t</code>, a stable ABI for free-threaded extensions, so that a package need not build a separate binary for each version.</li>
+</ul>
+
+<p>For CPU-bound pure Python that parallelises well, it is worth testing now. If the time is spent in native libraries, the GIL was probably not your bottleneck.</p>
+
+<h2 id="which-tool-for-which-job">Which tool for which job</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Situation</th>
+      <th>Start with</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>CPU-bound work over a collection</td>
+      <td>A data-parallel library: Rayon, <code class="language-plaintext highlighter-rouge">parallelStream</code>, <code class="language-plaintext highlighter-rouge">Parallel.For</code>, a process pool in Python</td>
+    </tr>
+    <tr>
+      <td>Many tasks that mostly wait</td>
+      <td>Virtual threads or goroutines if you have them, otherwise <code class="language-plaintext highlighter-rouge">async</code></td>
+    </tr>
+    <tr>
+      <td>A pipeline of stages</td>
+      <td>Bounded queues or channels between them</td>
+    </tr>
+    <tr>
+      <td>Small shared state</td>
+      <td>One mutex, held briefly</td>
+    </tr>
+    <tr>
+      <td>A counter or a flag</td>
+      <td>An atomic</td>
+    </tr>
+    <tr>
+      <td>Read constantly, changed rarely</td>
+      <td>An immutable snapshot behind an atomic pointer</td>
+    </tr>
+    <tr>
+      <td>Independent components that may fail</td>
+      <td>Actors, or separate processes</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="finding-the-bugs">Finding the bugs</h2>
+
+<p>Ordinary tests see only the few schedules that the machine happens to produce. Use tools that look further.</p>
+
+<ul>
+  <li><strong>Race detectors</strong> watch happens-before at run time: ThreadSanitizer for C and C++ (<code class="language-plaintext highlighter-rouge">-fsanitize=thread</code>), <code class="language-plaintext highlighter-rouge">go test -race</code> for Go. They report races on code that actually ran, even if nothing went wrong that time.</li>
+  <li><strong>Interleaving explorers</strong> try schedules systematically, as the lab above does: Loom and Shuttle for Rust, jcstress for Java, Coyote for .NET. Miri interprets Rust and detects both undefined behaviour and data races.</li>
+  <li><strong>Model checkers</strong> such as TLA+ and SPIN check the design before the code exists. They pay off for protocols, as in <a href="../advanced/distributed-systems-theory/#formal-verification">Distributed Systems Theory</a>.</li>
+</ul>
+
+<h2 id="see-also">See also</h2>
+
+<ul>
+  <li><a href="compilers-and-runtimes.html">Compilers &amp; Runtimes</a>: why compilers reorder, and how collectors race with your program</li>
+  <li><a href="../optimization/cpu-optimization.html">CPU Profiling &amp; Tuning</a>: cache lines, false sharing and parallel speed-up</li>
+  <li><a href="../technology/database-design/transactions-and-concurrency.html">Transactions &amp; Concurrency</a>: the same anomalies, solved by isolation levels</li>
+  <li><a href="../distributed-systems/client-side-consistency.html">Client-Side Consistency</a>: ordering guarantees when the “threads” are machines</li>
+</ul>
+
+  </div><nav class="pager" aria-label="Previous and next pages">
+    <a class="pager__prev" href="/Documentation/docs/languages/compilers-and-runtimes.html"><span>Previous</span>Compilers &amp; Runtimes</a>
+    <a class="pager__next" href="/Documentation/docs/technology/networking/"><span>Next</span>Networking</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
+</div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
+</body>
+</html>

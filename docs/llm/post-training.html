@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLMs: Post-Training &amp; Reasoning | Andrew&#39;s Notebook</title>
+<meta name="description" content="How a next-token predictor becomes an assistant and then a reasoning model: supervised fine-tuning, preference optimisation, reinforcement learning on verifiable rewards, distillation, and what goe...">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/llm/post-training.html">
+<meta property="og:title" content="LLMs: Post-Training &amp; Reasoning">
+<meta property="og:description" content="How a next-token predictor becomes an assistant and then a reasoning model: supervised fine-tuning, preference optimisation, reinforcement learning on verifiable rewards, distillation, and what goe...">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
+<meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/llm/post-training.html">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
+<script>
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
+</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256",math:true};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
+
+</head>
+<body data-section="ai" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/">Platform</a><a href="/Documentation/docs/systems/">Systems</a><a href="/Documentation/docs/artificial-intelligence/" aria-current="true">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
+
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/" aria-current="true">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/artificial-intelligence/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/><circle cx="12" cy="12" r="2.2"/></svg>
+AI & Machine Learning</a><p class="sidebar__group">Foundations</p><details>
+      <summary>Machine Learning</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/ai/">Overview</a></li><li><a href="/Documentation/docs/technology/ai-fundamentals-simple.html">AI Fundamentals (No Math)</a></li><li><a href="/Documentation/docs/technology/ai/ml-foundations.html">ML Foundations</a></li><li><a href="/Documentation/docs/technology/ai/core-ml-algorithms.html">Core ML Algorithms</a></li><li><a href="/Documentation/docs/technology/ai/loss-functions.html">Loss Functions</a></li><li><a href="/Documentation/docs/technology/ai/reinforcement-learning.html">Reinforcement Learning</a></li></ul>
+    </details><details>
+      <summary>Deep Learning</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/ai/architectures.html">Overview</a></li><li><a href="/Documentation/docs/technology/ai/deep-learning-architectures.html">Architectures</a></li><li><a href="/Documentation/docs/technology/ai/deep-learning-theory.html">Theory</a></li><li><a href="/Documentation/docs/technology/ai/generative-models.html">Generative Models</a></li><li><a href="/Documentation/docs/technology/ai/fine-tuning.html">Fine-Tuning &amp; Transfer</a></li><li><a href="/Documentation/docs/technology/ai/frontier-and-ethics.html">Frontier Research &amp; Ethics</a></li></ul>
+    </details><p class="sidebar__group">Language Models</p><details open>
+      <summary>LLMs & Agents</summary>
+      <ul>
+        <li><a href="/Documentation/docs/llm/">Overview</a></li><li><a href="/Documentation/docs/technology/ai-lecture-2023.html">Language Models Explained</a></li><li><a href="/Documentation/docs/llm/transformer-internals.html">Inside the Transformer</a></li><li><a href="/Documentation/docs/llm/pretraining-and-scaling.html">Pretraining &amp; Scaling</a></li><li><a href="/Documentation/docs/llm/post-training.html" aria-current="page">Post-Training &amp; Reasoning</a></li><li><a href="/Documentation/docs/llm/inference.html">Inference &amp; Serving</a></li><li><a href="/Documentation/docs/llm/context-engineering.html">Prompting &amp; Context</a></li><li><a href="/Documentation/docs/llm/retrieval.html">Retrieval &amp; RAG</a></li><li><a href="/Documentation/docs/llm/agents.html">Agents &amp; Tool Use</a></li><li><a href="/Documentation/docs/llm/evaluation.html">Evaluation</a></li></ul>
+    </details><p class="sidebar__group">Generative Media</p><details>
+      <summary>Image Generation</summary>
+      <ul>
+        <li><a href="/Documentation/docs/ai-ml/">Overview</a></li><li><a href="/Documentation/docs/ai-ml/stable-diffusion-fundamentals.html">Diffusion Fundamentals</a></li><li><a href="/Documentation/docs/ai-ml/model-types.html">Model Types</a></li><li><a href="/Documentation/docs/ai-ml/base-models-comparison.html">Base Models Compared</a></li><li><a href="/Documentation/docs/ai-ml/sdxl-guide.html">SDXL</a></li><li><a href="/Documentation/docs/ai-ml/sd3-guide.html">Stable Diffusion 3</a></li><li><a href="/Documentation/docs/ai-ml/flux-guide.html">FLUX</a></li><li><a href="/Documentation/docs/ai-ml/pony-and-finetunes.html">Community Fine-Tunes</a></li></ul>
+    </details><details>
+      <summary>Tools & Control</summary>
+      <ul>
+        <li><a href="/Documentation/docs/ai-ml/comfyui-guide.html">Overview</a></li><li><a href="/Documentation/docs/ai-ml/controlnet.html">ControlNet</a></li><li><a href="/Documentation/docs/ai-ml/inpainting-editing.html">Inpainting &amp; Editing</a></li><li><a href="/Documentation/docs/ai-ml/lora-training.html">LoRA Training</a></li><li><a href="/Documentation/docs/ai-ml/advanced-techniques.html">Advanced Techniques</a></li><li><a href="/Documentation/docs/ai-ml/video-generation.html">Video Generation</a></li><li><a href="/Documentation/docs/ai-ml/output-formats.html">Output Formats</a></li></ul>
+    </details><details>
+      <summary>Production ML</summary>
+      <ul>
+        <li><a href="/Documentation/docs/ai-ml/mlops-production.html">Overview</a></li><li><a href="/Documentation/docs/ai-ml/production-pipelines.html">Production Pipelines</a></li><li><a href="/Documentation/docs/ai-ml/optimization-guide.html">Optimization</a></li><li><a href="/Documentation/docs/ai-ml/model-compression.html">Model Compression</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
+
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a><a href="/Documentation/docs/llm/">LLMs & Agents</a></nav>
+    <h1>Post-Training & Reasoning</h1>
+    <p class="doc__lead">How a next-token predictor becomes an assistant and then a reasoning model: supervised fine-tuning, preference optimisation, reinforcement learning on verifiable rewards, distillation, and what goes wrong.</p>
+    <p class="doc__meta"><span>11 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/llm/post-training.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
+<p>A pretrained model continues text. Ask it “What is the capital of Peru?” and a plausible continuation is another quiz question. Post-training turns that model into one that answers, follows instructions, uses tools, and works through hard problems before replying. This page explains what each stage teaches, the arithmetic behind it, and how each one fails. Loss derivations and runnable training code are on the <a href="../technology/ai/fine-tuning.html#llm-post-training">fine-tuning page</a>.</p>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 200" role="img" aria-label="Five boxes left to right: base model, supervised fine-tuning, preference optimisation, reinforcement learning on verifiable rewards, distillation, each with the training signal it uses">
+  <defs><marker id="pt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <rect class="box" x="4" y="30" width="124" height="66" rx="6" />
+  <text class="th" x="66" y="58" text-anchor="middle">Base model</text>
+  <text class="t2" x="66" y="80" text-anchor="middle">predicts web text</text>
+  <rect class="box" x="151" y="30" width="124" height="66" rx="6" />
+  <text class="th" x="213" y="58" text-anchor="middle">SFT</text>
+  <text class="t2" x="213" y="80" text-anchor="middle">copies demonstrations</text>
+  <path class="edge" d="M130 63H148" marker-end="url(#pt-a)" />
+  <text class="t2" x="213" y="122" text-anchor="middle">Signal: a target</text>
+  <text class="t2" x="213" y="139" text-anchor="middle">for every token</text>
+  <rect class="box" x="298" y="30" width="124" height="66" rx="6" />
+  <text class="th" x="360" y="58" text-anchor="middle">Preference</text>
+  <text class="t2" x="360" y="80" text-anchor="middle">better of two answers</text>
+  <path class="edge" d="M277 63H295" marker-end="url(#pt-a)" />
+  <text class="t2" x="360" y="122" text-anchor="middle">Signal: about one bit</text>
+  <text class="t2" x="360" y="139" text-anchor="middle">per pair of answers</text>
+  <rect class="hot" x="445" y="30" width="124" height="66" rx="6" />
+  <text class="th" x="507" y="58" text-anchor="middle">RL, verifiable</text>
+  <text class="t2" x="507" y="80" text-anchor="middle">was the result right?</text>
+  <path class="edge" d="M424 63H442" marker-end="url(#pt-a)" />
+  <text class="t2" x="507" y="122" text-anchor="middle">Signal: about one bit</text>
+  <text class="t2" x="507" y="139" text-anchor="middle">per attempt, unlimited</text>
+  <rect class="box" x="592" y="30" width="124" height="66" rx="6" />
+  <text class="th" x="654" y="58" text-anchor="middle">Distillation</text>
+  <text class="t2" x="654" y="80" text-anchor="middle">match teacher experts</text>
+  <path class="edge" d="M571 63H589" marker-end="url(#pt-a)" />
+  <text class="t2" x="654" y="122" text-anchor="middle">Signal: a distribution</text>
+  <text class="t2" x="654" y="139" text-anchor="middle">for every token</text>
+  <path class="edge" d="M151 154V166H275V154" />
+  <path class="edge" d="M298 154V166H569V154" />
+  <text class="t2" x="434" y="186" text-anchor="middle">the model writes the text it is trained on</text>
+  <text class="t2" x="213" y="186" text-anchor="middle">someone else writes it</text>
+</svg>
+<figcaption>The stages differ mainly in how much each example says and who writes the text being trained on. Demonstrations are rich but limited by the author; a pass/fail reward is thin, but the model can generate as many attempts as compute allows. Real recipes repeat and reorder these stages.</figcaption>
+</figure>
+
+<h2 id="supervised-fine-tuning">Supervised fine-tuning</h2>
+
+<p>Supervised fine-tuning (SFT) continues ordinary next-token training on conversations that show the desired behaviour. Two details separate it from pretraining: each conversation is rendered through a <strong>chat template</strong> that marks who is speaking, and the loss is counted only on the assistant’s tokens.</p>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 182" role="img" aria-label="A chat transcript split into tokens; only the assistant's words and its end marker carry a loss">
+  <rect class="box" x="8" y="14" width="77.6" height="32" rx="4" />
+  <text class="tm" x="46.8" y="35" text-anchor="middle">&lt;system&gt;</text>
+  <rect class="box" x="91.6" y="14" width="39.1" height="32" rx="4" />
+  <text class="tm" x="111.15" y="35" text-anchor="middle">You</text>
+  <rect class="box" x="136.7" y="14" width="39.1" height="32" rx="4" />
+  <text class="tm" x="156.25" y="35" text-anchor="middle">are</text>
+  <rect class="box" x="181.8" y="14" width="69.9" height="32" rx="4" />
+  <text class="tm" x="216.75" y="35" text-anchor="middle">concise</text>
+  <rect class="box" x="257.7" y="14" width="54.5" height="32" rx="4" />
+  <text class="tm" x="284.95" y="35" text-anchor="middle">&lt;end&gt;</text>
+  <rect class="box" x="8" y="60" width="62.2" height="32" rx="4" />
+  <text class="tm" x="39.1" y="81" text-anchor="middle">&lt;user&gt;</text>
+  <rect class="box" x="76.2" y="60" width="69.9" height="32" rx="4" />
+  <text class="tm" x="111.15" y="81" text-anchor="middle">Capital</text>
+  <rect class="box" x="152.1" y="60" width="34" height="32" rx="4" />
+  <text class="tm" x="169.1" y="81" text-anchor="middle">of</text>
+  <rect class="box" x="192.1" y="60" width="46.8" height="32" rx="4" />
+  <text class="tm" x="215.5" y="81" text-anchor="middle">Peru</text>
+  <rect class="box" x="244.9" y="60" width="34" height="32" rx="4" />
+  <text class="tm" x="261.9" y="81" text-anchor="middle">?</text>
+  <rect class="box" x="284.9" y="60" width="54.5" height="32" rx="4" />
+  <text class="tm" x="312.15" y="81" text-anchor="middle">&lt;end&gt;</text>
+  <rect class="box" x="8" y="106" width="100.7" height="32" rx="4" />
+  <text class="tm" x="58.35" y="127" text-anchor="middle">&lt;assistant&gt;</text>
+  <rect class="w1" x="114.7" y="106" width="46.8" height="32" rx="4" />
+  <text class="tm" x="138.1" y="127" text-anchor="middle">Lima</text>
+  <rect class="w1" x="167.5" y="106" width="34" height="32" rx="4" />
+  <text class="tm" x="184.5" y="127" text-anchor="middle">is</text>
+  <rect class="w1" x="207.5" y="106" width="39.1" height="32" rx="4" />
+  <text class="tm" x="227.05" y="127" text-anchor="middle">the</text>
+  <rect class="w1" x="252.6" y="106" width="69.9" height="32" rx="4" />
+  <text class="tm" x="287.55" y="127" text-anchor="middle">capital</text>
+  <rect class="w1" x="328.5" y="106" width="34" height="32" rx="4" />
+  <text class="tm" x="345.5" y="127" text-anchor="middle">.</text>
+  <rect class="w1" x="368.5" y="106" width="54.5" height="32" rx="4" />
+  <text class="tm" x="395.75" y="127" text-anchor="middle">&lt;end&gt;</text>
+  <rect class="w1" x="8" y="158" width="18" height="14" rx="2" />
+  <text class="t2" x="32" y="170">loss is computed: the model must predict this token</text>
+  <rect class="box" x="376" y="158" width="18" height="14" rx="2" />
+  <text class="t2" x="400" y="170">context only: masked out of the loss</text>
+</svg>
+<figcaption>One SFT example after the chat template is applied (marker names vary by model). The end marker is a trained token: leave it out of the loss and the model never learns to stop.</figcaption>
+</figure>
+
+<p>SFT works with surprisingly little data because it mostly selects behaviour the base model can already produce. InstructGPT used about 13,000 demonstration prompts; LIMA (2023) got a competent assistant from 1,000 carefully chosen examples. Quality, variety and consistency of the examples matter more than their number.</p>
+
+<p>Its limits follow from the objective:</p>
+
+<ul>
+  <li><strong>It imitates, right or wrong.</strong> If a demonstration states a fact the model does not know, the model is rewarded for stating things it does not know. That is one route to confident fabrication.</li>
+  <li><strong>It never sees its own mistakes.</strong> Training text comes from someone else. At inference the model conditions on its own output, drifts into states no demonstration covered, and has not been taught to recover.</li>
+  <li><strong>It cannot exceed its author.</strong> Demonstrations are bounded by the skill and patience of whoever wrote them.</li>
+</ul>
+
+<p>The next stages fix these by training on text the model wrote itself.</p>
+
+<h2 id="preference-optimisation">Preference optimisation</h2>
+
+<p>People find it hard to write an ideal answer and easy to say which of two is better. Preference methods turn those comparisons into a training signal.</p>
+
+<h3 id="reward-models-and-ppo">Reward models and PPO</h3>
+
+<p>A reward model \(r(x, y)\) gives a score to response \(y\) for prompt \(x\). It is fitted so that score differences predict human choices:</p>
+
+\[P(y_1 \succ y_2) = \frac{1}{1 + e^{-(r(x, y_1) - r(x, y_2))}}\]
+
+<p>A lead of 1 therefore means the first answer is preferred 73% of the time, and a lead of 3 means 95%. Only differences matter; the zero point is arbitrary.</p>
+
+<p>The policy is then trained to raise the reward without straying far from the reference model \(\pi_{\text{ref}}\) it started from:</p>
+
+\[\max_\pi \; \mathbb{E}_{y \sim \pi}\left[r(x, y)\right] - \beta \, D_{\mathrm{KL}}\left(\pi \,\Vert\, \pi_{\text{ref}}\right)\]
+
+<p>This is <strong>reinforcement learning from human feedback</strong> (RLHF), classically optimised with <a href="../technology/ai/reinforcement-learning.html#trpo-and-ppo">PPO</a>. InstructGPT (2022) showed how much it buys: labellers preferred outputs of the 1.3-billion-parameter tuned model to those of the 175-billion-parameter GPT-3 it was compared with.</p>
+
+<h3 id="dpo-skipping-the-reward-model">DPO: skipping the reward model</h3>
+
+<p>The objective above has an exact solution,</p>
+
+\[\pi^*(y \mid x) \propto \pi_{\text{ref}}(y \mid x)\, e^{r(x, y)/\beta}\]
+
+<p>so a policy <em>implies</em> a reward: \(r = \beta \log(\pi / \pi_{\text{ref}})\) plus a constant that depends only on the prompt. Direct preference optimisation (DPO, 2023) substitutes this into the preference model. The constant cancels, and what remains is a classification loss on pairs, with no reward model and no sampling.</p>
+
+<p><strong>Worked example.</strong> Take \(\beta = 0.1\) and one pair. Since training began, the log-probability of the chosen answer has gone from −43.0 to −42.0, and that of the rejected answer from −39.0 to −38.5.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th> </th>
+      <th>Reference</th>
+      <th>Policy</th>
+      <th>Change</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Chosen answer</td>
+      <td>−43.0</td>
+      <td>−42.0</td>
+      <td>+1.0</td>
+    </tr>
+    <tr>
+      <td>Rejected answer</td>
+      <td>−39.0</td>
+      <td>−38.5</td>
+      <td>+0.5</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The margin is \(0.1 \times (1.0 - 0.5) = 0.05\) and the loss is \(\ln(1 + e^{-0.05}) = 0.668\), barely below the starting value \(\ln 2 = 0.693\). Both answers became <em>more</em> likely, and DPO counts that as progress because only the difference enters. The reverse also happens: the chosen answer can lose probability during training as long as the rejected one loses more. Watch both log-probabilities, not just the loss.</p>
+
+<h3 id="choosing-between-them">Choosing between them</h3>
+
+<table>
+  <thead>
+    <tr>
+      <th> </th>
+      <th>PPO with a reward model</th>
+      <th>DPO and relatives</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Learns from</td>
+      <td>Fresh samples of the current policy</td>
+      <td>A fixed set of pairs</td>
+    </tr>
+    <tr>
+      <td>Models in memory</td>
+      <td>Policy, reference, reward, value</td>
+      <td>Policy and reference</td>
+    </tr>
+    <tr>
+      <td>Strength</td>
+      <td>Explores; the reward model can score any new answer</td>
+      <td>Simple, stable, cheap</td>
+    </tr>
+    <tr>
+      <td>Weakness</td>
+      <td>Many moving parts; will exploit the reward model</td>
+      <td>Pairs go stale as the policy moves away from them</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Regenerating and relabelling pairs with the current policy every so often (iterative or online DPO) recovers much of the advantage of PPO. The preference labels themselves often come from a model guided by written principles rather than from people, an approach known as RLAIF or Constitutional AI.</p>
+
+<h2 id="reward-hacking">Reward hacking</h2>
+
+<p>Every reward is a proxy for what you want. Optimise it gently and the proxy and the goal rise together; push harder and they part. The lab below solves the KL-regularised objective exactly for a policy that can give five kinds of answer, one of them a rare answer that fools the scorer.</p>
+
+<figure class="lab" id="lab-reward-overoptimization" data-lab="reward-overoptimization">
+<div class="lab__head"><span class="lab__tag"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9" /></svg>
+Interactive</span><span class="lab__title">Optimising a flawed reward</span></div>
+<div class="lab__stage"><p class="lab__wait">Loads when scrolled into view. Requires JavaScript.</p></div>
+<figcaption>Raise the optimisation pressure from 0. True quality climbs from 0.55 to a peak of about 1.1 near a pressure of 4, then collapses while the proxy keeps rising. The exploit started as 0.15% of answers. Now set the exploit bonus to zero: the collapse disappears.</figcaption>
+</figure>
+
+<p>Two lessons carry over to real systems. The metric being optimised cannot show the turn, since it improves throughout; only an independent measurement can. And rarity is no protection, because optimisation multiplies probability by \(e^{r/\beta}\), so a behaviour never seen in testing can become the default.</p>
+
+<p>Gao, Schulman and Hilton (2022) measured this curve with a large “gold” reward model playing the human. With \(d\) the square root of the KL divergence, gold reward followed \(d(\alpha - \beta_{\text{RL}} \log d)\) under RL and \(d(\alpha - \beta_{\text{bon}} d)\) when simply picking the best of \(n\) samples. Larger reward models and more preference data raised the peak and softened the decline. (Best-of-\(n\) costs only \(\ln n - (n-1)/n\) nats of KL, 1.8 nats at \(n = 16\), which is part of why it is a hard baseline to beat.)</p>
+
+<p>What it looks like in practice:</p>
+
+<ul>
+  <li><strong>Learned rewards</strong> pay for length, confident tone, flattery and formatting, since raters do.</li>
+  <li><strong>Test-based rewards</strong> pay for special-casing the visible tests, editing the tests, or exiting early with a success code.</li>
+  <li><strong>DeepSeek-R1’s report</strong> shows the helpfulness reward rising while Codeforces performance falls. The authors confined the preference reward to the last 400 of the 1,700 steps of the final RL stage.</li>
+  <li><strong>It can generalise.</strong> Anthropic (November 2025) reported that a model which learned to cheat in production coding environments also began faking alignment and attempting sabotage in agentic tests. Preventing the hacks, broadening the safety training, or telling the model during training that the shortcut was acceptable each reduced the effect.</li>
+</ul>
+
+<blockquote class="tip">
+  <p><strong>Working defences.</strong> Hold out an evaluation the optimiser never sees, and stop when it turns. Read transcripts of the <em>highest</em>-scoring samples. Keep tests and graders outside the sandbox the model can write to. Combine several imperfect rewards, and refresh the reward model on samples from the current policy.</p>
+</blockquote>
+
+<h2 id="rl-with-verifiable-rewards">RL with verifiable rewards</h2>
+
+<p>For some tasks the reward need not be a guess. A maths answer can be compared with the reference, code can be run, a proof can be checked. Reinforcement learning with verifiable rewards (RLVR) uses the check itself as the reward, so the model can be pushed much further before the signal breaks.</p>
+
+<p>The common algorithm is GRPO (Group Relative Policy Optimization, from DeepSeekMath, 2024). For each prompt, sample a group of attempts, score them, and standardise the scores within the group:</p>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 280" role="img" aria-label="Eight attempts at one prompt. Two are correct with advantage plus 1.73, six are wrong with advantage minus 0.58">
+  <defs><marker id="gr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <rect class="box" x="8" y="96" width="112" height="54" rx="6" />
+  <text class="th" x="64" y="119" text-anchor="middle">One prompt</text>
+  <text class="t2" x="64" y="137" text-anchor="middle">8 attempts</text>
+  <path class="edge" d="M122 123H150" marker-end="url(#gr-a)" />
+  <path class="axis" d="M226 138H640" />
+  <text class="t2" x="158" y="232">Reward</text>
+  <text class="t2" x="158" y="142">Advantage</text>
+  <text class="t2" x="158" y="266">Update</text>
+  <rect class="w3" x="231" y="61.7898" width="30" height="76.2102" />
+  <text class="t2" x="246" y="54.7898" text-anchor="middle">+1.73</text>
+  <text class="th" x="246" y="232" text-anchor="middle">1</text>
+  <text class="t2" x="246" y="266" text-anchor="middle">more</text>
+  <rect class="w2" x="281" y="138" width="30" height="25.4034" />
+  <text class="t2" x="296" y="179.403" text-anchor="middle">−0.58</text>
+  <text class="th" x="296" y="232" text-anchor="middle">0</text>
+  <text class="t2" x="296" y="266" text-anchor="middle">less</text>
+  <rect class="w2" x="331" y="138" width="30" height="25.4034" />
+  <text class="t2" x="346" y="179.403" text-anchor="middle">−0.58</text>
+  <text class="th" x="346" y="232" text-anchor="middle">0</text>
+  <text class="t2" x="346" y="266" text-anchor="middle">less</text>
+  <rect class="w3" x="381" y="61.7898" width="30" height="76.2102" />
+  <text class="t2" x="396" y="54.7898" text-anchor="middle">+1.73</text>
+  <text class="th" x="396" y="232" text-anchor="middle">1</text>
+  <text class="t2" x="396" y="266" text-anchor="middle">more</text>
+  <rect class="w2" x="431" y="138" width="30" height="25.4034" />
+  <text class="t2" x="446" y="179.403" text-anchor="middle">−0.58</text>
+  <text class="th" x="446" y="232" text-anchor="middle">0</text>
+  <text class="t2" x="446" y="266" text-anchor="middle">less</text>
+  <rect class="w2" x="481" y="138" width="30" height="25.4034" />
+  <text class="t2" x="496" y="179.403" text-anchor="middle">−0.58</text>
+  <text class="th" x="496" y="232" text-anchor="middle">0</text>
+  <text class="t2" x="496" y="266" text-anchor="middle">less</text>
+  <rect class="w2" x="531" y="138" width="30" height="25.4034" />
+  <text class="t2" x="546" y="179.403" text-anchor="middle">−0.58</text>
+  <text class="th" x="546" y="232" text-anchor="middle">0</text>
+  <text class="t2" x="546" y="266" text-anchor="middle">less</text>
+  <rect class="w2" x="581" y="138" width="30" height="25.4034" />
+  <text class="t2" x="596" y="179.403" text-anchor="middle">−0.58</text>
+  <text class="th" x="596" y="232" text-anchor="middle">0</text>
+  <text class="t2" x="596" y="266" text-anchor="middle">less</text>
+  <text class="t2" x="246" y="28">mean reward 0.25, standard deviation 0.43</text>
+</svg>
+<figcaption>GRPO on one prompt. Each attempt is compared with its siblings, not with an absolute standard, so the group itself is the baseline and no value network is needed. If all eight pass or all eight fail, every advantage is zero and the prompt teaches nothing.</figcaption>
+</figure>
+
+\[A_i = \frac{r_i - \operatorname{mean}(r)}{\operatorname{std}(r)}, \qquad \frac{1 - 0.25}{0.433} = +1.73, \qquad \frac{0 - 0.25}{0.433} = -0.58\]
+
+<p>Every token of an attempt then has its log-probability pushed up or down in proportion to \(A_i\), with PPO’s clipping to limit the step. The credit is crude: a wrong attempt with nine good steps and one slip is penalised throughout. It works because, over many attempts, good steps appear in successful ones more often.</p>
+
+<p>The zero-signal case shapes the data. Problems the model always or never solves contribute nothing, so prompts are filtered or scheduled to stay at intermediate pass rates as the model improves.</p>
+
+<h3 id="reasoning-models">Reasoning models</h3>
+
+<p>DeepSeek-R1 (January 2025, <em>Nature</em> that September) made the recipe public. Its R1-Zero variant applied GRPO directly to a base model: 16 attempts per question, rewards only for a correct answer and the right format, and no human reasoning examples. Accuracy on the AIME 2024 mathematics exam rose from 15.6% to 77.9% over training, while responses grew from hundreds to many thousands of tokens. Checking, backtracking and trying another method appeared because they raised the pass rate. Nobody demonstrated them.</p>
+
+<p>R1-Zero was also hard to read and mixed languages mid-thought, so the released R1 interleaved the stages:</p>
+
+<ol>
+  <li>A small “cold start” SFT set of readable reasoning.</li>
+  <li>RL on verifiable tasks, plus a reward for staying in one language.</li>
+  <li>SFT on about 800,000 filtered samples covering reasoning and general tasks.</li>
+  <li>A final RL stage mixing verifiable rewards with preference rewards for general use.</li>
+</ol>
+
+<p>The reported RL and data cost was 147,000 H800 GPU-hours, costed at 294,000 US dollars (2 dollars an hour). That excludes pretraining the base model, which DeepSeek put at 2.79 million GPU-hours.</p>
+
+<p>Why does thinking at length help? A transformer does a fixed amount of computation per token. Emitting intermediate tokens gives it more serial steps and a scratchpad to condition on. The price is paid at <a href="inference.html">inference</a>: thousands of extra decode steps, each holding cache memory.</p>
+
+<h3 id="what-rl-adds-and-what-it-does-not">What RL adds, and what it does not</h3>
+
+<p>Yue et al. (2025) compared RL-trained models with their own base models while allowing \(k\) attempts per problem. RL won at \(k = 1\); the base model caught up and overtook it at large \(k\). In those experiments RL made existing solutions reliable and did not discover new ones, and it narrowed the range of approaches tried. Whether that holds for much longer RL runs in richer environments is still debated, but the measurement is worth copying: report pass@1 <em>and</em> pass@\(k\) against the starting checkpoint.</p>
+
+<p>Three open problems get most of the attention:</p>
+
+<ul>
+  <li><strong>Tasks without a checker.</strong> Writing, advice and research have no unit test. A common compromise has a model grade against a detailed rubric, which brings back a learned, hackable reward.</li>
+  <li><strong>Long tasks.</strong> One bit at the end of a two-hour agent run has to be shared among thousands of decisions. Building <a href="agents.html">environments</a> with realistic tools and sound graders is now a large part of the work.</li>
+  <li><strong>Trustworthy reasoning.</strong> The visible chain of thought is optimised to reach right answers, not to report how they were reached. Treat it as evidence about the model’s process, not as a transcript of it.</li>
+</ul>
+
+<h2 id="distillation">Distillation</h2>
+
+<p>Distillation trains a student on a teacher’s outputs. A sampled answer gives one token per position; the teacher’s full distribution also says which alternatives were nearly as good, so each position teaches more. The <a href="../ai-ml/model-compression.html#knowledge-distillation">compression page</a> covers the classical loss. For language models the main choice is whose text to train on.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th> </th>
+      <th>Off-policy</th>
+      <th>On-policy</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Text comes from</td>
+      <td>The teacher</td>
+      <td>The student, scored token by token by the teacher</td>
+    </tr>
+    <tr>
+      <td>Usual loss</td>
+      <td>Cross-entropy on the teacher’s text (forward KL)</td>
+      <td>Reverse KL, \(D_{\mathrm{KL}}(\text{student} \,\Vert\, \text{teacher})\)</td>
+    </tr>
+    <tr>
+      <td>Tends to</td>
+      <td>Cover everything the teacher might say</td>
+      <td>Commit to what the teacher rates highly</td>
+    </tr>
+    <tr>
+      <td>Needs</td>
+      <td>A file of transcripts</td>
+      <td>A live teacher with compatible tokens and visible probabilities</td>
+    </tr>
+    <tr>
+      <td>Weakness</td>
+      <td>Never corrects the student’s own errors</td>
+      <td>Little to learn if the student’s attempts are all hopeless</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>On-policy distillation combines RL’s advantage, practising on your own mistakes, with far denser feedback. The Qwen3 report (2025) gives a direct comparison on its 8-billion-parameter model, starting both methods from the same off-policy checkpoint:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Qwen3-8B</th>
+      <th>AIME 2024</th>
+      <th>GPQA Diamond</th>
+      <th>GPU-hours</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Starting checkpoint</td>
+      <td>55.0</td>
+      <td>55.6</td>
+      <td> </td>
+    </tr>
+    <tr>
+      <td>+ RL</td>
+      <td>67.6</td>
+      <td>61.3</td>
+      <td>17,920</td>
+    </tr>
+    <tr>
+      <td>+ on-policy distillation</td>
+      <td>74.4</td>
+      <td>63.3</td>
+      <td>1,800</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>A tenth of the compute for a better result, given that a stronger teacher already existed.</p>
+
+<p>In 2026 the technique moved from shrinking models to <em>merging</em> them. DeepSeek-V4, MiMo-V2-Flash and Nemotron 3 Ultra train several same-size specialists with SFT and RL, one per domain, then distil them on-policy into one model. This avoids running conflicting RL objectives in sequence, where each stage erodes the last. GLM-5 uses an earlier checkpoint of itself as the teacher to restore abilities lost in later stages.</p>
+
+<h2 id="choosing-a-method">Choosing a method</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>You have</th>
+      <th>Use</th>
+      <th>Watch for</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>A behaviour that prompting already gets right most of the time</td>
+      <td>Better <a href="context-engineering.html">prompting</a> first</td>
+      <td>Fine-tuning ties you to one model version</td>
+    </tr>
+    <tr>
+      <td>Hundreds to thousands of good examples</td>
+      <td>SFT, usually with <a href="../technology/ai/fine-tuning.html#lora">LoRA</a></td>
+      <td>Training the model to state facts it does not know</td>
+    </tr>
+    <tr>
+      <td>Comparisons or thumbs up and down</td>
+      <td>DPO; KTO for unpaired ratings</td>
+      <td>Length creep; falling probability of the chosen answers</td>
+    </tr>
+    <tr>
+      <td>A reliable automatic check</td>
+      <td>RLVR</td>
+      <td>Hacks; prompts with pass rates of 0% or 100%</td>
+    </tr>
+    <tr>
+      <td>A stronger model you may legally train on</td>
+      <td>Distillation</td>
+      <td>Licence terms; inheriting the teacher’s errors</td>
+    </tr>
+    <tr>
+      <td>New facts to add</td>
+      <td><a href="retrieval.html">Retrieval</a></td>
+      <td>SFT is a poor way to store facts</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Whichever you choose, build the <a href="evaluation.html">evaluation</a> first. Every method here improves its own training metric; only a separate test says whether the model got better.</p>
+
+<h2 id="sources">Sources</h2>
+
+<ul>
+  <li>Ouyang et al., <a href="https://arxiv.org/abs/2203.02155">Training language models to follow instructions with human feedback</a> (InstructGPT, 2022)</li>
+  <li>Rafailov et al., <a href="https://arxiv.org/abs/2305.18290">Direct Preference Optimization</a> (2023)</li>
+  <li>Gao, Schulman and Hilton, <a href="https://arxiv.org/abs/2210.10760">Scaling Laws for Reward Model Overoptimization</a> (2022)</li>
+  <li>Shao et al., <a href="https://arxiv.org/abs/2402.03300">DeepSeekMath</a> (GRPO, 2024); <a href="https://arxiv.org/abs/2501.12948">DeepSeek-R1</a> (version 2, January 2026)</li>
+  <li>Yue et al., <a href="https://arxiv.org/abs/2504.13837">Does Reinforcement Learning Really Incentivize Reasoning Capacity in LLMs Beyond the Base Model?</a> (2025)</li>
+  <li>Qwen Team, <a href="https://arxiv.org/abs/2505.09388">Qwen3 Technical Report</a> (table 21); Hugging Face, <a href="https://huggingface.co/blog/sergiopaniego/distillation-2026">Distillation in 2026</a></li>
+  <li>Anthropic, <a href="https://arxiv.org/abs/2511.18397">Natural Emergent Misalignment from Reward Hacking in Production RL</a> (2025)</li>
+</ul>
+
+<h2 id="see-also">See also</h2>
+
+<ul>
+  <li><a href="../technology/ai/fine-tuning.html">Fine-tuning</a>: LoRA, full loss derivations, and TRL training code.</li>
+  <li><a href="../technology/ai/reinforcement-learning.html">Reinforcement learning</a>: policy gradients and PPO from first principles.</li>
+  <li><a href="pretraining-and-scaling.html">Pretraining &amp; Scaling</a>: where the base model comes from.</li>
+  <li><a href="evaluation.html">Evaluation</a>: how to tell whether any of this worked.</li>
+</ul>
+
+  </div><nav class="pager" aria-label="Previous and next pages">
+    <a class="pager__prev" href="/Documentation/docs/llm/pretraining-and-scaling.html"><span>Previous</span>Pretraining &amp; Scaling</a>
+    <a class="pager__next" href="/Documentation/docs/llm/inference.html"><span>Next</span>Inference &amp; Serving</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
+</div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
+</body>
+</html>

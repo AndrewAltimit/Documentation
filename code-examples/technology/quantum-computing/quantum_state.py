@@ -1,44 +1,22 @@
 """
-Quantum State Representation in Hilbert Space
-
-This module implements quantum states and their operations in Hilbert space,
-including inner products, tensor products, and measurements.
+Pure states and density matrices: measurement, purity, entropy and entanglement.
+Requires NumPy.
 """
 
-from typing import List, Optional, Tuple, Union
+from typing import List, Optional, Tuple
 
 import numpy as np
-import scipy.linalg as la
 
 
 class QuantumState:
-    """Representation of quantum states in Hilbert space"""
+    """A pure state |ψ⟩ = Σᵢ αᵢ|i⟩, normalized on construction"""
 
-    def __init__(
-        self, coefficients: np.ndarray, basis_labels: Optional[List[str]] = None
-    ):
-        """
-        Initialize quantum state |ψ⟩ = Σᵢ αᵢ|i⟩
-
-        Args:
-            coefficients: Complex amplitudes αᵢ
-            basis_labels: Labels for basis states |i⟩
-        """
+    def __init__(self, coefficients: np.ndarray):
         self.coefficients = np.array(coefficients, dtype=complex)
-        self.normalize()
-
-        n = len(coefficients)
-        if basis_labels is None:
-            # Default to computational basis
-            self.basis_labels = [format(i, f"0{int(np.log2(n))}b") for i in range(n)]
-        else:
-            self.basis_labels = basis_labels
-
-    def normalize(self):
-        """Ensure ⟨ψ|ψ⟩ = 1"""
         norm = np.linalg.norm(self.coefficients)
-        if norm > 0:
-            self.coefficients /= norm
+        if norm == 0:
+            raise ValueError("The zero vector is not a quantum state")
+        self.coefficients /= norm
 
     def inner_product(self, other: "QuantumState") -> complex:
         """Compute ⟨ψ|φ⟩"""
@@ -46,123 +24,97 @@ class QuantumState:
 
     def tensor_product(self, other: "QuantumState") -> "QuantumState":
         """Compute |ψ⟩ ⊗ |φ⟩"""
-        new_coeffs = np.kron(self.coefficients, other.coefficients)
-        new_labels = [
-            f"{l1}{l2}" for l1 in self.basis_labels for l2 in other.basis_labels
-        ]
-        return QuantumState(new_coeffs, new_labels)
+        return QuantumState(np.kron(self.coefficients, other.coefficients))
 
-    def expectation_value(self, operator: np.ndarray) -> complex:
-        """Compute ⟨ψ|A|ψ⟩"""
-        return np.vdot(self.coefficients, operator @ self.coefficients)
+    def expectation_value(self, operator: np.ndarray) -> float:
+        """Compute ⟨ψ|A|ψ⟩ for a Hermitian operator A"""
+        return np.vdot(self.coefficients, operator @ self.coefficients).real
 
     def measure(self, basis: Optional[np.ndarray] = None) -> Tuple[int, "QuantumState"]:
-        """Perform quantum measurement"""
-        if basis is None:
-            # Computational basis measurement
-            probabilities = np.abs(self.coefficients) ** 2
-        else:
-            # Change to measurement basis
-            transformed = basis.conj().T @ self.coefficients
-            probabilities = np.abs(transformed) ** 2
+        """
+        Projective measurement: sample an outcome and collapse the state
 
-        # Sample outcome
+        The columns of `basis` are the orthonormal measurement vectors. The default
+        is the computational basis.
+        """
+        if basis is None:
+            basis = np.eye(len(self.coefficients))
+        probabilities = np.abs(basis.conj().T @ self.coefficients) ** 2
         outcome = np.random.choice(len(probabilities), p=probabilities)
-
-        # Collapse state
-        new_state = np.zeros_like(self.coefficients)
-        if basis is None:
-            new_state[outcome] = 1
-        else:
-            new_state = basis[:, outcome]
-
-        return outcome, QuantumState(new_state, self.basis_labels)
+        return outcome, QuantumState(basis[:, outcome])
 
 
 class DensityMatrix:
-    """Density matrix representation for mixed states"""
+    """A mixed state ρ: Hermitian, positive semidefinite, unit trace"""
 
     def __init__(self, matrix: np.ndarray):
-        """
-        Initialize density matrix ρ
-
-        Properties:
-        - Hermitian: ρ† = ρ
-        - Positive semidefinite: ⟨ψ|ρ|ψ⟩ ≥ 0 for all |ψ⟩
-        - Unit trace: Tr(ρ) = 1
-        """
         self.matrix = np.array(matrix, dtype=complex)
-        self.dimension = matrix.shape[0]
 
-        # Verify properties
-        assert np.allclose(
-            self.matrix, self.matrix.conj().T
-        ), "Density matrix must be Hermitian"
-        assert np.allclose(
-            np.trace(self.matrix), 1
-        ), "Density matrix must have unit trace"
-
-        eigenvalues = np.linalg.eigvalsh(self.matrix)
-        assert np.all(
-            eigenvalues >= -1e-10
-        ), "Density matrix must be positive semidefinite"
+        if not np.allclose(self.matrix, self.matrix.conj().T):
+            raise ValueError("Density matrix must be Hermitian")
+        if not np.isclose(np.trace(self.matrix), 1):
+            raise ValueError("Density matrix must have unit trace")
+        if np.linalg.eigvalsh(self.matrix)[0] < -1e-10:
+            raise ValueError("Density matrix must be positive semidefinite")
 
     @classmethod
     def from_pure_state(cls, state: QuantumState) -> "DensityMatrix":
         """Create density matrix from pure state: ρ = |ψ⟩⟨ψ|"""
-        coeffs = state.coefficients.reshape(-1, 1)
-        matrix = coeffs @ coeffs.conj().T
-        return cls(matrix)
+        return cls(np.outer(state.coefficients, state.coefficients.conj()))
 
     @classmethod
     def from_ensemble(
         cls, states: List[QuantumState], probabilities: List[float]
     ) -> "DensityMatrix":
         """Create mixed state: ρ = Σᵢ pᵢ|ψᵢ⟩⟨ψᵢ|"""
-        assert abs(sum(probabilities) - 1) < 1e-10, "Probabilities must sum to 1"
-
-        dim = len(states[0].coefficients)
-        matrix = np.zeros((dim, dim), dtype=complex)
-
-        for state, prob in zip(states, probabilities):
-            coeffs = state.coefficients.reshape(-1, 1)
-            matrix += prob * (coeffs @ coeffs.conj().T)
-
-        return cls(matrix)
+        return cls(
+            sum(
+                p * np.outer(s.coefficients, s.coefficients.conj())
+                for p, s in zip(probabilities, states)
+            )
+        )
 
     def purity(self) -> float:
-        """Compute purity: Tr(ρ²)"""
-        return np.real(np.trace(self.matrix @ self.matrix))
+        """Tr(ρ²): 1 for a pure state, 1/dimension for the maximally mixed state"""
+        return np.trace(self.matrix @ self.matrix).real
 
     def von_neumann_entropy(self) -> float:
-        """Compute von Neumann entropy: S = -Tr(ρ log ρ)"""
+        """S = -Tr(ρ log₂ ρ), in bits"""
         eigenvalues = np.linalg.eigvalsh(self.matrix)
-        # Remove zero eigenvalues
-        eigenvalues = eigenvalues[eigenvalues > 1e-10]
-        return -np.sum(eigenvalues * np.log2(eigenvalues))
+        eigenvalues = eigenvalues[eigenvalues > 1e-12]
+        return max(0.0, float(np.sum(eigenvalues * np.log2(1 / eigenvalues))))
 
     def partial_trace(
         self, subsystem_dims: List[int], trace_out: List[int]
     ) -> "DensityMatrix":
-        """Compute partial trace over specified subsystems"""
-        # Implementation of partial trace
-        total_dims = subsystem_dims
-        keep_dims = [d for i, d in enumerate(subsystem_dims) if i not in trace_out]
+        """Reduced state after discarding the subsystems listed in trace_out"""
+        n = len(subsystem_dims)
+        rho = self.matrix.reshape(list(subsystem_dims) * 2)
 
-        # Reshape and trace
-        reshaped = self.matrix.reshape(total_dims + total_dims)
+        # Row axes come first, column axes second. Work from the last subsystem so
+        # that the earlier axis numbers stay valid.
+        for removed, idx in enumerate(sorted(trace_out, reverse=True)):
+            rho = np.trace(rho, axis1=idx, axis2=idx + n - removed)
 
-        # Trace out specified indices
-        for idx in sorted(trace_out, reverse=True):
-            reshaped = np.trace(reshaped, axis1=idx, axis2=idx + len(subsystem_dims))
-            total_dims.pop(idx)
+        dim = int(np.sqrt(rho.size))
+        return DensityMatrix(rho.reshape(dim, dim))
 
-        new_dim = np.prod(keep_dims)
-        return DensityMatrix(reshaped.reshape(new_dim, new_dim))
 
-    def entanglement_entropy(
-        self, subsystem_dims: List[int], partition: List[int]
-    ) -> float:
-        """Compute entanglement entropy across partition"""
-        reduced_density = self.partial_trace(subsystem_dims, partition)
-        return reduced_density.von_neumann_entropy()
+def entanglement_entropy(
+    state: QuantumState, subsystem_dims: List[int], partition: List[int]
+) -> float:
+    """
+    Entanglement between the subsystems in `partition` and the rest, in bits
+
+    Valid for pure states only: the entropy of part of a mixed state also counts
+    ordinary classical uncertainty.
+    """
+    rho = DensityMatrix.from_pure_state(state)
+    return rho.partial_trace(subsystem_dims, partition).von_neumann_entropy()
+
+
+if __name__ == "__main__":
+    bell = QuantumState([1, 0, 0, 1])
+    product = QuantumState([1, 1]).tensor_product(QuantumState([1, 0]))
+    print("Entanglement of a Bell pair:", entanglement_entropy(bell, [2, 2], [1]))
+    print("Entanglement of |+0>:       ", entanglement_entropy(product, [2, 2], [1]))

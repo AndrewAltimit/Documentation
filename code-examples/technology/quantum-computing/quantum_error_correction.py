@@ -1,326 +1,206 @@
 """
-Quantum Error Correction
+Stabilizer codes: syndromes, a lookup decoder, the five-qubit code, the rotated
+surface code and the toric code. Requires NumPy and quantum_gates.py.
 
-Implementation of quantum error correcting codes including:
-- Stabilizer formalism
-- Surface codes
-- Topological codes
+Pauli operators are strings such as "XZZXI". Signs and phases are ignored: they do
+not affect which errors are detected or corrected.
 """
 
-from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from itertools import combinations, product
+from typing import Dict, List, Tuple
 
 import numpy as np
+from quantum_gates import PAULIS, QuantumCircuit
+
+PAULI_PRODUCT = {
+    ("I", "I"): "I", ("I", "X"): "X", ("I", "Y"): "Y", ("I", "Z"): "Z",
+    ("X", "I"): "X", ("X", "X"): "I", ("X", "Y"): "Z", ("X", "Z"): "Y",
+    ("Y", "I"): "Y", ("Y", "X"): "Z", ("Y", "Y"): "I", ("Y", "Z"): "X",
+    ("Z", "I"): "Z", ("Z", "X"): "Y", ("Z", "Y"): "X", ("Z", "Z"): "I",
+}  # fmt: skip
+
+
+def commute(p: str, q: str) -> bool:
+    """Pauli strings commute if they clash (differ, neither I) an even number of times"""
+    return sum(a != b and "I" not in (a, b) for a, b in zip(p, q)) % 2 == 0
+
+
+def multiply(p: str, q: str) -> str:
+    """Product of two Pauli strings, up to a phase"""
+    return "".join(PAULI_PRODUCT[pair] for pair in zip(p, q))
+
+
+def apply_pauli(state: np.ndarray, pauli: str) -> np.ndarray:
+    """Apply a Pauli string to a state vector"""
+    circuit = QuantumCircuit(len(pauli))
+    for qubit, p in enumerate(pauli):
+        if p != "I":
+            circuit.add_gate(PAULIS[p], qubit)
+    return circuit.run(state)
 
 
 class StabilizerCode:
-    """Implementation of quantum error correcting codes using stabilizer formalism"""
+    """An [[n, 1, d]] stabilizer code with a lookup-table decoder"""
 
-    def __init__(self, generators: List[str]):
-        """
-        Initialize stabilizer code from generator strings
-        Example: ['XZZXI', 'IXZZX', 'XIXZZ', 'ZXIXZ'] for [[5,1,3]] code
-        """
+    def __init__(
+        self, generators: List[str], logical_x: str, logical_z: str, distance: int
+    ):
         self.generators = generators
-        self.n = len(generators[0])  # Number of physical qubits
-        self.k = self.n - len(generators)  # Number of logical qubits
+        self.logical_x = logical_x
+        self.logical_z = logical_z
+        self.distance = distance
+        self.n = len(generators[0])
+        self.table = self._build_table()
 
-        # Build generator matrices
-        self.stab_matrix = self._build_stabilizer_matrix()
-        self.syndrome_table = self._build_syndrome_table()
+    def syndrome(self, error: str) -> Tuple[int, ...]:
+        """One bit per generator: 1 where the error anticommutes with it"""
+        return tuple(int(not commute(g, error)) for g in self.generators)
 
-    def _build_stabilizer_matrix(self) -> np.ndarray:
-        """Convert Pauli strings to binary representation"""
-        # Binary representation: [X|Z] where X,Z are n-bit strings
-        matrix = np.zeros((len(self.generators), 2 * self.n), dtype=int)
+    def _build_table(self) -> Dict[Tuple[int, ...], str]:
+        """
+        Lightest error for each syndrome, up to weight (d-1)/2
 
-        for i, gen in enumerate(self.generators):
-            for j, pauli in enumerate(gen):
-                if pauli == "X":
-                    matrix[i, j] = 1
-                elif pauli == "Z":
-                    matrix[i, j + self.n] = 1
-                elif pauli == "Y":
-                    matrix[i, j] = 1
-                    matrix[i, j + self.n] = 1
-
-        return matrix
-
-    def _build_syndrome_table(self) -> Dict[Tuple[int, ...], str]:
-        """Build lookup table for error correction"""
-        # This is a simplified version - real implementation would
-        # enumerate all correctable errors
+        The table grows exponentially with distance. Large codes need a real decoder,
+        such as minimum-weight perfect matching for the surface code.
+        """
         table = {}
-
-        # Single-qubit errors
-        for i in range(self.n):
-            for pauli in ["X", "Y", "Z"]:
-                error = ["I"] * self.n
-                error[i] = pauli
-                error_str = "".join(error)
-                syndrome = tuple(self.syndrome(error_str))
-                table[syndrome] = error_str
-
+        for weight in range((self.distance - 1) // 2 + 1):
+            for qubits in combinations(range(self.n), weight):
+                for paulis in product("XYZ", repeat=weight):
+                    error = ["I"] * self.n
+                    for q, p in zip(qubits, paulis):
+                        error[q] = p
+                    error = "".join(error)
+                    table.setdefault(self.syndrome(error), error)
         return table
 
-    def _pauli_to_binary(self, pauli_string: str) -> np.ndarray:
-        """Convert Pauli string to binary vector"""
-        vec = np.zeros(2 * self.n, dtype=int)
+    def decode(self, syndrome: Tuple[int, ...]) -> str:
+        """Correction for a syndrome; identity if it is not in the table"""
+        return self.table.get(tuple(syndrome), "I" * self.n)
 
-        for i, pauli in enumerate(pauli_string):
-            if pauli == "X":
-                vec[i] = 1
-            elif pauli == "Z":
-                vec[i + self.n] = 1
-            elif pauli == "Y":
-                vec[i] = 1
-                vec[i + self.n] = 1
-
-        return vec
-
-    def syndrome(self, error: str) -> np.ndarray:
-        """Compute error syndrome"""
-        error_vec = self._pauli_to_binary(error)
-
-        # Syndrome calculation with symplectic inner product
-        syndrome = np.zeros(len(self.generators), dtype=int)
-
-        for i, gen_row in enumerate(self.stab_matrix):
-            # Symplectic inner product
-            x1, z1 = gen_row[: self.n], gen_row[self.n :]
-            x2, z2 = error_vec[: self.n], error_vec[self.n :]
-            syndrome[i] = (np.dot(x1, z2) + np.dot(z1, x2)) % 2
-
-        return syndrome
-
-    def correct_error(
-        self, corrupted_state: np.ndarray, syndrome: np.ndarray
-    ) -> Tuple[np.ndarray, str]:
-        """Apply error correction based on syndrome"""
-        # Look up correction in syndrome table
-        correction = self.syndrome_table.get(tuple(syndrome), "I" * self.n)
-
-        # Apply Pauli correction
-        corrected_state = self._apply_pauli_string(corrupted_state, correction)
-
-        return corrected_state, correction
-
-    def _apply_pauli_string(self, state: np.ndarray, pauli_string: str) -> np.ndarray:
-        """Apply Pauli operator string to state"""
-        # Simplified - would use actual gate operations
-        result = state.copy()
-
-        # Apply each single-qubit Pauli
-        for i, pauli in enumerate(pauli_string):
-            if pauli != "I":
-                # Apply gate to qubit i
-                pass
-
-        return result
-
-    def encode_logical_state(self, logical_state: np.ndarray) -> np.ndarray:
-        """Encode logical qubit(s) into physical qubits"""
-        # This is code-specific and requires finding logical operators
-        pass
-
-    def logical_operators(self) -> Tuple[List[str], List[str]]:
-        """Find logical X and Z operators"""
-        # Use Gaussian elimination to find operators that:
-        # 1. Commute with all stabilizers
-        # 2. Anti-commute with each other (for each logical qubit)
-        logical_x = []
-        logical_z = []
-
-        # Simplified - actual implementation uses symplectic Gram-Schmidt
-        return logical_x, logical_z
-
-
-class SurfaceCode:
-    """Topological surface code implementation"""
-
-    def __init__(self, distance: int):
+    def corrects(self, error: str) -> bool:
         """
-        Initialize surface code with given distance d
-        Can correct floor((d-1)/2) errors
+        Does decoding undo this error?
+
+        Error times correction must commute with every generator and both logical
+        operators. It is then itself a stabilizer, which leaves the data unchanged.
         """
-        self.distance = distance
-        self.n_data_qubits = distance**2
-        self.n_ancilla_qubits = 2 * (distance - 1) * distance
+        residual = multiply(error, self.decode(self.syndrome(error)))
+        checks = self.generators + [self.logical_x, self.logical_z]
+        return all(commute(residual, c) for c in checks)
 
-        # Build lattice structure
-        self.data_lattice = self._build_data_lattice()
-        self.x_ancillas = self._build_x_ancilla_positions()
-        self.z_ancillas = self._build_z_ancilla_positions()
-
-    def _build_data_lattice(self) -> np.ndarray:
-        """Build 2D lattice of data qubits"""
-        return np.arange(self.n_data_qubits).reshape(self.distance, self.distance)
-
-    def _build_x_ancilla_positions(self) -> List[Tuple[int, int]]:
-        """Positions of X-syndrome measurement ancillas (vertices)"""
-        positions = []
-        for i in range(self.distance):
-            for j in range(self.distance):
-                if (i + j) % 2 == 0 and i < self.distance - 1 and j < self.distance - 1:
-                    positions.append((i, j))
-        return positions
-
-    def _build_z_ancilla_positions(self) -> List[Tuple[int, int]]:
-        """Positions of Z-syndrome measurement ancillas (plaquettes)"""
-        positions = []
-        for i in range(self.distance):
-            for j in range(self.distance):
-                if (i + j) % 2 == 1 and i < self.distance - 1 and j < self.distance - 1:
-                    positions.append((i, j))
-        return positions
-
-    def x_stabilizers(self) -> List[List[int]]:
-        """X-type stabilizers (vertex operators)"""
-        stabilizers = []
-
-        for pos in self.x_ancillas:
-            i, j = pos
-            # Get neighboring data qubits
-            neighbors = []
-            for di, dj in [(0, 0), (0, 1), (1, 0), (1, 1)]:
-                if 0 <= i + di < self.distance and 0 <= j + dj < self.distance:
-                    neighbors.append(self.data_lattice[i + di, j + dj])
-
-            stabilizers.append(neighbors)
-
-        return stabilizers
-
-    def z_stabilizers(self) -> List[List[int]]:
-        """Z-type stabilizers (plaquette operators)"""
-        stabilizers = []
-
-        for pos in self.z_ancillas:
-            i, j = pos
-            # Get neighboring data qubits (different pattern than X)
-            neighbors = []
-            for di, dj in [(0, 0), (0, 1), (1, 0), (1, 1)]:
-                if 0 <= i + di < self.distance and 0 <= j + dj < self.distance:
-                    neighbors.append(self.data_lattice[i + di, j + dj])
-
-            stabilizers.append(neighbors)
-
-        return stabilizers
-
-    def measure_syndrome(
-        self, noisy_state: np.ndarray
-    ) -> Tuple[np.ndarray, np.ndarray]:
-        """Measure both X and Z syndromes"""
-        x_syndrome = np.zeros(len(self.x_ancillas))
-        z_syndrome = np.zeros(len(self.z_ancillas))
-
-        # Measure X stabilizers
-        for i, qubits in enumerate(self.x_stabilizers()):
-            # Measure parity of X operators on qubits
-            # x_syndrome[i] = measure_x_parity(noisy_state, qubits)
-            pass
-
-        # Measure Z stabilizers
-        for i, qubits in enumerate(self.z_stabilizers()):
-            # Measure parity of Z operators on qubits
-            # z_syndrome[i] = measure_z_parity(noisy_state, qubits)
-            pass
-
-        return x_syndrome, z_syndrome
-
-    def decode_syndrome(
-        self, x_syndrome: np.ndarray, z_syndrome: np.ndarray
-    ) -> Tuple[List[int], List[int]]:
+    def encode(self, alpha: complex, beta: complex) -> np.ndarray:
         """
-        Decode syndrome using minimum weight perfect matching
-        Returns X and Z correction operators
+        State vector of α|0⟩_L + β|1⟩_L
+
+        |0⟩_L is |0...0⟩ projected onto the +1 space of every generator. This needs
+        |0...0⟩ to be a +1 state of logical Z, which holds when it is made of Zs.
         """
-        # Convert syndrome to error chains
-        x_errors = self._match_syndrome(x_syndrome, "X")
-        z_errors = self._match_syndrome(z_syndrome, "Z")
+        zero = np.zeros(2**self.n, dtype=complex)
+        zero[0] = 1
+        for g in self.generators:
+            zero = (zero + apply_pauli(zero, g)) / 2
+        zero /= np.linalg.norm(zero)
+        return alpha * zero + beta * apply_pauli(zero, self.logical_x)
 
-        return x_errors, z_errors
-
-    def _match_syndrome(self, syndrome: np.ndarray, error_type: str) -> List[int]:
-        """Use MWPM to find most likely error configuration"""
-        # This would use a graph matching algorithm
-        # to find minimum weight error chains
-        errors = []
-
-        # Simplified - actual implementation uses PyMatching or similar
-        defects = np.where(syndrome == 1)[0]
-
-        # Pair up defects with minimum distance paths
-        # Add error chain between paired defects
-
-        return errors
-
-    def logical_x_operator(self) -> List[int]:
-        """Logical X operator (horizontal string)"""
-        return list(self.data_lattice[self.distance // 2, :])
-
-    def logical_z_operator(self) -> List[int]:
-        """Logical Z operator (vertical string)"""
-        return list(self.data_lattice[:, self.distance // 2])
+    def measure_syndrome(self, state: np.ndarray) -> Tuple[int, ...]:
+        """Syndrome read from a state vector that is an eigenstate of every generator"""
+        return tuple(
+            int(np.vdot(state, apply_pauli(state, g)).real < 0) for g in self.generators
+        )
 
 
-class ColorCode:
-    """Three-colorable lattice code for transversal gates"""
-
-    def __init__(self, lattice_type: str = "hexagonal"):
-        self.lattice_type = lattice_type
-        # Color codes allow transversal implementation of Clifford gates
-        pass
+def five_qubit_code() -> StabilizerCode:
+    """The [[5,1,3]] code, the smallest that corrects any single-qubit error"""
+    return StabilizerCode(["XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"], "XXXXX", "ZZZZZ", 3)
 
 
-@dataclass
-class ToricCode:
-    """Toric code on a torus - simplest topological code"""
+def rotated_surface_code(d: int) -> StabilizerCode:
+    """
+    The [[d², 1, d]] rotated surface code, for odd d
 
-    rows: int
-    cols: int
+    Data qubits sit on a d x d grid, numbered row by row. Checks sit on the faces
+    between them in a checkerboard of X and Z, plus two-qubit checks on alternate
+    edge faces: X on the top and bottom, Z on the left and right.
+    """
+    if d < 3 or d % 2 == 0:
+        raise ValueError("d must be odd and at least 3")
 
-    def __post_init__(self):
-        self.n_qubits = 2 * self.rows * self.cols
-        self.n_logical = 2  # Two logical qubits encoded
+    def pauli(kind: str, cells: List[Tuple[int, int]]) -> str:
+        qubits = {r * d + c for r, c in cells}
+        return "".join(kind if q in qubits else "I" for q in range(d * d))
 
-    def vertex_stabilizers(self) -> List[List[int]]:
-        """A_v = ∏ X on edges meeting at vertex v"""
-        stabilizers = []
+    generators = []
+    for r in range(-1, d):
+        for c in range(-1, d):
+            kind = "X" if (r + c) % 2 == 0 else "Z"
+            cells = [
+                (i, j)
+                for i in (r, r + 1)
+                for j in (c, c + 1)
+                if 0 <= i < d and 0 <= j < d
+            ]
+            top_or_bottom = r in (-1, d - 1)
+            if len(cells) == 4 or (
+                len(cells) == 2 and kind == ("X" if top_or_bottom else "Z")
+            ):
+                generators.append(pauli(kind, cells))
 
-        for i in range(self.rows):
-            for j in range(self.cols):
-                # Four edges meeting at vertex (i,j)
-                edges = self._edges_at_vertex(i, j)
-                stabilizers.append(edges)
+    logical_x = pauli("X", [(r, 0) for r in range(d)])
+    logical_z = pauli("Z", [(0, c) for c in range(d)])
+    return StabilizerCode(generators, logical_x, logical_z, d)
 
-        return stabilizers
 
-    def plaquette_stabilizers(self) -> List[List[int]]:
-        """B_p = ∏ Z on edges around plaquette p"""
-        stabilizers = []
+def toric_code(rows: int, cols: int) -> Tuple[List[str], List[str]]:
+    """
+    Vertex (X) and face (Z) checks of the toric code
 
-        for i in range(self.rows):
-            for j in range(self.cols):
-                # Four edges around plaquette (i,j)
-                edges = self._edges_around_plaquette(i, j)
-                stabilizers.append(edges)
+    Qubits sit on the edges of a grid that wraps around both ways: edge (r, c, 0)
+    runs right from vertex (r, c), edge (r, c, 1) runs down. The 2·rows·cols qubits
+    encode two logical qubits, because one check of each type is the product of the
+    others.
+    """
+    n = 2 * rows * cols
 
-        return stabilizers
+    def pauli(kind: str, edges: List[Tuple[int, int, int]]) -> str:
+        qubits = {2 * ((r % rows) * cols + c % cols) + e for r, c, e in edges}
+        return "".join(kind if q in qubits else "I" for q in range(n))
 
-    def _edges_at_vertex(self, i: int, j: int) -> List[int]:
-        """Get edge indices meeting at vertex"""
-        # Implement based on lattice structure
-        return []
+    vertices, faces = [], []
+    for r in range(rows):
+        for c in range(cols):
+            vertices.append(
+                pauli("X", [(r, c, 0), (r, c, 1), (r, c - 1, 0), (r - 1, c, 1)])
+            )
+            faces.append(
+                pauli("Z", [(r, c, 0), (r, c, 1), (r + 1, c, 0), (r, c + 1, 1)])
+            )
+    return vertices, faces
 
-    def _edges_around_plaquette(self, i: int, j: int) -> List[int]:
-        """Get edge indices around plaquette"""
-        # Implement based on lattice structure
-        return []
 
-    def homology_cycles(self) -> Tuple[List[int], List[int]]:
-        """Non-contractible loops encoding logical qubits"""
-        # Horizontal and vertical loops around torus
-        horizontal_loop = []  # Edges forming horizontal cycle
-        vertical_loop = []  # Edges forming vertical cycle
+def logical_error_rate(code: StabilizerCode, p: float, trials: int = 50000) -> float:
+    """
+    Fraction of trials the decoder gets wrong
 
-        return horizontal_loop, vertical_loop
+    Each data qubit suffers X, Y or Z with total probability p. Syndrome measurement
+    is perfect here, which is far kinder than a real device.
+    """
+    rng = np.random.default_rng(0)
+    draws = rng.choice(list("IXYZ"), size=(trials, code.n), p=[1 - p] + [p / 3] * 3)
+    return sum(not code.corrects("".join(row)) for row in draws) / trials
+
+
+if __name__ == "__main__":
+    code = five_qubit_code()
+    state = code.encode(0.6, 0.8j)
+    damaged = apply_pauli(state, "IIYII")
+    syndrome = code.measure_syndrome(damaged)
+    fixed = apply_pauli(damaged, code.decode(syndrome))
+    print(
+        f"Y error on qubit 2: syndrome {syndrome}, correction {code.decode(syndrome)}"
+    )
+    print(f"Overlap with the original state: {abs(np.vdot(state, fixed)):.6f}")
+
+    for d in (3, 5):
+        rate = logical_error_rate(rotated_surface_code(d), 0.01)
+        print(f"Surface code d = {d}: logical error rate {rate:.5f} at p = 0.01")

@@ -1,3162 +1,191 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-
-<!-- SEO Meta Tags -->
-<meta name="description" content="Network defenses (firewalls, VPNs, IDS/IPS), Zero Trust architecture, how intrusions unfold, social engineering, supply-chain attacks and defenses (SBOM, SLS...">
-<meta name="author" content="Andrew">
-
-<!-- Open Graph -->
-<meta property="og:title" content="Cybersecurity: Attacks & Network Defense">
-<meta property="og:description" content="Network defenses (firewalls, VPNs, IDS/IPS), Zero Trust architecture, how intrusions unfold, social engineering, supply-chain attacks and defenses (SBOM, SLS...">
-<meta property="og:type" content="website">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cybersecurity: Attacks &amp; Network Defense | Andrew&#39;s Notebook</title>
+<meta name="description" content="How intrusions unfold and what stops them: firewalls, zero trust, phishing, supply-chain attacks, ransomware, side channels, and attacks on machine learning and hardware.">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/technology/cybersecurity/attacks-and-defense.html">
+<meta property="og:title" content="Cybersecurity: Attacks &amp; Network Defense">
+<meta property="og:description" content="How intrusions unfold and what stops them: firewalls, zero trust, phishing, supply-chain attacks, ransomware, side channels, and attacks on machine learning and hardware.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
 <meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/technology/cybersecurity/attacks-and-defense.html">
-
-<!-- Twitter Card -->
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Cybersecurity: Attacks & Network Defense">
-<meta name="twitter:description" content="Network defenses (firewalls, VPNs, IDS/IPS), Zero Trust architecture, how intrusions unfold, social engineering, supply-chain attacks and defenses (SBOM, SLS...">
-
-<title>Cybersecurity: Attacks & Network Defense | Andrews Notebook</title>
-
-
-  <link href="/Documentation/feed.xml" type="application/atom+xml" rel="alternate" title="Andrews Notebook Feed">
-
-
-<!-- https://t.co/dKP3o1e -->
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
 <script>
-  document.documentElement.className = document.documentElement.className.replace(/\bno-js\b/g, '') + ' js ';
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
 </script>
-
-<!-- For all browsers -->
-<link rel="stylesheet" href="/Documentation/assets/css/main.css">
-<link rel="preload" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
-<noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5/css/all.min.css"></noscript>
-
-<!-- Custom styles -->
-<!-- Theme (light/dark): apply saved/preferred theme before paint to avoid a flash -->
-<script>
-(function () {
-  try {
-    var saved = localStorage.getItem('theme');
-    var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    var theme = saved || (prefersDark ? 'dark' : 'light');
-    document.documentElement.setAttribute('data-theme', theme);
-  } catch (e) {
-    document.documentElement.setAttribute('data-theme', 'light');
-  }
-})();
-</script>
-
-<!-- MathJax for LaTeX equation rendering -->
-<script>
-MathJax = {
-  tex: {
-    inlineMath: [['$', '$'], ['\\(', '\\)']],
-    displayMath: [['$$', '$$'], ['\\[', '\\]']],
-    processEscapes: true,
-    processEnvironments: true
-  },
-  options: {
-    skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
-    ignoreHtmlClass: 'tex2jax_ignore',
-    processHtmlClass: 'tex2jax_process'
-  },
-  svg: {
-    fontCache: 'global'
-  }
-};
-</script>
-<script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
-
-<style>
-/* MathJax equation styling */
-mjx-container {
-  overflow-x: auto;
-  overflow-y: hidden;
-  max-width: 100%;
-}
-
-mjx-container[display="true"] {
-  display: block !important;
-  margin: 1.5em 0 !important;
-  text-align: center;
-}
-
-mjx-container[display="true"] svg {
-  max-width: 100%;
-  height: auto;
-}
-
-/* Inline equations */
-mjx-container:not([display="true"]) {
-  display: inline !important;
-  margin: 0 0.1em;
-}
-
-/* Equation numbering (if used) */
-.MathJax .mjx-mtr {
-  margin: 0.25em 0;
-}
-
-/* Better scrolling for wide equations on mobile */
-@media (max-width: 768px) {
-  mjx-container[display="true"] {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-}
-</style>
-
-<!-- Custom styles for documentation -->
-<link rel="stylesheet" href="/Documentation/style.css?v=2.0.1">
-<link rel="stylesheet" href="/Documentation/assets/css/condensed.css?v=2.0.1">
-<style>
-  /* Widescreen optimized layout */
-  body {
-    overflow-x: hidden;
-    margin: 0;
-    padding: 0;
-  }
-  
-  /* Main container - full width */
-  #main {
-    display: flex;
-    position: relative;
-    min-height: 100vh;
-    width: 100%;
-    max-width: 100%;
-  }
-  
-  /* Sidebar fixed to left edge */
-  .sidebar.sticky {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 280px;
-    height: 100vh;
-    overflow-y: auto;
-    background-color: #f7f8fa;
-    border-right: 1px solid #e1e4e8;
-    padding: 2rem 1rem;
-    z-index: 100;
-    /* Subtle shadow to separate from content */
-    box-shadow: 2px 0 8px rgba(27, 31, 36, 0.04);
-  }
-  
-  /* Sidebar brand / home link */
-  .sidebar__brand {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    margin: 0 0 1.25rem;
-    padding: 0 0 1rem;
-    font-size: 1.05rem;
-    font-weight: 700;
-    color: #1a1f24;
-    text-decoration: none;
-    border-bottom: 1px solid #e1e4e8;
-    transition: color 0.15s ease;
-  }
-
-  .sidebar__brand i {
-    color: #0066cc;
-    font-size: 1.15rem;
-  }
-
-  .sidebar__brand:hover {
-    color: #0066cc;
-    text-decoration: none;
-  }
-
-  /* Sidebar navigation styling */
-  .nav__list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  
-  .nav__title {
-    margin: 1.5rem 0 0.5rem;
-    padding: 0.25rem 0;
-    font-size: 0.75rem;
-    font-weight: bold;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: #666;
-    border-bottom: 1px solid #e1e4e8;
-  }
-  
-  .nav__items {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  
-  .nav__items a {
-    display: block;
-    padding: 0.3rem 0.75rem;
-    font-size: 0.875rem;
-    color: #333;
-    text-decoration: none;
-    border-left: 3px solid transparent;
-    transition: all 0.2s ease;
-  }
-  
-  .nav__items a:hover {
-    color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-    border-left-color: #0066cc;
-  }
-  
-  .nav__items a.active {
-    color: #0066cc;
-    font-weight: 600;
-    border-left-color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-  }
-
-  /* Collapsible navigation sections */
-  .nav__item--collapsible {
-    margin: 0.25rem 0;
-  }
-
-  .nav__item--collapsible details {
-    margin: 0;
-  }
-
-  .nav__item--collapsible summary {
-    display: flex;
-    align-items: center;
-    padding: 0.3rem 0.75rem;
-    font-size: 0.875rem;
-    color: #333;
-    cursor: pointer;
-    border-left: 3px solid transparent;
-    transition: all 0.2s ease;
-    list-style: none;
-  }
-
-  .nav__item--collapsible summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .nav__item--collapsible summary::before {
-    content: "▸";
-    display: inline-block;
-    margin-right: 0.5rem;
-    font-size: 0.7rem;
-    transition: transform 0.2s ease;
-  }
-
-  .nav__item--collapsible details[open] > summary::before {
-    transform: rotate(90deg);
-  }
-
-  .nav__item--collapsible summary:hover {
-    color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-    border-left-color: #0066cc;
-  }
-
-  .nav__item--collapsible summary a {
-    display: inline;
-    padding: 0;
-    border-left: none;
-    font-weight: 500;
-  }
-
-  .nav__item--collapsible summary a:hover {
-    background: none;
-    border-left: none;
-  }
-
-  .nav__item--collapsible summary a.active {
-    color: #0066cc;
-    font-weight: 600;
-    background: none;
-    border-left: none;
-  }
-
-  /* Nested sub-items */
-  .nav__subitems {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    padding-left: 1.25rem;
-    border-left: 1px solid #e1e4e8;
-    margin-left: 1rem;
-  }
-
-  .nav__subitems li {
-    margin: 0;
-  }
-
-  .nav__subitems a {
-    display: block;
-    padding: 0.25rem 0.5rem;
-    font-size: 0.8125rem;
-    color: #555;
-    text-decoration: none;
-    border-left: 2px solid transparent;
-    transition: all 0.2s ease;
-  }
-
-  .nav__subitems a:hover {
-    color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.03);
-    border-left-color: #0066cc;
-  }
-
-  .nav__subitems a.active {
-    color: #0066cc;
-    font-weight: 600;
-    border-left-color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-  }
-
-  /* Content area with left margin for sidebar */
-  article.page {
-    margin-left: 280px;
-    min-height: 100vh;
-    background: white;
-    width: calc(100% - 280px);
-    max-width: none;
-  }
-  
-  /* Content wrapper - use full width */
-  .page__inner-wrap {
-    max-width: none;
-    margin: 0;
-    padding: 2rem 3rem;
-  }
-  
-  .page__title {
-    margin-top: 0;
-    margin-bottom: 2rem;
-    font-size: 2.5rem;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-  
-  /* Let content use available width */
-  .page__content {
-    max-width: none;
-    width: 100%;
-  }
-  
-  /* For optimal reading, constrain just the text paragraphs */
-  .page__content > p,
-  .page__content > ul,
-  .page__content > ol {
-    max-width: 65ch;
-  }
-  
-  /* Let code blocks, tables, and special content use full width */
-  .page__content pre,
-  .page__content table,
-  .page__content .noteBoxes,
-  .page__content figure,
-  .page__content .highlight {
-    max-width: 100%;
-  }
-  
-  /* Wide note boxes */
-  .noteBoxes {
-    width: 90% !important;
-    max-width: 800px;
-  }
-  
-  /* Tables use available width */
-  table {
-    width: 100%;
-    max-width: 100%;
-  }
-  
-  /* Code blocks optimization */
-  pre {
-    max-width: 100%;
-    overflow-x: auto;
-  }
-  
-  .highlight {
-    max-width: 100%;
-    margin: 1rem 0;
-  }
-  
-  /* Responsive adjustments */
-  @media (min-width: 2000px) {
-    .sidebar.sticky {
-      width: 320px;
-    }
-    
-    article.page {
-      margin-left: 320px;
-      width: calc(100% - 320px);
-    }
-    
-    .page__inner-wrap {
-      padding: 2rem 4rem;
-    }
-    
-    .page__content > p,
-    .page__content > ul,
-    .page__content > ol {
-      max-width: 75ch;
-    }
-  }
-  
-  @media (min-width: 1024px) and (max-width: 1439px) {
-    .sidebar.sticky {
-      width: 250px;
-    }
-    
-    article.page {
-      margin-left: 250px;
-      width: calc(100% - 250px);
-    }
-    
-    .page__inner-wrap {
-      padding: 2rem 2rem;
-    }
-  }
-  
-  /* Tablet and mobile */
-  @media (max-width: 1023px) {
-    #main {
-      flex-direction: column;
-    }
-    
-    .sidebar.sticky {
-      position: relative;
-      width: 100%;
-      height: auto;
-      border-right: none;
-      border-bottom: 1px solid #e1e4e8;
-      padding: 1rem;
-    }
-    
-    article.page {
-      margin-left: 0;
-      width: 100%;
-    }
-    
-    .page__inner-wrap {
-      padding: 1rem;
-    }
-    
-    .page__content > p,
-    .page__content > ul,
-    .page__content > ol {
-      max-width: 100%;
-    }
-  }
-  
-  /* Mobile navigation toggle */
-  .nav-toggle {
-    display: none;
-  }
-  
-  @media (max-width: 1023px) {
-    .nav-toggle {
-      display: block;
-      position: fixed;
-      top: 1rem;
-      right: 1rem;
-      z-index: 200;
-      background: #0066cc;
-      color: white;
-      border: none;
-      padding: 0.5rem 1rem;
-      border-radius: 4px;
-      cursor: pointer;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-    }
-    
-    .sidebar.sticky {
-      position: fixed;
-      left: -100%;
-      top: 0;
-      transition: left 0.3s ease;
-      z-index: 150;
-      height: 100vh;
-      width: 280px;
-    }
-    
-    .sidebar.sticky.active {
-      left: 0;
-    }
-    
-    .sidebar-overlay {
-      display: none;
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: rgba(0,0,0,0.5);
-      z-index: 140;
-    }
-    
-    .sidebar-overlay.active {
-      display: block;
-    }
-    
-    article.page {
-      margin-left: 0;
-      width: 100%;
-    }
-  }
-</style>
-
-<!-- Mobile navigation toggle script -->
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-  // Mobile menu functionality.
-  // The toggle/overlay are always created; CSS media queries control whether
-  // the toggle is visible, so resizing across the breakpoint behaves correctly.
-  var sidebar = document.querySelector('.sidebar.sticky');
-  if (sidebar && !document.querySelector('.nav-toggle')) {
-    var toggleBtn = document.createElement('button');
-    toggleBtn.className = 'nav-toggle';
-    toggleBtn.type = 'button';
-    toggleBtn.innerHTML = '☰ Menu';
-    toggleBtn.setAttribute('aria-label', 'Toggle navigation menu');
-    toggleBtn.setAttribute('aria-expanded', 'false');
-    document.body.appendChild(toggleBtn);
-
-    var overlay = document.createElement('div');
-    overlay.className = 'sidebar-overlay';
-    document.body.appendChild(overlay);
-
-    function closeNav() {
-      sidebar.classList.remove('active');
-      overlay.classList.remove('active');
-      toggleBtn.setAttribute('aria-expanded', 'false');
-    }
-
-    toggleBtn.addEventListener('click', function() {
-      var open = sidebar.classList.toggle('active');
-      overlay.classList.toggle('active', open);
-      toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-
-    overlay.addEventListener('click', closeNav);
-
-    // Close the menu after following a link, and on Escape.
-    sidebar.addEventListener('click', function(e) {
-      if (e.target.closest('a')) { closeNav(); }
-    });
-    document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') { closeNav(); }
-    });
-
-    // Reset state when resizing back to desktop.
-    var resizeTimer;
-    window.addEventListener('resize', function() {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(function() {
-        if (window.innerWidth > 1023) { closeNav(); }
-      }, 200);
-    });
-  }
-});
-</script>
-
-<!-- Light/dark theme toggle button -->
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  if (document.querySelector('.theme-toggle')) return;
-  var root = document.documentElement;
-  var btn = document.createElement('button');
-  btn.className = 'theme-toggle';
-  btn.type = 'button';
-
-  function isDark() { return root.getAttribute('data-theme') === 'dark'; }
-  function render() {
-    var dark = isDark();
-    btn.innerHTML = dark ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
-    var label = dark ? 'Switch to light theme' : 'Switch to dark theme';
-    btn.setAttribute('aria-label', label);
-    btn.setAttribute('title', label);
-  }
-  render();
-
-  btn.addEventListener('click', function () {
-    var next = isDark() ? 'light' : 'dark';
-    root.setAttribute('data-theme', next);
-    try { localStorage.setItem('theme', next); } catch (e) {}
-    render();
-  });
-
-  // Follow OS changes only when the user hasn't made an explicit choice.
-  if (window.matchMedia) {
-    var mq = window.matchMedia('(prefers-color-scheme: dark)');
-    var onChange = function (e) {
-      var saved;
-      try { saved = localStorage.getItem('theme'); } catch (err) { saved = null; }
-      if (!saved) { root.setAttribute('data-theme', e.matches ? 'dark' : 'light'); render(); }
-    };
-    if (mq.addEventListener) { mq.addEventListener('change', onChange); }
-    else if (mq.addListener) { mq.addListener(onChange); }
-  }
-
-  document.body.appendChild(btn);
-});
-</script>
-
-<!-- ============================================================
-     On-page Table of Contents ("On This Page") + reading enhancers
-     ============================================================ -->
-<style>
-  /* Right-hand sticky On This Page navigation (docs pages only) */
-  .doc-toc {
-    position: fixed;
-    top: 0;
-    right: 0;
-    width: 240px;
-    height: 100vh;
-    overflow-y: auto;
-    padding: 2.5rem 1.25rem 2rem;
-    border-left: 1px solid #e1e4e8;
-    background: #f9fafc;
-    z-index: 90;
-    font-size: 0.8125rem;
-    /* Subtle shadow to visually separate from content */
-    box-shadow: -2px 0 8px rgba(27, 31, 36, 0.04);
-  }
-
-  .doc-toc__title {
-    margin: 0 0 0.85rem;
-    font-size: 0.68rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: #6a737d;
-  }
-
-  .doc-toc ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .doc-toc li { margin: 0; }
-
-  .doc-toc a {
-    display: block;
-    padding: 0.22rem 0.55rem;
-    color: #57606a;
-    text-decoration: none;
-    border-left: 2px solid transparent;
-    border-radius: 0 3px 3px 0;
-    line-height: 1.35;
-    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-  }
-
-  .doc-toc a:hover {
-    color: #0066cc;
-    background: rgba(0, 102, 204, 0.05);
-    border-left-color: rgba(0, 102, 204, 0.3);
-  }
-
-  .doc-toc a.toc-h3 {
-    padding-left: 1.35rem;
-    font-size: 0.76rem;
-    color: #6b7280;
-  }
-
-  .doc-toc a.is-active {
-    color: #0066cc;
-    font-weight: 600;
-    border-left-color: #0066cc;
-    background: rgba(0, 102, 204, 0.07);
-  }
-
-  /* When the TOC is present, leave room for it on wide screens */
-  body.has-doc-toc article.page { padding-right: 240px; }
-
-  /* Heading anchor affordance */
-  .page__content h2,
-  .page__content h3,
-  .page__content h4 { scroll-margin-top: 1.5rem; }
-
-  .heading-anchor {
-    opacity: 0;
-    margin-left: 0.45rem;
-    font-size: 0.75em;
-    color: #b0b8c0;
-    text-decoration: none;
-    border-bottom: none !important;
-    /* Vertically center the icon with the heading baseline */
-    vertical-align: middle;
-    transition: opacity 0.15s ease, color 0.15s ease;
-  }
-
-  .page__content h2:hover .heading-anchor,
-  .page__content h3:hover .heading-anchor,
-  .page__content h4:hover .heading-anchor { opacity: 1; }
-
-  .heading-anchor:hover {
-    color: #0066cc;
-    text-decoration: none;
-    border-bottom: none !important;
-    background: none !important;
-  }
-
-  /* Copy-to-clipboard button on code blocks */
-  .page__content pre { position: relative; }
-
-  .code-copy-btn {
-    position: absolute;
-    top: 0.45rem;
-    right: 0.45rem;
-    padding: 0.18rem 0.5rem;
-    font-size: 0.68rem;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    color: #57606a;
-    background: rgba(255, 255, 255, 0.9);
-    border: 1px solid #d0d7de;
-    border-radius: 4px;
-    cursor: pointer;
-    opacity: 0;
-    transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.1s ease;
-    letter-spacing: 0.01em;
-  }
-
-  .page__content pre:hover .code-copy-btn { opacity: 1; }
-  .code-copy-btn:hover {
-    background: #0066cc;
-    color: #fff;
-    border-color: #0066cc;
-    transform: scale(1.04);
-  }
-  .code-copy-btn.copied {
-    background: #28a745;
-    color: #fff;
-    border-color: #28a745;
-    opacity: 1;
-  }
-
-  /* Mermaid rendered diagrams center nicely */
-  .mermaid {
-    margin: 1.5rem 0;
-    text-align: center;
-    overflow-x: auto;
-  }
-  .mermaid svg { max-width: 100%; height: auto; }
-
-  /* Hide the right TOC on narrower viewports and on mobile */
-  @media (max-width: 1399px) {
-    .doc-toc { display: none; }
-    body.has-doc-toc article.page { padding-right: 0; }
-  }
-</style>
-
-<!-- Mermaid diagram rendering -->
-<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  /* ---- Mermaid: convert fenced ```mermaid blocks into rendered diagrams ----
-     kramdown + rouge wraps fenced ```mermaid as:
-       <div class="language-mermaid highlighter-rouge"><div class="highlight">
-         <pre class="highlight"><code>...</code></pre></div></div>
-     (or, without highlighting, <pre><code class="language-mermaid">...). We
-     collect the raw text, replace the wrapper with a <div class="mermaid">,
-     then run mermaid on those nodes. */
-  if (typeof mermaid !== 'undefined') {
-    // The diagrams in this site hard-code LIGHT node fills (e.g. fill:#e3f2fd)
-    // via classDef/style, so mermaid's 'dark' theme would render light text on
-    // light boxes (unreadable). We therefore always render with the light
-    // 'neutral' theme and, in dark mode, sit the diagram on a light card (see
-    // the .mermaid dark-mode rule in style.css) so it stays readable.
-    mermaid.initialize({
-      startOnLoad: false,
-      theme: 'neutral',
-      securityLevel: 'loose'
-    });
-
-    var mermaidBlocks = [];
-    // rouge-highlighted form
-    document.querySelectorAll('div.language-mermaid, code.language-mermaid').forEach(function (node) {
-      var codeEl = node.matches('code') ? node : node.querySelector('code');
-      var source = (codeEl ? codeEl.textContent : node.textContent) || '';
-      // The outermost replaceable wrapper: the .language-mermaid wrapper div,
-      // else the enclosing <pre>, else the node itself.
-      var wrapper = node.closest('div.language-mermaid') || node.closest('pre') || node;
-      var holder = document.createElement('div');
-      holder.className = 'mermaid';
-      holder.textContent = source.trim();
-      wrapper.parentNode.replaceChild(holder, wrapper);
-      mermaidBlocks.push(holder);
-    });
-
-    if (mermaidBlocks.length) {
-      try {
-        mermaid.run({ nodes: mermaidBlocks });
-      } catch (e) {
-        // mermaid <10.3 fallback
-        if (mermaid.init) { mermaid.init(undefined, mermaidBlocks); }
-      }
-    }
-  }
-
-  /* ---- Heading anchor links (h2/h3/h4 inside content) ---- */
-  var content = document.querySelector('.page__content');
-  if (content) {
-    var slugCounts = {};
-    function slugify(text) {
-      var base = text.toLowerCase().trim()
-        .replace(/[^\w\s-]/g, '')
-        .replace(/\s+/g, '-')
-        .replace(/-+/g, '-');
-      if (!base) base = 'section';
-      if (slugCounts[base] === undefined) { slugCounts[base] = 0; return base; }
-      slugCounts[base] += 1;
-      return base + '-' + slugCounts[base];
-    }
-
-    var headings = content.querySelectorAll('h2, h3, h4');
-    headings.forEach(function (h) {
-      if (!h.id) { h.id = slugify(h.textContent || ''); }
-      else { slugCounts[h.id] = 0; }
-      var a = document.createElement('a');
-      a.className = 'heading-anchor';
-      a.href = '#' + h.id;
-      a.setAttribute('aria-label', 'Link to this section');
-      a.innerHTML = '<i class="fas fa-link"></i>';
-      h.appendChild(a);
-    });
-
-    /* ---- Build the "On This Page" TOC when page front matter sets toc:true ---- */
-    var wantsToc = true;
-    var tocHeadings = Array.prototype.filter.call(
-      content.querySelectorAll('h2, h3'),
-      function (h) { return (h.textContent || '').trim().length > 0; }
-    );
-    if (wantsToc && tocHeadings.length >= 3 && window.innerWidth >= 1400) {
-      var nav = document.createElement('nav');
-      nav.className = 'doc-toc';
-      nav.setAttribute('aria-label', 'On this page');
-      var html = '<p class="doc-toc__title">On This Page</p><ul>';
-      tocHeadings.forEach(function (h) {
-        var cls = h.tagName.toLowerCase() === 'h3' ? 'toc-h3' : 'toc-h2';
-        var label = h.textContent.replace(/\s*$/, '');
-        html += '<li><a class="' + cls + '" href="#' + h.id + '">' + label + '</a></li>';
-      });
-      html += '</ul>';
-      nav.innerHTML = html;
-      document.body.appendChild(nav);
-      document.body.classList.add('has-doc-toc');
-
-      /* Scroll-spy: highlight the current section */
-      var links = nav.querySelectorAll('a');
-      var byId = {};
-      links.forEach(function (l) { byId[l.getAttribute('href').slice(1)] = l; });
-      if ('IntersectionObserver' in window) {
-        var observer = new IntersectionObserver(function (entries) {
-          entries.forEach(function (entry) {
-            var l = byId[entry.target.id];
-            if (!l) return;
-            if (entry.isIntersecting) {
-              links.forEach(function (x) { x.classList.remove('is-active'); });
-              l.classList.add('is-active');
-            }
-          });
-        }, { rootMargin: '0px 0px -75% 0px', threshold: 0 });
-        tocHeadings.forEach(function (h) { observer.observe(h); });
-      }
-    }
-
-    /* ---- Copy-to-clipboard buttons on code blocks ---- */
-    content.querySelectorAll('pre').forEach(function (pre) {
-      if (pre.querySelector('.mermaid')) return;
-      var code = pre.querySelector('code');
-      if (!code) return;
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'code-copy-btn';
-      btn.textContent = 'Copy';
-      btn.addEventListener('click', function () {
-        var text = code.innerText;
-        function done() {
-          btn.textContent = 'Copied!';
-          btn.classList.add('copied');
-          setTimeout(function () { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1600);
-        }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(done, done);
-        } else {
-          var ta = document.createElement('textarea');
-          ta.value = text; document.body.appendChild(ta); ta.select();
-          try { document.execCommand('copy'); } catch (e) {}
-          document.body.removeChild(ta); done();
-        }
-      });
-      pre.appendChild(btn);
-    });
-  }
-
-  /* ---- Smooth scroll for in-page anchor links ---- */
-  document.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
-    anchor.addEventListener('click', function (e) {
-      var id = this.getAttribute('href');
-      if (id.length <= 1) return;
-      var target = document.getElementById(id.slice(1));
-      if (target) {
-        e.preventDefault();
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        if (history.pushState) { history.pushState(null, '', id); }
-      }
-    });
-  });
-});
-</script>
-
-
-  
-    <script src="/Documentation/assets/js/custom.js"></script>
-  
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256",math:true};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
 
 </head>
-<body>
-  <a class="skip-link" href="#page-content">Skip to content</a>
+<body data-section="systems" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/">Platform</a><a href="/Documentation/docs/systems/" aria-current="true">Systems</a><a href="/Documentation/docs/artificial-intelligence/">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
 
-<div id="main" role="main">
-  <aside class="sidebar sticky">
-    <a class="sidebar__brand" href="/Documentation/index.html">
-      <i class="fas fa-book-open"></i>
-      <span>Andrew's Notebook</span>
-    </a>
-    <nav class="nav__list" aria-label="Documentation">
-      
-        
-          <h3 class="nav__title">Start Here</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/index.html"
-                       >
-                      <span class="nav__sub-title">Home</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/getting-started.html"
-                       >
-                      <span class="nav__sub-title">Getting Started</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/index.html"
-                       >
-                      <span class="nav__sub-title">All Documentation</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/topic-map.html"
-                       >
-                      <span class="nav__sub-title">Topic Map</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/search.html"
-                       >
-                      <span class="nav__sub-title">Search</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Technology</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/technology/index.html"
-                       >
-                      <span class="nav__sub-title">Technology Overview</span>
-                    </a>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="docker">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/docker/"
-                             >
-                            Docker
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker-essentials.html"
-                               >
-                              Docker Essentials (Quick Ref)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/fundamentals.html"
-                               >
-                              Fundamentals
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/storage-security.html"
-                               >
-                              Storage & Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/dockerfiles.html"
-                               >
-                              Dockerfiles & CI/CD
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/docker-networking.html"
-                               >
-                              Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/registry.html"
-                               >
-                              Registry & Distribution
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/docker-design-patterns.html"
-                               >
-                              Design Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/advanced.html"
-                               >
-                              Advanced Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/container-runtimes.html"
-                               >
-                              Container Runtimes
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="kubernetes">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/kubernetes/"
-                             >
-                            Kubernetes
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/fundamentals.html"
-                               >
-                              Fundamentals
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/fundamentals-resources.html"
-                               >
-                              Fundamentals: Resources
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/fundamentals-networking.html"
-                               >
-                              Fundamentals: Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/workloads.html"
-                               >
-                              Workloads & Storage
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/persistence.html"
-                               >
-                              Persistence
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/operations.html"
-                               >
-                              Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/advanced.html"
-                               >
-                              Advanced Topics
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="aws">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/aws/"
-                             >
-                            AWS
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/compute.html"
-                               >
-                              Compute
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/storage.html"
-                               >
-                              Storage
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/databases.html"
-                               >
-                              Databases
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/networking.html"
-                               >
-                              Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/security.html"
-                               >
-                              Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/monitoring.html"
-                               >
-                              Monitoring & Messaging
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/iac.html"
-                               >
-                              Infrastructure as Code
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/cost.html"
-                               >
-                              Cost Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/architecture.html"
-                               >
-                              Architecture & Case Studies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/troubleshooting.html"
-                               >
-                              Troubleshooting
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="terraform">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/terraform/"
-                             >
-                            Terraform
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/core-concepts.html"
-                               >
-                              Core Concepts
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/state-modules.html"
-                               >
-                              State & Modules
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/patterns.html"
-                               >
-                              Enterprise Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/advanced.html"
-                               >
-                              Advanced Topics
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="version-control">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/git/"
-                             >
-                            Version Control
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git-crash-course.html"
-                               >
-                              Git Crash Course
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/"
-                               >
-                              Git Internals
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/object-model.html"
-                               >
-                              Git: Object Model & Storage
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/protocols-and-performance.html"
-                               >
-                              Git: Protocols, Packs & Performance
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/algorithms-and-operations.html"
-                               >
-                              Git: Algorithms & Advanced Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/conflict-and-recovery.html"
-                               >
-                              Git: Conflict & Recovery
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/auth-and-access-control.html"
-                               >
-                              Git: Auth & Access Control
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git-reference.html"
-                               >
-                              Command Reference
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/branching.html"
-                               >
-                              Branching Strategies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/advanced-branching-techniques.html"
-                               >
-                              Advanced Branching Techniques
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="devops-ci-cd">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/ci-cd/"
-                             >
-                            DevOps & CI/CD
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/"
-                               >
-                              CI/CD Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/platforms-and-pipelines.html"
-                               >
-                              Platforms & Pipeline Design
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/deployment.html"
-                               >
-                              Deployment Strategies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/security-and-operations.html"
-                               >
-                              Security, GitOps & Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/please-build.html"
-                               >
-                              Please Build
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="networking">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/networking/"
-                             >
-                            Networking
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/"
-                               >
-                              Networking Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/fundamentals.html"
-                               >
-                              Net: Layers & Addressing
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/transport-and-protocols.html"
-                               >
-                              Net: Transport & Protocols
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/routing.html"
-                               >
-                              Net: Routing & Switching
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/performance-and-security.html"
-                               >
-                              Net: Performance, QoS & Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/cloud-networking.html"
-                               >
-                              Net: Cloud Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/wireless-and-mobile.html"
-                               >
-                              Net: Wireless & Mobile
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/programmable-networks.html"
-                               >
-                              Net: Programmable Networks
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/modern-architecture.html"
-                               >
-                              Net: Modern & Future Networking
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details open data-nav-section="cybersecurity">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/cybersecurity/"
-                             >
-                            Cybersecurity
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/"
-                               >
-                              Cybersecurity Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/cryptography.html"
-                               >
-                              Sec: Cryptography
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/application-and-cloud-security.html"
-                               >
-                              Sec: Web, Cloud & Container
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/cloud-and-container-security.html"
-                               >
-                              Sec: Cloud & Container Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/attacks-and-defense.html"
-                               class="active">
-                              Sec: Attacks & Network Defense
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/operations-and-response.html"
-                               >
-                              Sec: Operations, Response & Compliance
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/security-operations.html"
-                               >
-                              Sec: Security Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/incident-response.html"
-                               >
-                              Sec: Incident Response
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/compliance-and-governance.html"
-                               >
-                              Sec: Compliance & Governance
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/privacy-engineering.html"
-                               >
-                              Sec: Privacy Engineering
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="databases">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/database-design/"
-                             >
-                            Databases
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-crash-course.html"
-                               >
-                              Database Crash Course
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/"
-                               >
-                              Database Design Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/modeling.html"
-                               >
-                              DB: Modeling & Normalization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/indexing-and-queries.html"
-                               >
-                              DB: Indexing & Query Execution
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/transactions-and-concurrency.html"
-                               >
-                              DB: Transactions & Concurrency
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/distributed-transactions.html"
-                               >
-                              DB: Distributed Transactions
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/storage-internals.html"
-                               >
-                              DB: Storage Engines & Recovery
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/replication-and-consensus.html"
-                               >
-                              DB: Replication & Consensus
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/distributed-and-nosql.html"
-                               >
-                              DB: Distributed Databases & NoSQL
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/nosql-data-models.html"
-                               >
-                              DB: NoSQL Data Models
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/schema-evolution-and-migrations.html"
-                               >
-                              DB: Schema Evolution & Migrations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/orm-patterns.html"
-                               >
-                              DB: ORM Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/operations-and-monitoring.html"
-                               >
-                              DB: Operations & Monitoring
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="ai-foundations">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/ai/"
-                             >
-                            AI Foundations
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai-fundamentals-simple.html"
-                               >
-                              AI Fundamentals (Simplified)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/"
-                               >
-                              AI & ML Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/ml-foundations.html"
-                               >
-                              AI: ML Foundations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/core-ml-algorithms.html"
-                               >
-                              AI: Core ML Algorithms
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/architectures.html"
-                               >
-                              AI: Neural Network Architectures
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/deep-learning-architectures.html"
-                               >
-                              AI: Deep Learning Architectures
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/deep-learning-theory.html"
-                               >
-                              AI: Deep Learning Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/loss-functions.html"
-                               >
-                              AI: Loss Functions
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/generative-models.html"
-                               >
-                              AI: Generative Models
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/fine-tuning.html"
-                               >
-                              AI: Fine-Tuning
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/reinforcement-learning.html"
-                               >
-                              AI: Reinforcement Learning
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/frontier-and-ethics.html"
-                               >
-                              AI: Frontier Research & Ethics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai-lecture-2023.html"
-                               >
-                              AI Deep Dive (Lecture)
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="game-real-time">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/unreal.html"
-                             >
-                            Game & Real-Time
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/unreal.html"
-                               >
-                              Unreal Engine
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/index.html"
-                               >
-                              Game Development
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/multiplayer-networking.html"
-                               >
-                              GameDev: Multiplayer Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/procedural-generation.html"
-                               >
-                              GameDev: Procedural Generation
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/save-systems.html"
-                               >
-                              GameDev: Save Systems
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/ui-design.html"
-                               >
-                              GameDev: UI Design
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/audio-design.html"
-                               >
-                              GameDev: Audio Design
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/testing-qa.html"
-                               >
-                              GameDev: Testing & QA
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/monetization.html"
-                               >
-                              GameDev: Monetization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/graphics/3d-rendering.html"
-                               >
-                              3D Graphics & Rendering
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/graphics/shaders.html"
-                               >
-                              Shaders
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/vr-ar/index.html"
-                               >
-                              VR / AR Development
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/game-ai.html"
-                               >
-                              Game AI
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">AI / ML - Generative AI</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/ai-ml/index.html"
-                       >
-                      <span class="nav__sub-title">AI/ML Overview</span>
-                    </a>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="fundamentals">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/ai-ml/stable-diffusion-fundamentals.html"
-                             >
-                            Fundamentals
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/stable-diffusion-fundamentals.html"
-                               >
-                              Stable Diffusion
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/base-models-comparison.html"
-                               >
-                              Base Models Comparison
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/model-types.html"
-                               >
-                              Model Types
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/sdxl-guide.html"
-                               >
-                              SDXL Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/sd3-guide.html"
-                               >
-                              SD3 Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/flux-guide.html"
-                               >
-                              FLUX Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/pony-and-finetunes.html"
-                               >
-                              Pony & Finetunes
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="training-tools">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/ai-ml/lora-training.html"
-                             >
-                            Training & Tools
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/lora-training.html"
-                               >
-                              LoRA Training
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/controlnet.html"
-                               >
-                              ControlNet
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/comfyui-guide.html"
-                               >
-                              ComfyUI Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/inpainting-editing.html"
-                               >
-                              Inpainting & Editing
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="production">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/ai-ml/output-formats.html"
-                             >
-                            Production
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/output-formats.html"
-                               >
-                              Output Formats
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/advanced-techniques.html"
-                               >
-                              Advanced Techniques
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/optimization-guide.html"
-                               >
-                              Optimization Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/model-compression.html"
-                               >
-                              Model Compression
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/production-pipelines.html"
-                               >
-                              Production Pipelines
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/mlops-production.html"
-                               >
-                              MLOps & Production
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Physics</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/physics/index.html"
-                       >
-                      <span class="nav__sub-title">Physics Overview</span>
-                    </a>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="classical-physics">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/physics/classical-mechanics/"
-                             >
-                            Classical Physics
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/"
-                               >
-                              Classical Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/newtonian.html"
-                               >
-                              CM: Newtonian & Conservation Laws
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/lagrangian-hamiltonian.html"
-                               >
-                              CM: Lagrangian & Hamiltonian
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/rigid-body-dynamics.html"
-                               >
-                              CM: Rigid Body Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/waves.html"
-                               >
-                              CM: Waves & Oscillations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/geometric-mechanics.html"
-                               >
-                              CM: Geometric Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/chaos-and-computational.html"
-                               >
-                              CM: Chaos, Modern Topics & Computation
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/computational-classical-mechanics.html"
-                               >
-                              CM: Computational Classical Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/fluid-mechanics.html"
-                               >
-                              Fluid Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/thermodynamics.html"
-                               >
-                              Thermodynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/thermodynamics-advanced.html"
-                               >
-                              Thermodynamics (Advanced)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/statistical-mechanics/"
-                               >
-                              Statistical Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/statistical-mechanics/classical-and-quantum.html"
-                               >
-                              Stat Mech: Classical & Quantum
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/statistical-mechanics/phase-transitions-and-advanced.html"
-                               >
-                              Stat Mech: Phase Transitions & Formalism
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="quantum-modern">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/physics/quantum-mechanics/"
-                             >
-                            Quantum & Modern
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/"
-                               >
-                              Quantum Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/formalism.html"
-                               >
-                              QM: States, Operators & Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/systems-and-phenomena.html"
-                               >
-                              QM: Systems & Phenomena
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/bell-inequalities-and-tests.html"
-                               >
-                              QM: Bell Inequalities & Tests
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-advanced-formalism.html"
-                               >
-                              QM: Advanced Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-computing.html"
-                               >
-                              QM: Computing
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-computational-methods.html"
-                               >
-                              QM: Computational Methods
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/computing-and-advanced.html"
-                               >
-                              QM: Computing, Information & Advanced
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-research-frontiers.html"
-                               >
-                              QM: Research Frontiers
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/"
-                               >
-                              Relativity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/special-relativity.html"
-                               >
-                              Relativity: Special Relativity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/general-relativity.html"
-                               >
-                              Relativity: General Relativity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/tensor-formalism.html"
-                               >
-                              Relativity: Tensor Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/black-holes.html"
-                               >
-                              Relativity: Black Holes
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/gravitational-waves.html"
-                               >
-                              Relativity: Gravitational Waves
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/cosmology.html"
-                               >
-                              Relativity: Cosmology
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/quantum-gravity.html"
-                               >
-                              Relativity: Quantum Gravity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/advanced.html"
-                               >
-                              Relativity: Graduate Formalism & Frontiers
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-field-theory.html"
-                               >
-                              Quantum Field Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/qft-quantization.html"
-                               >
-                              QFT: Quantization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/qft-methods.html"
-                               >
-                              QFT: Methods
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/qft-frontiers.html"
-                               >
-                              QFT: Frontiers
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/gauge-and-standard-model.html"
-                               >
-                              Gauge Theory & Standard Model
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/renormalization.html"
-                               >
-                              Renormalization
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="advanced-computational">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/physics/condensed-matter/"
-                             >
-                            Advanced & Computational
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/"
-                               >
-                              Condensed Matter
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/emergent-phases.html"
-                               >
-                              CM: Emergent Phases (Superconductivity, QHE, Topology)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/metals-and-magnetism.html"
-                               >
-                              CM: Metals & Magnetism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/lattice-dynamics.html"
-                               >
-                              CM: Lattice Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/disorder-and-localization.html"
-                               >
-                              CM: Disorder & Localization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/experimental-techniques.html"
-                               >
-                              CM: Experimental Techniques
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/advanced-formalism.html"
-                               >
-                              CM: Graduate Formalism & Experiment
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/"
-                               >
-                              String Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/dualities-and-branes.html"
-                               >
-                              String Theory: D-Branes, Dualities & M-Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/frontiers-and-formalism.html"
-                               >
-                              String Theory: Criticisms, Research & Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/string-theory-formalism.html"
-                               >
-                              String Theory: Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/"
-                               >
-                              Computational Physics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/monte-carlo-and-md.html"
-                               >
-                              Comp Phys: Monte Carlo & Molecular Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/fem-and-cfd.html"
-                               >
-                              Comp Phys: Finite Elements & Fluid Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/quantum-methods.html"
-                               >
-                              Comp Phys: Quantum Methods
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/electronic-structure-beyond-dft.html"
-                               >
-                              Comp Phys: Electronic Structure Beyond DFT
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/hpc-and-ml.html"
-                               >
-                              Comp Phys: Parallel Computing & ML
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/ml-for-physics.html"
-                               >
-                              Comp Phys: ML for Physics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/tools-and-practices.html"
-                               >
-                              Comp Phys: Visualization, Libraries & Practices
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Hubs & Theory</h3>
-          
-            <ul class="nav__items">
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="distributed-systems">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/distributed-systems/index.html"
-                             >
-                            Distributed Systems
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/consensus-and-coordination.html"
-                               >
-                              Consensus & Coordination
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/replication-strategies.html"
-                               >
-                              Replication Strategies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/client-side-consistency.html"
-                               >
-                              Client-Side Consistency
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/failure-detection.html"
-                               >
-                              Failure Detection
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/service-discovery.html"
-                               >
-                              Service Discovery
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/resilience-patterns.html"
-                               >
-                              Resilience Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/microservices-and-event-driven.html"
-                               >
-                              Microservices & Event-Driven
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/observability.html"
-                               >
-                              Observability
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/testing-distributed-systems.html"
-                               >
-                              Testing Distributed Systems
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="observability">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/observability/"
-                             >
-                            Observability
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/observability/metrics.html"
-                               >
-                              Metrics & Monitoring
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/observability/logging.html"
-                               >
-                              Logging
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/observability/tracing.html"
-                               >
-                              Tracing
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="api-design-communication">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/api-design/"
-                             >
-                            API Design & Communication
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/rest.html"
-                               >
-                              REST
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/graphql.html"
-                               >
-                              GraphQL
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/grpc-and-protobuf.html"
-                               >
-                              gRPC & Protobuf
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/async-and-events.html"
-                               >
-                              Async & Events
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="event-driven-architecture">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/event-driven/"
-                             >
-                            Event-Driven Architecture
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/event-driven/message-brokers.html"
-                               >
-                              Message Brokers & Streaming
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/event-driven/patterns.html"
-                               >
-                              Patterns
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="software-testing-qa">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/testing/"
-                             >
-                            Software Testing & QA
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/testing/unit-and-integration.html"
-                               >
-                              Unit & Integration
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/testing/advanced-testing.html"
-                               >
-                              Advanced Testing
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="performance-optimization">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/optimization/index.html"
-                             >
-                            Performance Optimization
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/algorithmic-optimization.html"
-                               >
-                              Algorithmic Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/cpu-optimization.html"
-                               >
-                              CPU Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/gpu-optimization.html"
-                               >
-                              GPU Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/memory-optimization.html"
-                               >
-                              Memory Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/network-io-optimization.html"
-                               >
-                              Network & I/O Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/platform-tuning.html"
-                               >
-                              Platform Tuning
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/artificial-intelligence/index.html"
-                       >
-                      <span class="nav__sub-title">Artificial Intelligence Hub</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/quantum-computing/index.html"
-                       >
-                      <span class="nav__sub-title">Quantum Computing Hub</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/technology/quantumcomputing.html"
-                       >
-                      <span class="nav__sub-title">Quantum Computing (Tech)</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Advanced Research</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/index.html"
-                       >
-                      <span class="nav__sub-title">Research Hub</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/ai-mathematics/"
-                       >
-                      <span class="nav__sub-title">AI Mathematics</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/distributed-systems-theory/"
-                       >
-                      <span class="nav__sub-title">Distributed Systems Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/quantum-algorithms-research/"
-                       >
-                      <span class="nav__sub-title">Quantum Algorithms Research</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/complexity-theory/"
-                       >
-                      <span class="nav__sub-title">Computational Complexity Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/approximation-algorithms/"
-                       >
-                      <span class="nav__sub-title">Approximation Algorithms</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/automata-and-formal-languages/"
-                       >
-                      <span class="nav__sub-title">Automata & Formal Languages</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/category-and-type-theory/"
-                       >
-                      <span class="nav__sub-title">Category & Type Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/topology-and-geometry-in-computation/"
-                       >
-                      <span class="nav__sub-title">Topology & Geometry in Computation</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/information-coding-theory/"
-                       >
-                      <span class="nav__sub-title">Information & Coding Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/cryptography/"
-                       >
-                      <span class="nav__sub-title">Cryptography (Foundations & PQ)</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/monorepo/"
-                       >
-                      <span class="nav__sub-title">Monorepo Architecture</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/monorepo-scaling/"
-                       >
-                      <span class="nav__sub-title">Monorepos: Scaling & Engineering</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/monorepo-tooling/"
-                       >
-                      <span class="nav__sub-title">Monorepo Tooling</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Quick Reference</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html"
-                       >
-                      <span class="nav__sub-title">Reference Guide</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#command-line-references"
-                       >
-                      <span class="nav__sub-title">Command Cheat Sheets</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#physics-formulas--constants"
-                       >
-                      <span class="nav__sub-title">Physics Formulas</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#algorithms--data-structures"
-                       >
-                      <span class="nav__sub-title">Algorithms & Big O</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#api-reference-patterns"
-                       >
-                      <span class="nav__sub-title">API Patterns</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#troubleshooting-flowcharts"
-                       >
-                      <span class="nav__sub-title">Troubleshooting</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#best-practices-checklists"
-                       >
-                      <span class="nav__sub-title">Best Practices</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-      
-    </nav>
-  </aside>
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/systems/" aria-current="true">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/systems/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="m10.8 7.2-4.6 8.6M13.2 7.2l4.6 8.6M7.5 18h9"/></svg>
+Systems & Engineering</a><p class="sidebar__group">Foundations</p><details>
+      <summary>Algorithms & Data Structures</summary>
+      <ul>
+        <li><a href="/Documentation/docs/algorithms/">Overview</a></li><li><a href="/Documentation/docs/algorithms/data-structures.html">Core Data Structures</a></li><li><a href="/Documentation/docs/algorithms/graphs-and-search.html">Graphs &amp; Search</a></li><li><a href="/Documentation/docs/algorithms/design-techniques.html">Algorithm Design Techniques</a></li><li><a href="/Documentation/docs/algorithms/probabilistic-structures.html">Probabilistic Data Structures</a></li></ul>
+    </details><details>
+      <summary>Languages & Runtimes</summary>
+      <ul>
+        <li><a href="/Documentation/docs/languages/">Overview</a></li><li><a href="/Documentation/docs/languages/compilers-and-runtimes.html">Compilers &amp; Runtimes</a></li><li><a href="/Documentation/docs/languages/concurrency.html">Concurrency &amp; Memory Models</a></li></ul>
+    </details><details>
+      <summary>Networking</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/networking/">Overview</a></li><li><a href="/Documentation/docs/technology/networking/fundamentals.html">Layers &amp; Addressing</a></li><li><a href="/Documentation/docs/technology/networking/routing.html">Routing &amp; Switching</a></li><li><a href="/Documentation/docs/technology/networking/transport-and-protocols.html">Transport &amp; Protocols</a></li><li><a href="/Documentation/docs/technology/networking/performance-and-security.html">Performance, QoS &amp; Security</a></li><li><a href="/Documentation/docs/technology/networking/cloud-networking.html">Cloud Networking</a></li><li><a href="/Documentation/docs/technology/networking/wireless-and-mobile.html">Wireless &amp; Mobile</a></li><li><a href="/Documentation/docs/technology/networking/programmable-networks.html">Programmable Networks</a></li><li><a href="/Documentation/docs/technology/networking/modern-architecture.html">Modern Architecture</a></li></ul>
+    </details><details>
+      <summary>Databases</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/database-design/">Overview</a></li><li><a href="/Documentation/docs/technology/database-crash-course.html">Database Crash Course</a></li><li><a href="/Documentation/docs/technology/database-design/modeling.html">Modeling &amp; Normalization</a></li><li><a href="/Documentation/docs/technology/database-design/indexing-and-queries.html">Indexing &amp; Queries</a></li><li><a href="/Documentation/docs/technology/database-design/transactions-and-concurrency.html">Transactions &amp; Concurrency</a></li><li><a href="/Documentation/docs/technology/database-design/storage-internals.html">Storage Engines &amp; Recovery</a></li><li><a href="/Documentation/docs/technology/database-design/orm-patterns.html">ORMs &amp; Data Access</a></li><li><a href="/Documentation/docs/technology/database-design/schema-evolution-and-migrations.html">Schema Evolution</a></li><li><a href="/Documentation/docs/technology/database-design/operations-and-monitoring.html">Operations &amp; Monitoring</a></li><li><a href="/Documentation/docs/technology/database-design/distributed-and-nosql.html">Distributed &amp; NoSQL</a></li><li><a href="/Documentation/docs/technology/database-design/nosql-data-models.html">NoSQL Data Models</a></li><li><a href="/Documentation/docs/technology/database-design/replication-and-consensus.html">Replication &amp; Consensus</a></li><li><a href="/Documentation/docs/technology/database-design/distributed-transactions.html">Distributed Transactions</a></li></ul>
+    </details><p class="sidebar__group">Architecture</p><details>
+      <summary>Distributed Systems</summary>
+      <ul>
+        <li><a href="/Documentation/docs/distributed-systems/">Overview</a></li><li><a href="/Documentation/docs/distributed-systems/consensus-and-coordination.html">Consensus &amp; Coordination</a></li><li><a href="/Documentation/docs/distributed-systems/replication-strategies.html">Replication Strategies</a></li><li><a href="/Documentation/docs/distributed-systems/failure-detection.html">Failure Detection &amp; Gossip</a></li><li><a href="/Documentation/docs/distributed-systems/service-discovery.html">Service Discovery</a></li><li><a href="/Documentation/docs/distributed-systems/resilience-patterns.html">Resilience Patterns</a></li><li><a href="/Documentation/docs/distributed-systems/client-side-consistency.html">Client-Side Consistency</a></li><li><a href="/Documentation/docs/distributed-systems/microservices-and-event-driven.html">Microservices</a></li><li><a href="/Documentation/docs/distributed-systems/observability.html">Observability in Practice</a></li><li><a href="/Documentation/docs/distributed-systems/testing-distributed-systems.html">Testing &amp; Chaos</a></li></ul>
+    </details><details>
+      <summary>API Design</summary>
+      <ul>
+        <li><a href="/Documentation/docs/api-design/">Overview</a></li><li><a href="/Documentation/docs/api-design/rest.html">REST</a></li><li><a href="/Documentation/docs/api-design/graphql.html">GraphQL</a></li><li><a href="/Documentation/docs/api-design/grpc-and-protobuf.html">gRPC &amp; Protobuf</a></li><li><a href="/Documentation/docs/api-design/async-and-events.html">Async &amp; Event APIs</a></li></ul>
+    </details><details>
+      <summary>Event-Driven Architecture</summary>
+      <ul>
+        <li><a href="/Documentation/docs/event-driven/">Overview</a></li><li><a href="/Documentation/docs/event-driven/message-brokers.html">Message Brokers &amp; Streaming</a></li><li><a href="/Documentation/docs/event-driven/patterns.html">Sagas, CQRS &amp; Event Sourcing</a></li></ul>
+    </details><p class="sidebar__group">Quality & Operations</p><details open>
+      <summary>Security</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/cybersecurity/">Overview</a></li><li><a href="/Documentation/docs/technology/cybersecurity/operations-and-response.html">Foundations &amp; Research</a></li><li><a href="/Documentation/docs/technology/cybersecurity/cryptography.html">Cryptography</a></li><li><a href="/Documentation/docs/technology/cybersecurity/attacks-and-defense.html" aria-current="page">Attacks &amp; Network Defense</a></li><li><a href="/Documentation/docs/technology/cybersecurity/application-and-cloud-security.html">Application Security</a></li><li><a href="/Documentation/docs/technology/cybersecurity/cloud-and-container-security.html">Cloud &amp; Container Security</a></li><li><a href="/Documentation/docs/technology/cybersecurity/security-operations.html">Security Operations</a></li><li><a href="/Documentation/docs/technology/cybersecurity/incident-response.html">Incident Response</a></li><li><a href="/Documentation/docs/technology/cybersecurity/privacy-engineering.html">Privacy Engineering</a></li><li><a href="/Documentation/docs/technology/cybersecurity/compliance-and-governance.html">Compliance &amp; Governance</a></li></ul>
+    </details><details>
+      <summary>Observability</summary>
+      <ul>
+        <li><a href="/Documentation/docs/observability/">Overview</a></li><li><a href="/Documentation/docs/observability/metrics.html">Metrics &amp; Monitoring</a></li><li><a href="/Documentation/docs/observability/logging.html">Logging</a></li><li><a href="/Documentation/docs/observability/tracing.html">Distributed Tracing</a></li></ul>
+    </details><details>
+      <summary>Testing</summary>
+      <ul>
+        <li><a href="/Documentation/docs/testing/">Overview</a></li><li><a href="/Documentation/docs/testing/unit-and-integration.html">Unit &amp; Integration</a></li><li><a href="/Documentation/docs/testing/advanced-testing.html">Advanced Strategies</a></li></ul>
+    </details><details>
+      <summary>Performance</summary>
+      <ul>
+        <li><a href="/Documentation/docs/optimization/">Overview</a></li><li><a href="/Documentation/docs/optimization/algorithmic-optimization.html">Algorithmic Optimization</a></li><li><a href="/Documentation/docs/optimization/cpu-optimization.html">CPU Profiling &amp; Tuning</a></li><li><a href="/Documentation/docs/optimization/memory-optimization.html">Memory</a></li><li><a href="/Documentation/docs/optimization/gpu-optimization.html">GPU</a></li><li><a href="/Documentation/docs/optimization/network-io-optimization.html">Network &amp; I/O</a></li><li><a href="/Documentation/docs/optimization/platform-tuning.html">Platform Tuning</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
 
-  <article class="page">
-    <div class="page__inner-wrap">
-      <header>
-        
-      </header>
-
-      <section id="page-content" class="page__content">
-        <p class="breadcrumb"><a href="./">Cybersecurity</a> › Attacks &amp; Network Defense</p>
-
-<h1 id="attacks--network-defense">Attacks &amp; Network Defense</h1>
-
-<p>Defending a network means building layered controls <em>and</em> understanding how adversaries get past them. This page covers network defenses (firewalls, VPNs, intrusion detection), Zero Trust architecture, the stages of a typical intrusion, and the attack classes that dominate current incident data: social engineering, software supply-chain compromise, and ransomware. It closes with attacks that sit below or beside software controls — side channels and fault injection, attacks on machine-learning systems, and physical and hardware threats.</p>
-
-<h2 id="defense-in-depth">Defense in depth</h2>
-
-<p>No single control is trusted to stop everything. <strong>Defense in depth</strong> stacks independent layers so that an attacker who defeats one still faces the next, and so that each layer produces signals a defender can detect:</p>
-
-<pre><code class="language-mermaid">flowchart TD
-    A["Attacker"] --&gt; E["Edge&lt;br/&gt;firewall, WAF, DDoS protection, email filtering"]
-    E --&gt; I["Identity&lt;br/&gt;phishing-resistant MFA, conditional access"]
-    I --&gt; N["Network&lt;br/&gt;segmentation, ZTNA, IDS/IPS"]
-    N --&gt; H["Host&lt;br/&gt;patching, EDR, least privilege"]
-    H --&gt; APP["Application&lt;br/&gt;input handling, authn/authz"]
-    APP --&gt; D["Data&lt;br/&gt;encryption, backups, access logging"]
-</code></pre>
-
-<p>The layers are not equally strong, and in modern environments the identity layer carries more weight than the network edge. The rest of this page works through the layers and the attacks aimed at each.</p>
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/technology/cybersecurity/">Security</a></nav>
+    <h1>Attacks & Network Defense</h1>
+    <p class="doc__lead">How intrusions unfold and what stops them: firewalls, zero trust, phishing, supply-chain attacks, ransomware, side channels, and attacks on machine learning and hardware.</p>
+    <p class="doc__meta"><span>23 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/technology/cybersecurity/attacks-and-defense.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
+<p>Defending a network means building layered controls and knowing how attackers get past each one. This page starts with network defenses and zero trust, follows a typical intrusion from entry to impact, and then takes the attack classes that dominate current incidents: social engineering, supply-chain compromise and ransomware. It ends with attacks that go beneath software: side channels, machine learning and hardware. The <a href="./">section overview</a> shows how these layers fit together.</p>
 
 <h2 id="network-defenses">Network defenses</h2>
 
 <h3 id="firewalls">Firewalls</h3>
 
-<p>A firewall enforces rules about which traffic may cross a boundary. Capabilities have accumulated over successive generations, each a response to attacks the previous one could not see:</p>
+<p>A firewall enforces rules about which traffic may cross a boundary. Each generation was a response to attacks the previous one could not see:</p>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 744 240" role="img" aria-label="Matrix showing which parts of an HTTPS request five kinds of firewall can read">
+  <text class="t2" x="238" y="18" text-anchor="middle">IP address</text>
+  <text class="t2" x="238" y="34" text-anchor="middle"></text>
+  <text class="t2" x="328" y="18" text-anchor="middle">ports, flags</text>
+  <text class="t2" x="328" y="34" text-anchor="middle"></text>
+  <text class="t2" x="418" y="18" text-anchor="middle">connection</text>
+  <text class="t2" x="418" y="34" text-anchor="middle">state</text>
+  <text class="t2" x="508" y="18" text-anchor="middle">server name</text>
+  <text class="t2" x="508" y="34" text-anchor="middle">(TLS SNI)</text>
+  <text class="t2" x="598" y="18" text-anchor="middle">URL, headers</text>
+  <text class="t2" x="598" y="34" text-anchor="middle">(HTTP)</text>
+  <text class="t2" x="688" y="18" text-anchor="middle">body</text>
+  <text class="t2" x="688" y="34" text-anchor="middle">(HTTP)</text>
+  <text x="188" y="64" text-anchor="end">Packet filter</text>
+  <rect class="w1" x="196" y="44" width="84" height="30" rx="3" />
+  <text class="t2" x="238" y="64" text-anchor="middle">sees</text>
+  <rect class="w1" x="286" y="44" width="84" height="30" rx="3" />
+  <text class="t2" x="328" y="64" text-anchor="middle">sees</text>
+  <rect class="box dash" x="376" y="44" width="84" height="30" rx="3" />
+  <rect class="box dash" x="466" y="44" width="84" height="30" rx="3" />
+  <rect class="box dash" x="556" y="44" width="84" height="30" rx="3" />
+  <rect class="box dash" x="646" y="44" width="84" height="30" rx="3" />
+  <text x="188" y="102" text-anchor="end">Stateful firewall</text>
+  <rect class="w1" x="196" y="82" width="84" height="30" rx="3" />
+  <text class="t2" x="238" y="102" text-anchor="middle">sees</text>
+  <rect class="w1" x="286" y="82" width="84" height="30" rx="3" />
+  <text class="t2" x="328" y="102" text-anchor="middle">sees</text>
+  <rect class="w1" x="376" y="82" width="84" height="30" rx="3" />
+  <text class="t2" x="418" y="102" text-anchor="middle">sees</text>
+  <rect class="box dash" x="466" y="82" width="84" height="30" rx="3" />
+  <rect class="box dash" x="556" y="82" width="84" height="30" rx="3" />
+  <rect class="box dash" x="646" y="82" width="84" height="30" rx="3" />
+  <text x="188" y="140" text-anchor="end">Next-generation firewall</text>
+  <rect class="w1" x="196" y="120" width="84" height="30" rx="3" />
+  <text class="t2" x="238" y="140" text-anchor="middle">sees</text>
+  <rect class="w1" x="286" y="120" width="84" height="30" rx="3" />
+  <text class="t2" x="328" y="140" text-anchor="middle">sees</text>
+  <rect class="w1" x="376" y="120" width="84" height="30" rx="3" />
+  <text class="t2" x="418" y="140" text-anchor="middle">sees</text>
+  <rect class="w4" x="466" y="120" width="84" height="30" rx="3" />
+  <text class="t2" x="508" y="140" text-anchor="middle">if no ECH</text>
+  <rect class="box dash" x="556" y="120" width="84" height="30" rx="3" />
+  <rect class="box dash" x="646" y="120" width="84" height="30" rx="3" />
+  <text x="188" y="178" text-anchor="end">NGFW + TLS inspection</text>
+  <rect class="w1" x="196" y="158" width="84" height="30" rx="3" />
+  <text class="t2" x="238" y="178" text-anchor="middle">sees</text>
+  <rect class="w1" x="286" y="158" width="84" height="30" rx="3" />
+  <text class="t2" x="328" y="178" text-anchor="middle">sees</text>
+  <rect class="w1" x="376" y="158" width="84" height="30" rx="3" />
+  <text class="t2" x="418" y="178" text-anchor="middle">sees</text>
+  <rect class="w1" x="466" y="158" width="84" height="30" rx="3" />
+  <text class="t2" x="508" y="178" text-anchor="middle">sees</text>
+  <rect class="w1" x="556" y="158" width="84" height="30" rx="3" />
+  <text class="t2" x="598" y="178" text-anchor="middle">sees</text>
+  <rect class="w1" x="646" y="158" width="84" height="30" rx="3" />
+  <text class="t2" x="688" y="178" text-anchor="middle">sees</text>
+  <text x="188" y="216" text-anchor="end">WAF (behind TLS end point)</text>
+  <rect class="w1" x="196" y="196" width="84" height="30" rx="3" />
+  <text class="t2" x="238" y="216" text-anchor="middle">via proxy</text>
+  <rect class="box dash" x="286" y="196" width="84" height="30" rx="3" />
+  <rect class="box dash" x="376" y="196" width="84" height="30" rx="3" />
+  <rect class="w1" x="466" y="196" width="84" height="30" rx="3" />
+  <text class="t2" x="508" y="216" text-anchor="middle">sees</text>
+  <rect class="w1" x="556" y="196" width="84" height="30" rx="3" />
+  <text class="t2" x="598" y="216" text-anchor="middle">sees</text>
+  <rect class="w1" x="646" y="196" width="84" height="30" rx="3" />
+  <text class="t2" x="688" y="216" text-anchor="middle">sees</text>
+</svg>
+<figcaption>What each device can read of one HTTPS request. Blank cells are blind spots: a rule cannot match what the device cannot see. Encrypted Client Hello removes the server name from the third row.</figcaption>
+</figure>
 
 <table>
   <thead>
@@ -3201,7 +230,7 @@ document.addEventListener('DOMContentLoaded', function () {
   </tbody>
 </table>
 
-<p>A minimal host firewall with Linux <strong>nftables</strong> (the successor to iptables) shows the essentials of a stateful default-deny policy — including the two rules naive examples forget, accepting established replies and loopback traffic:</p>
+<p>A minimal host firewall with Linux <strong>nftables</strong> (the successor to iptables) shows the essentials of a stateful default-deny policy, including two rules that naive examples forget: accepting established replies and loopback traffic.</p>
 
 <div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># /etc/nftables.conf</span>
 table inet filter <span class="o">{</span>
@@ -3211,12 +240,74 @@ table inet filter <span class="o">{</span>
     ct state invalid drop
     iif <span class="s2">"lo"</span> accept                        <span class="c"># local services talking to each other</span>
     meta l4proto <span class="o">{</span> icmp, ipv6-icmp <span class="o">}</span> accept  <span class="c"># needed for PMTU discovery and IPv6</span>
-    tcp dport <span class="o">{</span> 22, 80, 443 <span class="o">}</span> accept
+    tcp dport <span class="o">{</span> 80, 443 <span class="o">}</span> accept
+    ip saddr 10.20.0.0/24 tcp dport 22 accept  <span class="c"># SSH from the admin network only</span>
   <span class="o">}</span>
 <span class="o">}</span>
 </code></pre></div></div>
 
 <p>TLS inspection (decrypting, inspecting, and re-encrypting traffic at a proxy) restores visibility into encrypted flows but concentrates risk: the inspection device holds a trusted CA key, breaks certificate pinning, and must itself be patched and hardened. Many organizations now inspect selectively and rely more on endpoint telemetry.</p>
+
+<h3 id="segmentation">Segmentation</h3>
+
+<p>A perimeter firewall decides who gets in. Segmentation decides what an intruder can reach afterwards, and most of the damage in a serious incident happens afterwards.</p>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 724 266" role="img" aria-label="The same seven hosts on a flat network, where one compromised laptop can reach everything, and on a segmented network, where it can reach one application">
+  <defs><marker id="seg-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <text class="th" x="163" y="18" text-anchor="middle">Flat network</text>
+  <path class="s2" d="M92 130L112 60" />
+  <path class="s2" d="M92 130L112 130" />
+  <path class="s2" d="M92 130L112 200" />
+  <path class="s2" d="M92 130L108 95H208L224 60" />
+  <path class="s2" d="M92 130L108 165H208L224 138" />
+  <path class="s2" d="M92 130L108 165H208L224 200" />
+  <rect class="w2" x="4" y="110" width="88" height="40" rx="5" />
+  <text class="t2" x="48" y="135" text-anchor="middle">Laptop</text>
+  <rect class="w2" x="114" y="40" width="88" height="40" rx="5" />
+  <text class="t2" x="158" y="65" text-anchor="middle">HR app</text>
+  <rect class="w2" x="114" y="110" width="88" height="40" rx="5" />
+  <text class="t2" x="158" y="135" text-anchor="middle">File server</text>
+  <rect class="w2" x="114" y="180" width="88" height="40" rx="5" />
+  <text class="t2" x="158" y="205" text-anchor="middle">CI runner</text>
+  <rect class="w2" x="226" y="40" width="88" height="40" rx="5" />
+  <text class="t2" x="270" y="65" text-anchor="middle">Database</text>
+  <rect class="w2" x="226" y="110" width="88" height="40" rx="5" />
+  <text class="t2" x="270" y="127" text-anchor="middle">Domain</text>
+  <text class="t2" x="270" y="143" text-anchor="middle">controller</text>
+  <rect class="w2" x="226" y="180" width="88" height="40" rx="5" />
+  <text class="t2" x="270" y="205" text-anchor="middle">Backups</text>
+  <text class="th" x="553" y="18" text-anchor="middle">Segmented, with an identity-aware proxy</text>
+  <rect class="box dash" x="496" y="32" width="104" height="56" rx="8" />
+  <rect class="box dash" x="496" y="102" width="104" height="56" rx="8" />
+  <rect class="box dash" x="496" y="172" width="104" height="56" rx="8" />
+  <rect class="box dash" x="608" y="32" width="104" height="56" rx="8" />
+  <rect class="box dash" x="608" y="102" width="104" height="56" rx="8" />
+  <rect class="box dash" x="608" y="172" width="104" height="56" rx="8" />
+  <path class="s2" d="M472 118L502 72" />
+  <path class="edge" d="M592 60H612" marker-end="url(#seg-a)" />
+  <rect class="w2" x="384" y="110" width="88" height="40" rx="5" />
+  <text class="t2" x="428" y="135" text-anchor="middle">Laptop</text>
+  <rect class="w2" x="504" y="40" width="88" height="40" rx="5" />
+  <text class="t2" x="548" y="65" text-anchor="middle">HR app</text>
+  <rect class="w3" x="504" y="110" width="88" height="40" rx="5" />
+  <text class="t2" x="548" y="135" text-anchor="middle">File server</text>
+  <rect class="w3" x="504" y="180" width="88" height="40" rx="5" />
+  <text class="t2" x="548" y="205" text-anchor="middle">CI runner</text>
+  <rect class="w3" x="616" y="40" width="88" height="40" rx="5" />
+  <text class="t2" x="660" y="65" text-anchor="middle">Database</text>
+  <rect class="w3" x="616" y="110" width="88" height="40" rx="5" />
+  <text class="t2" x="660" y="127" text-anchor="middle">Domain</text>
+  <text class="t2" x="660" y="143" text-anchor="middle">controller</text>
+  <rect class="w3" x="616" y="180" width="88" height="40" rx="5" />
+  <text class="t2" x="660" y="205" text-anchor="middle">Backups</text>
+  <text class="t2" x="163" y="256" text-anchor="middle">reach from one infected laptop: 6 of 6</text>
+  <text class="t2" x="553" y="256" text-anchor="middle">reach: 1 of 6, through a logged, authenticated path</text>
+</svg>
+<figcaption>Orange marks what a compromised laptop can open a connection to. Segmentation does not prevent the first infection. It turns the attacker's next step from a scan into another exploit, and the denied attempts into alerts.</figcaption>
+</figure>
+
+<p>Start with the paths attackers depend on: workstation to workstation (rarely needed at all), workstation to domain controller management ports, and anything to the backup network. Deny those, log the denials, and an infected laptop scanning its neighbors becomes one of the clearest alerts you can have.</p>
 
 <h3 id="vpns-and-zero-trust-network-access">VPNs and zero-trust network access</h3>
 
@@ -3245,7 +336,7 @@ table inet filter <span class="o">{</span>
   </tbody>
 </table>
 
-<p>Two caveats shape current practice. First, a VPN protects the path, not the endpoints: a remote-access VPN that drops a user onto a flat internal network grants far more reach than the user needs. Second, internet-facing VPN and edge appliances have themselves become a leading initial-access vector — mass exploitation of Citrix NetScaler (“Citrix Bleed,” 2023), Ivanti Connect Secure (2024), and Fortinet and Palo Alto gateways has made patch speed on edge devices a first-order concern.</p>
+<p>Two caveats shape current practice. First, a VPN protects the path, not the endpoints: a remote-access VPN that drops a user onto a flat internal network grants far more reach than the user needs. Second, internet-facing VPN and edge appliances have themselves become a leading initial-access vector. Mass exploitation of Citrix NetScaler (“Citrix Bleed”, 2023), Ivanti Connect Secure (2024), and Fortinet and Palo Alto gateways has made patch speed on edge devices a first-order concern, and new entries for such products kept arriving in CISA’s exploited-vulnerabilities catalog through 2026.</p>
 
 <p><strong>Zero-trust network access (ZTNA)</strong> replaces network-level access with per-application access: the user authenticates to a broker, device posture is checked, and a connection is brokered to one specific application rather than to a subnet. See <a href="#zero-trust-never-trust-always-verify">Zero Trust</a> below.</p>
 
@@ -3267,11 +358,15 @@ table inet filter <span class="o">{</span>
   sid:1000001; rev:1;)
 </code></pre></div></div>
 
-<p>Because most traffic is now encrypted, network detection increasingly relies on metadata — TLS fingerprints (JA3/JA4), DNS, flow records — while <strong>endpoint detection and response (EDR)</strong> provides the process-level visibility the network has lost. Alerts from all of these feed the SIEM described in <a href="security-operations.html">Security Operations</a>.</p>
+<blockquote class="key">
+  <p><strong>Why good detectors still drown analysts.</strong> Suppose 10 million events a day include 100 malicious ones, and a detector catches 99% of attacks with a false-positive rate of only 0.1%. It raises 99 true alerts and about 10,000 false ones, so an alert is real 1% of the time. When attacks are rare, the false-positive rate matters far more than the detection rate. Correlating several weak signals before alerting is the standard remedy.</p>
+</blockquote>
+
+<p>Because most traffic is now encrypted, network detection increasingly relies on metadata (TLS fingerprints such as JA4, DNS, flow records), while <strong>endpoint detection and response (EDR)</strong> provides the process-level visibility the network has lost. Alerts from all of these feed the SIEM described in <a href="security-operations.html">Security Operations</a>.</p>
 
 <h2 id="zero-trust-never-trust-always-verify">Zero Trust: Never Trust, Always Verify</h2>
 
-<p>The perimeter model assumed that anything inside the corporate network could be trusted. Remote work, cloud services, and attackers who reliably get <em>some</em> foothold broke that assumption. <strong>Zero Trust</strong> treats the network as hostile and evaluates every access request on its own merits — identity, device health, and context — regardless of where it originates. It is the principle behind modern cloud <a href="cloud-and-container-security.html#iam-the-keys-to-your-kingdom">IAM</a> as much as network design.</p>
+<p>The perimeter model assumed that anything inside the corporate network could be trusted. Remote work, cloud services, and attackers who reliably get <em>some</em> foothold broke that assumption. <strong>Zero Trust</strong> treats the network as hostile and evaluates every access request on its own merits (identity, device health, and context) regardless of where it originates. It is the principle behind modern cloud <a href="cloud-and-container-security.html#iam-the-keys-to-your-kingdom">IAM</a> as much as network design.</p>
 
 <p><strong>NIST SP 800-207</strong> defines the reference architecture: a <strong>policy decision point</strong> (policy engine plus policy administrator) decides, and a <strong>policy enforcement point</strong> sits in front of every resource and enforces the decision per session.</p>
 
@@ -3293,28 +388,82 @@ table inet filter <span class="o">{</span>
   <li><strong>Continuously re-evaluate</strong>: a session’s trust can be revoked when risk signals change.</li>
 </ul>
 
-<p>CISA’s <strong>Zero Trust Maturity Model</strong> (v2.0, 2023) organizes adoption into five pillars — Identity, Devices, Networks, Applications and Workloads, and Data — each progressing through Traditional, Initial, Advanced, and Optimal stages. Zero Trust is an architecture adopted incrementally, not a product; in practice most programs start with identity (SSO, phishing-resistant MFA, conditional access) and replacing flat VPN access with per-application access.</p>
+<p>CISA’s <strong>Zero Trust Maturity Model</strong> (v2.0, 2023) organizes adoption into five pillars (Identity, Devices, Networks, Applications and Workloads, and Data), each progressing through Traditional, Initial, Advanced, and Optimal stages. Zero Trust is an architecture adopted incrementally, not a product; in practice most programs start with identity (SSO, phishing-resistant MFA, conditional access) and replacing flat VPN access with per-application access.</p>
 
 <h2 id="how-intrusions-unfold">How intrusions unfold</h2>
 
-<p>Real attacks are campaigns, not single exploits. <strong>MITRE ATT&amp;CK</strong> catalogs observed adversary behavior as <em>tactics</em> (the goal of a step) and <em>techniques</em> (how it is achieved), and has become the shared vocabulary for detection engineering and threat intelligence. A condensed view of the enterprise tactics:</p>
+<p>Real attacks are campaigns, not single exploits. <strong>MITRE ATT&amp;CK</strong> catalogs observed adversary behavior as <em>tactics</em> (the goal of a step) and <em>techniques</em> (how it is achieved), and has become the shared vocabulary for detection engineering and threat intelligence. A condensed view:</p>
 
-<pre><code class="language-mermaid">flowchart LR
-    R["Reconnaissance &amp;&lt;br/&gt;resource development"] --&gt; IA["Initial access&lt;br/&gt;phishing, exposed service,&lt;br/&gt;stolen credentials"]
-    IA --&gt; EX["Execution &amp;&lt;br/&gt;persistence"]
-    EX --&gt; PE["Privilege escalation &amp;&lt;br/&gt;defense evasion"]
-    PE --&gt; CA["Credential access &amp;&lt;br/&gt;discovery"]
-    CA --&gt; LM["Lateral movement"]
-    LM --&gt; CO["Collection &amp;&lt;br/&gt;exfiltration"]
-    CO --&gt; IM["Impact&lt;br/&gt;encryption, destruction,&lt;br/&gt;extortion"]
-    LM -.-&gt;|"repeat on new hosts"| CA
-</code></pre>
+<figure class="fig fig--wide">
+<svg viewBox="0 0 736 344" role="img" aria-label="Seven stages of an intrusion, each with what the attacker does and one signal a defender can look for">
+  <defs><marker id="kc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <rect class="w2" x="6" y="28" width="168" height="62" rx="5" />
+  <text class="th" x="90" y="20" text-anchor="middle">1. Get in</text>
+  <text class="t2" x="90" y="55" text-anchor="middle">phish, exploit, or</text>
+  <text class="t2" x="90" y="73" text-anchor="middle">use a stolen login</text>
+  <rect class="w1" x="6" y="94" width="168" height="50" rx="5" />
+  <text class="t2" x="90" y="115" text-anchor="middle">login from a new</text>
+  <text class="t2" x="90" y="133" text-anchor="middle">device or country</text>
+  <path class="edge" d="M175 59H189" marker-end="url(#kc-a)" />
+  <rect class="w2" x="190" y="28" width="168" height="62" rx="5" />
+  <text class="th" x="274" y="20" text-anchor="middle">2. Stay in</text>
+  <text class="t2" x="274" y="55" text-anchor="middle">run code, add a</text>
+  <text class="t2" x="274" y="73" text-anchor="middle">service or account</text>
+  <rect class="w1" x="190" y="94" width="168" height="50" rx="5" />
+  <text class="t2" x="274" y="115" text-anchor="middle">new autorun entry,</text>
+  <text class="t2" x="274" y="133" text-anchor="middle">new admin user</text>
+  <path class="edge" d="M359 59H373" marker-end="url(#kc-a)" />
+  <rect class="w2" x="374" y="28" width="168" height="62" rx="5" />
+  <text class="th" x="458" y="20" text-anchor="middle">3. Gain power</text>
+  <text class="t2" x="458" y="55" text-anchor="middle">raise privileges,</text>
+  <text class="t2" x="458" y="73" text-anchor="middle">disable defenses</text>
+  <rect class="w1" x="374" y="94" width="168" height="50" rx="5" />
+  <text class="t2" x="458" y="115" text-anchor="middle">security agent</text>
+  <text class="t2" x="458" y="133" text-anchor="middle">stops reporting</text>
+  <path class="edge" d="M543 59H557" marker-end="url(#kc-a)" />
+  <rect class="w2" x="558" y="28" width="168" height="62" rx="5" />
+  <text class="th" x="642" y="20" text-anchor="middle">4. Look around</text>
+  <text class="t2" x="642" y="55" text-anchor="middle">dump credentials,</text>
+  <text class="t2" x="642" y="73" text-anchor="middle">map the network</text>
+  <rect class="w1" x="558" y="94" width="168" height="50" rx="5" />
+  <text class="t2" x="642" y="115" text-anchor="middle">directory queries</text>
+  <text class="t2" x="642" y="133" text-anchor="middle">from a workstation</text>
+  <rect class="w2" x="98" y="190" width="168" height="62" rx="5" />
+  <text class="th" x="182" y="182" text-anchor="middle">5. Move</text>
+  <text class="t2" x="182" y="217" text-anchor="middle">reuse credentials</text>
+  <text class="t2" x="182" y="235" text-anchor="middle">on other hosts</text>
+  <rect class="w1" x="98" y="256" width="168" height="50" rx="5" />
+  <text class="t2" x="182" y="277" text-anchor="middle">workstation logs in</text>
+  <text class="t2" x="182" y="295" text-anchor="middle">to workstation</text>
+  <path class="edge" d="M267 221H281" marker-end="url(#kc-a)" />
+  <rect class="w2" x="282" y="190" width="168" height="62" rx="5" />
+  <text class="th" x="366" y="182" text-anchor="middle">6. Take</text>
+  <text class="t2" x="366" y="217" text-anchor="middle">gather and copy</text>
+  <text class="t2" x="366" y="235" text-anchor="middle">data out</text>
+  <rect class="w1" x="282" y="256" width="168" height="50" rx="5" />
+  <text class="t2" x="366" y="277" text-anchor="middle">large upload to a</text>
+  <text class="t2" x="366" y="295" text-anchor="middle">new destination</text>
+  <path class="edge" d="M451 221H465" marker-end="url(#kc-a)" />
+  <rect class="w2" x="466" y="190" width="168" height="62" rx="5" />
+  <text class="th" x="550" y="182" text-anchor="middle">7. Cause harm</text>
+  <text class="t2" x="550" y="217" text-anchor="middle">encrypt, destroy</text>
+  <text class="t2" x="550" y="235" text-anchor="middle">or extort</text>
+  <rect class="w1" x="466" y="256" width="168" height="50" rx="5" />
+  <text class="t2" x="550" y="277" text-anchor="middle">backups deleted,</text>
+  <text class="t2" x="550" y="295" text-anchor="middle">mass file changes</text>
+  <rect class="w2" x="6" y="322" width="20" height="14" rx="3" />
+  <text class="t2" x="34" y="334">what the attacker does</text>
+  <rect class="w1" x="230" y="322" width="20" height="14" rx="3" />
+  <text class="t2" x="258" y="334">one signal the defender can look for</text>
+</svg>
+<figcaption>A condensed form of the ATT&amp;CK enterprise tactics. Steps 4 and 5 repeat for every new host, which gives the defender several chances to notice.</figcaption>
+</figure>
 
-<p>The defender’s advantage is that attackers must succeed at <em>every</em> stage, while a defender needs to detect only one. Mapping detections to ATT&amp;CK techniques shows where coverage is thin.</p>
+<p>It is often said that a defender must stop everything while an attacker needs one success. Inside the network the odds reverse: the attacker must stay unnoticed at <em>every</em> stage, and the defender needs to catch only one. Mapping detections to ATT&amp;CK techniques shows where coverage is thin.</p>
 
 <h2 id="social-engineering">Social engineering</h2>
 
-<p>People remain the most reliable initial-access vector, and generative AI has lowered the cost of convincing, personalized lures.</p>
+<p>Tricking a person is often easier than breaking a system, and generative AI has made convincing, personalized lures cheap. In Mandiant’s 2025 investigations, voice phishing overtook email phishing as a way in (11% against 6% of cases with a known vector).</p>
 
 <table>
   <thead>
@@ -3363,6 +512,24 @@ table inet filter <span class="o">{</span>
   </tbody>
 </table>
 
+<p><strong>Why passkeys stop a relayed login.</strong> An adversary-in-the-middle site passes everything through to the real one, so a password, a texted code and a push approval all work for the attacker as well as for you. A passkey does not, because the <em>browser</em> writes the site’s true address into what gets signed:</p>
+
+<pre><code class="language-mermaid">sequenceDiagram
+    participant U as User and browser
+    participant P as Relay at examp1e.com
+    participant R as Real site example.com
+    U-&gt;&gt;P: password, then one-time code
+    P-&gt;&gt;R: same password and code
+    R--&gt;&gt;P: session cookie (attacker is in)
+    Note over U,R: With a passkey instead
+    R-&gt;&gt;P: random challenge
+    P-&gt;&gt;U: same challenge
+    Note over U: Browser is on examp1e.com, so it offers no passkey for example.com
+    U--xP: nothing to relay
+</code></pre>
+
+<p>The protection comes from the protocol, not from the user noticing a wrong letter. It lasts only as long as weaker fallbacks (SMS, a help-desk reset) are not left open beside it.</p>
+
 <p><strong>BEC remains one of the costliest crimes reported to the FBI</strong>: the IC3’s 2025 report attributes about $3.05 billion in losses to it, out of $20.9 billion in total reported cybercrime losses. Help-desk social engineering drove several major 2023–2025 intrusions attributed to the “Scattered Spider” cluster, including the 2023 MGM Resorts outage.</p>
 
 <p><strong>Email authentication</strong> makes domain spoofing detectable. SPF lists authorized sending servers, DKIM signs messages, and DMARC tells receivers what to do when both fail and aligns them with the visible <code class="language-plaintext highlighter-rouge">From</code> domain. Since February 2024, Google and Yahoo require SPF, DKIM, and a DMARC record from bulk senders. A domain should progress to <code class="language-plaintext highlighter-rouge">p=reject</code>:</p>
@@ -3372,16 +539,66 @@ table inet filter <span class="o">{</span>
 
 <h2 id="supply-chain-attacks">Supply-chain attacks</h2>
 
-<p>Compromising one supplier reaches all of its customers at once, and the victims install the malicious code themselves because it arrives through a trusted channel. Attackers target every link from a developer’s workstation to the running artifact:</p>
+<p>Compromising one supplier reaches all its customers at once, and the victims install the malicious code themselves because it arrives through a trusted channel. Attackers have targeted every link from a developer’s workstation to the running artifact:</p>
 
-<pre><code class="language-mermaid">flowchart LR
-    DEV["Developer&lt;br/&gt;(stolen tokens, phished maintainer)"] --&gt; SRC["Source repo&lt;br/&gt;(malicious commit,&lt;br/&gt;social-engineered co-maintainer)"]
-    SRC --&gt; BUILD["Build / CI&lt;br/&gt;(poisoned pipeline,&lt;br/&gt;compromised action)"]
-    DEP["Dependencies&lt;br/&gt;(typosquats, dependency confusion,&lt;br/&gt;hijacked packages)"] --&gt; BUILD
-    BUILD --&gt; PKG["Package / registry&lt;br/&gt;(tampered artifact)"]
-    PKG --&gt; DEPLOY["Deployment&lt;br/&gt;(unsigned image admitted)"]
-    DEPLOY --&gt; USERS["Every downstream customer"]
-</code></pre>
+<figure class="fig fig--wide">
+<svg viewBox="0 0 744 232" role="img" aria-label="The software supply chain from developer to customer, with an attack, an incident and a defense for each link">
+  <defs><marker id="sc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <text class="t2" x="6" y="86">attack</text>
+  <text class="t2" x="6" y="150">seen in</text>
+  <text class="t2" x="6" y="196">defense</text>
+  <rect class="box" x="62" y="8" width="126" height="36" rx="5" />
+  <text class="th" x="125" y="31" text-anchor="middle">Developer</text>
+  <rect class="w2" x="62" y="54" width="126" height="56" rx="5" />
+  <rect class="w3" x="62" y="166" width="126" height="56" rx="5" />
+  <text class="t2" x="125" y="146" text-anchor="middle">npm 2025</text>
+  <text class="t2" x="125" y="78" text-anchor="middle">stolen token,</text>
+  <text class="t2" x="125" y="96" text-anchor="middle">phished maintainer</text>
+  <text class="t2" x="125" y="190" text-anchor="middle">passkeys,</text>
+  <text class="t2" x="125" y="208" text-anchor="middle">no long-lived tokens</text>
+  <path class="edge" d="M189 26H198" marker-end="url(#sc-a)" />
+  <rect class="box" x="199" y="8" width="126" height="36" rx="5" />
+  <text class="th" x="262" y="31" text-anchor="middle">Source</text>
+  <rect class="w2" x="199" y="54" width="126" height="56" rx="5" />
+  <rect class="w3" x="199" y="166" width="126" height="56" rx="5" />
+  <text class="t2" x="262" y="146" text-anchor="middle">xz Utils</text>
+  <text class="t2" x="262" y="78" text-anchor="middle">malicious commit,</text>
+  <text class="t2" x="262" y="96" text-anchor="middle">planted maintainer</text>
+  <text class="t2" x="262" y="190" text-anchor="middle">two-person review,</text>
+  <text class="t2" x="262" y="208" text-anchor="middle">source track</text>
+  <path class="edge" d="M326 26H335" marker-end="url(#sc-a)" />
+  <rect class="box" x="336" y="8" width="126" height="36" rx="5" />
+  <text class="th" x="399" y="31" text-anchor="middle">Build / CI</text>
+  <rect class="w2" x="336" y="54" width="126" height="56" rx="5" />
+  <rect class="w3" x="336" y="166" width="126" height="56" rx="5" />
+  <text class="t2" x="399" y="146" text-anchor="middle">SolarWinds, TanStack</text>
+  <text class="t2" x="399" y="78" text-anchor="middle">poisoned action,</text>
+  <text class="t2" x="399" y="96" text-anchor="middle">cache or runner</text>
+  <text class="t2" x="399" y="190" text-anchor="middle">isolated builds,</text>
+  <text class="t2" x="399" y="208" text-anchor="middle">actions pinned to SHA</text>
+  <path class="edge" d="M463 26H472" marker-end="url(#sc-a)" />
+  <rect class="box" x="473" y="8" width="126" height="36" rx="5" />
+  <text class="th" x="536" y="31" text-anchor="middle">Registry</text>
+  <rect class="w2" x="473" y="54" width="126" height="56" rx="5" />
+  <rect class="w3" x="473" y="166" width="126" height="56" rx="5" />
+  <text class="t2" x="536" y="146" text-anchor="middle">dependency confusion</text>
+  <text class="t2" x="536" y="78" text-anchor="middle">swapped or</text>
+  <text class="t2" x="536" y="96" text-anchor="middle">lookalike package</text>
+  <text class="t2" x="536" y="190" text-anchor="middle">signatures,</text>
+  <text class="t2" x="536" y="208" text-anchor="middle">provenance check</text>
+  <path class="edge" d="M600 26H609" marker-end="url(#sc-a)" />
+  <rect class="box" x="610" y="8" width="126" height="36" rx="5" />
+  <text class="th" x="673" y="31" text-anchor="middle">Your system</text>
+  <rect class="w2" x="610" y="54" width="126" height="56" rx="5" />
+  <rect class="w3" x="610" y="166" width="126" height="56" rx="5" />
+  <text class="t2" x="673" y="146" text-anchor="middle">every customer</text>
+  <text class="t2" x="673" y="78" text-anchor="middle">installed at once,</text>
+  <text class="t2" x="673" y="96" text-anchor="middle">scripts run</text>
+  <text class="t2" x="673" y="190" text-anchor="middle">lockfile, cool-down,</text>
+  <text class="t2" x="673" y="208" text-anchor="middle">admission policy</text>
+</svg>
+<figcaption>Each link has been attacked in practice, and each needs its own control. A signature on the last box says nothing about a compromise in the first three.</figcaption>
+</figure>
 
 <table>
   <thead>
@@ -3409,7 +626,7 @@ table inet filter <span class="o">{</span>
       <td>2023</td>
       <td><strong>3CX</strong></td>
       <td>Build system, via an upstream compromise</td>
-      <td>Trojanized desktop client; the intrusion itself began with a trojanized third-party trading application — a cascading supply-chain attack</td>
+      <td>Trojanized desktop client; the intrusion itself began with a trojanized third-party trading application, so one supply-chain attack caused another</td>
     </tr>
     <tr>
       <td>2023</td>
@@ -3435,16 +652,28 @@ table inet filter <span class="o">{</span>
       <td>Package registry</td>
       <td>Phished maintainers’ packages (including <code class="language-plaintext highlighter-rouge">chalk</code> and <code class="language-plaintext highlighter-rouge">debug</code>) were republished with malware; a self-propagating worm then used stolen npm tokens to infect hundreds more packages</td>
     </tr>
+    <tr>
+      <td>2026</td>
+      <td><strong>Trivy and LiteLLM</strong> (March)</td>
+      <td>CI component, then registry</td>
+      <td>A poisoned release of the Trivy scanner’s GitHub Action stole secrets, which led to malicious LiteLLM versions on PyPI: a security tool as the way in</td>
+    </tr>
+    <tr>
+      <td>2026</td>
+      <td><strong>TanStack</strong> (May)</td>
+      <td>Build pipeline</td>
+      <td>A pull-request workflow, a poisoned CI cache and a token read from runner memory let attackers publish 84 malicious versions of 42 npm packages through the project’s own pipeline, <em>with valid provenance</em></td>
+    </tr>
   </tbody>
 </table>
 
 <h3 id="supply-chain-defense-knowing-and-trusting-what-you-ship">Supply-Chain Defense: Knowing and Trusting What You Ship</h3>
 
-<p>A mature program makes every artifact <strong>inventoried</strong> (SBOM), <strong>attributable</strong> (build provenance), <strong>verifiable</strong> (signatures checked at deploy time), and continuously re-evaluated as new vulnerabilities and supplier incidents emerge.</p>
+<p>A mature program makes every artifact <strong>inventoried</strong> (SBOM), <strong>attributable</strong> (build provenance) and <strong>verifiable</strong> (signatures checked at deploy time), and re-evaluates it as new vulnerabilities and supplier incidents emerge.</p>
 
 <h4 id="software-bills-of-materials-sbom">Software bills of materials (SBOM)</h4>
 
-<p>An SBOM is a machine-readable inventory of every component — direct and transitive — in an artifact, with versions, suppliers, licenses, and ideally hashes. When the next Log4Shell lands, current SBOMs turn “are we affected?” from a weeks-long hunt into a query.</p>
+<p>An SBOM is a machine-readable inventory of every component, direct and transitive, in an artifact, with versions, suppliers, licenses, and ideally hashes. When the next Log4Shell lands, current SBOMs turn “are we affected?” from a weeks-long hunt into a query.</p>
 
 <table>
   <thead>
@@ -3478,7 +707,7 @@ table inet filter <span class="o">{</span>
   </tbody>
 </table>
 
-<p>Both meet the U.S. NTIA minimum elements. <strong>VEX</strong> (Vulnerability Exploitability eXchange) statements accompany an SBOM to say whether a CVE in a bundled component is actually exploitable in the product — essential for cutting through transitive-dependency noise.</p>
+<p>Both meet the U.S. NTIA minimum elements. <strong>VEX</strong> (Vulnerability Exploitability eXchange) statements accompany an SBOM to say whether a CVE in a bundled component is actually exploitable in the product, which cuts through the noise from transitive dependencies.</p>
 
 <div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># Generate an SBOM from a built image, then scan it separately</span>
 syft registry.example/app:1.4.2 <span class="nt">-o</span> cyclonedx-json <span class="o">&gt;</span> sbom.cdx.json
@@ -3487,7 +716,7 @@ grype sbom:sbom.cdx.json <span class="nt">--fail-on</span> high
 
 <h4 id="slsa-provenance-for-the-build">SLSA: provenance for the build</h4>
 
-<p><a href="https://slsa.dev/">SLSA</a> (Supply-chain Levels for Software Artifacts) is a framework of incremental requirements for making artifact origin tamper-evident. Its central deliverable is signed <strong>provenance</strong>: an attestation that “the artifact with this digest was built from this source revision by this builder with these parameters.” The current specification, <strong>SLSA v1.2</strong>, has two tracks:</p>
+<p><a href="https://slsa.dev/">SLSA</a> (Supply-chain Levels for Software Artifacts) is a framework of incremental requirements for making artifact origin tamper-evident. Its central deliverable is signed <strong>provenance</strong>: an attestation that “the artifact with this digest was built from this source revision by this builder with these parameters.” The current specification, <strong>SLSA v1.2</strong> (November 2025), has two tracks. The Build track is the older:</p>
 
 <table>
   <thead>
@@ -3501,7 +730,7 @@ grype sbom:sbom.cdx.json <span class="nt">--fail-on</span> high
     <tr>
       <td>L0</td>
       <td>None</td>
-      <td>—</td>
+      <td>Nothing</td>
     </tr>
     <tr>
       <td>L1</td>
@@ -3544,7 +773,7 @@ grype sbom:sbom.cdx.json <span class="nt">--fail-on</span> high
 
 <ul>
   <li><strong>cosign</strong> signs container images and arbitrary blobs and attaches signatures and attestations to the registry as OCI artifacts.</li>
-  <li><strong>Fulcio</strong> issues short-lived certificates bound to an OIDC identity (a CI workflow or a developer’s SSO account), enabling <strong>keyless signing</strong> — there is no long-lived private key to steal.</li>
+  <li><strong>Fulcio</strong> issues short-lived certificates bound to an OIDC identity (a CI workflow or a developer’s SSO account), enabling <strong>keyless signing</strong>: there is no long-lived private key to steal.</li>
   <li><strong>Rekor</strong> is an append-only transparency log recording every signature, so misuse of an identity is publicly auditable.</li>
 </ul>
 
@@ -3561,16 +790,20 @@ cosign verify <span class="se">\</span>
   registry.example/app@sha256:&lt;digest&gt;
 </code></pre></div></div>
 
-<p>Admission controllers (Kyverno’s <code class="language-plaintext highlighter-rouge">ImageValidatingPolicy</code>, Sigstore policy-controller, OPA Gatekeeper) enforce these checks in Kubernetes, rejecting images without valid provenance from an approved identity; see <a href="cloud-and-container-security.html#admission-control-and-policy-as-code">Cloud &amp; Container Security</a>. A SolarWinds-style tampered artifact would not match legitimate provenance and would be refused.</p>
+<p>Admission controllers (Kyverno’s <code class="language-plaintext highlighter-rouge">ImageValidatingPolicy</code>, Sigstore policy-controller, OPA Gatekeeper) enforce these checks in Kubernetes, rejecting images without valid provenance from an approved identity; see <a href="cloud-and-container-security.html#admission-control-and-policy-as-code">Cloud &amp; Container Security</a>.</p>
+
+<blockquote class="warning">
+  <p><strong>Provenance says where, not whether it is safe.</strong> It proves that an artifact came from a given builder and source. It catches a file swapped after the build, or one built on a laptop. It does not catch a compromised build: SolarWinds was tampered with <em>inside</em> the build, and the TanStack packages of May 2026 carried valid attestations. Those need isolated builds (L3), strict limits on what may trigger a release, and a delay before adoption.</p>
+</blockquote>
 
 <h4 id="dependency-hygiene">Dependency hygiene</h4>
 
 <ul>
   <li><strong>Software composition analysis</strong>: <code class="language-plaintext highlighter-rouge">pip-audit</code>, <code class="language-plaintext highlighter-rouge">npm audit</code>, OSV-Scanner, Grype, Trivy, Dependabot, and Renovate match dependencies against advisory databases (<a href="https://osv.dev/">OSV</a>, GitHub Advisories, NVD) and propose upgrades.</li>
   <li><strong>Lockfiles with hashes</strong>: <code class="language-plaintext highlighter-rouge">package-lock.json</code>, <code class="language-plaintext highlighter-rouge">poetry.lock</code>/<code class="language-plaintext highlighter-rouge">uv.lock</code>, <code class="language-plaintext highlighter-rouge">go.sum</code>, <code class="language-plaintext highlighter-rouge">Cargo.lock</code>, and <code class="language-plaintext highlighter-rouge">pip --require-hashes</code> pin exact versions <em>and</em> digests, so a republished artifact is detected.</li>
-  <li><strong>Delay adoption</strong>: a cooldown (for example, not installing package versions less than a few days old) avoids most malicious releases, which are usually detected and pulled within hours to days. Renovate’s <code class="language-plaintext highlighter-rouge">minimumReleaseAge</code> and similar settings implement this.</li>
+  <li><strong>Delay adoption</strong>: a cooldown (for example, not installing package versions less than a few days old) avoids most malicious releases, which are usually detected and pulled within hours to days. Renovate’s <code class="language-plaintext highlighter-rouge">minimumReleaseAge</code>, npm’s <code class="language-plaintext highlighter-rouge">min-release-age</code> and similar settings implement this. Exempt urgent security fixes.</li>
   <li><strong>Internal proxies and namespace control</strong>: a registry mirror (Artifactory, Nexus, a Go module proxy) gives a quarantine point and defeats <strong>dependency confusion</strong>, where a public package impersonates a private package name with a higher version number.</li>
-  <li><strong>CI hygiene</strong>: pin third-party actions to full commit SHAs rather than mutable tags (the tj-actions lesson), give workflows the minimum token permissions, disable install scripts where possible (<code class="language-plaintext highlighter-rouge">npm ci --ignore-scripts</code>), and use short-lived OIDC credentials instead of stored secrets. See <a href="../ci-cd/security-and-operations.html">CI/CD Security and Operations</a>.</li>
+  <li><strong>CI hygiene</strong>: pin third-party actions to full commit SHAs rather than mutable tags (the tj-actions lesson), give workflows the minimum token permissions, never run untrusted pull-request code in a workflow that holds secrets or shares a cache with releases, block dependency install scripts (the default since npm 12, July 2026; <code class="language-plaintext highlighter-rouge">npm ci --ignore-scripts</code> before that), and use short-lived OIDC credentials instead of stored secrets. See <a href="../ci-cd/security-and-operations.html">CI/CD Security and Operations</a>.</li>
 </ul>
 
 <h4 id="third-party-risk-management">Third-party risk management</h4>
@@ -3581,56 +814,55 @@ cosign verify <span class="se">\</span>
   <li><strong>Assurance evidence</strong>: standardized questionnaires (SIG, CAIQ) backed by independent reports (<strong>SOC 2 Type II</strong>, <strong>ISO/IEC 27001</strong> certification).</li>
   <li><strong>Contract terms</strong>: breach-notification deadlines, patch SLAs, sub-processor disclosure, and a right to assess.</li>
   <li><strong>Continuous monitoring</strong>: attack-surface and security-rating services, plus vendor advisories, between annual reviews.</li>
-  <li><strong>Tiering</strong>: depth of review proportional to blast radius — a vendor whose code runs in your build, or who holds production data, warrants far more scrutiny than a marketing tool.</li>
+  <li><strong>Tiering</strong>: depth of review proportional to blast radius: a vendor whose code runs in your build, or who holds production data, warrants far more scrutiny than a marketing tool.</li>
 </ul>
 
 <h2 id="ransomware">Ransomware</h2>
 
-<p>Ransomware has evolved from opportunistic file encryption into an organized criminal industry. Most operations run as <strong>ransomware-as-a-service (RaaS)</strong>: developers supply the malware and leak site, affiliates perform intrusions, and <strong>initial-access brokers</strong> sell footholds. <strong>Double extortion</strong> — stealing data before encrypting it and threatening to publish — is the norm, and some groups (such as Cl0p in the MOVEit campaign) skip encryption entirely and extort on stolen data alone.</p>
+<p>Ransomware has evolved from opportunistic file encryption into an organized criminal industry. Most operations run as <strong>ransomware-as-a-service (RaaS)</strong>: developers supply the malware and leak site, affiliates perform intrusions, and <strong>initial-access brokers</strong> sell footholds. <strong>Double extortion</strong>, stealing data before encrypting it and threatening to publish, is the norm, and some groups (such as Cl0p in the MOVEit campaign) skip encryption entirely and extort on stolen data alone.</p>
 
-<pre><code class="language-mermaid">flowchart LR
-    IA["Initial access&lt;br/&gt;phishing, edge-device exploit,&lt;br/&gt;valid VPN/RDP credentials"] --&gt; REC["Reconnaissance&lt;br/&gt;AD enumeration"]
-    REC --&gt; PRIV["Privilege escalation&lt;br/&gt;domain admin"]
-    PRIV --&gt; LAT["Lateral movement&lt;br/&gt;RDP, SMB, remote tools"]
-    LAT --&gt; EXF["Exfiltration&lt;br/&gt;for leak-site extortion"]
-    EXF --&gt; KILL["Inhibit recovery&lt;br/&gt;delete backups &amp; shadow copies,&lt;br/&gt;disable EDR"]
-    KILL --&gt; ENC["Encrypt&lt;br/&gt;hypervisors and servers at once"]
-    ENC --&gt; EXT["Extortion&lt;br/&gt;ransom note, leak threats"]
-</code></pre>
+<p>The stages follow the general pattern above, with one addition: before encrypting, the attacker destroys whatever would let you recover.</p>
 
-<p>Reported figures understate the damage: the FBI IC3 received more than 3,600 ransomware complaints in 2025 with about $32 million in reported direct losses — a number the IC3 itself notes excludes lost business, recovery costs, and unreported incidents.</p>
+<p>Reported figures understate the damage: the FBI IC3 received more than 3,600 ransomware complaints in 2025 with about $32 million in reported losses, a figure that leaves out lost business, recovery costs and the many incidents never reported.</p>
 
 <table>
   <thead>
     <tr>
-      <th>Stage targeted</th>
+      <th>Stage</th>
+      <th>What the attacker does</th>
       <th>Defense</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td>Initial access</td>
-      <td>Patch internet-facing devices fast; phishing-resistant MFA on VPN, email, and remote access; remove exposed RDP</td>
+      <td>Phishing, edge-device exploit, valid VPN or RDP login</td>
+      <td>Patch internet-facing devices fast; phishing-resistant MFA on VPN, email and remote access; no exposed RDP</td>
     </tr>
     <tr>
-      <td>Privilege escalation and lateral movement</td>
-      <td>Tiered administration, LAPS or equivalent for local admin passwords, segmentation, EDR with tamper protection</td>
+      <td>Privilege and movement</td>
+      <td>Reaches domain administrator, spreads with RDP, SMB and remote tools</td>
+      <td>Tiered administration, LAPS or equivalent for local passwords, segmentation, tamper-protected EDR</td>
     </tr>
     <tr>
       <td>Exfiltration</td>
-      <td>Egress monitoring; alert on large transfers to cloud storage or unusual destinations</td>
+      <td>Copies data for leak-site extortion</td>
+      <td>Egress monitoring; alerts on large transfers to unusual destinations</td>
     </tr>
     <tr>
       <td>Inhibit recovery</td>
-      <td><strong>Immutable or offline backups</strong> (object lock, write-once storage) in a separately administered account</td>
+      <td>Deletes backups and shadow copies, disables EDR</td>
+      <td><strong>Immutable or offline backups</strong> in a separately administered account</td>
     </tr>
     <tr>
       <td>Encryption</td>
-      <td>Hypervisor hardening (ESXi is a favored target); EDR ransomware behavior detection</td>
+      <td>Hits hypervisors and servers together, often at night</td>
+      <td>Hypervisor hardening (ESXi is a favored target); behavioral detection</td>
     </tr>
     <tr>
-      <td>Recovery</td>
-      <td>Tested restores with measured recovery time; an incident-response plan and retainer (see <a href="incident-response.html">Incident Response</a>)</td>
+      <td>Extortion</td>
+      <td>Ransom note, leak threats</td>
+      <td>Tested restores with a measured recovery time; an incident plan and retainer (<a href="incident-response.html">Incident Response</a>)</td>
     </tr>
   </tbody>
 </table>
@@ -3663,11 +895,11 @@ cosign verify <span class="se">\</span>
     <span class="k">return</span> <span class="n">hmac</span><span class="p">.</span><span class="nf">compare_digest</span><span class="p">(</span><span class="n">expected</span><span class="p">,</span> <span class="n">provided_hex</span><span class="p">)</span>
 </code></pre></div></div>
 
-<p>Remote timing attacks are practical against network services given enough samples, and the same principle governs cryptographic implementations: modern libraries use constant-time arithmetic and avoid secret-dependent branches and table lookups.</p>
+<p>To see what the leak is worth, take a 32-byte tag. Guessing it blind takes up to \(256^{32} \approx 10^{77}\) tries. If timing reveals when the first byte is right, the attacker finds that byte in at most 256 tries, then the second, and so on: \(32 \times 256 = 8192\) guesses, each repeated enough times to average out the noise. Real networks are noisy and byte-level differences are tiny, but averaging works, and the same principle governs cryptographic implementations: modern libraries use constant-time arithmetic and avoid secret-dependent branches and table lookups.</p>
 
 <h3 id="microarchitectural-side-channels">Microarchitectural side channels</h3>
 
-<p>Shared CPU state can leak across security boundaries. <strong>Spectre</strong> and <strong>Meltdown</strong> (2018) showed that speculative execution leaves secret-dependent traces in the cache that another process — or JavaScript in a browser — can measure, and a long series of variants (MDS, Retbleed, Downfall, Inception, and others) followed. Mitigations combine microcode updates, kernel changes (page-table isolation, retpolines), compiler hardening, browser process isolation and reduced timer precision, and — for the most sensitive multi-tenant workloads — avoiding core sharing between trust domains. <strong>Rowhammer</strong>, which flips DRAM bits by rapidly accessing neighboring rows, is the fault-injection counterpart that software can trigger remotely; ECC and target-row-refresh reduce but do not eliminate it.</p>
+<p>Shared CPU state can leak across security boundaries. <strong>Spectre</strong> and <strong>Meltdown</strong> (2018) showed that speculative execution leaves secret-dependent traces in the cache that another process, or JavaScript in a browser, can measure, and a long series of variants (MDS, Retbleed, Downfall, Inception, and others) followed. Mitigations combine microcode updates, kernel changes (page-table isolation, retpolines), compiler hardening, browser process isolation and reduced timer precision, and, for the most sensitive multi-tenant workloads, avoiding core sharing between trust domains. <strong>Rowhammer</strong>, which flips DRAM bits by rapidly accessing neighboring rows, is the fault-injection counterpart that software can trigger remotely; ECC and target-row-refresh reduce but do not eliminate it.</p>
 
 <h3 id="physical-side-channels-and-fault-injection">Physical side channels and fault injection</h3>
 
@@ -3763,15 +995,17 @@ cosign verify <span class="se">\</span>
   </tbody>
 </table>
 
-<p>The canonical evasion attack, the <strong>Fast Gradient Sign Method (FGSM)</strong>, perturbs an input $x$ in the direction that most increases the loss $J$ of a model with parameters $\theta$ for the true label $y$, bounded by a small step $\epsilon$:</p>
+<p>The canonical evasion attack, the <strong>Fast Gradient Sign Method (FGSM)</strong>, perturbs an input \(x\) in the direction that most increases the loss \(J\) of a model with parameters \(\theta\) for the true label \(y\), bounded by a small step \(\epsilon\):</p>
 
 \[x_{\text{adv}} = x + \epsilon \cdot \operatorname{sign}\left(\nabla_x J(\theta, x, y)\right)\]
 
-<p>A perturbation invisible to a human can flip an image classifier’s output with high confidence. Iterative variants (PGD) are stronger, and physically realizable perturbations — stickers on road signs, patterned eyeglass frames — carry the attack into the real world.</p>
+<p><strong>Why an invisible change is enough.</strong> Take a linear score \(w \cdot x\) over a \(224 \times 224\) color image, which has 150,528 inputs. FGSM moves every input by \(\epsilon\) in the direction of its weight’s sign, so the score shifts by \(\epsilon \sum_i \lvert w_i \rvert\). With \(\epsilon = 2/255\) (two brightness levels) and an average \(\lvert w_i \rvert\) of only 0.01, the shift is \(0.0078 \times 150{,}528 \times 0.01 \approx 11.8\), enough to overturn a confident decision. Many tiny nudges all push the same way. Random noise of the same size would mostly cancel out.</p>
+
+<p>Iterative variants (PGD) are stronger, and physical versions such as stickers on road signs or patterned eyeglass frames carry the attack into the real world. Adversarial training helps against the perturbations it was trained on and costs some accuracy; no general defense is known.</p>
 
 <h2 id="physical--hardware-attacks">Physical &amp; Hardware Attacks</h2>
 
-<p>An attacker who can touch the hardware — or who controls part of its supply chain — operates below the layer software trusts. An unlocked rack, a cloned badge, or an implanted device can make perfect cryptography irrelevant.</p>
+<p>An attacker who can touch the hardware, or who controls part of its supply chain, works below the layer that software trusts. An unlocked rack, a cloned badge, or an implanted device makes good cryptography irrelevant.</p>
 
 <h3 id="facility-access-control">Facility access control</h3>
 
@@ -3786,7 +1020,7 @@ cosign verify <span class="se">\</span>
 
 <ul>
   <li><strong>Mantraps (access-control vestibules)</strong> admit one person at a time, defeating tailgating.</li>
-  <li><strong>Multi-factor physical access</strong>: badge plus PIN or biometric, because RFID badges — especially legacy 125 kHz proximity cards — are easily cloned.</li>
+  <li><strong>Multi-factor physical access</strong>: badge plus PIN or biometric, because RFID badges, especially legacy 125 kHz proximity cards, are easily cloned.</li>
   <li><strong>Anti-passback</strong> refuses a badge that never badged out, catching credentials passed back to another person.</li>
   <li><strong>Scoped, time-boxed, logged access</strong> reconciled against change tickets, with camera coverage for non-repudiation.</li>
   <li><strong>Environmental and tamper sensors</strong>: door-ajar, cage motion, and vibration sensors on high-value racks.</li>
@@ -3823,7 +1057,7 @@ cosign verify <span class="se">\</span>
   </tbody>
 </table>
 
-<p>Hardware that has been out of your control — returned from repair, shipped, or seized — should be treated as compromised until inspected. <strong>Evil-maid</strong> attacks (brief access to an unattended laptop to implant a bootkit) are countered with measured boot and full-disk encryption keys sealed to the TPM, ideally with a pre-boot PIN.</p>
+<p>Hardware that has been out of your control (returned from repair, shipped, or seized) should be treated as compromised until inspected. <strong>Evil-maid</strong> attacks (brief access to an unattended laptop to implant a bootkit) are countered with measured boot and full-disk encryption keys sealed to the TPM, ideally with a pre-boot PIN.</p>
 
 <h3 id="hardware-roots-of-trust">Hardware roots of trust</h3>
 
@@ -3896,27 +1130,28 @@ cosign verify <span class="se">\</span>
 
 <p>Defenses center on <strong>presentation attack detection (PAD)</strong>, also called liveness detection: <em>active</em> challenges (blink, turn, speak a random phrase) and <em>passive</em> signals only a live trait produces (depth from structured light or time-of-flight, blood flow, skin texture). Remote identity verification must also defend against <strong>injection attacks</strong>, in which synthetic video bypasses the camera entirely via a virtual camera driver. Biometrics should unlock a local credential (as with passkeys, where the biometric never leaves the device) rather than serve as a standalone remote authenticator, and stored templates should be protected or cancelable so that a database breach does not permanently compromise a trait that cannot be changed. ISO/IEC 30107-3 and the FIDO Alliance biometric certification program define how PAD performance is tested.</p>
 
-<hr />
-
-<div class="page-nav">
-  <span class="page-nav-prev"><a href="cloud-and-container-security.html">← Cloud &amp; Container Security</a></span>
-  <span class="page-nav-next"><a href="operations-and-response.html">Security Operations &amp; Response →</a></span>
-</div>
-
 <h2 id="see-also">See also</h2>
 
 <ul>
-  <li><a href="operations-and-response.html">Security Operations &amp; Response</a> — detecting and responding once an attack succeeds</li>
-  <li><a href="application-and-cloud-security.html">Application Security</a> — injection, SSRF, authentication, and LLM application risks</li>
-  <li><a href="cloud-and-container-security.html">Cloud &amp; Container Security</a> — IAM, workload identity, and Kubernetes admission control</li>
-  <li><a href="cryptography.html">Cryptography</a> — the primitives side-channel attacks target</li>
-  <li><a href="../networking/">Networking</a> — the protocols and routing these defenses operate on</li>
-  <li><a href="../ci-cd/security-and-operations.html">CI/CD Security and Operations</a> — hardening the build pipeline against supply-chain attacks</li>
+  <li><a href="security-operations.html">Security Operations</a>: detection engineering and threat hunting</li>
+  <li><a href="incident-response.html">Incident Response &amp; Forensics</a>: what to do when an attack succeeds</li>
+  <li><a href="application-and-cloud-security.html">Application Security</a>: injection, SSRF, authentication and LLM application risks</li>
+  <li><a href="cloud-and-container-security.html">Cloud &amp; Container Security</a>: IAM, workload identity and admission control</li>
+  <li><a href="../ci-cd/security-and-operations.html">CI/CD Security and Operations</a>: hardening the build pipeline</li>
 </ul>
 
-      </section>
-    </div>
-  </article>
+  </div><nav class="pager" aria-label="Previous and next pages">
+    <a class="pager__prev" href="/Documentation/docs/technology/cybersecurity/cryptography.html"><span>Previous</span>Cryptography</a>
+    <a class="pager__next" href="/Documentation/docs/technology/cybersecurity/application-and-cloud-security.html"><span>Next</span>Application Security</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
 </div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
 </body>
 </html>

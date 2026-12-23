@@ -1,3163 +1,166 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-
-<!-- SEO Meta Tags -->
-<meta name="description" content="The layers beneath Docker: OCI specifications, runc, crun, containerd and CRI-O, sandboxed runtimes (gVisor, Kata), Firecracker microVMs, and WebAssembly, wi...">
-<meta name="author" content="Andrew">
-
-<!-- Open Graph -->
-<meta property="og:title" content="Container Runtimes & Alternatives">
-<meta property="og:description" content="The layers beneath Docker: OCI specifications, runc, crun, containerd and CRI-O, sandboxed runtimes (gVisor, Kata), Firecracker microVMs, and WebAssembly, wi...">
-<meta property="og:type" content="website">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Container Runtimes &amp; Alternatives | Andrew&#39;s Notebook</title>
+<meta name="description" content="What happens beneath docker run, layer by layer, and how to choose between an ordinary container, gVisor, a microVM and WebAssembly when the code inside is not trusted.">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/technology/container-runtimes.html">
+<meta property="og:title" content="Container Runtimes &amp; Alternatives">
+<meta property="og:description" content="What happens beneath docker run, layer by layer, and how to choose between an ordinary container, gVisor, a microVM and WebAssembly when the code inside is not trusted.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
 <meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/technology/container-runtimes.html">
-
-<!-- Twitter Card -->
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Container Runtimes & Alternatives">
-<meta name="twitter:description" content="The layers beneath Docker: OCI specifications, runc, crun, containerd and CRI-O, sandboxed runtimes (gVisor, Kata), Firecracker microVMs, and WebAssembly, wi...">
-
-<title>Container Runtimes & Alternatives | Andrews Notebook</title>
-
-
-  <link href="/Documentation/feed.xml" type="application/atom+xml" rel="alternate" title="Andrews Notebook Feed">
-
-
-<!-- https://t.co/dKP3o1e -->
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
 <script>
-  document.documentElement.className = document.documentElement.className.replace(/\bno-js\b/g, '') + ' js ';
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
 </script>
-
-<!-- For all browsers -->
-<link rel="stylesheet" href="/Documentation/assets/css/main.css">
-<link rel="preload" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
-<noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5/css/all.min.css"></noscript>
-
-<!-- Custom styles -->
-<!-- Theme (light/dark): apply saved/preferred theme before paint to avoid a flash -->
-<script>
-(function () {
-  try {
-    var saved = localStorage.getItem('theme');
-    var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    var theme = saved || (prefersDark ? 'dark' : 'light');
-    document.documentElement.setAttribute('data-theme', theme);
-  } catch (e) {
-    document.documentElement.setAttribute('data-theme', 'light');
-  }
-})();
-</script>
-
-<!-- MathJax for LaTeX equation rendering -->
-<script>
-MathJax = {
-  tex: {
-    inlineMath: [['$', '$'], ['\\(', '\\)']],
-    displayMath: [['$$', '$$'], ['\\[', '\\]']],
-    processEscapes: true,
-    processEnvironments: true
-  },
-  options: {
-    skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
-    ignoreHtmlClass: 'tex2jax_ignore',
-    processHtmlClass: 'tex2jax_process'
-  },
-  svg: {
-    fontCache: 'global'
-  }
-};
-</script>
-<script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
-
-<style>
-/* MathJax equation styling */
-mjx-container {
-  overflow-x: auto;
-  overflow-y: hidden;
-  max-width: 100%;
-}
-
-mjx-container[display="true"] {
-  display: block !important;
-  margin: 1.5em 0 !important;
-  text-align: center;
-}
-
-mjx-container[display="true"] svg {
-  max-width: 100%;
-  height: auto;
-}
-
-/* Inline equations */
-mjx-container:not([display="true"]) {
-  display: inline !important;
-  margin: 0 0.1em;
-}
-
-/* Equation numbering (if used) */
-.MathJax .mjx-mtr {
-  margin: 0.25em 0;
-}
-
-/* Better scrolling for wide equations on mobile */
-@media (max-width: 768px) {
-  mjx-container[display="true"] {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-}
-</style>
-
-<!-- Custom styles for documentation -->
-<link rel="stylesheet" href="/Documentation/style.css?v=2.0.1">
-<link rel="stylesheet" href="/Documentation/assets/css/condensed.css?v=2.0.1">
-<style>
-  /* Widescreen optimized layout */
-  body {
-    overflow-x: hidden;
-    margin: 0;
-    padding: 0;
-  }
-  
-  /* Main container - full width */
-  #main {
-    display: flex;
-    position: relative;
-    min-height: 100vh;
-    width: 100%;
-    max-width: 100%;
-  }
-  
-  /* Sidebar fixed to left edge */
-  .sidebar.sticky {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 280px;
-    height: 100vh;
-    overflow-y: auto;
-    background-color: #f7f8fa;
-    border-right: 1px solid #e1e4e8;
-    padding: 2rem 1rem;
-    z-index: 100;
-    /* Subtle shadow to separate from content */
-    box-shadow: 2px 0 8px rgba(27, 31, 36, 0.04);
-  }
-  
-  /* Sidebar brand / home link */
-  .sidebar__brand {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    margin: 0 0 1.25rem;
-    padding: 0 0 1rem;
-    font-size: 1.05rem;
-    font-weight: 700;
-    color: #1a1f24;
-    text-decoration: none;
-    border-bottom: 1px solid #e1e4e8;
-    transition: color 0.15s ease;
-  }
-
-  .sidebar__brand i {
-    color: #0066cc;
-    font-size: 1.15rem;
-  }
-
-  .sidebar__brand:hover {
-    color: #0066cc;
-    text-decoration: none;
-  }
-
-  /* Sidebar navigation styling */
-  .nav__list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  
-  .nav__title {
-    margin: 1.5rem 0 0.5rem;
-    padding: 0.25rem 0;
-    font-size: 0.75rem;
-    font-weight: bold;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: #666;
-    border-bottom: 1px solid #e1e4e8;
-  }
-  
-  .nav__items {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  
-  .nav__items a {
-    display: block;
-    padding: 0.3rem 0.75rem;
-    font-size: 0.875rem;
-    color: #333;
-    text-decoration: none;
-    border-left: 3px solid transparent;
-    transition: all 0.2s ease;
-  }
-  
-  .nav__items a:hover {
-    color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-    border-left-color: #0066cc;
-  }
-  
-  .nav__items a.active {
-    color: #0066cc;
-    font-weight: 600;
-    border-left-color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-  }
-
-  /* Collapsible navigation sections */
-  .nav__item--collapsible {
-    margin: 0.25rem 0;
-  }
-
-  .nav__item--collapsible details {
-    margin: 0;
-  }
-
-  .nav__item--collapsible summary {
-    display: flex;
-    align-items: center;
-    padding: 0.3rem 0.75rem;
-    font-size: 0.875rem;
-    color: #333;
-    cursor: pointer;
-    border-left: 3px solid transparent;
-    transition: all 0.2s ease;
-    list-style: none;
-  }
-
-  .nav__item--collapsible summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .nav__item--collapsible summary::before {
-    content: "▸";
-    display: inline-block;
-    margin-right: 0.5rem;
-    font-size: 0.7rem;
-    transition: transform 0.2s ease;
-  }
-
-  .nav__item--collapsible details[open] > summary::before {
-    transform: rotate(90deg);
-  }
-
-  .nav__item--collapsible summary:hover {
-    color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-    border-left-color: #0066cc;
-  }
-
-  .nav__item--collapsible summary a {
-    display: inline;
-    padding: 0;
-    border-left: none;
-    font-weight: 500;
-  }
-
-  .nav__item--collapsible summary a:hover {
-    background: none;
-    border-left: none;
-  }
-
-  .nav__item--collapsible summary a.active {
-    color: #0066cc;
-    font-weight: 600;
-    background: none;
-    border-left: none;
-  }
-
-  /* Nested sub-items */
-  .nav__subitems {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    padding-left: 1.25rem;
-    border-left: 1px solid #e1e4e8;
-    margin-left: 1rem;
-  }
-
-  .nav__subitems li {
-    margin: 0;
-  }
-
-  .nav__subitems a {
-    display: block;
-    padding: 0.25rem 0.5rem;
-    font-size: 0.8125rem;
-    color: #555;
-    text-decoration: none;
-    border-left: 2px solid transparent;
-    transition: all 0.2s ease;
-  }
-
-  .nav__subitems a:hover {
-    color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.03);
-    border-left-color: #0066cc;
-  }
-
-  .nav__subitems a.active {
-    color: #0066cc;
-    font-weight: 600;
-    border-left-color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.05);
-  }
-
-  /* Content area with left margin for sidebar */
-  article.page {
-    margin-left: 280px;
-    min-height: 100vh;
-    background: white;
-    width: calc(100% - 280px);
-    max-width: none;
-  }
-  
-  /* Content wrapper - use full width */
-  .page__inner-wrap {
-    max-width: none;
-    margin: 0;
-    padding: 2rem 3rem;
-  }
-  
-  .page__title {
-    margin-top: 0;
-    margin-bottom: 2rem;
-    font-size: 2.5rem;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-  
-  /* Let content use available width */
-  .page__content {
-    max-width: none;
-    width: 100%;
-  }
-  
-  /* For optimal reading, constrain just the text paragraphs */
-  .page__content > p,
-  .page__content > ul,
-  .page__content > ol {
-    max-width: 65ch;
-  }
-  
-  /* Let code blocks, tables, and special content use full width */
-  .page__content pre,
-  .page__content table,
-  .page__content .noteBoxes,
-  .page__content figure,
-  .page__content .highlight {
-    max-width: 100%;
-  }
-  
-  /* Wide note boxes */
-  .noteBoxes {
-    width: 90% !important;
-    max-width: 800px;
-  }
-  
-  /* Tables use available width */
-  table {
-    width: 100%;
-    max-width: 100%;
-  }
-  
-  /* Code blocks optimization */
-  pre {
-    max-width: 100%;
-    overflow-x: auto;
-  }
-  
-  .highlight {
-    max-width: 100%;
-    margin: 1rem 0;
-  }
-  
-  /* Responsive adjustments */
-  @media (min-width: 2000px) {
-    .sidebar.sticky {
-      width: 320px;
-    }
-    
-    article.page {
-      margin-left: 320px;
-      width: calc(100% - 320px);
-    }
-    
-    .page__inner-wrap {
-      padding: 2rem 4rem;
-    }
-    
-    .page__content > p,
-    .page__content > ul,
-    .page__content > ol {
-      max-width: 75ch;
-    }
-  }
-  
-  @media (min-width: 1024px) and (max-width: 1439px) {
-    .sidebar.sticky {
-      width: 250px;
-    }
-    
-    article.page {
-      margin-left: 250px;
-      width: calc(100% - 250px);
-    }
-    
-    .page__inner-wrap {
-      padding: 2rem 2rem;
-    }
-  }
-  
-  /* Tablet and mobile */
-  @media (max-width: 1023px) {
-    #main {
-      flex-direction: column;
-    }
-    
-    .sidebar.sticky {
-      position: relative;
-      width: 100%;
-      height: auto;
-      border-right: none;
-      border-bottom: 1px solid #e1e4e8;
-      padding: 1rem;
-    }
-    
-    article.page {
-      margin-left: 0;
-      width: 100%;
-    }
-    
-    .page__inner-wrap {
-      padding: 1rem;
-    }
-    
-    .page__content > p,
-    .page__content > ul,
-    .page__content > ol {
-      max-width: 100%;
-    }
-  }
-  
-  /* Mobile navigation toggle */
-  .nav-toggle {
-    display: none;
-  }
-  
-  @media (max-width: 1023px) {
-    .nav-toggle {
-      display: block;
-      position: fixed;
-      top: 1rem;
-      right: 1rem;
-      z-index: 200;
-      background: #0066cc;
-      color: white;
-      border: none;
-      padding: 0.5rem 1rem;
-      border-radius: 4px;
-      cursor: pointer;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-    }
-    
-    .sidebar.sticky {
-      position: fixed;
-      left: -100%;
-      top: 0;
-      transition: left 0.3s ease;
-      z-index: 150;
-      height: 100vh;
-      width: 280px;
-    }
-    
-    .sidebar.sticky.active {
-      left: 0;
-    }
-    
-    .sidebar-overlay {
-      display: none;
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: rgba(0,0,0,0.5);
-      z-index: 140;
-    }
-    
-    .sidebar-overlay.active {
-      display: block;
-    }
-    
-    article.page {
-      margin-left: 0;
-      width: 100%;
-    }
-  }
-</style>
-
-<!-- Mobile navigation toggle script -->
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-  // Mobile menu functionality.
-  // The toggle/overlay are always created; CSS media queries control whether
-  // the toggle is visible, so resizing across the breakpoint behaves correctly.
-  var sidebar = document.querySelector('.sidebar.sticky');
-  if (sidebar && !document.querySelector('.nav-toggle')) {
-    var toggleBtn = document.createElement('button');
-    toggleBtn.className = 'nav-toggle';
-    toggleBtn.type = 'button';
-    toggleBtn.innerHTML = '☰ Menu';
-    toggleBtn.setAttribute('aria-label', 'Toggle navigation menu');
-    toggleBtn.setAttribute('aria-expanded', 'false');
-    document.body.appendChild(toggleBtn);
-
-    var overlay = document.createElement('div');
-    overlay.className = 'sidebar-overlay';
-    document.body.appendChild(overlay);
-
-    function closeNav() {
-      sidebar.classList.remove('active');
-      overlay.classList.remove('active');
-      toggleBtn.setAttribute('aria-expanded', 'false');
-    }
-
-    toggleBtn.addEventListener('click', function() {
-      var open = sidebar.classList.toggle('active');
-      overlay.classList.toggle('active', open);
-      toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-
-    overlay.addEventListener('click', closeNav);
-
-    // Close the menu after following a link, and on Escape.
-    sidebar.addEventListener('click', function(e) {
-      if (e.target.closest('a')) { closeNav(); }
-    });
-    document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') { closeNav(); }
-    });
-
-    // Reset state when resizing back to desktop.
-    var resizeTimer;
-    window.addEventListener('resize', function() {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(function() {
-        if (window.innerWidth > 1023) { closeNav(); }
-      }, 200);
-    });
-  }
-});
-</script>
-
-<!-- Light/dark theme toggle button -->
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  if (document.querySelector('.theme-toggle')) return;
-  var root = document.documentElement;
-  var btn = document.createElement('button');
-  btn.className = 'theme-toggle';
-  btn.type = 'button';
-
-  function isDark() { return root.getAttribute('data-theme') === 'dark'; }
-  function render() {
-    var dark = isDark();
-    btn.innerHTML = dark ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
-    var label = dark ? 'Switch to light theme' : 'Switch to dark theme';
-    btn.setAttribute('aria-label', label);
-    btn.setAttribute('title', label);
-  }
-  render();
-
-  btn.addEventListener('click', function () {
-    var next = isDark() ? 'light' : 'dark';
-    root.setAttribute('data-theme', next);
-    try { localStorage.setItem('theme', next); } catch (e) {}
-    render();
-  });
-
-  // Follow OS changes only when the user hasn't made an explicit choice.
-  if (window.matchMedia) {
-    var mq = window.matchMedia('(prefers-color-scheme: dark)');
-    var onChange = function (e) {
-      var saved;
-      try { saved = localStorage.getItem('theme'); } catch (err) { saved = null; }
-      if (!saved) { root.setAttribute('data-theme', e.matches ? 'dark' : 'light'); render(); }
-    };
-    if (mq.addEventListener) { mq.addEventListener('change', onChange); }
-    else if (mq.addListener) { mq.addListener(onChange); }
-  }
-
-  document.body.appendChild(btn);
-});
-</script>
-
-<!-- ============================================================
-     On-page Table of Contents ("On This Page") + reading enhancers
-     ============================================================ -->
-<style>
-  /* Right-hand sticky On This Page navigation (docs pages only) */
-  .doc-toc {
-    position: fixed;
-    top: 0;
-    right: 0;
-    width: 240px;
-    height: 100vh;
-    overflow-y: auto;
-    padding: 2.5rem 1.25rem 2rem;
-    border-left: 1px solid #e1e4e8;
-    background: #f9fafc;
-    z-index: 90;
-    font-size: 0.8125rem;
-    /* Subtle shadow to visually separate from content */
-    box-shadow: -2px 0 8px rgba(27, 31, 36, 0.04);
-  }
-
-  .doc-toc__title {
-    margin: 0 0 0.85rem;
-    font-size: 0.68rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: #6a737d;
-  }
-
-  .doc-toc ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .doc-toc li { margin: 0; }
-
-  .doc-toc a {
-    display: block;
-    padding: 0.22rem 0.55rem;
-    color: #57606a;
-    text-decoration: none;
-    border-left: 2px solid transparent;
-    border-radius: 0 3px 3px 0;
-    line-height: 1.35;
-    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-  }
-
-  .doc-toc a:hover {
-    color: #0066cc;
-    background: rgba(0, 102, 204, 0.05);
-    border-left-color: rgba(0, 102, 204, 0.3);
-  }
-
-  .doc-toc a.toc-h3 {
-    padding-left: 1.35rem;
-    font-size: 0.76rem;
-    color: #6b7280;
-  }
-
-  .doc-toc a.is-active {
-    color: #0066cc;
-    font-weight: 600;
-    border-left-color: #0066cc;
-    background: rgba(0, 102, 204, 0.07);
-  }
-
-  /* When the TOC is present, leave room for it on wide screens */
-  body.has-doc-toc article.page { padding-right: 240px; }
-
-  /* Heading anchor affordance */
-  .page__content h2,
-  .page__content h3,
-  .page__content h4 { scroll-margin-top: 1.5rem; }
-
-  .heading-anchor {
-    opacity: 0;
-    margin-left: 0.45rem;
-    font-size: 0.75em;
-    color: #b0b8c0;
-    text-decoration: none;
-    border-bottom: none !important;
-    /* Vertically center the icon with the heading baseline */
-    vertical-align: middle;
-    transition: opacity 0.15s ease, color 0.15s ease;
-  }
-
-  .page__content h2:hover .heading-anchor,
-  .page__content h3:hover .heading-anchor,
-  .page__content h4:hover .heading-anchor { opacity: 1; }
-
-  .heading-anchor:hover {
-    color: #0066cc;
-    text-decoration: none;
-    border-bottom: none !important;
-    background: none !important;
-  }
-
-  /* Copy-to-clipboard button on code blocks */
-  .page__content pre { position: relative; }
-
-  .code-copy-btn {
-    position: absolute;
-    top: 0.45rem;
-    right: 0.45rem;
-    padding: 0.18rem 0.5rem;
-    font-size: 0.68rem;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    color: #57606a;
-    background: rgba(255, 255, 255, 0.9);
-    border: 1px solid #d0d7de;
-    border-radius: 4px;
-    cursor: pointer;
-    opacity: 0;
-    transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.1s ease;
-    letter-spacing: 0.01em;
-  }
-
-  .page__content pre:hover .code-copy-btn { opacity: 1; }
-  .code-copy-btn:hover {
-    background: #0066cc;
-    color: #fff;
-    border-color: #0066cc;
-    transform: scale(1.04);
-  }
-  .code-copy-btn.copied {
-    background: #28a745;
-    color: #fff;
-    border-color: #28a745;
-    opacity: 1;
-  }
-
-  /* Mermaid rendered diagrams center nicely */
-  .mermaid {
-    margin: 1.5rem 0;
-    text-align: center;
-    overflow-x: auto;
-  }
-  .mermaid svg { max-width: 100%; height: auto; }
-
-  /* Hide the right TOC on narrower viewports and on mobile */
-  @media (max-width: 1399px) {
-    .doc-toc { display: none; }
-    body.has-doc-toc article.page { padding-right: 0; }
-  }
-</style>
-
-<!-- Mermaid diagram rendering -->
-<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  /* ---- Mermaid: convert fenced ```mermaid blocks into rendered diagrams ----
-     kramdown + rouge wraps fenced ```mermaid as:
-       <div class="language-mermaid highlighter-rouge"><div class="highlight">
-         <pre class="highlight"><code>...</code></pre></div></div>
-     (or, without highlighting, <pre><code class="language-mermaid">...). We
-     collect the raw text, replace the wrapper with a <div class="mermaid">,
-     then run mermaid on those nodes. */
-  if (typeof mermaid !== 'undefined') {
-    // The diagrams in this site hard-code LIGHT node fills (e.g. fill:#e3f2fd)
-    // via classDef/style, so mermaid's 'dark' theme would render light text on
-    // light boxes (unreadable). We therefore always render with the light
-    // 'neutral' theme and, in dark mode, sit the diagram on a light card (see
-    // the .mermaid dark-mode rule in style.css) so it stays readable.
-    mermaid.initialize({
-      startOnLoad: false,
-      theme: 'neutral',
-      securityLevel: 'loose'
-    });
-
-    var mermaidBlocks = [];
-    // rouge-highlighted form
-    document.querySelectorAll('div.language-mermaid, code.language-mermaid').forEach(function (node) {
-      var codeEl = node.matches('code') ? node : node.querySelector('code');
-      var source = (codeEl ? codeEl.textContent : node.textContent) || '';
-      // The outermost replaceable wrapper: the .language-mermaid wrapper div,
-      // else the enclosing <pre>, else the node itself.
-      var wrapper = node.closest('div.language-mermaid') || node.closest('pre') || node;
-      var holder = document.createElement('div');
-      holder.className = 'mermaid';
-      holder.textContent = source.trim();
-      wrapper.parentNode.replaceChild(holder, wrapper);
-      mermaidBlocks.push(holder);
-    });
-
-    if (mermaidBlocks.length) {
-      try {
-        mermaid.run({ nodes: mermaidBlocks });
-      } catch (e) {
-        // mermaid <10.3 fallback
-        if (mermaid.init) { mermaid.init(undefined, mermaidBlocks); }
-      }
-    }
-  }
-
-  /* ---- Heading anchor links (h2/h3/h4 inside content) ---- */
-  var content = document.querySelector('.page__content');
-  if (content) {
-    var slugCounts = {};
-    function slugify(text) {
-      var base = text.toLowerCase().trim()
-        .replace(/[^\w\s-]/g, '')
-        .replace(/\s+/g, '-')
-        .replace(/-+/g, '-');
-      if (!base) base = 'section';
-      if (slugCounts[base] === undefined) { slugCounts[base] = 0; return base; }
-      slugCounts[base] += 1;
-      return base + '-' + slugCounts[base];
-    }
-
-    var headings = content.querySelectorAll('h2, h3, h4');
-    headings.forEach(function (h) {
-      if (!h.id) { h.id = slugify(h.textContent || ''); }
-      else { slugCounts[h.id] = 0; }
-      var a = document.createElement('a');
-      a.className = 'heading-anchor';
-      a.href = '#' + h.id;
-      a.setAttribute('aria-label', 'Link to this section');
-      a.innerHTML = '<i class="fas fa-link"></i>';
-      h.appendChild(a);
-    });
-
-    /* ---- Build the "On This Page" TOC when page front matter sets toc:true ---- */
-    var wantsToc = true;
-    var tocHeadings = Array.prototype.filter.call(
-      content.querySelectorAll('h2, h3'),
-      function (h) { return (h.textContent || '').trim().length > 0; }
-    );
-    if (wantsToc && tocHeadings.length >= 3 && window.innerWidth >= 1400) {
-      var nav = document.createElement('nav');
-      nav.className = 'doc-toc';
-      nav.setAttribute('aria-label', 'On this page');
-      var html = '<p class="doc-toc__title">On This Page</p><ul>';
-      tocHeadings.forEach(function (h) {
-        var cls = h.tagName.toLowerCase() === 'h3' ? 'toc-h3' : 'toc-h2';
-        var label = h.textContent.replace(/\s*$/, '');
-        html += '<li><a class="' + cls + '" href="#' + h.id + '">' + label + '</a></li>';
-      });
-      html += '</ul>';
-      nav.innerHTML = html;
-      document.body.appendChild(nav);
-      document.body.classList.add('has-doc-toc');
-
-      /* Scroll-spy: highlight the current section */
-      var links = nav.querySelectorAll('a');
-      var byId = {};
-      links.forEach(function (l) { byId[l.getAttribute('href').slice(1)] = l; });
-      if ('IntersectionObserver' in window) {
-        var observer = new IntersectionObserver(function (entries) {
-          entries.forEach(function (entry) {
-            var l = byId[entry.target.id];
-            if (!l) return;
-            if (entry.isIntersecting) {
-              links.forEach(function (x) { x.classList.remove('is-active'); });
-              l.classList.add('is-active');
-            }
-          });
-        }, { rootMargin: '0px 0px -75% 0px', threshold: 0 });
-        tocHeadings.forEach(function (h) { observer.observe(h); });
-      }
-    }
-
-    /* ---- Copy-to-clipboard buttons on code blocks ---- */
-    content.querySelectorAll('pre').forEach(function (pre) {
-      if (pre.querySelector('.mermaid')) return;
-      var code = pre.querySelector('code');
-      if (!code) return;
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'code-copy-btn';
-      btn.textContent = 'Copy';
-      btn.addEventListener('click', function () {
-        var text = code.innerText;
-        function done() {
-          btn.textContent = 'Copied!';
-          btn.classList.add('copied');
-          setTimeout(function () { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1600);
-        }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(done, done);
-        } else {
-          var ta = document.createElement('textarea');
-          ta.value = text; document.body.appendChild(ta); ta.select();
-          try { document.execCommand('copy'); } catch (e) {}
-          document.body.removeChild(ta); done();
-        }
-      });
-      pre.appendChild(btn);
-    });
-  }
-
-  /* ---- Smooth scroll for in-page anchor links ---- */
-  document.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
-    anchor.addEventListener('click', function (e) {
-      var id = this.getAttribute('href');
-      if (id.length <= 1) return;
-      var target = document.getElementById(id.slice(1));
-      if (target) {
-        e.preventDefault();
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        if (history.pushState) { history.pushState(null, '', id); }
-      }
-    });
-  });
-});
-</script>
-
-
-  
-    <script src="/Documentation/assets/js/custom.js"></script>
-  
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256",math:true};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
 
 </head>
-<body>
-  <a class="skip-link" href="#page-content">Skip to content</a>
+<body data-section="platform" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/" aria-current="true">Platform</a><a href="/Documentation/docs/systems/">Systems</a><a href="/Documentation/docs/artificial-intelligence/">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
 
-<div id="main" role="main">
-  <aside class="sidebar sticky">
-    <a class="sidebar__brand" href="/Documentation/index.html">
-      <i class="fas fa-book-open"></i>
-      <span>Andrew's Notebook</span>
-    </a>
-    <nav class="nav__list" aria-label="Documentation">
-      
-        
-          <h3 class="nav__title">Start Here</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/index.html"
-                       >
-                      <span class="nav__sub-title">Home</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/getting-started.html"
-                       >
-                      <span class="nav__sub-title">Getting Started</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/index.html"
-                       >
-                      <span class="nav__sub-title">All Documentation</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/topic-map.html"
-                       >
-                      <span class="nav__sub-title">Topic Map</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/search.html"
-                       >
-                      <span class="nav__sub-title">Search</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Technology</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/technology/index.html"
-                       >
-                      <span class="nav__sub-title">Technology Overview</span>
-                    </a>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details open data-nav-section="docker">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/docker/"
-                             >
-                            Docker
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker-essentials.html"
-                               >
-                              Docker Essentials (Quick Ref)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/fundamentals.html"
-                               >
-                              Fundamentals
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/storage-security.html"
-                               >
-                              Storage & Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/dockerfiles.html"
-                               >
-                              Dockerfiles & CI/CD
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/docker-networking.html"
-                               >
-                              Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/registry.html"
-                               >
-                              Registry & Distribution
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/docker-design-patterns.html"
-                               >
-                              Design Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/docker/advanced.html"
-                               >
-                              Advanced Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/container-runtimes.html"
-                               class="active">
-                              Container Runtimes
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="kubernetes">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/kubernetes/"
-                             >
-                            Kubernetes
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/fundamentals.html"
-                               >
-                              Fundamentals
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/fundamentals-resources.html"
-                               >
-                              Fundamentals: Resources
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/fundamentals-networking.html"
-                               >
-                              Fundamentals: Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/workloads.html"
-                               >
-                              Workloads & Storage
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/persistence.html"
-                               >
-                              Persistence
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/operations.html"
-                               >
-                              Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/kubernetes/advanced.html"
-                               >
-                              Advanced Topics
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="aws">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/aws/"
-                             >
-                            AWS
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/compute.html"
-                               >
-                              Compute
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/storage.html"
-                               >
-                              Storage
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/databases.html"
-                               >
-                              Databases
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/networking.html"
-                               >
-                              Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/security.html"
-                               >
-                              Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/monitoring.html"
-                               >
-                              Monitoring & Messaging
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/iac.html"
-                               >
-                              Infrastructure as Code
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/cost.html"
-                               >
-                              Cost Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/architecture.html"
-                               >
-                              Architecture & Case Studies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/aws/troubleshooting.html"
-                               >
-                              Troubleshooting
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="terraform">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/terraform/"
-                             >
-                            Terraform
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/core-concepts.html"
-                               >
-                              Core Concepts
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/state-modules.html"
-                               >
-                              State & Modules
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/patterns.html"
-                               >
-                              Enterprise Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/terraform/advanced.html"
-                               >
-                              Advanced Topics
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="version-control">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/git/"
-                             >
-                            Version Control
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git-crash-course.html"
-                               >
-                              Git Crash Course
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/"
-                               >
-                              Git Internals
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/object-model.html"
-                               >
-                              Git: Object Model & Storage
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/protocols-and-performance.html"
-                               >
-                              Git: Protocols, Packs & Performance
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/algorithms-and-operations.html"
-                               >
-                              Git: Algorithms & Advanced Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/conflict-and-recovery.html"
-                               >
-                              Git: Conflict & Recovery
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git/auth-and-access-control.html"
-                               >
-                              Git: Auth & Access Control
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/git-reference.html"
-                               >
-                              Command Reference
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/branching.html"
-                               >
-                              Branching Strategies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/advanced-branching-techniques.html"
-                               >
-                              Advanced Branching Techniques
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="devops-ci-cd">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/ci-cd/"
-                             >
-                            DevOps & CI/CD
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/"
-                               >
-                              CI/CD Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/platforms-and-pipelines.html"
-                               >
-                              Platforms & Pipeline Design
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/deployment.html"
-                               >
-                              Deployment Strategies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ci-cd/security-and-operations.html"
-                               >
-                              Security, GitOps & Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/please-build.html"
-                               >
-                              Please Build
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="networking">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/networking/"
-                             >
-                            Networking
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/"
-                               >
-                              Networking Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/fundamentals.html"
-                               >
-                              Net: Layers & Addressing
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/transport-and-protocols.html"
-                               >
-                              Net: Transport & Protocols
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/routing.html"
-                               >
-                              Net: Routing & Switching
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/performance-and-security.html"
-                               >
-                              Net: Performance, QoS & Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/cloud-networking.html"
-                               >
-                              Net: Cloud Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/wireless-and-mobile.html"
-                               >
-                              Net: Wireless & Mobile
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/programmable-networks.html"
-                               >
-                              Net: Programmable Networks
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/networking/modern-architecture.html"
-                               >
-                              Net: Modern & Future Networking
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="cybersecurity">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/cybersecurity/"
-                             >
-                            Cybersecurity
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/"
-                               >
-                              Cybersecurity Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/cryptography.html"
-                               >
-                              Sec: Cryptography
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/application-and-cloud-security.html"
-                               >
-                              Sec: Web, Cloud & Container
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/cloud-and-container-security.html"
-                               >
-                              Sec: Cloud & Container Security
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/attacks-and-defense.html"
-                               >
-                              Sec: Attacks & Network Defense
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/operations-and-response.html"
-                               >
-                              Sec: Operations, Response & Compliance
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/security-operations.html"
-                               >
-                              Sec: Security Operations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/incident-response.html"
-                               >
-                              Sec: Incident Response
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/compliance-and-governance.html"
-                               >
-                              Sec: Compliance & Governance
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/cybersecurity/privacy-engineering.html"
-                               >
-                              Sec: Privacy Engineering
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="databases">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/database-design/"
-                             >
-                            Databases
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-crash-course.html"
-                               >
-                              Database Crash Course
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/"
-                               >
-                              Database Design Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/modeling.html"
-                               >
-                              DB: Modeling & Normalization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/indexing-and-queries.html"
-                               >
-                              DB: Indexing & Query Execution
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/transactions-and-concurrency.html"
-                               >
-                              DB: Transactions & Concurrency
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/distributed-transactions.html"
-                               >
-                              DB: Distributed Transactions
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/storage-internals.html"
-                               >
-                              DB: Storage Engines & Recovery
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/replication-and-consensus.html"
-                               >
-                              DB: Replication & Consensus
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/distributed-and-nosql.html"
-                               >
-                              DB: Distributed Databases & NoSQL
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/nosql-data-models.html"
-                               >
-                              DB: NoSQL Data Models
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/schema-evolution-and-migrations.html"
-                               >
-                              DB: Schema Evolution & Migrations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/orm-patterns.html"
-                               >
-                              DB: ORM Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/database-design/operations-and-monitoring.html"
-                               >
-                              DB: Operations & Monitoring
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="ai-foundations">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/ai/"
-                             >
-                            AI Foundations
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai-fundamentals-simple.html"
-                               >
-                              AI Fundamentals (Simplified)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/"
-                               >
-                              AI & ML Overview
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/ml-foundations.html"
-                               >
-                              AI: ML Foundations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/core-ml-algorithms.html"
-                               >
-                              AI: Core ML Algorithms
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/architectures.html"
-                               >
-                              AI: Neural Network Architectures
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/deep-learning-architectures.html"
-                               >
-                              AI: Deep Learning Architectures
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/deep-learning-theory.html"
-                               >
-                              AI: Deep Learning Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/loss-functions.html"
-                               >
-                              AI: Loss Functions
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/generative-models.html"
-                               >
-                              AI: Generative Models
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/fine-tuning.html"
-                               >
-                              AI: Fine-Tuning
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/reinforcement-learning.html"
-                               >
-                              AI: Reinforcement Learning
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai/frontier-and-ethics.html"
-                               >
-                              AI: Frontier Research & Ethics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/ai-lecture-2023.html"
-                               >
-                              AI Deep Dive (Lecture)
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="game-real-time">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/technology/unreal.html"
-                             >
-                            Game & Real-Time
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/technology/unreal.html"
-                               >
-                              Unreal Engine
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/index.html"
-                               >
-                              Game Development
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/multiplayer-networking.html"
-                               >
-                              GameDev: Multiplayer Networking
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/procedural-generation.html"
-                               >
-                              GameDev: Procedural Generation
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/save-systems.html"
-                               >
-                              GameDev: Save Systems
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/ui-design.html"
-                               >
-                              GameDev: UI Design
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/audio-design.html"
-                               >
-                              GameDev: Audio Design
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/testing-qa.html"
-                               >
-                              GameDev: Testing & QA
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/gamedev/monetization.html"
-                               >
-                              GameDev: Monetization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/graphics/3d-rendering.html"
-                               >
-                              3D Graphics & Rendering
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/graphics/shaders.html"
-                               >
-                              Shaders
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/vr-ar/index.html"
-                               >
-                              VR / AR Development
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/game-ai.html"
-                               >
-                              Game AI
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">AI / ML - Generative AI</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/ai-ml/index.html"
-                       >
-                      <span class="nav__sub-title">AI/ML Overview</span>
-                    </a>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="fundamentals">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/ai-ml/stable-diffusion-fundamentals.html"
-                             >
-                            Fundamentals
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/stable-diffusion-fundamentals.html"
-                               >
-                              Stable Diffusion
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/base-models-comparison.html"
-                               >
-                              Base Models Comparison
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/model-types.html"
-                               >
-                              Model Types
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/sdxl-guide.html"
-                               >
-                              SDXL Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/sd3-guide.html"
-                               >
-                              SD3 Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/flux-guide.html"
-                               >
-                              FLUX Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/pony-and-finetunes.html"
-                               >
-                              Pony & Finetunes
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="training-tools">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/ai-ml/lora-training.html"
-                             >
-                            Training & Tools
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/lora-training.html"
-                               >
-                              LoRA Training
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/controlnet.html"
-                               >
-                              ControlNet
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/comfyui-guide.html"
-                               >
-                              ComfyUI Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/inpainting-editing.html"
-                               >
-                              Inpainting & Editing
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="production">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/ai-ml/output-formats.html"
-                             >
-                            Production
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/output-formats.html"
-                               >
-                              Output Formats
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/advanced-techniques.html"
-                               >
-                              Advanced Techniques
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/optimization-guide.html"
-                               >
-                              Optimization Guide
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/model-compression.html"
-                               >
-                              Model Compression
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/production-pipelines.html"
-                               >
-                              Production Pipelines
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/ai-ml/mlops-production.html"
-                               >
-                              MLOps & Production
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Physics</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/physics/index.html"
-                       >
-                      <span class="nav__sub-title">Physics Overview</span>
-                    </a>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="classical-physics">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/physics/classical-mechanics/"
-                             >
-                            Classical Physics
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/"
-                               >
-                              Classical Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/newtonian.html"
-                               >
-                              CM: Newtonian & Conservation Laws
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/lagrangian-hamiltonian.html"
-                               >
-                              CM: Lagrangian & Hamiltonian
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/rigid-body-dynamics.html"
-                               >
-                              CM: Rigid Body Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/waves.html"
-                               >
-                              CM: Waves & Oscillations
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/geometric-mechanics.html"
-                               >
-                              CM: Geometric Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/chaos-and-computational.html"
-                               >
-                              CM: Chaos, Modern Topics & Computation
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/classical-mechanics/computational-classical-mechanics.html"
-                               >
-                              CM: Computational Classical Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/fluid-mechanics.html"
-                               >
-                              Fluid Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/thermodynamics.html"
-                               >
-                              Thermodynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/thermodynamics-advanced.html"
-                               >
-                              Thermodynamics (Advanced)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/statistical-mechanics/"
-                               >
-                              Statistical Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/statistical-mechanics/classical-and-quantum.html"
-                               >
-                              Stat Mech: Classical & Quantum
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/statistical-mechanics/phase-transitions-and-advanced.html"
-                               >
-                              Stat Mech: Phase Transitions & Formalism
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="quantum-modern">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/physics/quantum-mechanics/"
-                             >
-                            Quantum & Modern
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/"
-                               >
-                              Quantum Mechanics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/formalism.html"
-                               >
-                              QM: States, Operators & Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/systems-and-phenomena.html"
-                               >
-                              QM: Systems & Phenomena
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/bell-inequalities-and-tests.html"
-                               >
-                              QM: Bell Inequalities & Tests
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-advanced-formalism.html"
-                               >
-                              QM: Advanced Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-computing.html"
-                               >
-                              QM: Computing
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-computational-methods.html"
-                               >
-                              QM: Computational Methods
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/computing-and-advanced.html"
-                               >
-                              QM: Computing, Information & Advanced
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-mechanics/qm-research-frontiers.html"
-                               >
-                              QM: Research Frontiers
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/"
-                               >
-                              Relativity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/special-relativity.html"
-                               >
-                              Relativity: Special Relativity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/general-relativity.html"
-                               >
-                              Relativity: General Relativity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/tensor-formalism.html"
-                               >
-                              Relativity: Tensor Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/black-holes.html"
-                               >
-                              Relativity: Black Holes
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/gravitational-waves.html"
-                               >
-                              Relativity: Gravitational Waves
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/cosmology.html"
-                               >
-                              Relativity: Cosmology
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/quantum-gravity.html"
-                               >
-                              Relativity: Quantum Gravity
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/relativity/advanced.html"
-                               >
-                              Relativity: Graduate Formalism & Frontiers
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/quantum-field-theory.html"
-                               >
-                              Quantum Field Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/qft-quantization.html"
-                               >
-                              QFT: Quantization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/qft-methods.html"
-                               >
-                              QFT: Methods
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/qft-frontiers.html"
-                               >
-                              QFT: Frontiers
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/gauge-and-standard-model.html"
-                               >
-                              Gauge Theory & Standard Model
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/renormalization.html"
-                               >
-                              Renormalization
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="advanced-computational">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/physics/condensed-matter/"
-                             >
-                            Advanced & Computational
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/"
-                               >
-                              Condensed Matter
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/emergent-phases.html"
-                               >
-                              CM: Emergent Phases (Superconductivity, QHE, Topology)
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/metals-and-magnetism.html"
-                               >
-                              CM: Metals & Magnetism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/lattice-dynamics.html"
-                               >
-                              CM: Lattice Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/disorder-and-localization.html"
-                               >
-                              CM: Disorder & Localization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/experimental-techniques.html"
-                               >
-                              CM: Experimental Techniques
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/condensed-matter/advanced-formalism.html"
-                               >
-                              CM: Graduate Formalism & Experiment
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/"
-                               >
-                              String Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/dualities-and-branes.html"
-                               >
-                              String Theory: D-Branes, Dualities & M-Theory
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/frontiers-and-formalism.html"
-                               >
-                              String Theory: Criticisms, Research & Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/string-theory/string-theory-formalism.html"
-                               >
-                              String Theory: Formalism
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/"
-                               >
-                              Computational Physics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/monte-carlo-and-md.html"
-                               >
-                              Comp Phys: Monte Carlo & Molecular Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/fem-and-cfd.html"
-                               >
-                              Comp Phys: Finite Elements & Fluid Dynamics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/quantum-methods.html"
-                               >
-                              Comp Phys: Quantum Methods
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/electronic-structure-beyond-dft.html"
-                               >
-                              Comp Phys: Electronic Structure Beyond DFT
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/hpc-and-ml.html"
-                               >
-                              Comp Phys: Parallel Computing & ML
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/ml-for-physics.html"
-                               >
-                              Comp Phys: ML for Physics
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/physics/computational-physics/tools-and-practices.html"
-                               >
-                              Comp Phys: Visualization, Libraries & Practices
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Hubs & Theory</h3>
-          
-            <ul class="nav__items">
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="distributed-systems">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/distributed-systems/index.html"
-                             >
-                            Distributed Systems
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/consensus-and-coordination.html"
-                               >
-                              Consensus & Coordination
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/replication-strategies.html"
-                               >
-                              Replication Strategies
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/client-side-consistency.html"
-                               >
-                              Client-Side Consistency
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/failure-detection.html"
-                               >
-                              Failure Detection
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/service-discovery.html"
-                               >
-                              Service Discovery
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/resilience-patterns.html"
-                               >
-                              Resilience Patterns
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/microservices-and-event-driven.html"
-                               >
-                              Microservices & Event-Driven
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/observability.html"
-                               >
-                              Observability
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/distributed-systems/testing-distributed-systems.html"
-                               >
-                              Testing Distributed Systems
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="observability">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/observability/"
-                             >
-                            Observability
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/observability/metrics.html"
-                               >
-                              Metrics & Monitoring
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/observability/logging.html"
-                               >
-                              Logging
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/observability/tracing.html"
-                               >
-                              Tracing
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="api-design-communication">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/api-design/"
-                             >
-                            API Design & Communication
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/rest.html"
-                               >
-                              REST
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/graphql.html"
-                               >
-                              GraphQL
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/grpc-and-protobuf.html"
-                               >
-                              gRPC & Protobuf
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/api-design/async-and-events.html"
-                               >
-                              Async & Events
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="event-driven-architecture">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/event-driven/"
-                             >
-                            Event-Driven Architecture
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/event-driven/message-brokers.html"
-                               >
-                              Message Brokers & Streaming
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/event-driven/patterns.html"
-                               >
-                              Patterns
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="software-testing-qa">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/testing/"
-                             >
-                            Software Testing & QA
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/testing/unit-and-integration.html"
-                               >
-                              Unit & Integration
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/testing/advanced-testing.html"
-                               >
-                              Advanced Testing
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                
-                  
-                  
-                  <li class="nav__item--collapsible">
-                    <details  data-nav-section="performance-optimization">
-                      <summary>
-                        
-                          <a href="/Documentation/docs/optimization/index.html"
-                             >
-                            Performance Optimization
-                          </a>
-                        
-                      </summary>
-                      <ul class="nav__subitems">
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/algorithmic-optimization.html"
-                               >
-                              Algorithmic Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/cpu-optimization.html"
-                               >
-                              CPU Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/gpu-optimization.html"
-                               >
-                              GPU Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/memory-optimization.html"
-                               >
-                              Memory Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/network-io-optimization.html"
-                               >
-                              Network & I/O Optimization
-                            </a>
-                          </li>
-                        
-                          <li>
-                            <a href="/Documentation/docs/optimization/platform-tuning.html"
-                               >
-                              Platform Tuning
-                            </a>
-                          </li>
-                        
-                      </ul>
-                    </details>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/artificial-intelligence/index.html"
-                       >
-                      <span class="nav__sub-title">Artificial Intelligence Hub</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/quantum-computing/index.html"
-                       >
-                      <span class="nav__sub-title">Quantum Computing Hub</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/technology/quantumcomputing.html"
-                       >
-                      <span class="nav__sub-title">Quantum Computing (Tech)</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Advanced Research</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/index.html"
-                       >
-                      <span class="nav__sub-title">Research Hub</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/ai-mathematics/"
-                       >
-                      <span class="nav__sub-title">AI Mathematics</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/distributed-systems-theory/"
-                       >
-                      <span class="nav__sub-title">Distributed Systems Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/quantum-algorithms-research/"
-                       >
-                      <span class="nav__sub-title">Quantum Algorithms Research</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/complexity-theory/"
-                       >
-                      <span class="nav__sub-title">Computational Complexity Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/approximation-algorithms/"
-                       >
-                      <span class="nav__sub-title">Approximation Algorithms</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/automata-and-formal-languages/"
-                       >
-                      <span class="nav__sub-title">Automata & Formal Languages</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/category-and-type-theory/"
-                       >
-                      <span class="nav__sub-title">Category & Type Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/topology-and-geometry-in-computation/"
-                       >
-                      <span class="nav__sub-title">Topology & Geometry in Computation</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/information-coding-theory/"
-                       >
-                      <span class="nav__sub-title">Information & Coding Theory</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/cryptography/"
-                       >
-                      <span class="nav__sub-title">Cryptography (Foundations & PQ)</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/monorepo/"
-                       >
-                      <span class="nav__sub-title">Monorepo Architecture</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/monorepo-scaling/"
-                       >
-                      <span class="nav__sub-title">Monorepos: Scaling & Engineering</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/advanced/monorepo-tooling/"
-                       >
-                      <span class="nav__sub-title">Monorepo Tooling</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-          <h3 class="nav__title">Quick Reference</h3>
-          
-            <ul class="nav__items">
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html"
-                       >
-                      <span class="nav__sub-title">Reference Guide</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#command-line-references"
-                       >
-                      <span class="nav__sub-title">Command Cheat Sheets</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#physics-formulas--constants"
-                       >
-                      <span class="nav__sub-title">Physics Formulas</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#algorithms--data-structures"
-                       >
-                      <span class="nav__sub-title">Algorithms & Big O</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#api-reference-patterns"
-                       >
-                      <span class="nav__sub-title">API Patterns</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#troubleshooting-flowcharts"
-                       >
-                      <span class="nav__sub-title">Troubleshooting</span>
-                    </a>
-                  </li>
-                
-              
-                <li>
-                    <a href="/Documentation/docs/reference/index.html#best-practices-checklists"
-                       >
-                      <span class="nav__sub-title">Best Practices</span>
-                    </a>
-                  </li>
-                
-              
-            </ul>
-          
-        
-      
-    </nav>
-  </aside>
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/" aria-current="true">Platform & Cloud</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/technology/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
+Platform & Cloud</a><p class="sidebar__group">Runtime</p><details>
+      <summary>Linux</summary>
+      <ul>
+        <li><a href="/Documentation/docs/linux/">Overview</a></li><li><a href="/Documentation/docs/linux/processes-and-memory.html">Processes &amp; Memory</a></li><li><a href="/Documentation/docs/linux/filesystems-and-storage.html">Filesystems &amp; Storage</a></li><li><a href="/Documentation/docs/linux/networking-and-ebpf.html">Kernel Networking &amp; eBPF</a></li><li><a href="/Documentation/docs/linux/diagnostics.html">Diagnosing a Live System</a></li></ul>
+    </details><details open>
+      <summary>Docker</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/docker/">Overview</a></li><li><a href="/Documentation/docs/technology/docker-essentials.html">Command Essentials</a></li><li><a href="/Documentation/docs/technology/docker/fundamentals.html">Fundamentals</a></li><li><a href="/Documentation/docs/technology/docker/dockerfiles.html">Dockerfiles &amp; CI/CD</a></li><li><a href="/Documentation/docs/technology/docker/docker-networking.html">Networking</a></li><li><a href="/Documentation/docs/technology/docker/storage-security.html">Storage &amp; Security</a></li><li><a href="/Documentation/docs/technology/docker/registry.html">Registries &amp; Supply Chain</a></li><li><a href="/Documentation/docs/technology/docker/docker-design-patterns.html">Design Patterns</a></li><li><a href="/Documentation/docs/technology/docker/advanced.html">Production Patterns</a></li><li><a href="/Documentation/docs/technology/container-runtimes.html" aria-current="page">Container Runtimes</a></li></ul>
+    </details><details>
+      <summary>Kubernetes</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/kubernetes/">Overview</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals.html">Architecture &amp; Core Objects</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals-networking.html">Networking &amp; Configuration</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals-resources.html">Health &amp; Resources</a></li><li><a href="/Documentation/docs/technology/kubernetes/workloads.html">Workloads &amp; Storage</a></li><li><a href="/Documentation/docs/technology/kubernetes/persistence.html">Stateful Workloads</a></li><li><a href="/Documentation/docs/technology/kubernetes/operations.html">Operations</a></li><li><a href="/Documentation/docs/technology/kubernetes/advanced.html">Advanced Topics</a></li></ul>
+    </details><p class="sidebar__group">Cloud & Provisioning</p><details>
+      <summary>AWS</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/aws/">Overview</a></li><li><a href="/Documentation/docs/technology/aws/compute.html">Compute</a></li><li><a href="/Documentation/docs/technology/aws/storage.html">Storage</a></li><li><a href="/Documentation/docs/technology/aws/databases.html">Databases</a></li><li><a href="/Documentation/docs/technology/aws/networking.html">Networking</a></li><li><a href="/Documentation/docs/technology/aws/security.html">Security &amp; Identity</a></li><li><a href="/Documentation/docs/technology/aws/monitoring.html">Monitoring &amp; Messaging</a></li><li><a href="/Documentation/docs/technology/aws/iac.html">Infrastructure as Code</a></li><li><a href="/Documentation/docs/technology/aws/cost.html">Cost Optimization</a></li><li><a href="/Documentation/docs/technology/aws/architecture.html">Architecture &amp; Case Studies</a></li><li><a href="/Documentation/docs/technology/aws/troubleshooting.html">Troubleshooting</a></li></ul>
+    </details><details>
+      <summary>Terraform</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/terraform/">Overview</a></li><li><a href="/Documentation/docs/technology/terraform/core-concepts.html">Core Concepts</a></li><li><a href="/Documentation/docs/technology/terraform/state-modules.html">State &amp; Modules</a></li><li><a href="/Documentation/docs/technology/terraform/patterns.html">Enterprise Patterns</a></li><li><a href="/Documentation/docs/technology/terraform/advanced.html">Advanced Topics</a></li></ul>
+    </details><p class="sidebar__group">Delivery</p><details>
+      <summary>Git</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/git/">Overview</a></li><li><a href="/Documentation/docs/technology/git-crash-course.html">Git Crash Course</a></li><li><a href="/Documentation/docs/technology/git-reference.html">Command Reference</a></li><li><a href="/Documentation/docs/technology/branching.html">Branching Strategies</a></li><li><a href="/Documentation/docs/technology/advanced-branching-techniques.html">Advanced Branching</a></li><li><a href="/Documentation/docs/technology/git/conflict-and-recovery.html">Conflicts &amp; Recovery</a></li><li><a href="/Documentation/docs/technology/git/auth-and-access-control.html">Authentication &amp; Access</a></li><li><a href="/Documentation/docs/technology/git/object-model.html">Object Model &amp; Storage</a></li><li><a href="/Documentation/docs/technology/git/algorithms-and-operations.html">Algorithms &amp; Operations</a></li><li><a href="/Documentation/docs/technology/git/protocols-and-performance.html">Protocols &amp; Performance</a></li></ul>
+    </details><details>
+      <summary>CI/CD</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/ci-cd/">Overview</a></li><li><a href="/Documentation/docs/technology/ci-cd/platforms-and-pipelines.html">Platforms &amp; Pipeline Design</a></li><li><a href="/Documentation/docs/technology/ci-cd/deployment.html">Deployment Strategies</a></li><li><a href="/Documentation/docs/technology/ci-cd/security-and-operations.html">Security, GitOps &amp; Operations</a></li></ul>
+    </details><details>
+      <summary>Monorepos & Builds</summary>
+      <ul>
+        <li><a href="/Documentation/docs/advanced/monorepo/">Overview</a></li><li><a href="/Documentation/docs/advanced/monorepo-tooling/">Tooling &amp; Build Systems</a></li><li><a href="/Documentation/docs/advanced/monorepo-scaling/">Scaling &amp; Engineering</a></li><li><a href="/Documentation/docs/technology/please-build.html">Please Build</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
 
-  <article class="page">
-    <div class="page__inner-wrap">
-      <header>
-        
-      </header>
-
-      <section id="page-content" class="page__content">
-        <p><a href="./">Technology</a> » Container Runtimes &amp; Alternatives</p>
-
-<p>A <strong>container runtime</strong> is the software that turns a container image into a running, isolated process. “Docker” is a product built from several such components, and since 2015 the industry has standardized the interfaces between them: an image format, a runtime specification, and a Kubernetes-facing API. Because of those standards, each layer can be replaced independently. This page describes the layers (OCI specifications, low-level runtimes such as runc and crun, high-level runtimes such as containerd and CRI-O), the sandboxed alternatives that add a stronger isolation boundary (gVisor, Kata Containers, Firecracker microVMs), and WebAssembly as a different kind of workload altogether. It closes with a guide to choosing an isolation boundary.</p>
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/technology/docker/">Docker</a></nav>
+    <h1>Container Runtimes & Alternatives</h1>
+    <p class="doc__lead">What happens beneath docker run, layer by layer, and how to choose between an ordinary container, gVisor, a microVM and WebAssembly when the code inside is not trusted.</p>
+    <p class="doc__meta"><span>28 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/technology/container-runtimes.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
+<p>A <strong>container runtime</strong> is the software that turns a container image into a running, isolated process. “Docker” is a product built from several such components, and since 2015 the industry has standardized the interfaces between them: an image format, a runtime specification, and a Kubernetes-facing API. Because of those standards, each layer can be replaced independently. This page describes the layers (OCI specifications, low-level runtimes such as runc and crun, high-level runtimes such as containerd and CRI-O), the sandboxed alternatives that add a stronger isolation boundary (gVisor, Kata Containers, Firecracker microVMs), and WebAssembly as a different kind of workload altogether. Along the way it <a href="#building-a-container-by-hand">builds a container by hand</a> from shell commands. Along the way it <a href="#building-a-container-by-hand">builds a container by hand</a> from shell commands. It closes with a guide to choosing an isolation boundary.</p>
 
 <p>For building images and everyday use, see the <a href="docker/">Docker section</a>. For scheduling containers across machines, see <a href="kubernetes/">Kubernetes</a>, which talks to any of the runtimes below through the Container Runtime Interface.</p>
 
-<p><em>Versions cited are current as of September 2026.</em></p>
+<p><em>Versions cited are current as of December 2026.</em></p>
 
 <h2 id="the-container-stack">The container stack</h2>
 
 <p>Running <code class="language-plaintext highlighter-rouge">docker run nginx</code> passes through several independent programs:</p>
 
-<pre><code class="language-mermaid">flowchart TD
-    subgraph Clients
-        CLI["docker / nerdctl / podman CLI"]
-        KUBELET["kubelet"]
-    end
-    CLI --&gt;|"Docker Engine API"| DOCKERD["dockerd"]
-    DOCKERD --&gt;|"gRPC"| CTRD["containerd"]
-    KUBELET --&gt;|"CRI (gRPC)"| CTRD
-    KUBELET --&gt;|"CRI (gRPC)"| CRIO["CRI-O"]
-    CTRD --&gt; SHIM["shim process&lt;br/&gt;(one per container or pod)"]
-    CRIO --&gt; CONMON["conmon / conmon-rs&lt;br/&gt;(monitor process)"]
-    SHIM --&gt;|"OCI runtime CLI"| LOW["Low-level OCI runtime&lt;br/&gt;runc, crun, youki, runsc (gVisor), Kata"]
-    CONMON --&gt; LOW
-    LOW --&gt; KERNEL["Linux kernel&lt;br/&gt;namespaces, cgroups, seccomp, LSMs"]
-</code></pre>
+<figure class="fig">
+<svg viewBox="0 0 720 470" role="img" aria-label="The container stack as processes: docker CLI and kubelet at the top, dockerd, containerd or CRI-O, a shim per container, the OCI runtime which exits after start, and the container process on the Linux kernel. The interface between each pair is labelled.">
+  <defs><marker id="ca1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <text class="th" x="14" y="18">Process</text>
+  <text class="th" x="500" y="18">Lifetime</text>
+  <rect class="box" x="14" y="28" width="170" height="38" rx="5" />
+  <text x="99.0" y="52" text-anchor="middle">docker CLI</text>
+  <rect class="box" x="290" y="28" width="170" height="38" rx="5" />
+  <text x="375.0" y="52" text-anchor="middle">kubelet</text>
+  <text x="500" y="45">One command / one per node</text>
+  <text class="t2" x="500" y="62">docker, nerdctl; kubelet</text>
+  <rect class="w1" x="14" y="104" width="170" height="38" rx="5" />
+  <text x="99.0" y="128" text-anchor="middle">dockerd</text>
+  <text x="500" y="121">Daemon</text>
+  <text class="t2" x="500" y="138">API, networks, volumes, builds</text>
+  <rect class="w1" x="14" y="180" width="280" height="38" rx="5" />
+  <text x="154.0" y="204" text-anchor="middle">containerd</text>
+  <rect class="w1" x="330" y="180" width="130" height="38" rx="5" />
+  <text x="395.0" y="204" text-anchor="middle">CRI-O</text>
+  <text x="500" y="197">Daemon</text>
+  <text class="t2" x="500" y="214">images, snapshots, supervision</text>
+  <rect class="w3" x="14" y="256" width="280" height="38" rx="5" />
+  <text x="154.0" y="280" text-anchor="middle">containerd-shim-runc-v2</text>
+  <rect class="w3" x="330" y="256" width="130" height="38" rx="5" />
+  <text x="395.0" y="280" text-anchor="middle">conmon</text>
+  <text x="500" y="273">As long as the container</text>
+  <text class="t2" x="500" y="290">holds stdio and exit status</text>
+  <rect class="w2" x="14" y="332" width="446" height="38" rx="5" />
+  <text x="237.0" y="356" text-anchor="middle">runc, crun or youki</text>
+  <text x="500" y="349">Exits once started</text>
+  <text class="t2" x="500" y="366">sets up, starts, leaves</text>
+  <path class="edge" d="M99 66V100" marker-end="url(#ca1)" />
+  <text class="t2" x="108" y="88">Engine API (HTTP)</text>
+  <path class="edge" d="M99 142V176" marker-end="url(#ca1)" />
+  <text class="t2" x="108" y="164">gRPC</text>
+  <path class="edge" d="M350 66V84H262V176" marker-end="url(#ca1)" />
+  <path class="edge" d="M395 66V176" marker-end="url(#ca1)" />
+  <text class="th" x="404" y="124">CRI</text>
+  <text class="t2" x="404" y="140">(gRPC)</text>
+  <path class="edge" d="M150 218V252" marker-end="url(#ca1)" />
+  <text class="t2" x="159" y="240">shim API (ttRPC)</text>
+  <path class="edge" d="M395 218V252" marker-end="url(#ca1)" />
+  <path class="edge" d="M150 294V328" marker-end="url(#ca1)" />
+  <path class="edge" d="M395 294V328" marker-end="url(#ca1)" />
+  <text class="th" x="159" y="316">OCI bundle</text>
+  <text class="t2" x="230" y="316">config.json + rootfs</text>
+  <path class="edge" d="M60 370V404" marker-end="url(#ca1)" />
+  <text class="t2" x="69" y="392">clone, cgroups, seccomp, pivot_root, exec</text>
+  <rect class="hot" x="14" y="410" width="446" height="24" rx="5" />
+  <text class="th" x="237" y="427" text-anchor="middle">your process (PID 1 in its namespace)</text>
+  <text x="500" y="427">The container itself</text>
+  <rect class="box" x="14" y="440" width="692" height="26" rx="5" />
+  <text x="360" y="458" text-anchor="middle">Linux kernel: namespaces, cgroups, capabilities, seccomp, LSMs, overlayfs</text>
+</svg>
+<figcaption>Everything below the CRI and the OCI bundle is replaceable, because those two interfaces (bold) are standards. gVisor and Kata usually plug in one row higher, as their own containerd shims (<code>containerd-shim-runsc-v1</code>, <code>containerd-shim-kata-v2</code>), and keep a user-space kernel or a VM running beside the workload.</figcaption>
+</figure>
 
 <table>
   <thead>
@@ -3202,25 +205,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
 <h3 id="what-happens-on-docker-run">What happens on <code class="language-plaintext highlighter-rouge">docker run</code></h3>
 
-<pre><code class="language-mermaid">sequenceDiagram
-    participant CLI as docker CLI
-    participant D as dockerd
-    participant C as containerd
-    participant S as shim
-    participant R as runc
-    participant P as container process
-    CLI-&gt;&gt;D: POST /containers/create, /start
-    D-&gt;&gt;C: pull and unpack image (if missing), create container
-    C-&gt;&gt;C: prepare rootfs snapshot (overlayfs), write config.json
-    C-&gt;&gt;S: start shim for this container
-    S-&gt;&gt;R: runc create (bundle path)
-    R-&gt;&gt;P: clone into new namespaces, apply cgroups, seccomp, capabilities
-    R--&gt;&gt;S: container created (process paused at exec)
-    S-&gt;&gt;R: runc start
-    R-&gt;&gt;P: exec the entrypoint
-    R--&gt;&gt;S: runc exits
-    Note over S,P: The shim stays as the parent,&lt;br/&gt;collecting stdio and the exit code
-</code></pre>
+<ol>
+  <li>The <strong>CLI</strong> sends <code class="language-plaintext highlighter-rouge">POST /containers/create</code>, then <code class="language-plaintext highlighter-rouge">/start</code>, to <code class="language-plaintext highlighter-rouge">dockerd</code>.</li>
+  <li><strong>containerd</strong> pulls and unpacks the image if it is missing, prepares an overlayfs snapshot as the root filesystem, and starts a <strong>shim</strong> for the container. The shim’s bundle holds the generated <code class="language-plaintext highlighter-rouge">config.json</code>.</li>
+  <li>The shim runs <strong><code class="language-plaintext highlighter-rouge">runc create</code></strong>. runc clones a process into new namespaces and applies cgroups, capabilities and seccomp. That process then blocks just before <code class="language-plaintext highlighter-rouge">exec</code>, which leaves a window for network setup and hooks.</li>
+  <li>The shim runs <strong><code class="language-plaintext highlighter-rouge">runc start</code></strong>, the blocked process execs the image’s entrypoint, and runc exits.</li>
+  <li>The shim remains as the parent, collecting stdio and the exit code.</li>
+</ol>
+
+<p>You can see the result on any Linux Docker host, where the container’s process hangs off a shim and no runc is left:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>docker run <span class="nt">-d</span> <span class="nt">--name</span> web nginx
+<span class="nv">pid</span><span class="o">=</span><span class="si">$(</span>docker inspect <span class="nt">-f</span> <span class="s1">'{{.State.Pid}}'</span> web<span class="si">)</span>
+ps <span class="nt">-o</span> pid,ppid,comm <span class="nt">-p</span> <span class="s2">"</span><span class="nv">$pid</span><span class="s2">"</span> <span class="nt">-p</span> <span class="s2">"</span><span class="si">$(</span>ps <span class="nt">-o</span> <span class="nv">ppid</span><span class="o">=</span> <span class="nt">-p</span> <span class="s2">"</span><span class="nv">$pid</span><span class="s2">"</span><span class="si">)</span><span class="s2">"</span>    <span class="c"># nginx and its containerd-shim</span>
+pgrep <span class="nt">-x</span> runc <span class="o">||</span> <span class="nb">echo</span> <span class="s2">"no runc running"</span>
+</code></pre></div></div>
 
 <p>The low-level runtime does not stay running. It sets the process up, starts it and exits. The shim remains, which is why containerd or dockerd can be upgraded or restarted without stopping running containers.</p>
 
@@ -3250,7 +249,7 @@ document.addEventListener('DOMContentLoaded', function () {
     </tr>
     <tr>
       <td><strong>seccomp</strong></td>
-      <td>Which system calls it may make; Docker’s default profile blocks several dozen rarely needed, high-risk calls</td>
+      <td>Which system calls it may make; Docker’s default profile blocks around 44 of 300-plus</td>
     </tr>
     <tr>
       <td><strong>LSMs</strong> (AppArmor, SELinux)</td>
@@ -3265,7 +264,331 @@ document.addEventListener('DOMContentLoaded', function () {
 
 <p>All containers on a host share one kernel. That is the source of their speed and density, and also their main security weakness: a kernel vulnerability reachable from inside a container can compromise the host. Every sandboxed runtime later on this page exists to change that.</p>
 
-<p><strong>cgroup v1 is being retired.</strong> Kubernetes deprecated cgroup v1 in v1.35, where the kubelet refuses to start on a cgroup v1 node unless <code class="language-plaintext highlighter-rouge">failCgroupV1: false</code> is set. Docker Engine 29 also deprecates cgroup v1. Current distributions use cgroup v2 by default.</p>
+<p><strong>cgroup v1 is being retired.</strong> Kubernetes deprecated cgroup v1 in v1.35, where the kubelet refuses to start on a cgroup v1 node unless <code class="language-plaintext highlighter-rouge">failCgroupV1: false</code> is set. Removal of the code will come no earlier than v1.38. Docker Engine 29 also deprecates cgroup v1. Current distributions use cgroup v2 by default.</p>
+
+<h2 id="building-a-container-by-hand">Building a container by hand</h2>
+
+<p>The kernel has no “create container” call. This section makes a container from shell commands, one kernel feature at a time, so that each part of the isolation can be seen arriving. The quick version, a single <code class="language-plaintext highlighter-rouge">unshare</code> line, is in <a href="../linux/processes-and-memory.html">Processes &amp; Memory</a>; this one goes as far as a layered image, resource limits and reduced privileges.</p>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 524" role="img" aria-label="Kernel features and the isolation each provides. What the process can see: mount, PID, network, UTS, IPC and cgroup namespaces and overlayfs. How much it can use: the memory, cpu and pids controllers. What it may do: user namespace, capabilities, no_new_privs, and, added by a runtime, seccomp and AppArmor or SELinux.">
+  <text class="th" x="8" y="18">What it can see</text>
+  <text class="t2" x="712" y="18" text-anchor="end">namespaces and the root filesystem</text>
+  <rect class="w1" x="8" y="28" width="224" height="66" rx="5" />
+  <text class="th" x="18" y="47">mount namespace</text>
+  <text x="18" y="66">its own mount table</text>
+  <text class="t2" x="18" y="84">pivot_root drops the host root</text>
+  <rect class="w1" x="248" y="28" width="224" height="66" rx="5" />
+  <text class="th" x="258" y="47">overlayfs</text>
+  <text x="258" y="66">image layers + a private top</text>
+  <text class="t2" x="258" y="84">writes never reach the image</text>
+  <rect class="w1" x="488" y="28" width="224" height="66" rx="5" />
+  <text class="th" x="498" y="47">PID namespace</text>
+  <text x="498" y="66">shell is PID 1</text>
+  <text class="t2" x="498" y="84">PID 3663 on the host</text>
+  <rect class="w1" x="8" y="104" width="224" height="66" rx="5" />
+  <text class="th" x="18" y="123">network namespace</text>
+  <text x="18" y="142">lo and eth0, 10.99.0.2</text>
+  <text class="t2" x="18" y="160">one end of a veth pair</text>
+  <rect class="w1" x="248" y="104" width="224" height="66" rx="5" />
+  <text class="th" x="258" y="123">UTS namespace</text>
+  <text x="258" y="142">hostname box</text>
+  <text class="t2" x="258" y="160">host name unchanged</text>
+  <rect class="w1" x="488" y="104" width="224" height="66" rx="5" />
+  <text class="th" x="498" y="123">IPC, cgroup namespaces</text>
+  <text x="498" y="142">own shared memory, cgroup /</text>
+  <text class="t2" x="498" y="160">host cgroup is /box</text>
+  <text class="th" x="8" y="206">How much it can use</text>
+  <text class="t2" x="712" y="206" text-anchor="end">cgroup v2 controllers</text>
+  <rect class="w2" x="8" y="216" width="224" height="66" rx="5" />
+  <text class="th" x="18" y="235">memory</text>
+  <text x="18" y="254">64 MiB, no swap</text>
+  <text class="t2" x="18" y="272">over the limit: killed</text>
+  <rect class="w2" x="248" y="216" width="224" height="66" rx="5" />
+  <text class="th" x="258" y="235">cpu</text>
+  <text x="258" y="254">50 ms in every 100 ms</text>
+  <text class="t2" x="258" y="272">over the limit: throttled</text>
+  <rect class="w2" x="488" y="216" width="224" height="66" rx="5" />
+  <text class="th" x="498" y="235">pids</text>
+  <text x="498" y="254">32 processes</text>
+  <text class="t2" x="498" y="272">over the limit: fork fails</text>
+  <text class="th" x="8" y="318">What it may do</text>
+  <text class="t2" x="712" y="318" text-anchor="end">identity and privilege</text>
+  <rect class="w3" x="8" y="328" width="224" height="66" rx="5" />
+  <text class="th" x="18" y="347">user namespace</text>
+  <text x="18" y="366">UID 0 inside</text>
+  <text class="t2" x="18" y="384">UID 100000 on the host</text>
+  <rect class="w3" x="248" y="328" width="224" height="66" rx="5" />
+  <text class="th" x="258" y="347">capabilities</text>
+  <text x="258" y="366">3 of 41 kept</text>
+  <text class="t2" x="258" y="384">root without root powers</text>
+  <rect class="w3" x="488" y="328" width="224" height="66" rx="5" />
+  <text class="th" x="498" y="347">no_new_privs</text>
+  <text x="498" y="366">setuid files gain nothing</text>
+  <text class="t2" x="498" y="384">set for good, and inherited</text>
+  <rect class="box dash" x="8" y="404" width="344" height="66" rx="5" />
+  <text class="th" x="18" y="423">seccomp</text>
+  <text x="18" y="442">which system calls it may make</text>
+  <text class="t2" x="18" y="460">not in the script; the runtime adds it</text>
+  <rect class="box dash" x="368" y="404" width="344" height="66" rx="5" />
+  <text class="th" x="378" y="423">AppArmor, SELinux</text>
+  <text x="378" y="442">mandatory rules on files and mounts</text>
+  <text class="t2" x="378" y="460">not in the script; the runtime adds it</text>
+  <rect class="hot" x="8" y="486" width="704" height="30" rx="5" />
+  <text class="th" x="360" y="506" text-anchor="middle">One host kernel enforces all of it, and every container shares that kernel</text>
+</svg>
+<figcaption>A container is the sum of independent features, each of which can be left out. The values are the ones from the container built below. The dashed boxes are the parts the script leaves to a real runtime.</figcaption>
+</figure>
+
+<h3 id="a-disposable-host">A disposable host</h3>
+
+<p>A privileged Docker container serves as the “host”, which keeps the mounts, cgroups and network devices off your own machine’s configuration. <code class="language-plaintext highlighter-rouge">/lab</code> is a tmpfs because overlayfs cannot put its writable layer on another overlay, which is what the container’s own root is.</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>docker run <span class="nt">-it</span> <span class="nt">--rm</span> <span class="nt">--privileged</span> <span class="nt">--name</span> lab <span class="nt">--tmpfs</span> /lab:exec debian:trixie-slim
+</code></pre></div></div>
+
+<p><code class="language-plaintext highlighter-rouge">--privileged</code> removes most of Docker’s protection, so use it only for experiments like this. The output below comes from an x86-64 machine with Linux 6.18, Debian 13’s util-linux 2.41 and Docker Engine 29.9; some of it is shortened. ID-mapped mounts on tmpfs need Linux 6.3 or later. Every command runs inside the lab, as its root:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>apt-get update <span class="nt">-qq</span> <span class="o">&amp;&amp;</span> apt-get <span class="nb">install</span> <span class="nt">-y</span> <span class="nt">-qq</span> curl iproute2 iputils-ping uidmap runc <span class="o">&gt;</span>/dev/null 2&gt;&amp;1
+<span class="nb">echo </span>root:100000:65536 | <span class="nb">tee</span> <span class="nt">-a</span> /etc/subuid <span class="o">&gt;&gt;</span> /etc/subgid      <span class="c"># IDs that root may hand out</span>
+
+<span class="c"># a cgroup that delegates controllers may not hold processes itself, so move ours to a leaf</span>
+<span class="nb">cd</span> /sys/fs/cgroup <span class="o">&amp;&amp;</span> <span class="nb">mkdir </span>host
+<span class="k">for </span>p <span class="k">in</span> <span class="si">$(</span><span class="nb">cat </span>cgroup.procs<span class="si">)</span><span class="p">;</span> <span class="k">do </span><span class="nb">echo</span> <span class="nv">$p</span> <span class="o">&gt;</span> host/cgroup.procs<span class="p">;</span> <span class="k">done </span>2&gt;/dev/null
+<span class="nb">echo</span> <span class="s2">"+cpu +memory +pids"</span> <span class="o">&gt;</span> cgroup.subtree_control
+</code></pre></div></div>
+
+<h3 id="an-image-in-two-layers">An image in two layers</h3>
+
+<p>A base image is a tar file. This one is Alpine’s, 8.4 MB unpacked. A second layer is made the way a Dockerfile <code class="language-plaintext highlighter-rouge">RUN</code> makes one: mount an overlay whose lower directory is the base, run a command in it, and keep the upper directory, which holds only what changed.</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">cd</span> /lab <span class="o">&amp;&amp;</span> <span class="nb">mkdir </span>base tools upper work root
+curl <span class="nt">-sO</span> https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-minirootfs-3.25.1-x86_64.tar.gz
+<span class="nb">echo</span> <span class="s2">"b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53  alpine-minirootfs-3.25.1-x86_64.tar.gz"</span> | <span class="nb">sha256sum</span> <span class="nt">-c</span>
+<span class="nb">tar</span> <span class="nt">-xpf</span> alpine-minirootfs-<span class="k">*</span>.tar.gz <span class="nt">-C</span> base
+
+mount <span class="nt">-t</span> overlay overlay <span class="nt">-o</span> <span class="nv">lowerdir</span><span class="o">=</span>base,upperdir<span class="o">=</span>tools,workdir<span class="o">=</span>work root
+<span class="nb">cp</span> /etc/resolv.conf root/etc/
+<span class="nb">chroot </span>root apk add <span class="nt">--no-cache</span> setpriv
+umount root
+<span class="nb">du</span> <span class="nt">-sh</span> base tools
+</code></pre></div></div>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>alpine-minirootfs-3.25.1-x86_64.tar.gz: OK
+(1/3) Installing libcap-ng (0.9.6-r0)
+(2/3) Installing libeconf (0.8.8-r0)
+(3/3) Installing setpriv (2.42.4-r3)
+8.4M	base
+188K	tools
+</code></pre></div></div>
+
+<p>The container’s root will be host UID 100000, but the files in the layers belong to UID 0. An <strong>ID-mapped mount</strong> shifts ownership in the view and leaves the disk alone, so many containers with different mappings can share a layer. The final overlay stacks both layers under an empty writable directory:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">mkdir</span> <span class="nt">-p</span> idmap/base idmap/tools
+<span class="k">for </span>l <span class="k">in </span>base tools<span class="p">;</span> <span class="k">do
+  </span>mount <span class="nt">--bind</span> <span class="nt">-o</span> X-mount.idmap<span class="o">=</span>b:0:100000:65536 <span class="nv">$l</span> idmap/<span class="nv">$l</span>
+<span class="k">done
+</span><span class="nb">stat</span> <span class="nt">-c</span> <span class="s1">'%u:%g %n'</span> base/etc/shadow idmap/base/etc/shadow
+
+<span class="nb">rm</span> <span class="nt">-rf</span> work <span class="o">&amp;&amp;</span> <span class="nb">mkdir </span>work <span class="o">&amp;&amp;</span> <span class="nb">chown </span>100000:100000 upper
+mount <span class="nt">-t</span> overlay overlay <span class="se">\</span>
+  <span class="nt">-o</span> <span class="nv">lowerdir</span><span class="o">=</span>idmap/tools:idmap/base,upperdir<span class="o">=</span>upper,workdir<span class="o">=</span>work root
+</code></pre></div></div>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>0:42 base/etc/shadow
+100000:100042 idmap/base/etc/shadow
+</code></pre></div></div>
+
+<h3 id="limits">Limits</h3>
+
+<p>A cgroup is a directory, and its limits are files in it. The child cgroup allows 64 MiB of memory with no swap, half a CPU, and 32 processes:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">mkdir</span> /sys/fs/cgroup/box <span class="o">&amp;&amp;</span> <span class="nb">cd</span> /sys/fs/cgroup/box
+<span class="nb">echo </span>64M <span class="o">&gt;</span> memory.max
+<span class="nb">echo </span>0 <span class="o">&gt;</span> memory.swap.max
+<span class="nb">echo</span> <span class="s2">"50000 100000"</span> <span class="o">&gt;</span> cpu.max      <span class="c"># 50 ms of CPU time in every 100 ms</span>
+<span class="nb">echo </span>32 <span class="o">&gt;</span> pids.max
+</code></pre></div></div>
+
+<h3 id="namespaces-and-pivot_root">Namespaces and pivot_root</h3>
+
+<p><code class="language-plaintext highlighter-rouge">unshare</code> will create the namespaces and run the script below as PID 1 inside them. The script still sees the host’s files when it starts. It mounts what the container needs, makes the overlay its root, and detaches the old root, after which no path leads back to the host’s filesystem. <code class="language-plaintext highlighter-rouge">chroot</code> would only change where path lookup starts: the host’s mounts would remain in the mount table, and a process with <code class="language-plaintext highlighter-rouge">CAP_SYS_CHROOT</code> can walk out of a chroot.</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">cat</span> <span class="o">&gt;</span> /lab/enter.sh <span class="o">&lt;&lt;</span><span class="sh">'</span><span class="no">EOF</span><span class="sh">'
+#!/bin/bash
+set -e
+cd /lab
+hostname box
+
+# a mount point to pivot into, and the kernel filesystems for this container
+mount --rbind root root
+mount -t proc proc root/proc
+mount -t sysfs -o ro sysfs root/sys
+mount -t tmpfs -o mode=755 tmpfs root/dev
+for d in null zero full random urandom tty; do
+  touch root/dev/</span><span class="nv">$d</span><span class="sh">
+  mount --bind /dev/</span><span class="nv">$d</span><span class="sh"> root/dev/</span><span class="nv">$d</span><span class="sh">
+done
+
+# swap the root mount, then detach the old one
+mkdir -p root/.old
+cd root
+pivot_root . .old
+cd /
+umount -l /.old
+rmdir /.old
+
+# keep three capabilities, forbid gaining more, and become the program
+exec setpriv --bounding-set=-all,+kill,+net_bind_service,+audit_write </span><span class="se">\</span><span class="sh">
+  --no-new-privs "</span><span class="nv">$@</span><span class="sh">"
+</span><span class="no">EOF
+</span></code></pre></div></div>
+
+<p>Devices are bind-mounted because a user namespace may not create device nodes. <code class="language-plaintext highlighter-rouge">mode=755</code> on <code class="language-plaintext highlighter-rouge">/dev</code> matters: with tmpfs’s default of 1777, the kernel refuses <code class="language-plaintext highlighter-rouge">open(O_CREAT)</code> on a device owned by someone else in a sticky directory, and <code class="language-plaintext highlighter-rouge">dd of=/dev/null</code> fails with “Permission denied”.</p>
+
+<p>Now join the cgroup and go in. The subshell joins first, so everything it starts is limited from its first instruction:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="o">(</span>
+  <span class="nb">echo</span> <span class="nv">$BASHPID</span> <span class="o">&gt;</span> /sys/fs/cgroup/box/cgroup.procs
+  <span class="nb">exec </span>unshare <span class="nt">--user</span> <span class="nt">--map-users</span><span class="o">=</span>0:100000:65536 <span class="nt">--map-groups</span><span class="o">=</span>0:100000:65536 <span class="se">\</span>
+    <span class="nt">--setuid</span> 0 <span class="nt">--setgid</span> 0 <span class="se">\</span>
+    <span class="nt">--mount</span> <span class="nt">--pid</span> <span class="nt">--fork</span> <span class="nt">--net</span> <span class="nt">--uts</span> <span class="nt">--ipc</span> <span class="nt">--cgroup</span> <span class="se">\</span>
+    bash /lab/enter.sh /bin/sh
+<span class="o">)</span>
+</code></pre></div></div>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>/ # id -u; hostname; ps
+0
+box
+PID   USER     TIME  COMMAND
+    1 root      0:00 /bin/sh
+   25 root      0:00 ps
+/ # cat /proc/self/uid_map /proc/self/cgroup
+         0     100000      65536
+0::/
+/ # grep -E 'CapEff|NoNew' /proc/self/status
+CapEff:	0000000020000420
+NoNewPrivs:	1
+/ # hostname x
+hostname: sethostname: Operation not permitted
+/ # mount -t tmpfs t /mnt
+mount: permission denied (are you root?)
+</code></pre></div></div>
+
+<p><code class="language-plaintext highlighter-rouge">20000420</code> in hexadecimal has bits 5, 10 and 29 set: <code class="language-plaintext highlighter-rouge">CAP_KILL</code>, <code class="language-plaintext highlighter-rouge">CAP_NET_BIND_SERVICE</code> and <code class="language-plaintext highlighter-rouge">CAP_AUDIT_WRITE</code>. The process is UID 0 in its namespace and still may not set the hostname, because that needs <code class="language-plaintext highlighter-rouge">CAP_SYS_ADMIN</code>, which was dropped from the bounding set.</p>
+
+<p>From a second terminal on the host (<code class="language-plaintext highlighter-rouge">docker exec -it lab bash</code>), the same shell is an ordinary process with an ordinary PID and an unprivileged UID:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>lsns <span class="nt">-t</span> pid <span class="nt">-o</span> NS,PID,UID,COMMAND
+<span class="nv">pid</span><span class="o">=</span><span class="si">$(</span>lsns <span class="nt">-nt</span> pid <span class="nt">-o</span> PID | <span class="nb">tail</span> <span class="nt">-1</span> | <span class="nb">tr</span> <span class="nt">-d</span> <span class="s1">' '</span><span class="si">)</span>
+<span class="nb">grep</span> <span class="nt">-E</span> <span class="s1">'^Uid|NSpid'</span> /proc/<span class="nv">$pid</span>/status
+</code></pre></div></div>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>        NS   PID    UID COMMAND
+4026533101     1      0 bash
+4026533416  3663 100000 /bin/sh
+Uid:	100000	100000	100000	100000
+NSpid:	3663	1
+</code></pre></div></div>
+
+<h3 id="a-network-cable">A network cable</h3>
+
+<p>A new network namespace contains one loopback interface, and that is down. A <strong>veth pair</strong> is a virtual cable; put one end in the container’s namespace and configure both ends from the host:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>ip <span class="nb">link </span>add veth-box <span class="nb">type </span>veth peer name eth0 netns <span class="nv">$pid</span>
+ip addr add 10.99.0.1/24 dev veth-box
+ip <span class="nb">link set </span>veth-box up
+nsenter <span class="nt">-t</span> <span class="nv">$pid</span> <span class="nt">--net</span> bash <span class="nt">-c</span> <span class="s1">'
+  ip link set lo up
+  ip addr add 10.99.0.2/24 dev eth0
+  ip link set eth0 up'</span>
+ping <span class="nt">-c</span> 2 10.99.0.2
+</code></pre></div></div>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>64 bytes from 10.99.0.2: icmp_seq=1 ttl=64 time=0.341 ms
+64 bytes from 10.99.0.2: icmp_seq=2 ttl=64 time=0.033 ms
+</code></pre></div></div>
+
+<p>The container can now reach the host at 10.99.0.1 and nothing else. Docker connects the host ends to a bridge and adds NAT rules for the way out; see <a href="docker/docker-networking.html">Docker networking</a>.</p>
+
+<h3 id="testing-the-limits">Testing the limits</h3>
+
+<p>In the container, a 40 MiB buffer fits and a 100 MiB buffer does not. A loop that wants a whole CPU for ten seconds gets five seconds of it, and the 40 background processes stop short:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>/ # dd if=/dev/zero of=/dev/null bs=40M count=1
+41943040 bytes (40.0MB) copied, 0.036250 seconds, 1.1GB/s
+/ # dd if=/dev/zero of=/dev/null bs=100M count=1
+Killed
+/ # time timeout 10 sh -c "while :; do :; done"
+real	0m 10.04s
+user	0m 5.05s
+/ # sh -c 'for i in $(seq 40); do sleep 1 &amp; done'
+sh: line 0: can't fork: Resource temporarily unavailable
+</code></pre></div></div>
+
+<p>The host sees the reasons in the cgroup’s files. <code class="language-plaintext highlighter-rouge">memory.events</code> reads <code class="language-plaintext highlighter-rouge">oom_kill 1</code>, <code class="language-plaintext highlighter-rouge">pids.events</code> reads <code class="language-plaintext highlighter-rouge">max 1</code>, and <code class="language-plaintext highlighter-rouge">cpu.stat</code> rose by 5.05 s of usage with 101 throttled periods, one for each 100 ms of the loop. The limits fail differently: too much memory kills, too much CPU only slows.</p>
+
+<p>Writes go to the upper directory. After <code class="language-plaintext highlighter-rouge">echo hello &gt; /etc/note; rm /etc/motd</code> in the container, the host shows the new file, and the deletion as a <strong>whiteout</strong>, a character device numbered 0, 0:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code># ls -ln /lab/upper/etc
+c--------- 2      0      0 0, 0 Dec 23 00:05 motd
+-rw-r--r-- 1 100000 100000    6 Dec 23 00:05 note
+</code></pre></div></div>
+
+<p><code class="language-plaintext highlighter-rouge">base/etc/motd</code> is untouched. Typing <code class="language-plaintext highlighter-rouge">exit</code> ends PID 1. The kernel then destroys the namespaces, and the veth pair with them, but <code class="language-plaintext highlighter-rouge">upper</code> stays on disk. That is what a stopped Docker container is, and <code class="language-plaintext highlighter-rouge">docker rm</code> deletes it.</p>
+
+<h3 id="what-runc-adds">What runc adds</h3>
+
+<p>runc makes the same kernel calls from Go and C, driven by a <a href="#the-runtime-bundle">bundle</a> instead of a script. As a check, a default <code class="language-plaintext highlighter-rouge">runc spec</code> bundle run in the same lab gave the same <code class="language-plaintext highlighter-rouge">CapEff</code>, <code class="language-plaintext highlighter-rouge">20000420</code>, and the same <code class="language-plaintext highlighter-rouge">NoNewPrivs</code>. The rest is what the script leaves out:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Area</th>
+      <th>The script</th>
+      <th>runc</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>System calls</td>
+      <td>All of them</td>
+      <td>Loads the seccomp filter in <code class="language-plaintext highlighter-rouge">config.json</code>. <code class="language-plaintext highlighter-rouge">runc spec</code> writes none; Docker and containerd supply one</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">/proc</code> and <code class="language-plaintext highlighter-rouge">/sys</code></td>
+      <td>Whole <code class="language-plaintext highlighter-rouge">/proc</code> mounted</td>
+      <td>Masks <code class="language-plaintext highlighter-rouge">/proc/kcore</code>, <code class="language-plaintext highlighter-rouge">/proc/keys</code>, <code class="language-plaintext highlighter-rouge">/sys/firmware</code> and others; makes <code class="language-plaintext highlighter-rouge">/proc/sys</code> and <code class="language-plaintext highlighter-rouge">/proc/sysrq-trigger</code> read-only</td>
+    </tr>
+    <tr>
+      <td>Devices</td>
+      <td>Six bind mounts</td>
+      <td>A full <code class="language-plaintext highlighter-rouge">/dev</code> with <code class="language-plaintext highlighter-rouge">pts</code>, <code class="language-plaintext highlighter-rouge">shm</code> and <code class="language-plaintext highlighter-rouge">mqueue</code>, plus an eBPF device filter on the cgroup</td>
+    </tr>
+    <tr>
+      <td>Mandatory access control</td>
+      <td>None</td>
+      <td>Applies the AppArmor profile or SELinux label</td>
+    </tr>
+    <tr>
+      <td>Lifecycle</td>
+      <td>One command, one terminal</td>
+      <td><code class="language-plaintext highlighter-rouge">create</code> and <code class="language-plaintext highlighter-rouge">start</code> as separate steps, with hooks between them for networking; saved state for <code class="language-plaintext highlighter-rouge">exec</code>, <code class="language-plaintext highlighter-rouge">kill</code> and <code class="language-plaintext highlighter-rouge">delete</code></td>
+    </tr>
+    <tr>
+      <td>Hostile images</td>
+      <td>Trusts every path in the image</td>
+      <td>Resolves mount targets so that a symlink in the image cannot point them at the host, protects its own binary from being overwritten, and closes stray file descriptors</td>
+    </tr>
+    <tr>
+      <td>User namespace</td>
+      <td>Always</td>
+      <td>Only if the bundle asks. <code class="language-plaintext highlighter-rouge">runc spec</code> and Docker’s defaults do not, so there the script is the stricter one</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The user namespace also covers some of the gaps. In the script’s container, writing <code class="language-plaintext highlighter-rouge">/proc/sys/kernel/panic</code> and reading <code class="language-plaintext highlighter-rouge">/proc/kcore</code> both failed with “Permission denied”, because those files belong to the real UID 0. The “Hostile images” row has no such cover, and the <a href="#runc">runc vulnerabilities</a> listed below were found there. Use the script to learn from and runc to run things.</p>
 
 <h2 id="the-open-container-initiative-oci">The Open Container Initiative (OCI)</h2>
 
@@ -3281,17 +604,17 @@ document.addEventListener('DOMContentLoaded', function () {
   </thead>
   <tbody>
     <tr>
-      <td><strong>Image</strong></td>
+      <td><a href="https://github.com/opencontainers/image-spec"><strong>Image</strong></a></td>
       <td>Image layout: a manifest listing content-addressed layer tarballs and a JSON config (entrypoint, environment, architecture); multi-architecture index</td>
       <td>1.1 (2024)</td>
     </tr>
     <tr>
-      <td><strong>Runtime</strong></td>
+      <td><a href="https://github.com/opencontainers/runtime-spec"><strong>Runtime</strong></a></td>
       <td>The filesystem bundle (a root filesystem plus <code class="language-plaintext highlighter-rouge">config.json</code>) and the lifecycle operations a runtime must implement</td>
-      <td>1.3</td>
+      <td>1.3 (November 2025)</td>
     </tr>
     <tr>
-      <td><strong>Distribution</strong></td>
+      <td><a href="https://github.com/opencontainers/distribution-spec"><strong>Distribution</strong></a></td>
       <td>The registry HTTP API for pushing and pulling, derived from the Docker Registry v2 protocol</td>
       <td>1.1 (2024)</td>
     </tr>
@@ -3313,7 +636,7 @@ runc spec                                                       <span class="c">
 <p>An abridged <code class="language-plaintext highlighter-rouge">config.json</code>:</p>
 
 <div class="language-json highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="p">{</span><span class="w">
-  </span><span class="nl">"ociVersion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.2.0"</span><span class="p">,</span><span class="w">
+  </span><span class="nl">"ociVersion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.3.0"</span><span class="p">,</span><span class="w">
   </span><span class="nl">"process"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w">
     </span><span class="nl">"user"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nl">"uid"</span><span class="p">:</span><span class="w"> </span><span class="mi">1000</span><span class="p">,</span><span class="w"> </span><span class="nl">"gid"</span><span class="p">:</span><span class="w"> </span><span class="mi">1000</span><span class="w"> </span><span class="p">},</span><span class="w">
     </span><span class="nl">"args"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"/usr/bin/myapp"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--serve"</span><span class="p">],</span><span class="w">
@@ -3367,13 +690,13 @@ runc spec                                                       <span class="c">
 
 <p><strong>runc</strong> is the reference OCI runtime, extracted from Docker in 2015 and written in Go. It is the default in Docker, containerd and most Kubernetes distributions. It is a command-line tool with no daemon: given a bundle, it creates namespaces, configures cgroups, applies capabilities, seccomp and LSM policy, pivots into the root filesystem and executes the process.</p>
 
-<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>runc list                    <span class="c"># containers known to this runc state directory</span>
-runc <span class="nb">exec </span>demo sh            <span class="c"># run another process inside a container</span>
-runc <span class="nb">kill </span>demo TERM
-runc delete demo
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">sudo </span>runc list               <span class="c"># containers known to this runc state directory</span>
+<span class="nb">sudo </span>runc <span class="nb">exec </span>demo sh       <span class="c"># run another process inside a container</span>
+<span class="nb">sudo </span>runc <span class="nb">kill </span>demo KILL     <span class="c"># the demo is a shell as PID 1, which ignores TERM</span>
+<span class="nb">sudo </span>runc delete demo
 </code></pre></div></div>
 
-<p>The current release series is 1.5 (June 2026). runc has a history of container-escape vulnerabilities in the narrow window when it prepares the container’s filesystem, from CVE-2019-5736 (overwriting the host runc binary) to CVE-2024-21626 (“Leaky Vessels”, a leaked file descriptor) and a group of mount-race issues disclosed in November 2025 (including CVE-2025-31133 and CVE-2025-52565). Keeping runc patched is a routine but important part of host maintenance.</p>
+<p>The current release series is 1.6 (November 2026). Each minor series is supported for about a year: at 1.6.0 the 1.3 series went out of support, 1.5 gets security and significant fixes, and 1.4 only high-severity ones until April 2027. runc has a history of container-escape vulnerabilities in the narrow window when it prepares the container’s filesystem, from CVE-2019-5736 (overwriting the host runc binary) to CVE-2024-21626 (“Leaky Vessels”, a leaked file descriptor) and a group of mount-race issues disclosed in November 2025 (CVE-2025-31133, CVE-2025-52565 and CVE-2025-52881). Keeping runc patched is a routine but important part of host maintenance.</p>
 
 <h3 id="crun-and-youki">crun and youki</h3>
 
@@ -3432,7 +755,7 @@ runc delete demo
 
 <p>For each container (or each Kubernetes pod), containerd starts a <strong>shim</strong> that becomes the container’s parent. The shim interface is also the main extension point: alternative runtimes such as Kata, gVisor and the Wasm shims plug in as containerd shims (for example <code class="language-plaintext highlighter-rouge">io.containerd.kata.v2</code> or <code class="language-plaintext highlighter-rouge">io.containerd.wasmtime.v1</code>).</p>
 
-<p>containerd 2.0 (November 2024) removed long-deprecated APIs and introduced a new configuration format (version 3). The project now designates long-term-support releases: as of September 2026, 2.3 is the LTS line and 2.4 the latest feature release.</p>
+<p>containerd 2.0 (November 2024) removed long-deprecated APIs and introduced a new configuration format (version 3). The project now designates long-term-support releases: as of December 2026, 2.3 is the newest LTS line (supported until April 2028), 2.0 has extended support until March 2027, and 2.4 is the latest feature release. The 1.7 line reached end of life on 30 September 2026.</p>
 
 <div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>nerdctl run <span class="nt">-d</span> <span class="nt">--name</span> web <span class="nt">-p</span> 8080:80 nginx   <span class="c"># Docker-compatible CLI for containerd</span>
 nerdctl ps
@@ -3448,29 +771,61 @@ crictl ps                                    <span class="c"># talks CRI, works 
 
 <p><strong>Podman</strong> offers a Docker-compatible CLI without a central daemon. Each <code class="language-plaintext highlighter-rouge">podman run</code> forks a small <code class="language-plaintext highlighter-rouge">conmon</code> monitor and invokes the OCI runtime directly, so containers are ordinary child processes of the user who started them. This makes <strong>rootless</strong> operation natural and integrates well with systemd (through Quadlet unit files). Podman can also serve the Docker API over a socket for tools that expect it.</p>
 
-<pre><code class="language-mermaid">flowchart LR
-    K["kubelet"] --&gt;|CRI| RT
-    subgraph RT["CRI implementation (choose one)"]
-        CD["containerd"]
-        CRIO["CRI-O"]
-    end
-    RT --&gt;|"OCI runtime (choose per RuntimeClass)"| OCI
-    subgraph OCI["OCI runtimes"]
-        R["runc / crun"]
-        G["runsc (gVisor)"]
-        KA["Kata"]
-    end
-</code></pre>
-
 <p>containerd and CRI-O are interchangeable at the CRI boundary; runc, crun, gVisor and Kata are interchangeable at the OCI boundary. “Docker versus containerd versus CRI-O” is therefore rarely an either-or choice: the products sit at different layers.</p>
 
 <h2 id="user-namespaces-and-rootless-containers">User namespaces and rootless containers</h2>
 
 <p>By default, root inside a container is root on the host (UID 0), constrained only by capabilities, seccomp and LSMs. <strong>User namespaces</strong> map container UIDs to an unprivileged range on the host, so a process that escapes the container arrives as an unprivileged user.</p>
 
+<figure class="fig">
+<svg viewBox="0 0 720 232" role="img" aria-label="UID mapping. Without a user namespace container UID 0 is host UID 0. With a mapping of 0 100000 65536, container UIDs 0 to 65535 become host UIDs 100000 to 165535, so container root is host UID 100000.">
+  <defs><marker id="ca2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <text class="th" x="14" y="18">Without a user namespace</text>
+  <text class="t2" x="14" y="44">in the container</text>
+  <text class="t2" x="72" y="142">on the host</text>
+  <rect class="w2" x="14" y="52" width="96" height="34" rx="5" />
+  <text class="tm" x="62" y="74" text-anchor="middle">UID 0</text>
+  <rect class="w2" x="14" y="150" width="96" height="34" rx="5" />
+  <text class="tm" x="62" y="172" text-anchor="middle">UID 0</text>
+  <path class="edge" d="M62 86V146" marker-end="url(#ca2)" />
+  <rect class="w1" x="124" y="52" width="96" height="34" rx="5" />
+  <text class="tm" x="172" y="74" text-anchor="middle">UID 1000</text>
+  <rect class="w1" x="124" y="150" width="96" height="34" rx="5" />
+  <text class="tm" x="172" y="172" text-anchor="middle">UID 1000</text>
+  <path class="edge" d="M172 86V146" marker-end="url(#ca2)" />
+  <rect class="w1" x="234" y="52" width="96" height="34" rx="5" />
+  <text class="tm" x="282" y="74" text-anchor="middle">UID 10001</text>
+  <rect class="w1" x="234" y="150" width="96" height="34" rx="5" />
+  <text class="tm" x="282" y="172" text-anchor="middle">UID 10001</text>
+  <path class="edge" d="M282 86V146" marker-end="url(#ca2)" />
+  <text class="t2" x="14" y="210">An escaped root process is host root.</text>
+  <text class="th" x="374" y="18">With the map  0 100000 65536</text>
+  <text class="t2" x="374" y="44">in the container</text>
+  <text class="t2" x="432" y="142">on the host</text>
+  <rect class="w2" x="374" y="52" width="96" height="34" rx="5" />
+  <text class="tm" x="422" y="74" text-anchor="middle">UID 0</text>
+  <rect class="w1" x="374" y="150" width="96" height="34" rx="5" />
+  <text class="tm" x="422" y="172" text-anchor="middle">100000</text>
+  <path class="edge" d="M422 86V146" marker-end="url(#ca2)" />
+  <rect class="w1" x="484" y="52" width="96" height="34" rx="5" />
+  <text class="tm" x="532" y="74" text-anchor="middle">UID 1000</text>
+  <rect class="w1" x="484" y="150" width="96" height="34" rx="5" />
+  <text class="tm" x="532" y="172" text-anchor="middle">101000</text>
+  <path class="edge" d="M532 86V146" marker-end="url(#ca2)" />
+  <rect class="w1" x="594" y="52" width="96" height="34" rx="5" />
+  <text class="tm" x="642" y="74" text-anchor="middle">UID 10001</text>
+  <rect class="w1" x="594" y="150" width="96" height="34" rx="5" />
+  <text class="tm" x="642" y="172" text-anchor="middle">110001</text>
+  <path class="edge" d="M642 86V146" marker-end="url(#ca2)" />
+  <text class="t2" x="374" y="210">An escaped root process is UID 100000,</text>
+  <text class="t2" x="374" y="226">which owns nothing on the host.</text>
+</svg>
+<figcaption>The mapping is three numbers in <code>/proc/&lt;pid&gt;/uid_map</code>: first container UID, first host UID, length. Capabilities follow the same rule: container root is privileged only over resources its own namespace owns.</figcaption>
+</figure>
+
 <ul>
   <li><strong>Rootless Docker and Podman</strong> run the whole engine as a normal user inside a user namespace.</li>
-  <li><strong>Kubernetes</strong> supports user namespaces per pod with <code class="language-plaintext highlighter-rouge">hostUsers: false</code>. The feature reached stable in v1.36. It requires Linux 6.3 or later, containerd 2.0+ or CRI-O 1.25+, and runc 1.2+ or crun 1.9+.</li>
+  <li><strong>Kubernetes</strong> supports user namespaces per pod with <code class="language-plaintext highlighter-rouge">hostUsers: false</code>. The feature <a href="https://kubernetes.io/blog/2026/04/23/kubernetes-v1-36-userns-ga/">reached stable in v1.36</a> (April 2026). It requires Linux 6.3 or later, containerd 2.0+ or CRI-O 1.25+, and runc 1.2+ or crun 1.9+.</li>
 </ul>
 
 <div class="language-yaml highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="na">apiVersion</span><span class="pi">:</span> <span class="s">v1</span>
@@ -3490,20 +845,67 @@ crictl ps                                    <span class="c"># talks CRI, works 
 
 <p>Sandboxed runtimes keep the OCI interface, so orchestrators and image tooling do not change, but put a stronger boundary between the workload and the host kernel. The two main designs take opposite routes.</p>
 
-<pre><code class="language-mermaid">flowchart TB
-    subgraph S1["runc"]
-        A1["Container process"] --&gt;|"hundreds of syscalls,&lt;br/&gt;seccomp-filtered"| K1["Host kernel"]
-    end
-    subgraph S2["gVisor"]
-        A2["Container process"] --&gt;|"syscalls intercepted"| SE["Sentry&lt;br/&gt;(user-space kernel, Go)"]
-        SE --&gt;|"small allowlisted set"| K2["Host kernel"]
-    end
-    subgraph S3["Kata Containers"]
-        A3["Container process"] --&gt; GK["Guest kernel"]
-        GK --&gt;|"virtio devices"| VMM["VMM&lt;br/&gt;(QEMU, Cloud Hypervisor,&lt;br/&gt;Firecracker, Dragonball)"]
-        VMM --&gt;|"hardware virtualization"| K3["Host kernel / KVM"]
-    end
-</code></pre>
+<figure class="fig">
+<svg viewBox="0 0 720 424" role="img" aria-label="Four stacks side by side. runc: the process calls the host kernel directly. gVisor: a user-space kernel called the Sentry handles system calls. Kata or Firecracker: a guest kernel and a virtual machine monitor sit between. WebAssembly: a bytecode module can only call imported host functions.">
+  <defs><marker id="ca3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <text class="th" x="90" y="20" text-anchor="middle">runc / crun</text>
+  <rect class="hot" x="8" y="32" width="164" height="60" rx="5" />
+  <text x="90" y="67.0" text-anchor="middle">your process</text>
+  <path class="edge" d="M90 94V262" marker-end="url(#ca3)" />
+  <rect class="box" x="10" y="204" width="160" height="38" rx="5" />
+  <text class="t2" x="90" y="220" text-anchor="middle">direct system calls</text>
+  <text class="t2" x="90" y="236" text-anchor="middle">filtered by seccomp</text>
+  <text class="th" x="270" y="20" text-anchor="middle">gVisor</text>
+  <rect class="hot" x="188" y="32" width="164" height="60" rx="5" />
+  <text x="270" y="67.0" text-anchor="middle">your process</text>
+  <text class="t2" x="192" y="107">all syscalls</text>
+  <rect class="w3" x="188" y="114" width="164" height="56" rx="5" />
+  <text x="270" y="147.0" text-anchor="middle">Sentry</text>
+  <path class="edge" d="M270 172V262" marker-end="url(#ca3)" />
+  <rect class="box" x="190" y="204" width="160" height="38" rx="5" />
+  <text class="t2" x="270" y="220" text-anchor="middle">a short allowlist</text>
+  <text class="t2" x="270" y="236" text-anchor="middle">from the Sentry only</text>
+  <text class="th" x="450" y="20" text-anchor="middle">Kata, Firecracker</text>
+  <rect class="hot" x="368" y="32" width="164" height="60" rx="5" />
+  <text x="450" y="67.0" text-anchor="middle">your process</text>
+  <text class="t2" x="372" y="107">all syscalls</text>
+  <rect class="w3" x="368" y="114" width="164" height="38" rx="5" />
+  <text x="450" y="138.0" text-anchor="middle">guest kernel</text>
+  <rect class="w4" x="368" y="158" width="164" height="34" rx="5" />
+  <text x="450" y="180.0" text-anchor="middle">VMM (user space)</text>
+  <path class="edge" d="M450 194V262" marker-end="url(#ca3)" />
+  <rect class="box" x="370" y="204" width="160" height="38" rx="5" />
+  <text class="t2" x="450" y="220" text-anchor="middle">KVM + virtio</text>
+  <text class="t2" x="450" y="236" text-anchor="middle">device emulation</text>
+  <text class="th" x="630" y="20" text-anchor="middle">WebAssembly</text>
+  <rect class="hot" x="548" y="32" width="164" height="60" rx="5" />
+  <text x="630" y="67.0" text-anchor="middle">wasm module</text>
+  <text class="t2" x="552" y="107">imported functions</text>
+  <rect class="w3" x="548" y="114" width="164" height="56" rx="5" />
+  <text x="630" y="147.0" text-anchor="middle">runtime + WASI</text>
+  <path class="edge" d="M630 172V262" marker-end="url(#ca3)" />
+  <rect class="box" x="550" y="204" width="160" height="38" rx="5" />
+  <text class="t2" x="630" y="220" text-anchor="middle">whatever the host</text>
+  <text class="t2" x="630" y="236" text-anchor="middle">function chooses to do</text>
+  <rect class="w2" x="8" y="266" width="704" height="34" rx="5" />
+  <text class="th" x="360" y="288" text-anchor="middle">Host kernel (shared by every column)</text>
+  <text class="th" x="8" y="326">An escape needs:</text>
+  <text class="t2" x="90" y="350" text-anchor="middle">a kernel bug</text>
+  <text class="t2" x="90" y="367" text-anchor="middle">and the host is lost</text>
+  <text class="t2" x="270" y="350" text-anchor="middle">a Sentry bug, then</text>
+  <text class="t2" x="270" y="367" text-anchor="middle">a host kernel bug</text>
+  <text class="t2" x="450" y="350" text-anchor="middle">a guest kernel bug, then</text>
+  <text class="t2" x="450" y="367" text-anchor="middle">a VMM or KVM bug</text>
+  <text class="t2" x="630" y="350" text-anchor="middle">a compiler or runtime bug</text>
+  <text class="t2" x="630" y="367" text-anchor="middle">(add a process sandbox)</text>
+  <text class="th" x="8" y="398">Compatibility:</text>
+  <text class="t2" x="90" y="418" text-anchor="middle">any Linux binary</text>
+  <text class="t2" x="270" y="418" text-anchor="middle">most Linux binaries</text>
+  <text class="t2" x="450" y="418" text-anchor="middle">any Linux binary</text>
+  <text class="t2" x="630" y="418" text-anchor="middle">code compiled to Wasm</text>
+</svg>
+<figcaption>What stands between untrusted code and the shared host kernel. The grey box is what still reaches that kernel. Moving right buys fewer reachable kernel entry points and pays for them in memory (a guest kernel), in system-call cost (gVisor), or in what you can run at all (Wasm).</figcaption>
+</figure>
 
 <h3 id="gvisor">gVisor</h3>
 
@@ -3521,7 +923,7 @@ docker run <span class="nt">--rm</span> <span class="nt">--runtime</span><span c
 
 <h3 id="kata-containers">Kata Containers</h3>
 
-<p><strong>Kata Containers</strong> runs each pod inside a lightweight virtual machine with its own guest kernel. A hardware-virtualization boundary (Intel VT-x, AMD-V, Arm virtualization extensions) separates the workload from the host; a kernel exploit inside the pod compromises only that disposable VM. Kata 3.x added a Rust runtime and a built-in VMM (Dragonball) alongside support for QEMU, Cloud Hypervisor and Firecracker.</p>
+<p><strong>Kata Containers</strong> runs each pod inside a lightweight virtual machine with its own guest kernel. A hardware-virtualization boundary (Intel VT-x, AMD-V, Arm virtualization extensions) separates the workload from the host; a kernel exploit inside the pod compromises only that disposable VM. <a href="https://katacontainers.io/blog/kata-containers-4-0-0-release-overview/">Kata 4.0</a> (July 2026) made the runtime’s Rust rewrite the default. It supports QEMU, Cloud Hypervisor and Dragonball, a VMM that runs inside the shim process. Firecracker is supported only through the older Go runtime, which is deprecated and gets fixes at least until Kata 5.0.</p>
 
 <ul>
   <li><strong>Isolation:</strong> VM-grade, with container ergonomics and full Linux compatibility, since the guest runs a real kernel.</li>
@@ -3613,9 +1015,9 @@ docker run <span class="nt">--rm</span> <span class="nt">--runtime</span><span c
 
 <h2 id="firecracker-microvms">Firecracker microVMs</h2>
 
-<p><strong>Firecracker</strong> (AWS, open source since 2018) is a <strong>virtual machine monitor</strong>, a minimal replacement for QEMU, written in Rust and built on Linux KVM. It powers AWS Lambda and AWS Fargate. It is not an OCI runtime itself; it launches <strong>microVMs</strong> with only the devices a serverless workload needs: virtio network and block devices, a serial console, and a minimal keyboard controller used only to reset the VM.</p>
+<p><strong>Firecracker</strong> (AWS, open source since 2018) is a <strong>virtual machine monitor</strong>, a minimal replacement for QEMU, written in Rust and built on Linux KVM. It powers AWS Lambda and AWS Fargate. It is not an OCI runtime itself; it launches <strong>microVMs</strong> with only the devices a serverless workload needs: virtio network, block and vsock devices, a serial console, and a minimal keyboard controller used only to reset the VM.</p>
 
-<p>Its published specification (enforced in CI) sets these limits:</p>
+<p>Its published <a href="https://github.com/firecracker-microvm/firecracker/blob/main/SPECIFICATION.md">specification</a>, most of it enforced in CI, sets these limits:</p>
 
 <ul>
   <li>The VMM starts within 8 ms of CPU time (6 to 60 ms wall clock) to API readiness.</li>
@@ -3632,11 +1034,11 @@ docker run <span class="nt">--rm</span> <span class="nt">--runtime</span><span c
     FC --&gt;|KVM| VM["microVM&lt;br/&gt;guest kernel + runtime + function"]
 </code></pre>
 
-<p>Firecracker connects to the container world through <strong>Kata Containers</strong>, which can use it as its VMM, and through <strong>firecracker-containerd</strong>, which lets containerd run OCI containers inside microVMs. Firecracker is the isolation engine; those projects make it speak OCI.</p>
+<p>Firecracker connects to the container world through <strong>Kata Containers</strong>, whose deprecated Go runtime can use it as its VMM, and through <strong>firecracker-containerd</strong>, which lets containerd run OCI containers inside microVMs. Firecracker is the isolation engine; those projects make it speak OCI.</p>
 
-<p>Choose Firecracker (usually through Kata or a platform built on it) when you need VM-grade isolation with fast start-up at high density, the serverless and sandboxed-code-execution case. For long-running services, an ordinary container or an ordinary VM is simpler.</p>
+<p>Choose Firecracker (usually through a platform built on it) when you need VM-grade isolation with fast start-up at high density, the serverless and sandboxed-code-execution case. For long-running services, an ordinary container or an ordinary VM is simpler.</p>
 
-<p>The VM-per-container pattern has spread beyond servers. Apple’s open-source <code class="language-plaintext highlighter-rouge">container</code> tool for macOS 26 on Apple silicon runs each Linux container in its own lightweight VM rather than placing all containers in one shared Linux VM as Docker Desktop does.</p>
+<p>The VM-per-container pattern has spread beyond servers. Apple’s open-source <a href="https://github.com/apple/container"><code class="language-plaintext highlighter-rouge">container</code></a> tool (1.0 in June 2026, for macOS 26 on Apple silicon) runs each Linux container in its own lightweight VM rather than placing all containers in one shared Linux VM as Docker Desktop does.</p>
 
 <h2 id="webassembly">WebAssembly</h2>
 
@@ -3765,8 +1167,8 @@ world service {
 </ul>
 
 <div class="language-toml highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># /etc/containerd/config.toml (containerd 2.x, config version 3)</span>
-<span class="nn">[plugins.'io.containerd.cri.v1.runtime'.containerd.runtimes.wasmtime]</span>
-  <span class="py">runtime_type</span> <span class="p">=</span> <span class="s">"io.containerd.wasmtime.v1"</span>
+<span class="k">[</span><span class="n">plugins</span><span class="k">.</span><span class="s">'io.containerd.cri.v1.runtime'</span><span class="k">.</span><span class="n">containerd</span><span class="k">.</span><span class="n">runtimes</span><span class="k">.</span><span class="n">wasmtime</span><span class="k">]</span>
+  <span class="n">runtime_type</span> <span class="o">=</span><span class="w"> </span><span class="s">"io.containerd.wasmtime.v1"</span>
 </code></pre></div></div>
 
 <div class="language-yaml highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="na">apiVersion</span><span class="pi">:</span> <span class="s">node.k8s.io/v1</span>
@@ -3802,7 +1204,7 @@ world service {
 <p>Wasm’s advantage is start-up time, footprint and a capability-based sandbox, not steady-state speed: compiled Wasm usually runs somewhat slower than equivalent native code. It suits:</p>
 
 <ul>
-  <li>Serverless and edge functions where cold start dominates latency (Fastly Compute, Cloudflare Workers, Fermyon, Akamai).</li>
+  <li>Serverless and edge functions where cold start dominates latency (Fastly Compute, Cloudflare Workers, Spin on Kubernetes).</li>
   <li>Plugin systems that must run third-party code safely inside a host application (Envoy and proxy filters, databases, editors, games).</li>
   <li>Small, stateless request handlers in scale-to-zero platforms.</li>
 </ul>
@@ -3859,7 +1261,7 @@ world service {
     </tr>
     <tr>
       <td>Per-request isolation at serverless scale</td>
-      <td><strong>Firecracker</strong> (directly or via Kata)</td>
+      <td><strong>Firecracker</strong> (directly or through firecracker-containerd)</td>
       <td>Guest boot within 125 ms, a few MiB of VMM overhead</td>
     </tr>
     <tr>
@@ -3881,32 +1283,26 @@ world service {
 <h2 id="see-also">See also</h2>
 
 <ul>
-  <li><a href="docker/">Docker</a>: building images and the everyday container workflow</li>
-  <li><a href="docker/advanced.html">Docker: Advanced Patterns</a>: production architectures and case studies</li>
-  <li><a href="docker-essentials.html">Docker Essentials</a>: command cheat sheet</li>
+  <li><a href="docker/fundamentals.html">Docker Fundamentals</a>: namespaces, layers and the everyday container workflow</li>
+  <li><a href="docker/storage-security.html">Docker: Storage &amp; Security</a>: hardening an ordinary container before reaching for a sandbox</li>
   <li><a href="kubernetes/">Kubernetes</a>: orchestrating any OCI runtime through the CRI</li>
-  <li><a href="cybersecurity/cloud-and-container-security.html">Cloud and Container Security</a>: threat models and hardening for containers</li>
-  <li><a href="aws/">AWS</a>: Lambda and Fargate, which run on Firecracker</li>
-  <li><a href="../distributed-systems/">Distributed Systems</a>: distributed computing principles</li>
+  <li><a href="cybersecurity/cloud-and-container-security.html">Cloud and Container Security</a>: threat models for multi-tenant platforms</li>
+  <li><a href="../linux/processes-and-memory.html">Processes &amp; Memory</a>: the kernel side of a container</li>
+  <li>Upstream documentation: <a href="https://containerd.io/">containerd</a>, <a href="https://cri-o.io/">CRI-O</a>, <a href="https://gvisor.dev/docs/">gVisor</a>, <a href="https://katacontainers.io/">Kata Containers</a>, <a href="https://wasi.dev/">WASI</a></li>
 </ul>
 
-<h2 id="references">References</h2>
-
-<ul>
-  <li><a href="https://github.com/opencontainers/runtime-spec">OCI Runtime Specification</a>, <a href="https://github.com/opencontainers/image-spec">Image Specification</a>, <a href="https://github.com/opencontainers/distribution-spec">Distribution Specification</a></li>
-  <li><a href="https://github.com/opencontainers/runc">runc</a>, <a href="https://github.com/containers/crun">crun</a>, <a href="https://github.com/containers/youki">youki</a></li>
-  <li><a href="https://containerd.io/">containerd</a>, <a href="https://cri-o.io/">CRI-O</a>, <a href="https://podman.io/">Podman</a></li>
-  <li>Kubernetes documentation: <a href="https://kubernetes.io/docs/concepts/containers/runtime-class/">Runtime Class</a>, <a href="https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/">User Namespaces</a>, <a href="https://kubernetes.io/docs/concepts/architecture/cgroups/">About cgroup v2</a></li>
-  <li><a href="https://gvisor.dev/docs/">gVisor documentation</a></li>
-  <li><a href="https://katacontainers.io/">Kata Containers</a></li>
-  <li><a href="https://github.com/firecracker-microvm/firecracker/blob/main/SPECIFICATION.md">Firecracker specification</a>; Agache et al., <a href="https://www.usenix.org/conference/nsdi20/presentation/agache">Firecracker: Lightweight Virtualization for Serverless Applications</a> (NSDI 2020)</li>
-  <li><a href="https://wasi.dev/roadmap">WASI roadmap</a>, <a href="https://component-model.bytecodealliance.org/">Component Model</a>, <a href="https://github.com/containerd/runwasi">runwasi</a>, <a href="https://www.spinkube.dev/">SpinKube</a></li>
-  <li><a href="https://github.com/apple/container">Apple container</a></li>
-</ul>
-
-      </section>
-    </div>
-  </article>
+  </div><nav class="pager" aria-label="Previous and next pages">
+    <a class="pager__prev" href="/Documentation/docs/technology/docker/advanced.html"><span>Previous</span>Production Patterns</a>
+    <a class="pager__next" href="/Documentation/docs/technology/kubernetes/"><span>Next</span>Kubernetes</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
 </div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
 </body>
 </html>

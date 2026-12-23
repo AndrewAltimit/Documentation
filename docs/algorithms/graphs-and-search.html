@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Algorithms: Graphs &amp; Search | Andrew&#39;s Notebook</title>
+<meta name="description" content="Representing graphs, traversing them, finding shortest paths and spanning trees, and guiding a search with a heuristic.">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/algorithms/graphs-and-search.html">
+<meta property="og:title" content="Algorithms: Graphs &amp; Search">
+<meta property="og:description" content="Representing graphs, traversing them, finding shortest paths and spanning trees, and guiding a search with a heuristic.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
+<meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/algorithms/graphs-and-search.html">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
+<script>
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
+</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256",math:true};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
+
+</head>
+<body data-section="systems" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/">Platform</a><a href="/Documentation/docs/systems/" aria-current="true">Systems</a><a href="/Documentation/docs/artificial-intelligence/">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
+
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/systems/" aria-current="true">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/systems/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="m10.8 7.2-4.6 8.6M13.2 7.2l4.6 8.6M7.5 18h9"/></svg>
+Systems & Engineering</a><p class="sidebar__group">Foundations</p><details open>
+      <summary>Algorithms & Data Structures</summary>
+      <ul>
+        <li><a href="/Documentation/docs/algorithms/">Overview</a></li><li><a href="/Documentation/docs/algorithms/data-structures.html">Core Data Structures</a></li><li><a href="/Documentation/docs/algorithms/graphs-and-search.html" aria-current="page">Graphs &amp; Search</a></li><li><a href="/Documentation/docs/algorithms/design-techniques.html">Algorithm Design Techniques</a></li><li><a href="/Documentation/docs/algorithms/probabilistic-structures.html">Probabilistic Data Structures</a></li></ul>
+    </details><details>
+      <summary>Languages & Runtimes</summary>
+      <ul>
+        <li><a href="/Documentation/docs/languages/">Overview</a></li><li><a href="/Documentation/docs/languages/compilers-and-runtimes.html">Compilers &amp; Runtimes</a></li><li><a href="/Documentation/docs/languages/concurrency.html">Concurrency &amp; Memory Models</a></li></ul>
+    </details><details>
+      <summary>Networking</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/networking/">Overview</a></li><li><a href="/Documentation/docs/technology/networking/fundamentals.html">Layers &amp; Addressing</a></li><li><a href="/Documentation/docs/technology/networking/routing.html">Routing &amp; Switching</a></li><li><a href="/Documentation/docs/technology/networking/transport-and-protocols.html">Transport &amp; Protocols</a></li><li><a href="/Documentation/docs/technology/networking/performance-and-security.html">Performance, QoS &amp; Security</a></li><li><a href="/Documentation/docs/technology/networking/cloud-networking.html">Cloud Networking</a></li><li><a href="/Documentation/docs/technology/networking/wireless-and-mobile.html">Wireless &amp; Mobile</a></li><li><a href="/Documentation/docs/technology/networking/programmable-networks.html">Programmable Networks</a></li><li><a href="/Documentation/docs/technology/networking/modern-architecture.html">Modern Architecture</a></li></ul>
+    </details><details>
+      <summary>Databases</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/database-design/">Overview</a></li><li><a href="/Documentation/docs/technology/database-crash-course.html">Database Crash Course</a></li><li><a href="/Documentation/docs/technology/database-design/modeling.html">Modeling &amp; Normalization</a></li><li><a href="/Documentation/docs/technology/database-design/indexing-and-queries.html">Indexing &amp; Queries</a></li><li><a href="/Documentation/docs/technology/database-design/transactions-and-concurrency.html">Transactions &amp; Concurrency</a></li><li><a href="/Documentation/docs/technology/database-design/storage-internals.html">Storage Engines &amp; Recovery</a></li><li><a href="/Documentation/docs/technology/database-design/orm-patterns.html">ORMs &amp; Data Access</a></li><li><a href="/Documentation/docs/technology/database-design/schema-evolution-and-migrations.html">Schema Evolution</a></li><li><a href="/Documentation/docs/technology/database-design/operations-and-monitoring.html">Operations &amp; Monitoring</a></li><li><a href="/Documentation/docs/technology/database-design/distributed-and-nosql.html">Distributed &amp; NoSQL</a></li><li><a href="/Documentation/docs/technology/database-design/nosql-data-models.html">NoSQL Data Models</a></li><li><a href="/Documentation/docs/technology/database-design/replication-and-consensus.html">Replication &amp; Consensus</a></li><li><a href="/Documentation/docs/technology/database-design/distributed-transactions.html">Distributed Transactions</a></li></ul>
+    </details><p class="sidebar__group">Architecture</p><details>
+      <summary>Distributed Systems</summary>
+      <ul>
+        <li><a href="/Documentation/docs/distributed-systems/">Overview</a></li><li><a href="/Documentation/docs/distributed-systems/consensus-and-coordination.html">Consensus &amp; Coordination</a></li><li><a href="/Documentation/docs/distributed-systems/replication-strategies.html">Replication Strategies</a></li><li><a href="/Documentation/docs/distributed-systems/failure-detection.html">Failure Detection &amp; Gossip</a></li><li><a href="/Documentation/docs/distributed-systems/service-discovery.html">Service Discovery</a></li><li><a href="/Documentation/docs/distributed-systems/resilience-patterns.html">Resilience Patterns</a></li><li><a href="/Documentation/docs/distributed-systems/client-side-consistency.html">Client-Side Consistency</a></li><li><a href="/Documentation/docs/distributed-systems/microservices-and-event-driven.html">Microservices</a></li><li><a href="/Documentation/docs/distributed-systems/observability.html">Observability in Practice</a></li><li><a href="/Documentation/docs/distributed-systems/testing-distributed-systems.html">Testing &amp; Chaos</a></li></ul>
+    </details><details>
+      <summary>API Design</summary>
+      <ul>
+        <li><a href="/Documentation/docs/api-design/">Overview</a></li><li><a href="/Documentation/docs/api-design/rest.html">REST</a></li><li><a href="/Documentation/docs/api-design/graphql.html">GraphQL</a></li><li><a href="/Documentation/docs/api-design/grpc-and-protobuf.html">gRPC &amp; Protobuf</a></li><li><a href="/Documentation/docs/api-design/async-and-events.html">Async &amp; Event APIs</a></li></ul>
+    </details><details>
+      <summary>Event-Driven Architecture</summary>
+      <ul>
+        <li><a href="/Documentation/docs/event-driven/">Overview</a></li><li><a href="/Documentation/docs/event-driven/message-brokers.html">Message Brokers &amp; Streaming</a></li><li><a href="/Documentation/docs/event-driven/patterns.html">Sagas, CQRS &amp; Event Sourcing</a></li></ul>
+    </details><p class="sidebar__group">Quality & Operations</p><details>
+      <summary>Security</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/cybersecurity/">Overview</a></li><li><a href="/Documentation/docs/technology/cybersecurity/operations-and-response.html">Foundations &amp; Research</a></li><li><a href="/Documentation/docs/technology/cybersecurity/cryptography.html">Cryptography</a></li><li><a href="/Documentation/docs/technology/cybersecurity/attacks-and-defense.html">Attacks &amp; Network Defense</a></li><li><a href="/Documentation/docs/technology/cybersecurity/application-and-cloud-security.html">Application Security</a></li><li><a href="/Documentation/docs/technology/cybersecurity/cloud-and-container-security.html">Cloud &amp; Container Security</a></li><li><a href="/Documentation/docs/technology/cybersecurity/security-operations.html">Security Operations</a></li><li><a href="/Documentation/docs/technology/cybersecurity/incident-response.html">Incident Response</a></li><li><a href="/Documentation/docs/technology/cybersecurity/privacy-engineering.html">Privacy Engineering</a></li><li><a href="/Documentation/docs/technology/cybersecurity/compliance-and-governance.html">Compliance &amp; Governance</a></li></ul>
+    </details><details>
+      <summary>Observability</summary>
+      <ul>
+        <li><a href="/Documentation/docs/observability/">Overview</a></li><li><a href="/Documentation/docs/observability/metrics.html">Metrics &amp; Monitoring</a></li><li><a href="/Documentation/docs/observability/logging.html">Logging</a></li><li><a href="/Documentation/docs/observability/tracing.html">Distributed Tracing</a></li></ul>
+    </details><details>
+      <summary>Testing</summary>
+      <ul>
+        <li><a href="/Documentation/docs/testing/">Overview</a></li><li><a href="/Documentation/docs/testing/unit-and-integration.html">Unit &amp; Integration</a></li><li><a href="/Documentation/docs/testing/advanced-testing.html">Advanced Strategies</a></li></ul>
+    </details><details>
+      <summary>Performance</summary>
+      <ul>
+        <li><a href="/Documentation/docs/optimization/">Overview</a></li><li><a href="/Documentation/docs/optimization/algorithmic-optimization.html">Algorithmic Optimization</a></li><li><a href="/Documentation/docs/optimization/cpu-optimization.html">CPU Profiling &amp; Tuning</a></li><li><a href="/Documentation/docs/optimization/memory-optimization.html">Memory</a></li><li><a href="/Documentation/docs/optimization/gpu-optimization.html">GPU</a></li><li><a href="/Documentation/docs/optimization/network-io-optimization.html">Network &amp; I/O</a></li><li><a href="/Documentation/docs/optimization/platform-tuning.html">Platform Tuning</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
+
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/algorithms/">Algorithms & Data Structures</a></nav>
+    <h1>Graphs & Search</h1>
+    <p class="doc__lead">Representing graphs, traversing them, finding shortest paths and spanning trees, and guiding a search with a heuristic.</p>
+    <p class="doc__meta"><span>12 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/algorithms/graphs-and-search.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
+<p>A graph is a set of <strong>vertices</strong> joined by <strong>edges</strong>. Road maps, package dependencies, web links, call graphs and the states of a puzzle all fit, and once a problem is phrased that way a small set of algorithms applies. This page covers that set: how to store a graph, two ways to traverse it, how to find cheapest routes and networks, and how to search when the graph is too large to visit in full.</p>
+
+<p>Throughout, \(n\) is the number of vertices and \(m\) the number of edges. Edges may be directed or undirected, and may carry <strong>weights</strong> (distance, cost, time).</p>
+
+<h2 id="representation">Representation</h2>
+
+<figure class="fig">
+<svg viewBox="0 0 700 316" role="img" aria-label="A six-vertex directed graph and its matrix, adjacency list and CSR representations">
+  <defs><marker id="g-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <text class="th" x="20" y="24">Directed graph</text>
+  <path class="edge" d="M62.0 129.5L116.5 81.9" marker-end="url(#g-a)" />
+  <path class="edge" d="M62.0 150.5L116.5 198.1" marker-end="url(#g-a)" />
+  <path class="edge" d="M145.2 75.1L202.9 94.3" marker-end="url(#g-a)" />
+  <path class="edge" d="M130.0 194.0L130.0 88.0" marker-end="url(#g-a)" />
+  <path class="edge" d="M140.1 197.6L208.6 113.9" marker-end="url(#g-a)" />
+  <path class="edge" d="M145.7 213.1L212.3 226.5" marker-end="url(#g-a)" />
+  <path class="edge" d="M232.1 110.4L276.3 148.3" marker-end="url(#g-a)" />
+  <path class="edge" d="M240.4 217.9L278.3 173.7" marker-end="url(#g-a)" />
+  <circle class="w1" cx="50" cy="140" r="16" />
+  <text x="50" y="145" text-anchor="middle">0</text>
+  <circle class="w1" cx="130" cy="70" r="16" />
+  <text x="130" y="75" text-anchor="middle">1</text>
+  <circle class="w1" cx="130" cy="210" r="16" />
+  <text x="130" y="215" text-anchor="middle">2</text>
+  <circle class="w1" cx="220" cy="100" r="16" />
+  <text x="220" y="105" text-anchor="middle">3</text>
+  <circle class="w1" cx="230" cy="230" r="16" />
+  <text x="230" y="235" text-anchor="middle">4</text>
+  <circle class="w1" cx="290" cy="160" r="16" />
+  <text x="290" y="165" text-anchor="middle">5</text>
+  <text class="th" x="350" y="24">Adjacency matrix, n² bits</text>
+  <text class="t2" x="385" y="48" text-anchor="middle">0</text>
+  <text class="t2" x="362" y="70" text-anchor="middle">0</text>
+  <rect class="box" x="374" y="54" width="22" height="22" />
+  <rect class="w2" x="396" y="54" width="22" height="22" />
+  <text class="t2" x="407" y="70" text-anchor="middle">1</text>
+  <rect class="w2" x="418" y="54" width="22" height="22" />
+  <text class="t2" x="429" y="70" text-anchor="middle">1</text>
+  <rect class="box" x="440" y="54" width="22" height="22" />
+  <rect class="box" x="462" y="54" width="22" height="22" />
+  <rect class="box" x="484" y="54" width="22" height="22" />
+  <text class="t2" x="407" y="48" text-anchor="middle">1</text>
+  <text class="t2" x="362" y="92" text-anchor="middle">1</text>
+  <rect class="box" x="374" y="76" width="22" height="22" />
+  <rect class="box" x="396" y="76" width="22" height="22" />
+  <rect class="box" x="418" y="76" width="22" height="22" />
+  <rect class="w2" x="440" y="76" width="22" height="22" />
+  <text class="t2" x="451" y="92" text-anchor="middle">1</text>
+  <rect class="box" x="462" y="76" width="22" height="22" />
+  <rect class="box" x="484" y="76" width="22" height="22" />
+  <text class="t2" x="429" y="48" text-anchor="middle">2</text>
+  <text class="t2" x="362" y="114" text-anchor="middle">2</text>
+  <rect class="box" x="374" y="98" width="22" height="22" />
+  <rect class="w2" x="396" y="98" width="22" height="22" />
+  <text class="t2" x="407" y="114" text-anchor="middle">1</text>
+  <rect class="box" x="418" y="98" width="22" height="22" />
+  <rect class="w2" x="440" y="98" width="22" height="22" />
+  <text class="t2" x="451" y="114" text-anchor="middle">1</text>
+  <rect class="w2" x="462" y="98" width="22" height="22" />
+  <text class="t2" x="473" y="114" text-anchor="middle">1</text>
+  <rect class="box" x="484" y="98" width="22" height="22" />
+  <text class="t2" x="451" y="48" text-anchor="middle">3</text>
+  <text class="t2" x="362" y="136" text-anchor="middle">3</text>
+  <rect class="box" x="374" y="120" width="22" height="22" />
+  <rect class="box" x="396" y="120" width="22" height="22" />
+  <rect class="box" x="418" y="120" width="22" height="22" />
+  <rect class="box" x="440" y="120" width="22" height="22" />
+  <rect class="box" x="462" y="120" width="22" height="22" />
+  <rect class="w2" x="484" y="120" width="22" height="22" />
+  <text class="t2" x="495" y="136" text-anchor="middle">1</text>
+  <text class="t2" x="473" y="48" text-anchor="middle">4</text>
+  <text class="t2" x="362" y="158" text-anchor="middle">4</text>
+  <rect class="box" x="374" y="142" width="22" height="22" />
+  <rect class="box" x="396" y="142" width="22" height="22" />
+  <rect class="box" x="418" y="142" width="22" height="22" />
+  <rect class="box" x="440" y="142" width="22" height="22" />
+  <rect class="box" x="462" y="142" width="22" height="22" />
+  <rect class="w2" x="484" y="142" width="22" height="22" />
+  <text class="t2" x="495" y="158" text-anchor="middle">1</text>
+  <text class="t2" x="495" y="48" text-anchor="middle">5</text>
+  <text class="t2" x="362" y="180" text-anchor="middle">5</text>
+  <rect class="box" x="374" y="164" width="22" height="22" />
+  <rect class="box" x="396" y="164" width="22" height="22" />
+  <rect class="box" x="418" y="164" width="22" height="22" />
+  <rect class="box" x="440" y="164" width="22" height="22" />
+  <rect class="box" x="462" y="164" width="22" height="22" />
+  <rect class="box" x="484" y="164" width="22" height="22" />
+  <text class="th" x="540" y="24">Adjacency lists</text>
+  <rect class="w1" x="540" y="54" width="24" height="20" />
+  <text class="t2" x="552" y="69" text-anchor="middle">0</text>
+  <rect class="box" x="574" y="54" width="24" height="20" />
+  <text class="t2" x="586" y="69" text-anchor="middle">1</text>
+  <rect class="box" x="602" y="54" width="24" height="20" />
+  <text class="t2" x="614" y="69" text-anchor="middle">2</text>
+  <rect class="w1" x="540" y="76" width="24" height="20" />
+  <text class="t2" x="552" y="91" text-anchor="middle">1</text>
+  <rect class="box" x="574" y="76" width="24" height="20" />
+  <text class="t2" x="586" y="91" text-anchor="middle">3</text>
+  <rect class="w1" x="540" y="98" width="24" height="20" />
+  <text class="t2" x="552" y="113" text-anchor="middle">2</text>
+  <rect class="box" x="574" y="98" width="24" height="20" />
+  <text class="t2" x="586" y="113" text-anchor="middle">1</text>
+  <rect class="box" x="602" y="98" width="24" height="20" />
+  <text class="t2" x="614" y="113" text-anchor="middle">3</text>
+  <rect class="box" x="630" y="98" width="24" height="20" />
+  <text class="t2" x="642" y="113" text-anchor="middle">4</text>
+  <rect class="w1" x="540" y="120" width="24" height="20" />
+  <text class="t2" x="552" y="135" text-anchor="middle">3</text>
+  <rect class="box" x="574" y="120" width="24" height="20" />
+  <text class="t2" x="586" y="135" text-anchor="middle">5</text>
+  <rect class="w1" x="540" y="142" width="24" height="20" />
+  <text class="t2" x="552" y="157" text-anchor="middle">4</text>
+  <rect class="box" x="574" y="142" width="24" height="20" />
+  <text class="t2" x="586" y="157" text-anchor="middle">5</text>
+  <rect class="w1" x="540" y="164" width="24" height="20" />
+  <text class="t2" x="552" y="179" text-anchor="middle">5</text>
+  <text class="th" x="350" y="222">Compressed sparse row (CSR)</text>
+  <text class="t2" x="350" y="248">offsets</text>
+  <text class="t2" x="350" y="290">targets</text>
+  <rect class="w1" x="410" y="233" width="28" height="22" />
+  <text class="t2" x="424" y="249" text-anchor="middle">0</text>
+  <rect class="w1" x="438" y="233" width="28" height="22" />
+  <text class="t2" x="452" y="249" text-anchor="middle">2</text>
+  <rect class="hot" x="466" y="233" width="28" height="22" />
+  <text class="t2" x="480" y="249" text-anchor="middle">3</text>
+  <rect class="hot" x="494" y="233" width="28" height="22" />
+  <text class="t2" x="508" y="249" text-anchor="middle">6</text>
+  <rect class="w1" x="522" y="233" width="28" height="22" />
+  <text class="t2" x="536" y="249" text-anchor="middle">7</text>
+  <rect class="w1" x="550" y="233" width="28" height="22" />
+  <text class="t2" x="564" y="249" text-anchor="middle">8</text>
+  <rect class="w1" x="578" y="233" width="28" height="22" />
+  <text class="t2" x="592" y="249" text-anchor="middle">8</text>
+  <rect class="box" x="410" y="275" width="28" height="22" />
+  <text class="t2" x="424" y="291" text-anchor="middle">1</text>
+  <rect class="box" x="438" y="275" width="28" height="22" />
+  <text class="t2" x="452" y="291" text-anchor="middle">2</text>
+  <rect class="box" x="466" y="275" width="28" height="22" />
+  <text class="t2" x="480" y="291" text-anchor="middle">3</text>
+  <rect class="hot" x="494" y="275" width="28" height="22" />
+  <text class="t2" x="508" y="291" text-anchor="middle">1</text>
+  <rect class="hot" x="522" y="275" width="28" height="22" />
+  <text class="t2" x="536" y="291" text-anchor="middle">3</text>
+  <rect class="hot" x="550" y="275" width="28" height="22" />
+  <text class="t2" x="564" y="291" text-anchor="middle">4</text>
+  <rect class="box" x="578" y="275" width="28" height="22" />
+  <text class="t2" x="592" y="291" text-anchor="middle">5</text>
+  <rect class="box" x="606" y="275" width="28" height="22" />
+  <text class="t2" x="620" y="291" text-anchor="middle">5</text>
+</svg>
+<figcaption>One graph, three encodings. In CSR the neighbours of vertex 2 are <code>targets[offsets[2]:offsets[3]]</code>, highlighted: two flat arrays, no pointers, and a neighbour scan is one sequential read.</figcaption>
+</figure>
+
+<table>
+  <thead>
+    <tr>
+      <th>Representation</th>
+      <th>Space</th>
+      <th>Is \(u \to v\) an edge?</th>
+      <th>List neighbours of \(u\)</th>
+      <th>Suits</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Adjacency matrix</td>
+      <td>\(n^2\) bits</td>
+      <td>\(O(1)\)</td>
+      <td>\(O(n)\)</td>
+      <td>small or dense graphs, matrix methods</td>
+    </tr>
+    <tr>
+      <td>Adjacency lists</td>
+      <td>\(O(n + m)\)</td>
+      <td>\(O(\deg u)\)</td>
+      <td>\(O(\deg u)\)</td>
+      <td>graphs that change</td>
+    </tr>
+    <tr>
+      <td>CSR</td>
+      <td>\(O(n + m)\), two arrays</td>
+      <td>\(O(\log \deg u)\) if sorted</td>
+      <td>\(O(\deg u)\), sequential</td>
+      <td>large graphs that do not</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Most real graphs are <strong>sparse</strong>: \(m\) is a small multiple of \(n\). For a million vertices and ten million directed edges, a bit matrix takes 125 GB. CSR with 4-byte indices takes 44 MB.</p>
+
+<p>Many graphs are never stored at all. In a puzzle, or on a grid map, a function that generates the neighbours of a state is enough.</p>
+
+<h2 id="traversal-bfs-and-dfs">Traversal: BFS and DFS</h2>
+
+<p>Both traversals visit everything reachable from a start vertex in \(O(n + m)\) time. They keep a collection of discovered vertices still to be processed. If it is a queue, the search is breadth-first; if a stack, depth-first.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 700 270" role="img" aria-label="The same graph traversed breadth-first and depth-first, with visit numbers and tree edges">
+  <text class="th" x="20" y="22">Breadth-first</text>
+  <path class="sa" d="M180 40L90 105" />
+  <path class="sa" d="M180 40L180 105" />
+  <path class="sa" d="M180 40L270 105" />
+  <path class="sa" d="M90 105L60 175" />
+  <path class="sa" d="M90 105L145 175" />
+  <path class="edge dash" d="M180 105L145 175" />
+  <path class="sa" d="M270 105L270 175" />
+  <path class="sa" d="M60 175L180 240" />
+  <path class="edge dash" d="M145 175L180 240" />
+  <path class="edge dash" d="M270 175L180 240" />
+  <circle class="w1" cx="180" cy="40" r="17" />
+  <text class="th" x="180" y="45" text-anchor="middle">1</text>
+  <text class="ti" x="202" y="44">a</text>
+  <circle class="w2" cx="90" cy="105" r="17" />
+  <text class="th" x="90" y="110" text-anchor="middle">2</text>
+  <text class="ti" x="112" y="109">b</text>
+  <circle class="w2" cx="180" cy="105" r="17" />
+  <text class="th" x="180" y="110" text-anchor="middle">3</text>
+  <text class="ti" x="202" y="109">c</text>
+  <circle class="w2" cx="270" cy="105" r="17" />
+  <text class="th" x="270" y="110" text-anchor="middle">4</text>
+  <text class="ti" x="292" y="109">d</text>
+  <circle class="w3" cx="60" cy="175" r="17" />
+  <text class="th" x="60" y="180" text-anchor="middle">5</text>
+  <text class="ti" x="82" y="179">e</text>
+  <circle class="w3" cx="145" cy="175" r="17" />
+  <text class="th" x="145" y="180" text-anchor="middle">6</text>
+  <text class="ti" x="167" y="179">f</text>
+  <circle class="w3" cx="270" cy="175" r="17" />
+  <text class="th" x="270" y="180" text-anchor="middle">7</text>
+  <text class="ti" x="292" y="179">g</text>
+  <circle class="w4" cx="180" cy="240" r="17" />
+  <text class="th" x="180" y="245" text-anchor="middle">8</text>
+  <text class="ti" x="202" y="244">h</text>
+  <text class="th" x="370" y="22">Depth-first</text>
+  <path class="sa" d="M530 40L440 105" />
+  <path class="edge dash" d="M530 40L530 105" />
+  <path class="edge dash" d="M530 40L620 105" />
+  <path class="sa" d="M440 105L410 175" />
+  <path class="edge dash" d="M440 105L495 175" />
+  <path class="sa" d="M530 105L495 175" />
+  <path class="sa" d="M620 105L620 175" />
+  <path class="sa" d="M410 175L530 240" />
+  <path class="sa" d="M495 175L530 240" />
+  <path class="sa" d="M620 175L530 240" />
+  <circle class="w1" cx="530" cy="40" r="17" />
+  <text class="th" x="530" y="45" text-anchor="middle">1</text>
+  <text class="ti" x="552" y="44">a</text>
+  <circle class="w2" cx="440" cy="105" r="17" />
+  <text class="th" x="440" y="110" text-anchor="middle">2</text>
+  <text class="ti" x="462" y="109">b</text>
+  <circle class="w2" cx="530" cy="105" r="17" />
+  <text class="th" x="530" y="110" text-anchor="middle">6</text>
+  <text class="ti" x="552" y="109">c</text>
+  <circle class="w2" cx="620" cy="105" r="17" />
+  <text class="th" x="620" y="110" text-anchor="middle">8</text>
+  <text class="ti" x="642" y="109">d</text>
+  <circle class="w3" cx="410" cy="175" r="17" />
+  <text class="th" x="410" y="180" text-anchor="middle">3</text>
+  <text class="ti" x="432" y="179">e</text>
+  <circle class="w3" cx="495" cy="175" r="17" />
+  <text class="th" x="495" y="180" text-anchor="middle">5</text>
+  <text class="ti" x="517" y="179">f</text>
+  <circle class="w3" cx="620" cy="175" r="17" />
+  <text class="th" x="620" y="180" text-anchor="middle">7</text>
+  <text class="ti" x="642" y="179">g</text>
+  <circle class="w4" cx="530" cy="240" r="17" />
+  <text class="th" x="530" y="245" text-anchor="middle">4</text>
+  <text class="ti" x="552" y="244">h</text>
+</svg>
+<figcaption>Numbers give the visiting order from <em>a</em>, neighbours taken alphabetically; colours give distance from <em>a</em>. Breadth-first finishes each distance before starting the next. Depth-first reaches <em>d</em> last, by a five-edge route, although it is adjacent to <em>a</em>.</figcaption>
+</figure>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">from</span> <span class="n">collections</span> <span class="kn">import</span> <span class="n">deque</span>
+
+<span class="k">def</span> <span class="nf">bfs</span><span class="p">(</span><span class="n">graph</span><span class="p">,</span> <span class="n">start</span><span class="p">):</span>
+    <span class="sh">"""</span><span class="s">Distance in edges from start to every reachable vertex.</span><span class="sh">"""</span>
+    <span class="n">dist</span> <span class="o">=</span> <span class="p">{</span><span class="n">start</span><span class="p">:</span> <span class="mi">0</span><span class="p">}</span>
+    <span class="n">queue</span> <span class="o">=</span> <span class="nf">deque</span><span class="p">([</span><span class="n">start</span><span class="p">])</span>
+    <span class="k">while</span> <span class="n">queue</span><span class="p">:</span>
+        <span class="n">u</span> <span class="o">=</span> <span class="n">queue</span><span class="p">.</span><span class="nf">popleft</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">graph</span><span class="p">[</span><span class="n">u</span><span class="p">]:</span>
+            <span class="k">if</span> <span class="n">v</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">dist</span><span class="p">:</span>          <span class="c1"># mark when discovered, not when removed
+</span>                <span class="n">dist</span><span class="p">[</span><span class="n">v</span><span class="p">]</span> <span class="o">=</span> <span class="n">dist</span><span class="p">[</span><span class="n">u</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span>
+                <span class="n">queue</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">dist</span>
+</code></pre></div></div>
+
+<p><strong>Breadth-first search</strong> visits vertices in order of distance, so it finds paths with the fewest edges. Its weakness is memory: the frontier can hold a large share of the graph. In a search tree with branching factor \(b\), depth \(d\) means about \(b^d\) stored states. When the start and goal are both known, searching from both ends until the frontiers meet explores about \(2b^{d/2}\) states instead. For \(b = 10\) and \(d = 8\), that is 20,000 rather than 100 million.</p>
+
+<p><strong>Depth-first search</strong> keeps only the current path plus its pending branches. Its value lies in structure rather than distance. The moments at which a vertex is entered and left nest like brackets, and that classifies every edge. An edge to a vertex still on the current path is a <strong>back edge</strong>, and a directed graph has a cycle exactly when DFS finds one.</p>
+
+<p>Recursion is the natural way to write DFS, and it overflows the call stack on long paths (CPython stops at 1,000 frames by default). Use an explicit stack for graphs of unknown shape.</p>
+
+<h3 id="topological-order">Topological order</h3>
+
+<p>A directed acyclic graph can be listed so that every edge points forward: a valid order for building packages, running migrations or evaluating spreadsheet cells. Kahn’s algorithm repeatedly removes a vertex with no remaining prerequisites.</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">from</span> <span class="n">collections</span> <span class="kn">import</span> <span class="n">deque</span>
+
+<span class="k">def</span> <span class="nf">topological_order</span><span class="p">(</span><span class="n">graph</span><span class="p">):</span>
+    <span class="sh">"""</span><span class="s">graph[u] lists the vertices that depend on u; every vertex is a key.</span><span class="sh">"""</span>
+    <span class="n">waiting</span> <span class="o">=</span> <span class="p">{</span><span class="n">u</span><span class="p">:</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">u</span> <span class="ow">in</span> <span class="n">graph</span><span class="p">}</span>
+    <span class="k">for</span> <span class="n">u</span> <span class="ow">in</span> <span class="n">graph</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">graph</span><span class="p">[</span><span class="n">u</span><span class="p">]:</span>
+            <span class="n">waiting</span><span class="p">[</span><span class="n">v</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+    <span class="n">ready</span> <span class="o">=</span> <span class="nf">deque</span><span class="p">(</span><span class="n">u</span> <span class="k">for</span> <span class="n">u</span> <span class="ow">in</span> <span class="n">graph</span> <span class="k">if</span> <span class="n">waiting</span><span class="p">[</span><span class="n">u</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">while</span> <span class="n">ready</span><span class="p">:</span>
+        <span class="n">u</span> <span class="o">=</span> <span class="n">ready</span><span class="p">.</span><span class="nf">popleft</span><span class="p">()</span>
+        <span class="n">order</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">u</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">graph</span><span class="p">[</span><span class="n">u</span><span class="p">]:</span>
+            <span class="n">waiting</span><span class="p">[</span><span class="n">v</span><span class="p">]</span> <span class="o">-=</span> <span class="mi">1</span>
+            <span class="k">if</span> <span class="n">waiting</span><span class="p">[</span><span class="n">v</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">ready</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nf">len</span><span class="p">(</span><span class="n">order</span><span class="p">)</span> <span class="o">&lt;</span> <span class="nf">len</span><span class="p">(</span><span class="n">graph</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="nc">ValueError</span><span class="p">(</span><span class="sh">"</span><span class="s">cycle</span><span class="sh">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">order</span>
+
+<span class="n">needed_by</span> <span class="o">=</span> <span class="p">{</span><span class="sh">"</span><span class="s">libc</span><span class="sh">"</span><span class="p">:</span> <span class="p">[</span><span class="sh">"</span><span class="s">ssl</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">app</span><span class="sh">"</span><span class="p">],</span> <span class="sh">"</span><span class="s">ssl</span><span class="sh">"</span><span class="p">:</span> <span class="p">[</span><span class="sh">"</span><span class="s">http</span><span class="sh">"</span><span class="p">],</span> <span class="sh">"</span><span class="s">http</span><span class="sh">"</span><span class="p">:</span> <span class="p">[</span><span class="sh">"</span><span class="s">app</span><span class="sh">"</span><span class="p">],</span> <span class="sh">"</span><span class="s">app</span><span class="sh">"</span><span class="p">:</span> <span class="p">[]}</span>
+<span class="nf">print</span><span class="p">(</span><span class="nf">topological_order</span><span class="p">(</span><span class="n">needed_by</span><span class="p">))</span>
+<span class="c1"># ['libc', 'ssl', 'http', 'app']
+</span></code></pre></div></div>
+
+<p>Everything in <code class="language-plaintext highlighter-rouge">ready</code> at one moment can run in parallel. Processing vertices in topological order also solves shortest <em>and</em> longest paths on such graphs in \(O(n + m)\), whatever the sign of the weights. The longest path is the <strong>critical path</strong> of a project: no number of workers finishes sooner.</p>
+
+<h3 id="components">Components</h3>
+
+<p>In an undirected graph, one traversal from each unvisited vertex labels the connected components. In a directed graph the useful notion is the <strong>strongly connected component</strong>: a maximal set of vertices that can all reach each other. Tarjan’s algorithm finds them with a single DFS. Contracting each component to a point always leaves an acyclic graph, so circular imports, for example, can be reported as groups and the rest ordered.</p>
+
+<h2 id="shortest-paths">Shortest paths</h2>
+
+<p>With weights, the path with the fewest edges may not be the cheapest. Every algorithm here is built on one step, <strong>relaxation</strong>: if going through \(u\) improves the best known distance to \(v\), record it.</p>
+
+\[d(v) \leftarrow \min\bigl(d(v),\; d(u) + w(u, v)\bigr)\]
+
+<p>They differ in the order in which they relax edges.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Situation</th>
+      <th>Algorithm</th>
+      <th>Time</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Unweighted</td>
+      <td>BFS</td>
+      <td>\(O(n + m)\)</td>
+    </tr>
+    <tr>
+      <td>Acyclic</td>
+      <td>relax in topological order</td>
+      <td>\(O(n + m)\)</td>
+    </tr>
+    <tr>
+      <td>Weights 0 or 1</td>
+      <td>BFS with a deque (0-edges go to the front)</td>
+      <td>\(O(n + m)\)</td>
+    </tr>
+    <tr>
+      <td>Weights \(\ge 0\)</td>
+      <td>Dijkstra, binary heap</td>
+      <td>\(O((n + m) \log n)\)</td>
+    </tr>
+    <tr>
+      <td>Any weights, no negative cycle</td>
+      <td>Bellman-Ford</td>
+      <td>\(O(nm)\)</td>
+    </tr>
+    <tr>
+      <td>One target, distance estimate available</td>
+      <td>A*</td>
+      <td>at most Dijkstra’s vertices, usually far fewer</td>
+    </tr>
+    <tr>
+      <td>All pairs, dense</td>
+      <td>Floyd-Warshall</td>
+      <td>\(O(n^3)\), five lines of code</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3 id="dijkstras-algorithm">Dijkstra’s algorithm</h3>
+
+<p>Keep tentative distances. Repeatedly take the unsettled vertex with the smallest one, declare it final, and relax its outgoing edges.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 700 256" role="img" aria-label="A weighted graph and the table of tentative distances as Dijkstra settles each vertex">
+  <defs><marker id="g-d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <path class="edge" d="M53.4 119.6L115.0 71.7" marker-end="url(#g-d)" />
+  <text class="th" x="77.0188" y="89.7384" text-anchor="middle">4</text>
+  <path class="sa" d="M53.4 140.4L115.0 188.3" marker-end="url(#g-d)" />
+  <text class="th" x="92.9812" y="159.738" text-anchor="middle">1</text>
+  <path class="sa" d="M147.0 60.0L211.0 60.0" marker-end="url(#g-d)" />
+  <text class="th" x="180" y="52" text-anchor="middle">1</text>
+  <path class="sa" d="M130.0 183.0L130.0 79.0" marker-end="url(#g-d)" />
+  <text class="th" x="117" y="135" text-anchor="middle">2</text>
+  <path class="edge" d="M147.0 200.0L211.0 200.0" marker-end="url(#g-d)" />
+  <text class="th" x="180" y="192" text-anchor="middle">5</text>
+  <path class="sa" d="M243.4 189.6L305.0 141.7" marker-end="url(#g-d)" />
+  <text class="th" x="267.019" y="159.738" text-anchor="middle">3</text>
+  <path class="sa" d="M230.0 77.0L230.0 181.0" marker-end="url(#g-d)" />
+  <text class="th" x="243" y="135" text-anchor="middle">1</text>
+  <path class="edge" d="M243.4 70.4L305.0 118.3" marker-end="url(#g-d)" />
+  <text class="th" x="272.181" y="81.3384" text-anchor="middle">6</text>
+  <circle class="w1" cx="40" cy="130" r="17" />
+  <text class="ti" x="40" y="135" text-anchor="middle">s</text>
+  <circle class="w1" cx="130" cy="60" r="17" />
+  <text class="ti" x="130" y="65" text-anchor="middle">a</text>
+  <circle class="w1" cx="130" cy="200" r="17" />
+  <text class="ti" x="130" y="205" text-anchor="middle">b</text>
+  <circle class="w1" cx="230" cy="60" r="17" />
+  <text class="ti" x="230" y="65" text-anchor="middle">d</text>
+  <circle class="w1" cx="230" cy="200" r="17" />
+  <text class="ti" x="230" y="205" text-anchor="middle">c</text>
+  <circle class="w1" cx="320" cy="130" r="17" />
+  <text class="ti" x="320" y="135" text-anchor="middle">t</text>
+  <text class="th" x="390" y="34">settled</text>
+  <text class="ti" x="476" y="34" text-anchor="middle">s</text>
+  <text class="ti" x="514" y="34" text-anchor="middle">b</text>
+  <text class="ti" x="552" y="34" text-anchor="middle">a</text>
+  <text class="ti" x="590" y="34" text-anchor="middle">d</text>
+  <text class="ti" x="628" y="34" text-anchor="middle">c</text>
+  <text class="ti" x="666" y="34" text-anchor="middle">t</text>
+  <text class="ti" x="410" y="66" text-anchor="middle">s</text>
+  <rect class="hot" x="460" y="48" width="32" height="26" />
+  <text class="th" x="476" y="66" text-anchor="middle">0</text>
+  <text class="t2" x="514" y="66" text-anchor="middle">1</text>
+  <text class="t2" x="552" y="66" text-anchor="middle">4</text>
+  <text class="t2" x="590" y="66" text-anchor="middle">∞</text>
+  <text class="t2" x="628" y="66" text-anchor="middle">∞</text>
+  <text class="t2" x="666" y="66" text-anchor="middle">∞</text>
+  <text class="ti" x="410" y="98" text-anchor="middle">b</text>
+  <rect class="hot" x="460" y="80" width="32" height="26" />
+  <text class="th" x="476" y="98" text-anchor="middle">0</text>
+  <rect class="hot" x="498" y="80" width="32" height="26" />
+  <text class="th" x="514" y="98" text-anchor="middle">1</text>
+  <text class="t2" x="552" y="98" text-anchor="middle">3</text>
+  <text class="t2" x="590" y="98" text-anchor="middle">∞</text>
+  <text class="t2" x="628" y="98" text-anchor="middle">6</text>
+  <text class="t2" x="666" y="98" text-anchor="middle">∞</text>
+  <text class="ti" x="410" y="130" text-anchor="middle">a</text>
+  <rect class="hot" x="460" y="112" width="32" height="26" />
+  <text class="th" x="476" y="130" text-anchor="middle">0</text>
+  <rect class="hot" x="498" y="112" width="32" height="26" />
+  <text class="th" x="514" y="130" text-anchor="middle">1</text>
+  <rect class="hot" x="536" y="112" width="32" height="26" />
+  <text class="th" x="552" y="130" text-anchor="middle">3</text>
+  <text class="t2" x="590" y="130" text-anchor="middle">4</text>
+  <text class="t2" x="628" y="130" text-anchor="middle">6</text>
+  <text class="t2" x="666" y="130" text-anchor="middle">∞</text>
+  <text class="ti" x="410" y="162" text-anchor="middle">d</text>
+  <rect class="hot" x="460" y="144" width="32" height="26" />
+  <text class="th" x="476" y="162" text-anchor="middle">0</text>
+  <rect class="hot" x="498" y="144" width="32" height="26" />
+  <text class="th" x="514" y="162" text-anchor="middle">1</text>
+  <rect class="hot" x="536" y="144" width="32" height="26" />
+  <text class="th" x="552" y="162" text-anchor="middle">3</text>
+  <rect class="hot" x="574" y="144" width="32" height="26" />
+  <text class="th" x="590" y="162" text-anchor="middle">4</text>
+  <text class="t2" x="628" y="162" text-anchor="middle">5</text>
+  <text class="t2" x="666" y="162" text-anchor="middle">10</text>
+  <text class="ti" x="410" y="194" text-anchor="middle">c</text>
+  <rect class="hot" x="460" y="176" width="32" height="26" />
+  <text class="th" x="476" y="194" text-anchor="middle">0</text>
+  <rect class="hot" x="498" y="176" width="32" height="26" />
+  <text class="th" x="514" y="194" text-anchor="middle">1</text>
+  <rect class="hot" x="536" y="176" width="32" height="26" />
+  <text class="th" x="552" y="194" text-anchor="middle">3</text>
+  <rect class="hot" x="574" y="176" width="32" height="26" />
+  <text class="th" x="590" y="194" text-anchor="middle">4</text>
+  <rect class="hot" x="612" y="176" width="32" height="26" />
+  <text class="th" x="628" y="194" text-anchor="middle">5</text>
+  <text class="t2" x="666" y="194" text-anchor="middle">8</text>
+  <text class="ti" x="410" y="226" text-anchor="middle">t</text>
+  <rect class="hot" x="460" y="208" width="32" height="26" />
+  <text class="th" x="476" y="226" text-anchor="middle">0</text>
+  <rect class="hot" x="498" y="208" width="32" height="26" />
+  <text class="th" x="514" y="226" text-anchor="middle">1</text>
+  <rect class="hot" x="536" y="208" width="32" height="26" />
+  <text class="th" x="552" y="226" text-anchor="middle">3</text>
+  <rect class="hot" x="574" y="208" width="32" height="26" />
+  <text class="th" x="590" y="226" text-anchor="middle">4</text>
+  <rect class="hot" x="612" y="208" width="32" height="26" />
+  <text class="th" x="628" y="226" text-anchor="middle">5</text>
+  <rect class="hot" x="650" y="208" width="32" height="26" />
+  <text class="th" x="666" y="226" text-anchor="middle">8</text>
+</svg>
+<figcaption>Each row is the state after settling one vertex; highlighted distances are final. Vertex <em>a</em> is first seen at distance 4 and improved to 3 when <em>b</em> is settled. The coloured edges form the shortest-path tree.</figcaption>
+</figure>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">heapq</span>
+
+<span class="k">def</span> <span class="nf">dijkstra</span><span class="p">(</span><span class="n">graph</span><span class="p">,</span> <span class="n">start</span><span class="p">):</span>
+    <span class="sh">"""</span><span class="s">graph[u] is a list of (v, weight), weights &gt;= 0.</span><span class="sh">"""</span>
+    <span class="n">dist</span><span class="p">,</span> <span class="n">parent</span><span class="p">,</span> <span class="n">done</span> <span class="o">=</span> <span class="p">{</span><span class="n">start</span><span class="p">:</span> <span class="mi">0</span><span class="p">},</span> <span class="p">{},</span> <span class="nf">set</span><span class="p">()</span>
+    <span class="n">heap</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="n">start</span><span class="p">)]</span>
+    <span class="k">while</span> <span class="n">heap</span><span class="p">:</span>
+        <span class="n">d</span><span class="p">,</span> <span class="n">u</span> <span class="o">=</span> <span class="n">heapq</span><span class="p">.</span><span class="nf">heappop</span><span class="p">(</span><span class="n">heap</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">u</span> <span class="ow">in</span> <span class="n">done</span><span class="p">:</span>
+            <span class="k">continue</span>                  <span class="c1"># an outdated, longer entry
+</span>        <span class="n">done</span><span class="p">.</span><span class="nf">add</span><span class="p">(</span><span class="n">u</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">v</span><span class="p">,</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">graph</span><span class="p">[</span><span class="n">u</span><span class="p">]:</span>
+            <span class="k">if</span> <span class="n">d</span> <span class="o">+</span> <span class="n">w</span> <span class="o">&lt;</span> <span class="n">dist</span><span class="p">.</span><span class="nf">get</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nf">float</span><span class="p">(</span><span class="sh">"</span><span class="s">inf</span><span class="sh">"</span><span class="p">)):</span>
+                <span class="n">dist</span><span class="p">[</span><span class="n">v</span><span class="p">]</span> <span class="o">=</span> <span class="n">d</span> <span class="o">+</span> <span class="n">w</span>
+                <span class="n">parent</span><span class="p">[</span><span class="n">v</span><span class="p">]</span> <span class="o">=</span> <span class="n">u</span>
+                <span class="n">heapq</span><span class="p">.</span><span class="nf">heappush</span><span class="p">(</span><span class="n">heap</span><span class="p">,</span> <span class="p">(</span><span class="n">d</span> <span class="o">+</span> <span class="n">w</span><span class="p">,</span> <span class="n">v</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">dist</span><span class="p">,</span> <span class="n">parent</span>
+</code></pre></div></div>
+
+<p><strong>Why the smallest is final.</strong> Any other route to that vertex must leave the settled region through some other unsettled vertex, whose distance is already at least as large, and the rest of the route cannot make it shorter. The last step needs non-negative weights.</p>
+
+<p><strong>How it fails.</strong> Take edges \(s \to a\) with weight 2, \(s \to b\) with weight 3 and \(b \to a\) with weight \(-2\). Dijkstra settles \(a\) at 2. The true distance is 1, through \(b\). Adding a constant to all weights does not repair this, because it penalises paths with more edges.</p>
+
+<p><strong>Bellman-Ford</strong> makes no assumption about order. It relaxes all \(m\) edges \(n - 1\) times, enough because a shortest path has at most \(n - 1\) edges. If another round still improves something, there is a <strong>negative cycle</strong> and no shortest path exists. That test finds arbitrage in currency tables, using \(-\log(\text{rate})\) as weight. Run between neighbours that each know only their own links, it is the distance-vector <a href="../technology/networking/routing.html">routing protocol</a>.</p>
+
+<p>These classical bounds are not the last word. In 2025 Duan, Mao, Mao, Shu and Yin gave a <a href="https://arxiv.org/abs/2504.17033">deterministic \(O(m \log^{2/3} n)\) algorithm</a> for directed graphs with non-negative real weights. It beats Dijkstra asymptotically on sparse graphs by not settling vertices in sorted order. For negative integer weights, a <a href="https://arxiv.org/abs/2203.03456">near-linear randomised algorithm</a> has been known since 2022. Both are advances in theory; Dijkstra and its accelerated relatives remain what people run.</p>
+
+<h2 id="heuristic-search-a">Heuristic search: A*</h2>
+
+<p>Dijkstra explores in all directions equally, because it knows nothing about where the goal is. Often there is a cheap estimate \(h(v)\) of the remaining distance, such as the straight line on a map. A* orders its queue by</p>
+
+\[f(v) = g(v) + h(v)\]
+
+<p>where \(g\) is the cost so far. The four classic searches are one algorithm with different priorities:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Search</th>
+      <th>Priority</th>
+      <th>Finds a cheapest path?</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>BFS</td>
+      <td>order of discovery</td>
+      <td>only if all steps cost the same</td>
+    </tr>
+    <tr>
+      <td>Dijkstra</td>
+      <td>\(g\)</td>
+      <td>yes, for weights \(\ge 0\)</td>
+    </tr>
+    <tr>
+      <td>Greedy best-first</td>
+      <td>\(h\)</td>
+      <td>no</td>
+    </tr>
+    <tr>
+      <td>A*</td>
+      <td>\(g + h\)</td>
+      <td>yes, if \(h\) never overestimates</td>
+    </tr>
+  </tbody>
+</table>
+
+<figure class="lab" id="lab-pathfinding" data-lab="pathfinding">
+<div class="lab__head"><span class="lab__tag"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9" /></svg>
+Interactive</span><span class="lab__title">Four searches on a map you can edit</span></div>
+<div class="lab__stage"><p class="lab__wait">Loads when scrolled into view. Requires JavaScript.</p></div>
+<figcaption>Draw or erase cells, and drag S or G. The line below the map compares all four searches on the current map. On rough ground BFS and greedy search return a path of cost 41 where 29 is possible. In the dead end, greedy search is drawn to the wall. On the open field A* expands only the cells on its path.</figcaption>
+</figure>
+
+<p>The heuristic has two properties to check:</p>
+
+<ul>
+  <li><strong>Admissible:</strong> \(h(v)\) never exceeds the true remaining cost. Then A* returns an optimal path. When the goal is removed from the queue its \(f\) is its cost, and every open alternative has an optimistic estimate at least that large.</li>
+  <li><strong>Consistent:</strong> \(h(u) \le w(u,v) + h(v)\) on every edge, a triangle inequality. Then \(f\) never decreases along a path and no vertex needs to be expanded twice. A heuristic that is admissible but inconsistent can require reopening vertices.</li>
+</ul>
+
+<p>With \(h = 0\), A* is Dijkstra. With a perfect \(h\) it walks straight to the goal. In between, a larger admissible estimate never does harm: with consistent heuristics, one that is closer to the truth expands no more vertices, ties aside.</p>
+
+<p>Choosing \(h\):</p>
+
+<ul>
+  <li><strong>Grids:</strong> Manhattan distance for 4 directions; for 8 directions with diagonal cost \(\sqrt2\), the octile distance \(\max(\Delta x, \Delta y) + (\sqrt2 - 1)\min(\Delta x, \Delta y)\). Multiply by the <em>cheapest</em> cost per step. Using an average cost overestimates and loses optimality.</li>
+  <li><strong>Puzzles:</strong> solve a relaxed version exactly. For the sliding-tile puzzle, let tiles pass through each other and the cost is the sum of Manhattan distances.</li>
+  <li><strong>Speed over optimality:</strong> the priority \(g + \varepsilon h\) with \(\varepsilon &gt; 1\) and an admissible \(h\) returns a path at most \(\varepsilon\) times the optimum, often after far fewer expansions.</li>
+</ul>
+
+<p>Ties matter more than one expects. On an open grid every cell in the rectangle between start and goal has the same \(f\). Preferring larger \(g\) on ties, as the lab does, goes straight for the goal; the opposite rule fills the rectangle.</p>
+
+<p>A* fails by running out of memory, since it stores every vertex it has seen. <strong>IDA*</strong> repeats a depth-first search with a growing bound on \(f\), trading repeated work for memory proportional to the path length.</p>
+
+<h3 id="continental-road-networks">Continental road networks</h3>
+
+<p>Navigation services cannot afford even a good A* per request. They preprocess. The <a href="https://arxiv.org/abs/1504.05140">standard survey</a> of the field compares methods on a road network of Western Europe with 18 million vertices:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Method</th>
+      <th style="text-align: right">Preprocessing</th>
+      <th style="text-align: right">Vertices scanned</th>
+      <th style="text-align: right">Query time</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Dijkstra</td>
+      <td style="text-align: right">none</td>
+      <td style="text-align: right">9.3 million</td>
+      <td style="text-align: right">2.2 s</td>
+    </tr>
+    <tr>
+      <td>Bidirectional Dijkstra</td>
+      <td style="text-align: right">none</td>
+      <td style="text-align: right">4.9 million</td>
+      <td style="text-align: right">1.2 s</td>
+    </tr>
+    <tr>
+      <td>Contraction hierarchies</td>
+      <td style="text-align: right">5 min</td>
+      <td style="text-align: right">280</td>
+      <td style="text-align: right">0.11 ms</td>
+    </tr>
+    <tr>
+      <td>Hub labelling</td>
+      <td style="text-align: right">37 min</td>
+      <td style="text-align: right">none</td>
+      <td style="text-align: right">0.56 µs</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>(Bast and others, 2015, single core, travel times.) A <strong>contraction hierarchy</strong> ranks vertices by importance and adds shortcut edges that skip the unimportant ones. A query then searches only upwards from both ends, as a driver leaves side streets for a motorway and returns to side streets at the end.</p>
+
+<h2 id="minimum-spanning-trees">Minimum spanning trees</h2>
+
+<p>Connect all vertices of an undirected graph as cheaply as possible: cables between buildings, or the links used for single-linkage clustering. The answer is a tree, and greedy choice is safe because of the <strong>cut property</strong>: split the vertices into two groups in any way, and a cheapest edge between the groups belongs to some minimum spanning tree. If a tree used another crossing edge instead, swapping it for the cheapest one would not raise the total.</p>
+
+<ul>
+  <li><strong>Kruskal:</strong> go through edges from cheapest to dearest and keep each one that joins two different components. \(O(m \log n)\), dominated by sorting.</li>
+  <li><strong>Prim:</strong> grow one tree, always adding the cheapest edge leaving it. This is Dijkstra’s loop with the edge weight as priority instead of the distance.</li>
+</ul>
+
+<p>A minimum spanning tree minimises the <em>total</em>. The route between two given vertices inside it may be far from shortest.</p>
+
+<h3 id="union-find">Union-find</h3>
+
+<p>Kruskal needs to know whether two vertices are already connected, while components keep merging. <strong>Union-find</strong> keeps each component as a tree whose root is its representative.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 700 276" role="img" aria-label="Path compression in a union-find tree">
+  <defs><marker id="g-u" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <text class="th" x="20" y="24">Before find(1)</text>
+  <text class="th" x="400" y="24">After</text>
+  <path class="edge" d="M68.9 236.7L90.0 205.0" marker-end="url(#g-u)" />
+  <path class="edge" d="M108.9 176.7L130.0 145.0" marker-end="url(#g-u)" />
+  <path class="edge" d="M148.9 116.7L170.0 85.0" marker-end="url(#g-u)" />
+  <path class="edge" d="M228.7 118.7L192.7 82.7" marker-end="url(#g-u)" />
+  <path class="edge" d="M154.9 174.8L145.7 147.1" marker-end="url(#g-u)" />
+  <path class="edge" d="M74.3 122.8L163.9 78.0" marker-end="url(#g-u)" />
+  <path class="edge" d="M442.5 140.0L515.9 81.2" marker-end="url(#g-u)" />
+  <path class="edge" d="M497.2 135.7L522.0 86.1" marker-end="url(#g-u)" />
+  <path class="edge" d="M546.1 134.5L534.4 87.5" marker-end="url(#g-u)" />
+  <path class="edge" d="M598.7 138.7L542.7 82.7" marker-end="url(#g-u)" />
+  <path class="edge" d="M656.1 142.1L545.6 78.9" marker-end="url(#g-u)" />
+  <path class="edge" d="M550.0 199.0L550.0 168.0" marker-end="url(#g-u)" />
+  <circle class="hot" cx="60" cy="250" r="16" />
+  <text x="60" y="255" text-anchor="middle">1</text>
+  <circle class="hot" cx="100" cy="190" r="16" />
+  <text x="100" y="195" text-anchor="middle">2</text>
+  <circle class="hot" cx="140" cy="130" r="16" />
+  <text x="140" y="135" text-anchor="middle">3</text>
+  <circle class="w1" cx="180" cy="70" r="16" />
+  <text x="180" y="75" text-anchor="middle">4</text>
+  <circle class="w1" cx="240" cy="130" r="16" />
+  <text x="240" y="135" text-anchor="middle">5</text>
+  <circle class="w1" cx="160" cy="190" r="16" />
+  <text x="160" y="195" text-anchor="middle">6</text>
+  <circle class="w1" cx="60" cy="130" r="16" />
+  <text x="60" y="135" text-anchor="middle">7</text>
+  <circle class="w1" cx="530" cy="70" r="16" />
+  <text x="530" y="75" text-anchor="middle">4</text>
+  <circle class="hot" cx="430" cy="150" r="16" />
+  <text x="430" y="155" text-anchor="middle">1</text>
+  <circle class="hot" cx="490" cy="150" r="16" />
+  <text x="490" y="155" text-anchor="middle">2</text>
+  <circle class="hot" cx="550" cy="150" r="16" />
+  <text x="550" y="155" text-anchor="middle">3</text>
+  <circle class="w1" cx="610" cy="150" r="16" />
+  <text x="610" y="155" text-anchor="middle">5</text>
+  <circle class="w1" cx="670" cy="150" r="16" />
+  <text x="670" y="155" text-anchor="middle">7</text>
+  <circle class="w1" cx="550" cy="215" r="16" />
+  <text x="550" y="220" text-anchor="middle">6</text>
+  <path class="edge" d="M290 130H385" marker-end="url(#g-u)" />
+</svg>
+<figcaption>Path compression. Looking up the representative of 1 walks through 2 and 3 to the root 4, then points all three straight at it. The next lookup of any of them takes one step.</figcaption>
+</figure>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">class</span> <span class="nc">UnionFind</span><span class="p">:</span>
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="n">self</span><span class="p">,</span> <span class="n">n</span><span class="p">):</span>
+        <span class="n">self</span><span class="p">.</span><span class="n">parent</span> <span class="o">=</span> <span class="nf">list</span><span class="p">(</span><span class="nf">range</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
+        <span class="n">self</span><span class="p">.</span><span class="n">size</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">n</span>
+
+    <span class="k">def</span> <span class="nf">find</span><span class="p">(</span><span class="n">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+        <span class="n">root</span> <span class="o">=</span> <span class="n">x</span>
+        <span class="k">while</span> <span class="n">self</span><span class="p">.</span><span class="n">parent</span><span class="p">[</span><span class="n">root</span><span class="p">]</span> <span class="o">!=</span> <span class="n">root</span><span class="p">:</span>
+            <span class="n">root</span> <span class="o">=</span> <span class="n">self</span><span class="p">.</span><span class="n">parent</span><span class="p">[</span><span class="n">root</span><span class="p">]</span>
+        <span class="k">while</span> <span class="n">self</span><span class="p">.</span><span class="n">parent</span><span class="p">[</span><span class="n">x</span><span class="p">]</span> <span class="o">!=</span> <span class="n">root</span><span class="p">:</span>              <span class="c1"># path compression
+</span>            <span class="n">self</span><span class="p">.</span><span class="n">parent</span><span class="p">[</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">=</span> <span class="n">root</span><span class="p">,</span> <span class="n">self</span><span class="p">.</span><span class="n">parent</span><span class="p">[</span><span class="n">x</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">root</span>
+
+    <span class="k">def</span> <span class="nf">union</span><span class="p">(</span><span class="n">self</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">):</span>
+        <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">self</span><span class="p">.</span><span class="nf">find</span><span class="p">(</span><span class="n">a</span><span class="p">),</span> <span class="n">self</span><span class="p">.</span><span class="nf">find</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">a</span> <span class="o">==</span> <span class="n">b</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">False</span>
+        <span class="k">if</span> <span class="n">self</span><span class="p">.</span><span class="n">size</span><span class="p">[</span><span class="n">a</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">self</span><span class="p">.</span><span class="n">size</span><span class="p">[</span><span class="n">b</span><span class="p">]:</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">b</span><span class="p">,</span> <span class="n">a</span>
+        <span class="n">self</span><span class="p">.</span><span class="n">parent</span><span class="p">[</span><span class="n">b</span><span class="p">]</span> <span class="o">=</span> <span class="n">a</span>                         <span class="c1"># smaller tree under larger
+</span>        <span class="n">self</span><span class="p">.</span><span class="n">size</span><span class="p">[</span><span class="n">a</span><span class="p">]</span> <span class="o">+=</span> <span class="n">self</span><span class="p">.</span><span class="n">size</span><span class="p">[</span><span class="n">b</span><span class="p">]</span>
+        <span class="k">return</span> <span class="bp">True</span>
+
+<span class="k">def</span> <span class="nf">kruskal</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">edges</span><span class="p">):</span>
+    <span class="sh">"""</span><span class="s">edges: (weight, u, v). Returns the edges of a minimum spanning forest.</span><span class="sh">"""</span>
+    <span class="n">uf</span> <span class="o">=</span> <span class="nc">UnionFind</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[(</span><span class="n">w</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">w</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nf">sorted</span><span class="p">(</span><span class="n">edges</span><span class="p">)</span> <span class="k">if</span> <span class="n">uf</span><span class="p">.</span><span class="nf">union</span><span class="p">(</span><span class="n">u</span><span class="p">,</span> <span class="n">v</span><span class="p">)]</span>
+
+<span class="nf">print</span><span class="p">(</span><span class="nf">kruskal</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="p">[(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="p">(</span><span class="mi">7</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">)]))</span>
+<span class="c1"># [(1, 1, 2), (3, 0, 2), (5, 1, 3)]
+</span></code></pre></div></div>
+
+<p>Union by size alone keeps trees below \(\log_2 n\) levels of links. Adding path compression brings the amortised cost per operation to \(O(\alpha(n))\), where \(\alpha\) is the inverse Ackermann function, at most 4 for any input that could be stored. The structure handles merging only; if edges can also be <em>removed</em>, much heavier machinery is needed.</p>
+
+<h2 id="flows-and-matchings">Flows and matchings</h2>
+
+<p>Give each directed edge a capacity and ask how much can be sent from a source \(s\) to a sink \(t\). The <strong>max-flow min-cut theorem</strong> says the maximum equals the smallest total capacity whose removal separates \(s\) from \(t\), so finding the flow also finds the bottleneck.</p>
+
+<p>The Ford-Fulkerson method repeatedly finds a path with spare capacity and pushes flow along it. The essential trick is that pushing flow over an edge creates capacity in the <em>reverse</em> direction, which lets a later path undo an earlier choice. Choosing each path by BFS (Edmonds-Karp) bounds the work at \(O(nm^2)\); Dinic’s algorithm improves this to \(O(n^2 m)\) and is fast in practice.</p>
+
+<p>The modelling matters more than the algorithm. Assigning workers to jobs is a flow problem: source to each worker, worker to each job they can do, job to sink, all with capacity 1. Integer capacities guarantee an integer solution, so nobody is assigned half a job.</p>
+
+<h2 id="easy-and-hard-neighbours">Easy and hard neighbours</h2>
+
+<p>Small changes of wording move a graph problem across the boundary of tractability:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Efficient</th>
+      <th>NP-hard</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Shortest path</td>
+      <td>Longest simple path</td>
+    </tr>
+    <tr>
+      <td>Use every <em>edge</em> once (Euler tour)</td>
+      <td>Visit every <em>vertex</em> once (Hamiltonian cycle)</td>
+    </tr>
+    <tr>
+      <td>Cheapest tree joining <em>all</em> vertices</td>
+      <td>Cheapest tree joining a <em>chosen subset</em> (Steiner tree)</td>
+    </tr>
+    <tr>
+      <td>Colouring with 2 colours</td>
+      <td>Colouring with 3 colours</td>
+    </tr>
+    <tr>
+      <td>Minimum cut</td>
+      <td>Maximum cut</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>If a problem lands on the right, use small instances, special structure, or <a href="../advanced/approximation-algorithms/">approximation</a>. <a href="../advanced/complexity-theory/">Complexity theory</a> explains how such problems are proved hard.</p>
+
+<h2 id="common-mistakes">Common mistakes</h2>
+
+<ul>
+  <li><strong>Marking vertices when removed from the BFS queue</strong> instead of when added. The same vertex is queued many times, and dense graphs blow up.</li>
+  <li><strong>Using Dijkstra with negative weights.</strong> It returns wrong answers without any warning.</li>
+  <li><strong>Forgetting disconnected parts.</strong> One traversal covers one component. Loop over all vertices.</li>
+  <li><strong>Summing floating-point weights and testing equality.</strong> Compare with a tolerance, or use integer weights.</li>
+  <li><strong>Building the graph explicitly when it can be generated.</strong> For grids and puzzles the edges are implied.</li>
+</ul>
+
+<h2 id="see-also">See also</h2>
+
+<ul>
+  <li><a href="data-structures.html">Core data structures</a>: the queues, heaps and hash tables used here.</li>
+  <li><a href="design-techniques.html">Algorithm design techniques</a>: greedy arguments and dynamic programming in general.</li>
+  <li><a href="../technology/networking/routing.html">Routing and switching</a>: shortest paths computed by the network itself.</li>
+  <li><a href="../advanced/approximation-algorithms/">Approximation algorithms</a>: what to do about the travelling salesman.</li>
+</ul>
+
+  </div><nav class="pager" aria-label="Previous and next pages">
+    <a class="pager__prev" href="/Documentation/docs/algorithms/data-structures.html"><span>Previous</span>Core Data Structures</a>
+    <a class="pager__next" href="/Documentation/docs/algorithms/design-techniques.html"><span>Next</span>Algorithm Design Techniques</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
+</div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux: Filesystems &amp; Storage | Andrew&#39;s Notebook</title>
+<meta name="description" content="What happens between write() and the disk: the page cache, fsync and crash safety, how ext4, XFS and btrfs differ, and io_uring.">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/linux/filesystems-and-storage.html">
+<meta property="og:title" content="Linux: Filesystems &amp; Storage">
+<meta property="og:description" content="What happens between write() and the disk: the page cache, fsync and crash safety, how ext4, XFS and btrfs differ, and io_uring.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
+<meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/linux/filesystems-and-storage.html">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
+<script>
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
+</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256",math:true};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
+
+</head>
+<body data-section="platform" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/" aria-current="true">Platform</a><a href="/Documentation/docs/systems/">Systems</a><a href="/Documentation/docs/artificial-intelligence/">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
+
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/" aria-current="true">Platform & Cloud</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/technology/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
+Platform & Cloud</a><p class="sidebar__group">Runtime</p><details open>
+      <summary>Linux</summary>
+      <ul>
+        <li><a href="/Documentation/docs/linux/">Overview</a></li><li><a href="/Documentation/docs/linux/processes-and-memory.html">Processes &amp; Memory</a></li><li><a href="/Documentation/docs/linux/filesystems-and-storage.html" aria-current="page">Filesystems &amp; Storage</a></li><li><a href="/Documentation/docs/linux/networking-and-ebpf.html">Kernel Networking &amp; eBPF</a></li><li><a href="/Documentation/docs/linux/diagnostics.html">Diagnosing a Live System</a></li></ul>
+    </details><details>
+      <summary>Docker</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/docker/">Overview</a></li><li><a href="/Documentation/docs/technology/docker-essentials.html">Command Essentials</a></li><li><a href="/Documentation/docs/technology/docker/fundamentals.html">Fundamentals</a></li><li><a href="/Documentation/docs/technology/docker/dockerfiles.html">Dockerfiles &amp; CI/CD</a></li><li><a href="/Documentation/docs/technology/docker/docker-networking.html">Networking</a></li><li><a href="/Documentation/docs/technology/docker/storage-security.html">Storage &amp; Security</a></li><li><a href="/Documentation/docs/technology/docker/registry.html">Registries &amp; Supply Chain</a></li><li><a href="/Documentation/docs/technology/docker/docker-design-patterns.html">Design Patterns</a></li><li><a href="/Documentation/docs/technology/docker/advanced.html">Production Patterns</a></li><li><a href="/Documentation/docs/technology/container-runtimes.html">Container Runtimes</a></li></ul>
+    </details><details>
+      <summary>Kubernetes</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/kubernetes/">Overview</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals.html">Architecture &amp; Core Objects</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals-networking.html">Networking &amp; Configuration</a></li><li><a href="/Documentation/docs/technology/kubernetes/fundamentals-resources.html">Health &amp; Resources</a></li><li><a href="/Documentation/docs/technology/kubernetes/workloads.html">Workloads &amp; Storage</a></li><li><a href="/Documentation/docs/technology/kubernetes/persistence.html">Stateful Workloads</a></li><li><a href="/Documentation/docs/technology/kubernetes/operations.html">Operations</a></li><li><a href="/Documentation/docs/technology/kubernetes/advanced.html">Advanced Topics</a></li></ul>
+    </details><p class="sidebar__group">Cloud & Provisioning</p><details>
+      <summary>AWS</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/aws/">Overview</a></li><li><a href="/Documentation/docs/technology/aws/compute.html">Compute</a></li><li><a href="/Documentation/docs/technology/aws/storage.html">Storage</a></li><li><a href="/Documentation/docs/technology/aws/databases.html">Databases</a></li><li><a href="/Documentation/docs/technology/aws/networking.html">Networking</a></li><li><a href="/Documentation/docs/technology/aws/security.html">Security &amp; Identity</a></li><li><a href="/Documentation/docs/technology/aws/monitoring.html">Monitoring &amp; Messaging</a></li><li><a href="/Documentation/docs/technology/aws/iac.html">Infrastructure as Code</a></li><li><a href="/Documentation/docs/technology/aws/cost.html">Cost Optimization</a></li><li><a href="/Documentation/docs/technology/aws/architecture.html">Architecture &amp; Case Studies</a></li><li><a href="/Documentation/docs/technology/aws/troubleshooting.html">Troubleshooting</a></li></ul>
+    </details><details>
+      <summary>Terraform</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/terraform/">Overview</a></li><li><a href="/Documentation/docs/technology/terraform/core-concepts.html">Core Concepts</a></li><li><a href="/Documentation/docs/technology/terraform/state-modules.html">State &amp; Modules</a></li><li><a href="/Documentation/docs/technology/terraform/patterns.html">Enterprise Patterns</a></li><li><a href="/Documentation/docs/technology/terraform/advanced.html">Advanced Topics</a></li></ul>
+    </details><p class="sidebar__group">Delivery</p><details>
+      <summary>Git</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/git/">Overview</a></li><li><a href="/Documentation/docs/technology/git-crash-course.html">Git Crash Course</a></li><li><a href="/Documentation/docs/technology/git-reference.html">Command Reference</a></li><li><a href="/Documentation/docs/technology/branching.html">Branching Strategies</a></li><li><a href="/Documentation/docs/technology/advanced-branching-techniques.html">Advanced Branching</a></li><li><a href="/Documentation/docs/technology/git/conflict-and-recovery.html">Conflicts &amp; Recovery</a></li><li><a href="/Documentation/docs/technology/git/auth-and-access-control.html">Authentication &amp; Access</a></li><li><a href="/Documentation/docs/technology/git/object-model.html">Object Model &amp; Storage</a></li><li><a href="/Documentation/docs/technology/git/algorithms-and-operations.html">Algorithms &amp; Operations</a></li><li><a href="/Documentation/docs/technology/git/protocols-and-performance.html">Protocols &amp; Performance</a></li></ul>
+    </details><details>
+      <summary>CI/CD</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/ci-cd/">Overview</a></li><li><a href="/Documentation/docs/technology/ci-cd/platforms-and-pipelines.html">Platforms &amp; Pipeline Design</a></li><li><a href="/Documentation/docs/technology/ci-cd/deployment.html">Deployment Strategies</a></li><li><a href="/Documentation/docs/technology/ci-cd/security-and-operations.html">Security, GitOps &amp; Operations</a></li></ul>
+    </details><details>
+      <summary>Monorepos & Builds</summary>
+      <ul>
+        <li><a href="/Documentation/docs/advanced/monorepo/">Overview</a></li><li><a href="/Documentation/docs/advanced/monorepo-tooling/">Tooling &amp; Build Systems</a></li><li><a href="/Documentation/docs/advanced/monorepo-scaling/">Scaling &amp; Engineering</a></li><li><a href="/Documentation/docs/technology/please-build.html">Please Build</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
+
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/linux/">Linux</a></nav>
+    <h1>Filesystems & Storage</h1>
+    <p class="doc__lead">What happens between write() and the disk: the page cache, fsync and crash safety, how ext4, XFS and btrfs differ, and io_uring.</p>
+    <p class="doc__meta"><span>12 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/linux/filesystems-and-storage.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
+<p><code class="language-plaintext highlighter-rouge">write()</code> returning success means the kernel has your data. It does not mean the disk has it. This page follows a write from the program to stable storage, shows how to replace a file without risking its contents, compares the main filesystems, and explains how to issue I/O without a system call per operation.</p>
+
+<h2 id="what-a-file-descriptor-refers-to">What a file descriptor refers to</h2>
+
+<p>The <strong>virtual filesystem</strong> (VFS) is the layer that lets <code class="language-plaintext highlighter-rouge">read()</code> work the same on ext4, NFS, a pipe or <code class="language-plaintext highlighter-rouge">/proc</code>. It is built from a few kinds of object:</p>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 300" role="img" aria-label="File descriptors in two processes point to open file objects, which point to one inode, which points to cached pages and disk blocks. Two directory entries also point to the inode.">
+<defs><marker id="lx-vfs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+<text class="th" x="75" y="20" text-anchor="middle">Per process</text>
+<text class="th" x="245" y="20" text-anchor="middle">System-wide</text>
+<text class="th" x="425" y="20" text-anchor="middle">One per file</text>
+<text class="th" x="620" y="20" text-anchor="middle">Page cache and disk</text>
+<rect class="w1" x="10" y="34" width="130" height="96" rx="5" />
+<text class="t2" x="22" y="56">process A</text>
+<text class="tm" x="22" y="80">fd 3</text>
+<text class="tm" x="22" y="104">fd 4 (dup)</text>
+<rect class="w1" x="10" y="150" width="130" height="70" rx="5" />
+<text class="t2" x="22" y="172">process B</text>
+<text class="tm" x="22" y="198">fd 3</text>
+<rect class="w2" x="170" y="50" width="150" height="70" rx="5" />
+<text class="th" x="182" y="72">open file</text>
+<text class="t2" x="182" y="92">offset 8192</text>
+<text class="t2" x="182" y="110">O_RDWR</text>
+<rect class="w2" x="170" y="150" width="150" height="70" rx="5" />
+<text class="th" x="182" y="172">open file</text>
+<text class="t2" x="182" y="192">offset 0</text>
+<text class="t2" x="182" y="210">O_RDONLY</text>
+<rect class="w3" x="350" y="90" width="150" height="86" rx="5" />
+<text class="th" x="362" y="112">inode 814733</text>
+<text class="t2" x="362" y="132">size, mode, owner</text>
+<text class="t2" x="362" y="150">link count 2</text>
+<text class="t2" x="362" y="168">extent map</text>
+<rect class="w4" x="530" y="50" width="180" height="70" rx="5" />
+<text class="th" x="542" y="72">address_space</text>
+<text class="t2" x="542" y="92">cached folios, dirty flags</text>
+<text class="t2" x="542" y="110">shared by every opener</text>
+<rect class="box" x="530" y="150" width="180" height="70" rx="5" />
+<text class="th" x="542" y="172">blocks on the device</text>
+<text class="t2" x="542" y="192">found through the extents</text>
+<path class="edge" d="M66 76H167" marker-end="url(#lx-vfs)" />
+<path class="edge" d="M130 100C150 100 150 86 167 86" marker-end="url(#lx-vfs)" />
+<path class="edge" d="M66 194C120 194 130 186 167 186" marker-end="url(#lx-vfs)" />
+<path class="edge" d="M320 86C336 86 336 118 347 118" marker-end="url(#lx-vfs)" />
+<path class="edge" d="M320 186C336 186 336 150 347 150" marker-end="url(#lx-vfs)" />
+<path class="edge" d="M500 118C516 118 514 86 527 86" marker-end="url(#lx-vfs)" />
+<path class="edge" d="M500 150C516 150 514 186 527 186" marker-end="url(#lx-vfs)" />
+<rect class="box" x="170" y="256" width="150" height="34" rx="5" />
+<text class="tm" x="245" y="278" text-anchor="middle">/srv/a.log</text>
+<rect class="box" x="350" y="256" width="150" height="34" rx="5" />
+<text class="tm" x="425" y="278" text-anchor="middle">/srv/b.log</text>
+<path class="edge" d="M245 256C245 236 385 244 385 179" marker-end="url(#lx-vfs)" />
+<path class="edge" d="M425 256V179" marker-end="url(#lx-vfs)" />
+<text class="t2" x="512" y="270">directory entries: names that</text>
+<text class="t2" x="512" y="287">point at an inode</text>
+</svg>
+<figcaption>What a file descriptor reaches. The offset lives in the open file, so <code>dup</code> and <code>fork</code> share it and a second <code>open</code> does not. The data lives behind the inode, so a file that has lost both names still occupies its blocks while anything has it open.</figcaption>
+</figure>
+
+<ul>
+  <li>A <strong>file descriptor</strong> is an index into a per-process table.</li>
+  <li>An <strong>open file</strong> holds the current offset and the access mode. <code class="language-plaintext highlighter-rouge">dup()</code> and <code class="language-plaintext highlighter-rouge">fork()</code> share it, so a parent and child writing to the same descriptor append after each other. Opening the file again creates a second one with its own offset.</li>
+  <li>An <strong>inode</strong> is the file itself: size, permissions, timestamps, and the map from file offsets to disk blocks.</li>
+  <li>A <strong>directory entry</strong> maps a name to an inode. Hard links are several entries for one inode. The kernel caches entries (the <em>dentry cache</em>), including failed lookups.</li>
+</ul>
+
+<p>This structure explains several common puzzles:</p>
+
+<p><strong>The disk is full, but <code class="language-plaintext highlighter-rouge">du</code> finds nothing.</strong> Deleting a file removes a name. The blocks are freed when the last name <em>and</em> the last open descriptor are gone. A log file deleted while the daemon still writes to it keeps growing without a name. <code class="language-plaintext highlighter-rouge">lsof +L1</code> lists open files with a link count below one:</p>
+
+<div class="language-console highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="gp">$</span><span class="w"> </span><span class="nb">sudo </span>lsof +L1
+<span class="go">COMMAND   PID     USER  FD   TYPE DEVICE  SIZE/OFF NLINK  NODE NAME
+python3 96736     root   3w   REG   8,48 104857600     0 52657 /data/log (deleted)
+</span></code></pre></div></div>
+
+<p>Restart the process, or empty the file through <code class="language-plaintext highlighter-rouge">: &gt; /proc/96736/fd/3</code>.</p>
+
+<p><strong>“No space left on device” with free space.</strong> On ext4 the number of inodes is fixed when the filesystem is made, and many tiny files can exhaust them first. Compare <code class="language-plaintext highlighter-rouge">df -h</code> with <code class="language-plaintext highlighter-rouge">df -i</code>.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">mv</code> is instant or slow.</strong> Within a filesystem, <code class="language-plaintext highlighter-rouge">rename()</code> changes directory entries. Across filesystems it fails with <code class="language-plaintext highlighter-rouge">EXDEV</code>, and <code class="language-plaintext highlighter-rouge">mv</code> falls back to copying.</p>
+
+<h2 id="the-life-of-a-write">The life of a write</h2>
+
+<p>A normal (<strong>buffered</strong>) write copies data into the page cache, marks those pages dirty, and returns. In our test the median 4 KiB write took 3 µs. Writeback threads send dirty pages to the device later.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 308" role="img" aria-label="Four places a write passes through: application buffer, page cache, device write cache, stable media. Reaching the page cache survives a process crash, reaching the device survives a kernel panic, reaching stable media survives a power cut.">
+<defs><marker id="lx-dur" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+<rect class="w1" x="10" y="60" width="160" height="62" rx="5" />
+<text class="th" x="90" y="86" text-anchor="middle">Application buffer</text>
+<text class="t2" x="90" y="106" text-anchor="middle">stdio, language runtime</text>
+<path class="edge" d="M170 91H188" marker-end="url(#lx-dur)" />
+<rect class="w2" x="190" y="60" width="160" height="62" rx="5" />
+<text class="th" x="270" y="86" text-anchor="middle">Page cache</text>
+<text class="t2" x="270" y="106" text-anchor="middle">dirty folios in kernel RAM</text>
+<path class="edge" d="M350 91H368" marker-end="url(#lx-dur)" />
+<rect class="w4" x="370" y="60" width="160" height="62" rx="5" />
+<text class="th" x="450" y="86" text-anchor="middle">Device write cache</text>
+<text class="t2" x="450" y="106" text-anchor="middle">volatile RAM on the drive</text>
+<path class="edge" d="M530 91H548" marker-end="url(#lx-dur)" />
+<rect class="w3" x="550" y="60" width="160" height="62" rx="5" />
+<text class="th" x="630" y="86" text-anchor="middle">Stable media</text>
+<text class="t2" x="630" y="106" text-anchor="middle">flash or platters</text>
+<text class="tm" x="180" y="40" text-anchor="middle">fflush, write()</text>
+<text class="tm" x="360" y="40" text-anchor="middle">writeback</text>
+<text class="tm" x="540" y="40" text-anchor="middle">FLUSH / FUA</text>
+<path class="grid" d="M180 46V84" />
+<path class="grid" d="M360 46V84" />
+<path class="grid" d="M540 46V84" />
+<text class="th" x="10" y="152">Data that has got this far survives:</text>
+<text x="176" y="185" text-anchor="end">a process crash</text>
+<rect class="w2" x="190" y="170" width="520" height="20" rx="3" />
+<text x="356" y="215" text-anchor="end">a kernel panic</text>
+<rect class="w4" x="370" y="200" width="340" height="20" rx="3" />
+<text x="536" y="245" text-anchor="end">a power cut</text>
+<rect class="w3" x="550" y="230" width="160" height="20" rx="3" />
+<path class="edge" d="M190 278H708" marker-end="url(#lx-dur)" />
+<text class="t2" x="449" y="298" text-anchor="middle">fsync() returns only when the data has come all this way</text>
+</svg>
+<figcaption>Where a write can be when something fails. A drive with power-loss protection makes its cache as good as stable media, which is why <code>fsync</code> is far cheaper there.</figcaption>
+</figure>
+
+<p>Four settings control writeback. Their usual defaults are:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Setting</th>
+      <th>Default</th>
+      <th>Meaning</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">vm.dirty_writeback_centisecs</code></td>
+      <td>500</td>
+      <td>Writeback threads wake every 5 s</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">vm.dirty_expire_centisecs</code></td>
+      <td>3000</td>
+      <td>Data dirty for 30 s must be written</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">vm.dirty_background_ratio</code></td>
+      <td>10</td>
+      <td>Above this percentage of available memory, start writing in the background</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">vm.dirty_ratio</code></td>
+      <td>20</td>
+      <td>Above this, the writing process itself is made to wait</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The last two are percentages, and on a server with 256 GiB they allow tens of gigabytes of dirty data. When a slow disk has to absorb that, writers freeze for seconds and an unrelated <code class="language-plaintext highlighter-rouge">fsync</code> can get stuck behind it. Setting <code class="language-plaintext highlighter-rouge">vm.dirty_background_bytes</code> and <code class="language-plaintext highlighter-rouge">vm.dirty_bytes</code> to a second or two of the disk’s throughput makes stalls shorter and more frequent, which most services prefer.</p>
+
+<h3 id="asking-for-durability">Asking for durability</h3>
+
+<table>
+  <thead>
+    <tr>
+      <th>Call</th>
+      <th>Waits until these are on stable storage</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">write()</code></td>
+      <td>Nothing</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">fdatasync(fd)</code></td>
+      <td>The file’s data, and metadata needed to read it back (such as a new size)</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">fsync(fd)</code></td>
+      <td>The above plus the rest of the inode, such as timestamps</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">open(…, O_DSYNC)</code></td>
+      <td>Every write behaves as if followed by <code class="language-plaintext highlighter-rouge">fdatasync</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">open(…, O_DIRECT)</code></td>
+      <td><strong>Nothing</strong>: it bypasses the page cache but not the drive’s cache</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">sync_file_range()</code></td>
+      <td>Nothing dependable: it flushes neither metadata nor the drive’s cache</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The cost depends on what must change. In our test, overwriting an existing block and calling <code class="language-plaintext highlighter-rouge">fdatasync</code> had a median of 0.19 ms, while appending a block and calling <code class="language-plaintext highlighter-rouge">fsync</code> took 14 ms. Appending changes the file size and allocates space, so the filesystem had to commit its journal as well. This is why databases preallocate and recycle their log files.</p>
+
+<h3 id="replacing-a-file-safely">Replacing a file safely</h3>
+
+<p>Overwriting a configuration file in place leaves a window in which a crash produces an empty or half-written file. The correct sequence writes a new file and switches the name:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">os</span>
+
+<span class="k">def</span> <span class="nf">atomic_write</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bytes</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="bp">None</span><span class="p">:</span>
+    <span class="n">tmp</span> <span class="o">=</span> <span class="sa">f</span><span class="sh">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s">.tmp.</span><span class="si">{</span><span class="n">os</span><span class="p">.</span><span class="nf">getpid</span><span class="p">()</span><span class="si">}</span><span class="sh">"</span>
+    <span class="n">fd</span> <span class="o">=</span> <span class="n">os</span><span class="p">.</span><span class="nf">open</span><span class="p">(</span><span class="n">tmp</span><span class="p">,</span> <span class="n">os</span><span class="p">.</span><span class="n">O_WRONLY</span> <span class="o">|</span> <span class="n">os</span><span class="p">.</span><span class="n">O_CREAT</span> <span class="o">|</span> <span class="n">os</span><span class="p">.</span><span class="n">O_EXCL</span><span class="p">,</span> <span class="mo">0o644</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">view</span> <span class="o">=</span> <span class="nf">memoryview</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+        <span class="k">while</span> <span class="n">view</span><span class="p">:</span>                      <span class="c1"># write() may accept only part
+</span>            <span class="n">view</span> <span class="o">=</span> <span class="n">view</span><span class="p">[</span><span class="n">os</span><span class="p">.</span><span class="nf">write</span><span class="p">(</span><span class="n">fd</span><span class="p">,</span> <span class="n">view</span><span class="p">):]</span>
+        <span class="n">os</span><span class="p">.</span><span class="nf">fsync</span><span class="p">(</span><span class="n">fd</span><span class="p">)</span>                     <span class="c1"># 1. contents are durable before the name points at them
+</span>    <span class="k">finally</span><span class="p">:</span>
+        <span class="n">os</span><span class="p">.</span><span class="nf">close</span><span class="p">(</span><span class="n">fd</span><span class="p">)</span>
+    <span class="n">os</span><span class="p">.</span><span class="nf">replace</span><span class="p">(</span><span class="n">tmp</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>                <span class="c1"># 2. readers see the old file or the new one, never a mix
+</span>    <span class="n">dirfd</span> <span class="o">=</span> <span class="n">os</span><span class="p">.</span><span class="nf">open</span><span class="p">(</span><span class="n">os</span><span class="p">.</span><span class="n">path</span><span class="p">.</span><span class="nf">dirname</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="ow">or</span> <span class="sh">"</span><span class="s">.</span><span class="sh">"</span><span class="p">,</span> <span class="n">os</span><span class="p">.</span><span class="n">O_RDONLY</span> <span class="o">|</span> <span class="n">os</span><span class="p">.</span><span class="n">O_DIRECTORY</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">os</span><span class="p">.</span><span class="nf">fsync</span><span class="p">(</span><span class="n">dirfd</span><span class="p">)</span>                  <span class="c1"># 3. the rename itself is durable
+</span>    <span class="k">finally</span><span class="p">:</span>
+        <span class="n">os</span><span class="p">.</span><span class="nf">close</span><span class="p">(</span><span class="n">dirfd</span><span class="p">)</span>
+</code></pre></div></div>
+
+<p>Each step has a purpose. Without step 1, a crash after the rename may leave the new name pointing at data that was never written. (ext4 detects this pattern and flushes the data anyway, but that is a courtesy, not a rule.) Without step 3, the file is intact but the old version may reappear after a power cut. The same applies to a newly created file: <code class="language-plaintext highlighter-rouge">fsync</code> on the file does not guarantee that its directory entry is durable.</p>
+
+<h3 id="when-fsync-fails">When fsync fails</h3>
+
+<p>If writing back a dirty page fails, the kernel reports the error to <code class="language-plaintext highlighter-rouge">fsync</code> once for each open file, then marks the page <strong>clean</strong>. It does this because a page that can never be written could otherwise never be freed. A second <code class="language-plaintext highlighter-rouge">fsync</code> therefore returns success although the data was lost.</p>
+
+<blockquote class="danger">
+  <p><strong>Do not retry a failed fsync.</strong> Treat it as data loss: stop, and recover from a log. PostgreSQL learned this in 2018 and now crashes deliberately so that it can replay its write-ahead log. Before Linux 4.13 some errors were not reported at all.</p>
+</blockquote>
+
+<h2 id="surviving-a-crash-journals-and-copy-on-write">Surviving a crash: journals and copy-on-write</h2>
+
+<p>Appending to a file changes several disk blocks: the data, the inode, the allocation bitmap. A crash can leave any subset written. Filesystems solve this in two ways.</p>
+
+<p><strong>Journaling</strong> (ext4, XFS) writes the intended metadata changes to a log first, followed by a commit record. After a crash, committed transactions are replayed and incomplete ones ignored. ext4 has three modes:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th><code class="language-plaintext highlighter-rouge">data=</code></th>
+      <th>What is journaled</th>
+      <th>After a crash</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">ordered</code> (default)</td>
+      <td>Metadata, with data blocks written before the commit</td>
+      <td>No stale garbage in newly extended files</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">writeback</code></td>
+      <td>Metadata only, in any order</td>
+      <td>Files may contain old disk contents</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">journal</code></td>
+      <td>Metadata and data</td>
+      <td>Strongest, but data is written twice</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The journal protects the <em>filesystem’s</em> consistency. In the default mode it does not make an overwrite of your data atomic: after a crash a file may hold some old blocks and some new ones.</p>
+
+<p><strong>Copy-on-write</strong> (btrfs, and OpenZFS outside the kernel tree) never overwrites live blocks. It writes new ones, then switches the root of the tree.</p>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 244" role="img" aria-label="A copy-on-write tree before and after modifying one block. The new block, its parent and a new root are written; everything else is shared with the snapshot.">
+<defs><marker id="lx-cow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+<text class="th" x="10" y="20">Before the write</text>
+<text class="th" x="380" y="20">After writing block C, with a snapshot kept</text>
+<path class="edge" d="M160 70L90 110" />
+<path class="edge" d="M160 70L230 110" />
+<path class="edge" d="M90 138L50 180" />
+<path class="edge" d="M90 138L130 180" />
+<path class="edge" d="M230 138L190 180" />
+<path class="edge" d="M230 138L270 180" />
+<rect class="w1" x="128" y="42" width="64" height="28" rx="5" />
+<text x="160" y="61" text-anchor="middle">root</text>
+<rect class="w1" x="63" y="110" width="54" height="28" rx="5" />
+<text x="90" y="129" text-anchor="middle">n1</text>
+<rect class="w1" x="203" y="110" width="54" height="28" rx="5" />
+<text x="230" y="129" text-anchor="middle">n2</text>
+<rect class="w1" x="27" y="180" width="46" height="28" rx="5" />
+<text x="50" y="199" text-anchor="middle">A</text>
+<rect class="w1" x="107" y="180" width="46" height="28" rx="5" />
+<text x="130" y="199" text-anchor="middle">B</text>
+<rect class="w1" x="167" y="180" width="46" height="28" rx="5" />
+<text x="190" y="199" text-anchor="middle">C</text>
+<rect class="w1" x="247" y="180" width="46" height="28" rx="5" />
+<text x="270" y="199" text-anchor="middle">D</text>
+<path class="edge" d="M490 70L430 110" />
+<path class="edge" d="M490 70L550 110" />
+<path class="edge" d="M430 138L395 180" />
+<path class="edge" d="M430 138L460 180" />
+<path class="edge" d="M550 138L525 180" />
+<path class="edge" d="M550 138L590 180" />
+<path class="s2" d="M630 70L430 110" />
+<path class="s2" d="M630 70L660 110" />
+<path class="s2" d="M660 138L660 180" />
+<path class="s2" d="M660 138L590 180" />
+<rect class="w1" x="448" y="42" width="84" height="28" rx="5" />
+<text x="490" y="61" text-anchor="middle">snapshot</text>
+<rect class="w2" x="588" y="42" width="84" height="28" rx="5" />
+<text x="630" y="61" text-anchor="middle">new root</text>
+<rect class="w1" x="403" y="110" width="54" height="28" rx="5" />
+<text x="430" y="129" text-anchor="middle">n1</text>
+<rect class="w1" x="523" y="110" width="54" height="28" rx="5" />
+<text x="550" y="129" text-anchor="middle">n2</text>
+<rect class="w2" x="633" y="110" width="54" height="28" rx="5" />
+<text x="660" y="129" text-anchor="middle">n2'</text>
+<rect class="w1" x="372" y="180" width="46" height="28" rx="5" />
+<text x="395" y="199" text-anchor="middle">A</text>
+<rect class="w1" x="437" y="180" width="46" height="28" rx="5" />
+<text x="460" y="199" text-anchor="middle">B</text>
+<rect class="w1" x="502" y="180" width="46" height="28" rx="5" />
+<text x="525" y="199" text-anchor="middle">C</text>
+<rect class="w1" x="567" y="180" width="46" height="28" rx="5" />
+<text x="590" y="199" text-anchor="middle">D</text>
+<rect class="w2" x="637" y="180" width="46" height="28" rx="5" />
+<text x="660" y="199" text-anchor="middle">C'</text>
+<text class="t2" x="10" y="234">Orange: newly written. Blue: untouched, shared by both trees.</text>
+</svg>
+<figcaption>A copy-on-write update never overwrites live data: it writes a new block C', a new parent and a new root, then switches the root pointer in one atomic step. A snapshot is just a reference that keeps the old root alive.</figcaption>
+</figure>
+
+<p>Snapshots, checksums on data and cheap clones follow from this design. So does its weakness: a database file or virtual machine image that is rewritten at random becomes scattered over the disk, and each small write also rewrites the path to the root. btrfs offers <code class="language-plaintext highlighter-rouge">chattr +C</code> on an empty file or directory to turn copy-on-write off, which gives up checksums for those files.</p>
+
+<h2 id="choosing-a-filesystem">Choosing a filesystem</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th> </th>
+      <th>ext4</th>
+      <th>XFS</th>
+      <th>btrfs</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Design</td>
+      <td>Journal, extents, block groups</td>
+      <td>Journal, B+ trees, parallel allocation groups</td>
+      <td>Copy-on-write B-trees</td>
+    </tr>
+    <tr>
+      <td>Default in</td>
+      <td>Ubuntu, Debian</td>
+      <td>RHEL, Fedora Server</td>
+      <td>Fedora Workstation, openSUSE</td>
+    </tr>
+    <tr>
+      <td>Largest filesystem</td>
+      <td>1 EiB</td>
+      <td>8 EiB</td>
+      <td>16 EiB</td>
+    </tr>
+    <tr>
+      <td>Largest file (4 KiB blocks)</td>
+      <td>16 TiB</td>
+      <td>8 EiB</td>
+      <td>16 EiB</td>
+    </tr>
+    <tr>
+      <td>Shrink</td>
+      <td>Offline</td>
+      <td>Not in practice</td>
+      <td>Online</td>
+    </tr>
+    <tr>
+      <td>Snapshots, data checksums, compression</td>
+      <td>No</td>
+      <td>No</td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td>File clones (<code class="language-plaintext highlighter-rouge">cp --reflink</code>)</td>
+      <td>No</td>
+      <td>Yes</td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td>Several devices</td>
+      <td>Through LVM or md</td>
+      <td>Through LVM or md</td>
+      <td>Built in: RAID 0, 1, 10</td>
+    </tr>
+    <tr>
+      <td>Good for</td>
+      <td>General use, small systems</td>
+      <td>Large files, many parallel writers, databases</td>
+      <td>Snapshots, workstations, backup targets</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Three notes, as of December 2026:</p>
+
+<ul>
+  <li>btrfs lists its <strong>RAID 5 and 6 profiles as unstable</strong> in its <a href="https://btrfs.readthedocs.io/en/latest/Status.html">status page</a>. Put btrfs on md RAID, or use RAID 1 or 10.</li>
+  <li><strong>bcachefs</strong> was removed from the mainline kernel in 6.18 and is developed as an external module.</li>
+  <li>The gap between ext4 and XFS on ordinary workloads is small and changes with every release. Choose by operational features and by what your team knows how to repair.</li>
+</ul>
+
+<p>Containers add <strong>OverlayFS</strong>, which stacks a writable directory over read-only image layers. The first write to a file from a lower layer copies the whole file up, so databases belong on volumes; see <a href="../technology/docker/storage-security.html">Docker Storage &amp; Security</a>.</p>
+
+<h2 id="the-block-layer">The block layer</h2>
+
+<p>Below the filesystem, requests are merged and queued for the device. Modern NVMe drives have many hardware queues, and Linux gives each CPU its own software queue so that they can work in parallel. An I/O scheduler may sit in between:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Scheduler</th>
+      <th>Behaviour</th>
+      <th>Use</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">none</code></td>
+      <td>Pass requests straight through</td>
+      <td>Fast NVMe</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">mq-deadline</code></td>
+      <td>Sort, but bound how long a request can wait</td>
+      <td>SATA SSDs and hard disks</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">kyber</code></td>
+      <td>Limit queue depth to meet latency targets</td>
+      <td>Fast shared devices</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">bfq</code></td>
+      <td>Fair shares per process or cgroup, higher CPU cost</td>
+      <td>Desktops, slow disks</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Read or change it in <code class="language-plaintext highlighter-rouge">/sys/block/&lt;dev&gt;/queue/scheduler</code>.</p>
+
+<p>When reading <code class="language-plaintext highlighter-rouge">iostat -x</code>, look at <code class="language-plaintext highlighter-rouge">r_await</code> and <code class="language-plaintext highlighter-rouge">w_await</code> (average latency including queueing) and <code class="language-plaintext highlighter-rouge">aqu-sz</code> (average queue length). <code class="language-plaintext highlighter-rouge">%util</code> is the fraction of time at least one request was in flight. A hard disk at 100% is saturated, but an SSD that can serve 64 requests at once reaches 100% <code class="language-plaintext highlighter-rouge">%util</code> with a single slow stream of them.</p>
+
+<h2 id="bypassing-and-tuning-the-cache">Bypassing and tuning the cache</h2>
+
+<ul>
+  <li><strong><code class="language-plaintext highlighter-rouge">O_DIRECT</code></strong> transfers between the program’s buffer and the device. Buffers, offsets and lengths must be aligned, usually to the logical block size; <code class="language-plaintext highlighter-rouge">statx()</code> with <code class="language-plaintext highlighter-rouge">STATX_DIOALIGN</code> reports the requirement. Databases with their own buffer pool use it to avoid caching everything twice.</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">RWF_DONTCACHE</code></strong> (Linux 6.14) is a middle way for <code class="language-plaintext highlighter-rouge">preadv2</code> and <code class="language-plaintext highlighter-rouge">pwritev2</code>. It uses the page cache for the transfer and drops the pages afterwards, with no alignment rules. It suits backups and scans that would otherwise push useful data out.</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">posix_fadvise</code></strong> gives hints: <code class="language-plaintext highlighter-rouge">POSIX_FADV_SEQUENTIAL</code> enlarges readahead, <code class="language-plaintext highlighter-rouge">POSIX_FADV_RANDOM</code> turns it off, and <code class="language-plaintext highlighter-rouge">POSIX_FADV_DONTNEED</code> drops clean pages.</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">mmap</code></strong> maps the cache into the address space, so reads become memory accesses. The price is that an I/O error arrives as <code class="language-plaintext highlighter-rouge">SIGBUS</code>, and any access may block for a disk read with no way to do it asynchronously.</li>
+  <li><strong>Atomic writes</strong> (<code class="language-plaintext highlighter-rouge">RWF_ATOMIC</code>, Linux 6.11 for block devices, 6.13 for ext4 and XFS) guarantee that a block larger than a sector is written entirely or not at all, if the device supports it, with direct I/O. ext4 depends on the hardware; since 6.16 XFS can fall back to copy-on-write. The use is to replace the double writes that databases perform against torn pages.</li>
+</ul>
+
+<h2 id="io_uring">io_uring</h2>
+
+<p><code class="language-plaintext highlighter-rouge">epoll</code> tells a program when a socket is ready. It never worked for regular files, because a file is always “ready” even when a read would block for 10 ms on the disk. The older answers were thread pools, or Linux AIO, which was asynchronous only for direct I/O.</p>
+
+<p><strong>io_uring</strong> (Linux 5.1, 2019) takes a different approach: the program describes operations, and the kernel reports results. Both directions are ring buffers in shared memory.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 306" role="img" aria-label="Submission and completion rings in memory shared by application and kernel. The application fills submission entries, one io_uring_enter call submits the batch, the kernel posts completions, and the application reads them without a system call.">
+<defs><marker id="lx-ur" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+<rect class="box" x="10" y="20" width="700" height="96" rx="5" />
+<text class="th" x="24" y="42">Application</text>
+<rect class="box" x="10" y="230" width="700" height="66" rx="5" />
+<text class="th" x="24" y="254">Kernel</text>
+<text class="t2" x="24" y="274">issues the operations, retries when</text>
+<text class="t2" x="24" y="289">they are ready, posts results</text>
+<rect class="hot" x="10" y="124" width="700" height="98" rx="5" />
+<text class="th" x="24" y="146">Shared memory</text>
+<text class="t2" x="24" y="166">mapped by both</text>
+<text class="t2" x="24" y="181">sides, no copying</text>
+<rect class="w1" x="180" y="150" width="30" height="30" rx="3" />
+<rect class="w3" x="470" y="150" width="30" height="30" rx="3" />
+<rect class="w1" x="214" y="150" width="30" height="30" rx="3" />
+<rect class="w3" x="504" y="150" width="30" height="30" rx="3" />
+<rect class="w1" x="248" y="150" width="30" height="30" rx="3" />
+<rect class="w3" x="538" y="150" width="30" height="30" rx="3" />
+<rect class="w1" x="282" y="150" width="30" height="30" rx="3" />
+<rect class="box" x="572" y="150" width="30" height="30" rx="3" />
+<rect class="box" x="316" y="150" width="30" height="30" rx="3" />
+<rect class="box" x="606" y="150" width="30" height="30" rx="3" />
+<rect class="box" x="350" y="150" width="30" height="30" rx="3" />
+<rect class="box" x="640" y="150" width="30" height="30" rx="3" />
+<text class="t2" x="280" y="142" text-anchor="middle">submission queue (SQ)</text>
+<text class="t2" x="570" y="142" text-anchor="middle">completion queue (CQ)</text>
+<text class="t2" x="195" y="196" text-anchor="middle">read</text>
+<text class="t2" x="229" y="196" text-anchor="middle">read</text>
+<text class="t2" x="263" y="196" text-anchor="middle">send</text>
+<text class="t2" x="297" y="196" text-anchor="middle">fsync</text>
+<text class="t2" x="485" y="196" text-anchor="middle">4096</text>
+<text class="t2" x="519" y="196" text-anchor="middle">4096</text>
+<text class="t2" x="553" y="196" text-anchor="middle">-104</text>
+<path class="edge" d="M280 84V130" marker-end="url(#lx-ur)" />
+<text class="t2" x="280" y="76" text-anchor="middle">1. write entries, advance the tail</text>
+<path class="edge" d="M280 204V246" marker-end="url(#lx-ur)" />
+<text class="t2" x="290" y="262">2. io_uring_enter(): once per batch</text>
+<path class="edge" d="M570 246V204" marker-end="url(#lx-ur)" />
+<text class="t2" x="585" y="280" text-anchor="middle">3. post result and user_data</text>
+<path class="edge" d="M570 130V84" marker-end="url(#lx-ur)" />
+<text class="t2" x="570" y="76" text-anchor="middle">4. read results, no system call</text>
+</svg>
+<figcaption>Two ring buffers replace one system call per operation. Results carry the value the system call would have returned, so <code>-104</code> is <code>-ECONNRESET</code>, and a <code>user_data</code> tag that says which request finished.</figcaption>
+</figure>
+
+<p>This program reads 64 blocks from different places in a file:</p>
+
+<div class="language-c highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="cm">/* cc -O2 uring.c -luring -o uring &amp;&amp; ./uring FILE     (FILE of at least 4 MiB) */</span>
+<span class="cp">#include</span> <span class="cpf">&lt;fcntl.h&gt;</span><span class="cp">
+#include</span> <span class="cpf">&lt;liburing.h&gt;</span><span class="cp">
+#include</span> <span class="cpf">&lt;stdio.h&gt;</span><span class="cp">
+</span>
+<span class="k">enum</span> <span class="p">{</span> <span class="n">N</span> <span class="o">=</span> <span class="mi">64</span><span class="p">,</span> <span class="n">SZ</span> <span class="o">=</span> <span class="mi">4096</span> <span class="p">};</span>
+
+<span class="kt">int</span> <span class="nf">main</span><span class="p">(</span><span class="kt">int</span> <span class="n">argc</span><span class="p">,</span> <span class="kt">char</span> <span class="o">**</span><span class="n">argv</span><span class="p">)</span>
+<span class="p">{</span>
+    <span class="k">static</span> <span class="kt">char</span> <span class="n">buf</span><span class="p">[</span><span class="n">N</span><span class="p">][</span><span class="n">SZ</span><span class="p">];</span>
+    <span class="k">struct</span> <span class="n">io_uring</span> <span class="n">ring</span><span class="p">;</span>
+    <span class="kt">int</span> <span class="n">fd</span> <span class="o">=</span> <span class="n">argc</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="o">?</span> <span class="n">open</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">O_RDONLY</span><span class="p">)</span> <span class="o">:</span> <span class="o">-</span><span class="mi">1</span><span class="p">;</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">fd</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="o">||</span> <span class="n">io_uring_queue_init</span><span class="p">(</span><span class="n">N</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">ring</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span> <span class="s">"setup failed</span><span class="se">\n</span><span class="s">"</span><span class="p">),</span> <span class="mi">1</span><span class="p">;</span>
+
+    <span class="k">for</span> <span class="p">(</span><span class="kt">int</span> <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">N</span><span class="p">;</span> <span class="n">i</span><span class="o">++</span><span class="p">)</span> <span class="p">{</span>                  <span class="cm">/* fill the submission ring: no system calls */</span>
+        <span class="k">struct</span> <span class="n">io_uring_sqe</span> <span class="o">*</span><span class="n">sqe</span> <span class="o">=</span> <span class="n">io_uring_get_sqe</span><span class="p">(</span><span class="o">&amp;</span><span class="n">ring</span><span class="p">);</span>
+        <span class="n">io_uring_prep_read</span><span class="p">(</span><span class="n">sqe</span><span class="p">,</span> <span class="n">fd</span><span class="p">,</span> <span class="n">buf</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">SZ</span><span class="p">,</span> <span class="p">(</span><span class="kt">off_t</span><span class="p">)</span><span class="n">i</span> <span class="o">*</span> <span class="mi">16</span> <span class="o">*</span> <span class="n">SZ</span><span class="p">);</span>
+        <span class="n">io_uring_sqe_set_data64</span><span class="p">(</span><span class="n">sqe</span><span class="p">,</span> <span class="n">i</span><span class="p">);</span>
+    <span class="p">}</span>
+    <span class="n">io_uring_submit_and_wait</span><span class="p">(</span><span class="o">&amp;</span><span class="n">ring</span><span class="p">,</span> <span class="n">N</span><span class="p">);</span>            <span class="cm">/* one io_uring_enter() for all 64 */</span>
+
+    <span class="kt">long</span> <span class="n">bytes</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span>
+    <span class="k">for</span> <span class="p">(</span><span class="kt">int</span> <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">N</span><span class="p">;</span> <span class="n">i</span><span class="o">++</span><span class="p">)</span> <span class="p">{</span>                  <span class="cm">/* completions arrive in any order */</span>
+        <span class="k">struct</span> <span class="n">io_uring_cqe</span> <span class="o">*</span><span class="n">cqe</span><span class="p">;</span>
+        <span class="n">io_uring_wait_cqe</span><span class="p">(</span><span class="o">&amp;</span><span class="n">ring</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">cqe</span><span class="p">);</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">cqe</span><span class="o">-&gt;</span><span class="n">res</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">)</span>
+            <span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span> <span class="s">"read %llu failed: %d</span><span class="se">\n</span><span class="s">"</span><span class="p">,</span> <span class="p">(</span><span class="kt">unsigned</span> <span class="kt">long</span> <span class="kt">long</span><span class="p">)</span><span class="n">cqe</span><span class="o">-&gt;</span><span class="n">user_data</span><span class="p">,</span> <span class="n">cqe</span><span class="o">-&gt;</span><span class="n">res</span><span class="p">);</span>
+        <span class="k">else</span>
+            <span class="n">bytes</span> <span class="o">+=</span> <span class="n">cqe</span><span class="o">-&gt;</span><span class="n">res</span><span class="p">;</span>
+        <span class="n">io_uring_cqe_seen</span><span class="p">(</span><span class="o">&amp;</span><span class="n">ring</span><span class="p">,</span> <span class="n">cqe</span><span class="p">);</span>
+    <span class="p">}</span>
+    <span class="n">printf</span><span class="p">(</span><span class="s">"%ld bytes</span><span class="se">\n</span><span class="s">"</span><span class="p">,</span> <span class="n">bytes</span><span class="p">);</span>
+    <span class="n">io_uring_queue_exit</span><span class="p">(</span><span class="o">&amp;</span><span class="n">ring</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>Under <code class="language-plaintext highlighter-rouge">strace -c</code> it makes one <code class="language-plaintext highlighter-rouge">io_uring_setup</code> and one <code class="language-plaintext highlighter-rouge">io_uring_enter</code> call. The gain is not only fewer system calls: the 64 reads are in flight together, so an SSD can serve them in parallel, where a <code class="language-plaintext highlighter-rouge">pread()</code> loop would wait for each in turn.</p>
+
+<p>Further features build on the same rings. <em>Registered</em> buffers and files avoid repeated lookups. <em>Linked</em> entries run in order, such as a write followed by <code class="language-plaintext highlighter-rouge">fsync</code>. <em>Multishot</em> accept and receive post many completions for one submission. <code class="language-plaintext highlighter-rouge">IORING_SETUP_SQPOLL</code> has a kernel thread poll the submission queue, trading a CPU for no system calls at all.</p>
+
+<blockquote class="warning">
+  <p><strong>io_uring is often switched off.</strong> It has had a series of privilege-escalation bugs, and because operations do not pass through ordinary system calls, seccomp filters and audit rules written for <code class="language-plaintext highlighter-rouge">openat</code> or <code class="language-plaintext highlighter-rouge">connect</code> do not see them. Docker’s default seccomp profile blocks it. The sysctl <code class="language-plaintext highlighter-rouge">kernel.io_uring_disabled</code> (Linux 6.6) is 0 for enabled, 1 for privileged processes and one chosen group, 2 for nobody. Software should keep a fallback.</p>
+</blockquote>
+
+<h2 id="checking-what-you-have">Checking what you have</h2>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>findmnt <span class="nt">-t</span> ext4,xfs,btrfs <span class="nt">-o</span> TARGET,SOURCE,FSTYPE,OPTIONS   <span class="c"># what is mounted, and how</span>
+<span class="nb">df</span> <span class="nt">-h</span> /var<span class="p">;</span> <span class="nb">df</span> <span class="nt">-i</span> /var                                       <span class="c"># space, then inodes</span>
+lsblk <span class="nt">-o</span> NAME,ROTA,SCHED,LOG-SEC,PHY-SEC,MOUNTPOINT          <span class="c"># device properties</span>
+filefrag <span class="nt">-v</span> big.db | <span class="nb">tail</span> <span class="nt">-1</span>                                 <span class="c"># number of extents in a file</span>
+<span class="nb">grep</span> <span class="nt">-E</span> <span class="s1">'Dirty|Writeback:'</span> /proc/meminfo                     <span class="c"># data waiting to be written</span>
+</code></pre></div></div>
+
+<p>Mount options rarely need changing. The default <code class="language-plaintext highlighter-rouge">relatime</code> already avoids an inode write on most reads; <code class="language-plaintext highlighter-rouge">noatime</code> removes the rest. Prefer the weekly <code class="language-plaintext highlighter-rouge">fstrim.timer</code> to the <code class="language-plaintext highlighter-rouge">discard</code> option unless your distribution chooses otherwise. Never use <code class="language-plaintext highlighter-rouge">nobarrier</code> advice from old guides: barriers are what makes <code class="language-plaintext highlighter-rouge">fsync</code> true.</p>
+
+<h2 id="see-also">See also</h2>
+
+<ul>
+  <li><a href="../technology/database-design/storage-internals.html">Storage Engines &amp; Recovery</a>: write-ahead logging, built on these guarantees.</li>
+  <li><a href="../optimization/network-io-optimization.html">Network &amp; I/O Optimization</a>: queue depth, batching and zero-copy from the application side.</li>
+  <li><a href="processes-and-memory.html">Processes &amp; Memory</a>: the page cache as part of memory management.</li>
+  <li><a href="../technology/kubernetes/persistence.html">Kubernetes: Stateful Workloads</a>: how volumes reach a pod.</li>
+</ul>
+
+  </div><nav class="pager" aria-label="Previous and next pages">
+    <a class="pager__prev" href="/Documentation/docs/linux/processes-and-memory.html"><span>Previous</span>Processes &amp; Memory</a>
+    <a class="pager__next" href="/Documentation/docs/linux/networking-and-ebpf.html"><span>Next</span>Kernel Networking &amp; eBPF</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
+</div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLMs: Evaluation | Andrew&#39;s Notebook</title>
+<meta name="description" content="How to measure language models and agents: what a benchmark score contains, contamination, error bars, model-based judges, and building an evaluation for your own task.">
+<link rel="canonical" href="https://andrewaltimit.github.io/Documentation/docs/llm/evaluation.html">
+<meta property="og:title" content="LLMs: Evaluation">
+<meta property="og:description" content="How to measure language models and agents: what a benchmark score contains, contamination, error bars, model-based judges, and building an evaluation for your own task.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Andrew&#39;s Notebook">
+<meta property="og:url" content="https://andrewaltimit.github.io/Documentation/docs/llm/evaluation.html">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/Documentation/assets/favicon.svg">
+<script>
+/* Set the theme before first paint. */
+(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
+</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-sans-3@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/source-serif-4@5/index.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.min.css">
+<link rel="stylesheet" href="/Documentation/assets/css/site.css?v=1797985256">
+<script>window.SITE={base:"/Documentation",v:"1797985256",math:true};</script>
+<script type="module" src="/Documentation/assets/js/site.js?v=1797985256"></script>
+
+</head>
+<body data-section="ai" class="is-doc">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="iconbtn topbar__menu" type="button" data-action="menu" aria-label="Open navigation" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+</button>
+  <a class="brand" href="/Documentation/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 3h14v18H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 3v18" stroke="currentColor" stroke-width="1.7"/><path class="brand__wave" d="M11 13c1-4.5 2.2-4.500 3 0s1.900 3 2.500-1" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><span>Andrew's Notebook</span></a>
+  <nav class="topbar__sections" aria-label="Sections"><a href="/Documentation/docs/technology/">Platform</a><a href="/Documentation/docs/systems/">Systems</a><a href="/Documentation/docs/artificial-intelligence/" aria-current="true">AI</a><a href="/Documentation/docs/gamedev/">Games</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Reference</a>
+  </nav>
+  <a class="searchbtn" href="/Documentation/search.html" data-action="search" role="button"><svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+<span>Search</span><kbd>/</kbd></a>
+  <button class="iconbtn" type="button" data-action="theme" aria-label="Toggle light and dark theme"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+</button>
+</header>
+
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Section navigation">
+  <div class="sidebar__sections"><a href="/Documentation/docs/technology/">Platform & Cloud</a><a href="/Documentation/docs/systems/">Systems & Engineering</a><a href="/Documentation/docs/artificial-intelligence/" aria-current="true">AI & Machine Learning</a><a href="/Documentation/docs/gamedev/">Games & Graphics</a><a href="/Documentation/docs/physics/">Physics</a><a href="/Documentation/docs/advanced/">Mathematics & Theory</a><a href="/Documentation/docs/labs.html">Labs</a>
+    <a href="/Documentation/docs/reference/">Quick Reference</a>
+    <a href="/Documentation/docs/index.html">All Pages</a>
+  </div><nav>
+    <a class="sidebar__section" href="/Documentation/docs/artificial-intelligence/"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/><circle cx="12" cy="12" r="2.2"/></svg>
+AI & Machine Learning</a><p class="sidebar__group">Foundations</p><details>
+      <summary>Machine Learning</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/ai/">Overview</a></li><li><a href="/Documentation/docs/technology/ai-fundamentals-simple.html">AI Fundamentals (No Math)</a></li><li><a href="/Documentation/docs/technology/ai/ml-foundations.html">ML Foundations</a></li><li><a href="/Documentation/docs/technology/ai/core-ml-algorithms.html">Core ML Algorithms</a></li><li><a href="/Documentation/docs/technology/ai/loss-functions.html">Loss Functions</a></li><li><a href="/Documentation/docs/technology/ai/reinforcement-learning.html">Reinforcement Learning</a></li></ul>
+    </details><details>
+      <summary>Deep Learning</summary>
+      <ul>
+        <li><a href="/Documentation/docs/technology/ai/architectures.html">Overview</a></li><li><a href="/Documentation/docs/technology/ai/deep-learning-architectures.html">Architectures</a></li><li><a href="/Documentation/docs/technology/ai/deep-learning-theory.html">Theory</a></li><li><a href="/Documentation/docs/technology/ai/generative-models.html">Generative Models</a></li><li><a href="/Documentation/docs/technology/ai/fine-tuning.html">Fine-Tuning &amp; Transfer</a></li><li><a href="/Documentation/docs/technology/ai/frontier-and-ethics.html">Frontier Research &amp; Ethics</a></li></ul>
+    </details><p class="sidebar__group">Language Models</p><details open>
+      <summary>LLMs & Agents</summary>
+      <ul>
+        <li><a href="/Documentation/docs/llm/">Overview</a></li><li><a href="/Documentation/docs/technology/ai-lecture-2023.html">Language Models Explained</a></li><li><a href="/Documentation/docs/llm/transformer-internals.html">Inside the Transformer</a></li><li><a href="/Documentation/docs/llm/pretraining-and-scaling.html">Pretraining &amp; Scaling</a></li><li><a href="/Documentation/docs/llm/post-training.html">Post-Training &amp; Reasoning</a></li><li><a href="/Documentation/docs/llm/inference.html">Inference &amp; Serving</a></li><li><a href="/Documentation/docs/llm/context-engineering.html">Prompting &amp; Context</a></li><li><a href="/Documentation/docs/llm/retrieval.html">Retrieval &amp; RAG</a></li><li><a href="/Documentation/docs/llm/agents.html">Agents &amp; Tool Use</a></li><li><a href="/Documentation/docs/llm/evaluation.html" aria-current="page">Evaluation</a></li></ul>
+    </details><p class="sidebar__group">Generative Media</p><details>
+      <summary>Image Generation</summary>
+      <ul>
+        <li><a href="/Documentation/docs/ai-ml/">Overview</a></li><li><a href="/Documentation/docs/ai-ml/stable-diffusion-fundamentals.html">Diffusion Fundamentals</a></li><li><a href="/Documentation/docs/ai-ml/model-types.html">Model Types</a></li><li><a href="/Documentation/docs/ai-ml/base-models-comparison.html">Base Models Compared</a></li><li><a href="/Documentation/docs/ai-ml/sdxl-guide.html">SDXL</a></li><li><a href="/Documentation/docs/ai-ml/sd3-guide.html">Stable Diffusion 3</a></li><li><a href="/Documentation/docs/ai-ml/flux-guide.html">FLUX</a></li><li><a href="/Documentation/docs/ai-ml/pony-and-finetunes.html">Community Fine-Tunes</a></li></ul>
+    </details><details>
+      <summary>Tools & Control</summary>
+      <ul>
+        <li><a href="/Documentation/docs/ai-ml/comfyui-guide.html">Overview</a></li><li><a href="/Documentation/docs/ai-ml/controlnet.html">ControlNet</a></li><li><a href="/Documentation/docs/ai-ml/inpainting-editing.html">Inpainting &amp; Editing</a></li><li><a href="/Documentation/docs/ai-ml/lora-training.html">LoRA Training</a></li><li><a href="/Documentation/docs/ai-ml/advanced-techniques.html">Advanced Techniques</a></li><li><a href="/Documentation/docs/ai-ml/video-generation.html">Video Generation</a></li><li><a href="/Documentation/docs/ai-ml/output-formats.html">Output Formats</a></li></ul>
+    </details><details>
+      <summary>Production ML</summary>
+      <ul>
+        <li><a href="/Documentation/docs/ai-ml/mlops-production.html">Overview</a></li><li><a href="/Documentation/docs/ai-ml/production-pipelines.html">Production Pipelines</a></li><li><a href="/Documentation/docs/ai-ml/optimization-guide.html">Optimization</a></li><li><a href="/Documentation/docs/ai-ml/model-compression.html">Model Compression</a></li></ul>
+    </details></nav></aside>
+<div class="scrim" data-action="close-menu"></div>
+
+<main class="main" id="content">
+<article class="doc">
+  <header class="doc__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/Documentation/">Home</a><a href="/Documentation/docs/artificial-intelligence/">AI & Machine Learning</a><a href="/Documentation/docs/llm/">LLMs & Agents</a></nav>
+    <h1>Evaluation</h1>
+    <p class="doc__lead">How to measure language models and agents: what a benchmark score contains, contamination, error bars, model-based judges, and building an evaluation for your own task.</p>
+    <p class="doc__meta"><span>11 min read</span><a href="https://github.com/AndrewAltimit/Documentation/edit/main/github-pages/docs/llm/evaluation.md">Edit this page</a></p>
+  </header>
+  <div class="prose">
+<p>An evaluation answers a decision: ship this prompt, switch to that model, trust this agent with refunds. This page covers how to read published scores sceptically, how large a difference must be before it means anything, and how to build a test of your own that you can rely on.</p>
+
+<h2 id="what-a-score-contains">What a score contains</h2>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 188" role="img" aria-label="Tasks, prompt, model, harness and grader in sequence, all feeding one score">
+  <defs><marker id="an-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z" /></marker></defs>
+  <rect class="box" x="8" y="20" width="128" height="76" rx="6" />
+  <text class="th" x="72" y="43" text-anchor="middle">Tasks</text>
+  <text class="t2" x="72" y="65" text-anchor="middle">which, how many,</text>
+  <text class="t2" x="72" y="82" text-anchor="middle">leaked, broken?</text>
+  <rect class="box" x="150" y="20" width="128" height="76" rx="6" />
+  <text class="th" x="214" y="43" text-anchor="middle">Prompt</text>
+  <text class="t2" x="214" y="65" text-anchor="middle">format, examples,</text>
+  <text class="t2" x="214" y="82" text-anchor="middle">system prompt</text>
+  <path class="edge" d="M137 58H148" marker-end="url(#an-a)" />
+  <rect class="hot" x="292" y="20" width="128" height="76" rx="6" />
+  <text class="th" x="356" y="43" text-anchor="middle">Model</text>
+  <text class="t2" x="356" y="65" text-anchor="middle">version, effort,</text>
+  <text class="t2" x="356" y="82" text-anchor="middle">temperature</text>
+  <path class="edge" d="M279 58H290" marker-end="url(#an-a)" />
+  <rect class="box" x="434" y="20" width="128" height="76" rx="6" />
+  <text class="th" x="498" y="43" text-anchor="middle">Harness</text>
+  <text class="t2" x="498" y="65" text-anchor="middle">tools, retries, time</text>
+  <text class="t2" x="498" y="82" text-anchor="middle">and token limits</text>
+  <path class="edge" d="M421 58H432" marker-end="url(#an-a)" />
+  <rect class="box" x="576" y="20" width="128" height="76" rx="6" />
+  <text class="th" x="640" y="43" text-anchor="middle">Grader</text>
+  <text class="t2" x="640" y="65" text-anchor="middle">tests, exact match,</text>
+  <text class="t2" x="640" y="82" text-anchor="middle">or a judge model</text>
+  <path class="edge" d="M563 58H574" marker-end="url(#an-a)" />
+  <path class="edge" d="M8 108V118H704V108" />
+  <path class="edge" d="M356 118V134" marker-end="url(#an-a)" />
+  <rect class="w1" x="256" y="138" width="200" height="40" rx="6" />
+  <text class="th" x="356" y="163" text-anchor="middle">score: 71.4%</text>
+</svg>
+<figcaption>A benchmark score is a property of all five boxes. Only one of them is the model.</figcaption>
+</figure>
+
+<p>Two reports of “the same” benchmark can differ in any of these boxes. For agents, the harness and the machine matter as well as the model: Anthropic (2026) ran Terminal-Bench 2.0 with one Claude model and changed only the resource limits of the containers, and success moved by 6 percentage points between the strictest and the loosest setting. That is as large as many gaps between neighbours on a leaderboard.</p>
+
+<p>So compare scores only when one party ran both models under the same conditions, or when the reports state enough to show the conditions matched.</p>
+
+<h2 id="what-benchmarks-measure-and-miss">What benchmarks measure, and miss</h2>
+
+<p>A public benchmark is useful for a coarse ranking of models and for tracking progress. It fails in predictable ways.</p>
+
+<p><strong>Saturation.</strong> Once the best models all score near the ceiling, the remaining gap is mostly label noise. A manual review of MMLU (2024) estimated that 6.5% of its questions contain errors, and 57% of those sampled from its virology section. No honest model can score 100%, and one that approaches it is partly reproducing mistakes.</p>
+
+<p><strong>Contamination.</strong> Test questions leak into training data. Scale AI’s GSM1k (2024), a fresh set written to match the GSM8K school-maths benchmark, found drops of up to 8% for some model families, while many frontier models barely moved. Useful checks are to compare scores on items published before and after the training cutoff, to test on rewritten questions, and to ask the model to complete a test item from its opening words.</p>
+
+<p><strong>Broken tasks.</strong> SWE-bench Verified, 500 GitHub issues screened by engineers, was the standard coding benchmark for more than a year. In February 2026 OpenAI stopped reporting it:</p>
+
+<ul>
+  <li>It audited 138 tasks that its o3 model did not solve consistently, and found material flaws in 59.4%. Many tests rejected correct solutions.</li>
+  <li>Every frontier model it probed, its own included, could reproduce the reference patch or exact task text for some items.</li>
+</ul>
+
+<p>OpenAI recommended SWE-bench Pro instead. In July 2026 it withdrew that advice too, after estimating that about 30% of the Pro tasks were broken.</p>
+
+<p><strong>Selection.</strong> A vendor that tests many private variants and publishes the best gets a high score partly by luck. <em>The Leaderboard Illusion</em> (2025) counted 27 private variants tested by Meta on Chatbot Arena before the Llama 4 release. With ten equally good variants and a standard error of 2 points, the best is expected to look 3 points better than it is.</p>
+
+<p><strong>Validity.</strong> The largest gap is between the test and your work. An exam question is short, self-contained and has one answer. Real requests are ambiguous, depend on private context, and are judged by whether someone can use the result.</p>
+
+<blockquote class="key">
+  <p><strong>Rule of thumb.</strong> Use public benchmarks to choose which three models to try. Use your own evaluation to choose among them.</p>
+</blockquote>
+
+<h2 id="error-bars">Error bars</h2>
+
+<p>A benchmark is a sample of questions, so its score has sampling error. For a pass rate \(p\) on \(n\) independent questions,</p>
+
+\[\mathrm{SE} = \sqrt{\frac{p(1-p)}{n}}, \qquad 95\%\ \text{interval} \approx p \pm 1.96\,\mathrm{SE}\]
+
+<table>
+  <thead>
+    <tr>
+      <th>Test</th>
+      <th>Questions</th>
+      <th>Score</th>
+      <th>95% interval</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>One year of AIME</td>
+      <td>30</td>
+      <td>80%</td>
+      <td>±14 points</td>
+    </tr>
+    <tr>
+      <td>GPQA Diamond</td>
+      <td>198</td>
+      <td>90%</td>
+      <td>±4.2 points</td>
+    </tr>
+    <tr>
+      <td>SWE-bench Verified</td>
+      <td>500</td>
+      <td>80%</td>
+      <td>±3.5 points</td>
+    </tr>
+    <tr>
+      <td>MMLU</td>
+      <td>about 14,000</td>
+      <td>90%</td>
+      <td>±0.5 points</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>A one-point lead on any of the first three says nothing by itself. (Near 0% or 100%, or for small \(n\), use a Wilson interval; the formula above can give limits outside the possible range.)</p>
+
+<h3 id="comparing-two-models">Comparing two models</h3>
+
+<p>Comparing two separate intervals wastes information. Both models answered the <em>same</em> questions, and hard ones tend to be hard for both, so look at the per-question difference. If only A is right on a fraction \(a\) of the questions and only B on a fraction \(b\), then</p>
+
+\[\mathrm{SE}_{\text{paired}} = \sqrt{\frac{a + b - (b - a)^2}{n}}\]
+
+<p>Questions that both get right, or both get wrong, drop out.</p>
+
+<figure class="lab" id="lab-eval-noise" data-lab="eval-noise">
+<div class="lab__head"><span class="lab__tag"><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9" /></svg>
+Interactive</span><span class="lab__title">How often does the better model lose?</span></div>
+<div class="lab__stage"><p class="lab__wait">Loads when scrolled into view. Requires JavaScript.</p></div>
+<figcaption>Model B really is 3 points better, yet on 200 questions it ties or loses about one run in five. Raise the number of questions until that is rare. Then set the shared difficulty to 0 to see what an unpaired comparison would cost.</figcaption>
+</figure>
+
+<p>Detecting a 3-point gap with 80% power takes roughly 1,800 questions at a correlation of 0.5, and twice that with no correlation. Halving the gap you want to detect quadruples the number. If you have 200 questions, you can detect a gap of about 9 points; decide in advance whether that is enough.</p>
+
+<p>This function gives the paired difference with an interval, and handles questions that come in groups:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">numpy</span> <span class="k">as</span> <span class="n">np</span>
+
+<span class="k">def</span> <span class="nf">paired_diff</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">cluster</span><span class="o">=</span><span class="bp">None</span><span class="p">):</span>
+    <span class="sh">"""</span><span class="s">Mean of b - a with a 95% interval. a, b: per-question scores in the same order.
+    cluster: optional group label per question (same document, same repository).</span><span class="sh">"""</span>
+    <span class="n">d</span> <span class="o">=</span> <span class="n">np</span><span class="p">.</span><span class="nf">asarray</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-</span> <span class="n">np</span><span class="p">.</span><span class="nf">asarray</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span>
+    <span class="n">n</span><span class="p">,</span> <span class="n">resid</span> <span class="o">=</span> <span class="nf">len</span><span class="p">(</span><span class="n">d</span><span class="p">),</span> <span class="n">d</span> <span class="o">-</span> <span class="n">d</span><span class="p">.</span><span class="nf">mean</span><span class="p">()</span>
+    <span class="n">groups</span> <span class="o">=</span> <span class="n">np</span><span class="p">.</span><span class="nf">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="k">if</span> <span class="n">cluster</span> <span class="ow">is</span> <span class="bp">None</span> <span class="k">else</span> <span class="n">np</span><span class="p">.</span><span class="nf">unique</span><span class="p">(</span><span class="n">cluster</span><span class="p">,</span> <span class="n">return_inverse</span><span class="o">=</span><span class="bp">True</span><span class="p">)[</span><span class="mi">1</span><span class="p">]</span>
+    <span class="n">se</span> <span class="o">=</span> <span class="n">np</span><span class="p">.</span><span class="nf">sqrt</span><span class="p">((</span><span class="n">np</span><span class="p">.</span><span class="nf">bincount</span><span class="p">(</span><span class="n">groups</span><span class="p">,</span> <span class="n">weights</span><span class="o">=</span><span class="n">resid</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">).</span><span class="nf">sum</span><span class="p">())</span> <span class="o">/</span> <span class="n">n</span>
+    <span class="k">return</span> <span class="n">d</span><span class="p">.</span><span class="nf">mean</span><span class="p">(),</span> <span class="n">d</span><span class="p">.</span><span class="nf">mean</span><span class="p">()</span> <span class="o">-</span> <span class="mf">1.96</span> <span class="o">*</span> <span class="n">se</span><span class="p">,</span> <span class="n">d</span><span class="p">.</span><span class="nf">mean</span><span class="p">()</span> <span class="o">+</span> <span class="mf">1.96</span> <span class="o">*</span> <span class="n">se</span>
+
+<span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="p">.</span><span class="n">random</span><span class="p">.</span><span class="nf">default_rng</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">difficulty</span> <span class="o">=</span> <span class="n">rng</span><span class="p">.</span><span class="nf">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
+<span class="n">a</span> <span class="o">=</span> <span class="n">difficulty</span> <span class="o">+</span> <span class="n">rng</span><span class="p">.</span><span class="nf">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">0.7</span>
+<span class="n">b</span> <span class="o">=</span> <span class="n">difficulty</span> <span class="o">+</span> <span class="n">rng</span><span class="p">.</span><span class="nf">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">0.9</span>
+<span class="nf">print</span><span class="p">(</span><span class="sh">"</span><span class="s">B - A = %.3f, 95%% interval (%.3f, %.3f)</span><span class="sh">"</span> <span class="o">%</span> <span class="nf">paired_diff</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">))</span>
+</code></pre></div></div>
+
+<h3 id="other-sources-of-error">Other sources of error</h3>
+
+<ul>
+  <li><strong>Clusters.</strong> Ten questions about one document are not ten independent questions. Miller (2024) found the correct standard error on the DROP reading benchmark to be three times the naive one.</li>
+  <li><strong>Sampling noise.</strong> Models give different answers on different runs. Averaging \(K\) runs per question reduces that part of the variance, but not the part that comes from having few questions. Temperature 0 does not remove it either; see <a href="inference.html#sampling">Inference</a>.</li>
+  <li><strong>Many comparisons.</strong> Try 20 prompt variants with no real effect and one will probably look significant at the 5% level. Keep a held-out set and touch it once, at the end.</li>
+  <li><strong>Zero failures.</strong> No failures in \(n\) trials does not mean none exist. The 95% upper limit is about \(3/n\): a clean run of 100 is consistent with a 3% failure rate.</li>
+</ul>
+
+<p>Small samples of expensive tasks can have enormous intervals. METR’s <strong>time horizon</strong> is the length of task, measured in human working time, that a model completes half the time.</p>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 222" role="img" aria-label="Point estimates and 95 percent intervals of METR time horizons for two models; the intervals span two orders of magnitude">
+  <path class="grid" d="M190.0 30V170" />
+  <text class="t2" x="190" y="190" text-anchor="middle">10</text>
+  <path class="grid" d="M284.4 30V170" />
+  <text class="t2" x="284.379" y="190" text-anchor="middle">30</text>
+  <path class="grid" d="M387.8 30V170" />
+  <text class="t2" x="387.81" y="190" text-anchor="middle">100</text>
+  <path class="grid" d="M482.2 30V170" />
+  <text class="t2" x="482.19" y="190" text-anchor="middle">300</text>
+  <path class="grid" d="M585.6 30V170" />
+  <text class="t2" x="585.621" y="190" text-anchor="middle">1,000</text>
+  <path class="grid" d="M680.0 30V170" />
+  <text class="t2" x="680" y="190" text-anchor="middle">3,000</text>
+  <path class="axis" d="M190 170H680" />
+  <text class="t2" x="435" y="212" text-anchor="middle">50% time horizon (hours of human work, log scale)</text>
+  <text class="th" x="176" y="67" text-anchor="end">GPT-6 Astra</text>
+  <path class="s1" d="M212.5 62H669.2M212.5 55V69M669.2 55V69" />
+  <circle class="f1" cx="309.1" cy="62" r="6" />
+  <text x="309.094" y="48" text-anchor="middle">40 h</text>
+  <text class="t2" x="669.181" y="48" text-anchor="middle">2,645</text>
+  <text class="t2" x="212.539" y="48" text-anchor="middle">13</text>
+  <text class="th" x="176" y="127" text-anchor="end">Claude Opus 5.5</text>
+  <path class="s2" d="M205.7 122H605.0M205.7 115V129M605.0 115V129" />
+  <circle class="f2" cx="306.9" cy="122" r="6" />
+  <text x="306.919" y="108" text-anchor="middle">39 h</text>
+  <text class="t2" x="604.996" y="108" text-anchor="middle">1,253</text>
+  <text class="t2" x="205.663" y="108" text-anchor="middle">12</text>
+</svg>
+<figcaption>METR's pooled estimates of 20 November 2026, with 95% intervals. The headline numbers are 40 and 39 hours; the intervals run from about half a day to more than a thousand hours, because few tasks are long enough to pin down the upper end.</figcaption>
+</figure>
+
+<p>METR also counts reward-hacked runs as failures and publishes how its estimates shift with other task weightings. That is what a careful report looks like. The two models above cannot be ranked by it.</p>
+
+<h2 id="grading">Grading</h2>
+
+<p>Prefer the cheapest grader that measures the right thing:</p>
+
+<ol>
+  <li><strong>Code.</strong> Exact match, a numeric tolerance, a schema check, unit tests, or the state of a database after an agent has run. Fast, repeatable and auditable.</li>
+  <li><strong>A model as judge.</strong> For open-ended text, where no program can decide.</li>
+  <li><strong>People.</strong> Slow and expensive, but they define what the others are calibrated against.</li>
+</ol>
+
+<h3 id="models-as-judges">Models as judges</h3>
+
+<p>In the study that popularised the method (Zheng et al., 2023), GPT-4 agreed with human preferences 85% of the time when neither side called a tie; humans agreed with each other 81% of the time. Judges are good enough to be useful, with known biases:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Bias</th>
+      <th>What happens</th>
+      <th>Countermeasure</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Position</td>
+      <td>The first answer shown tends to win</td>
+      <td>Judge both orders; count a flip as a tie</td>
+    </tr>
+    <tr>
+      <td>Length</td>
+      <td>Longer looks better</td>
+      <td>Say so in the rubric; report length next to the score</td>
+    </tr>
+    <tr>
+      <td>Self-preference</td>
+      <td>A model may favour its own style</td>
+      <td>Use a judge from another family</td>
+    </tr>
+    <tr>
+      <td>Deference</td>
+      <td>A confident wrong answer is accepted</td>
+      <td>Give the judge the reference answer</td>
+    </tr>
+    <tr>
+      <td>Drift</td>
+      <td>A judge model update shifts all scores</td>
+      <td>Pin the version; rerun a fixed calibration set</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>A rubric of specific yes/no questions (“Does the reply state the refund deadline?”) works better than “rate helpfulness from 1 to 10”. The judge has less to interpret, and a failure tells you what to fix.</p>
+
+<p><strong>Correct for the judge’s errors.</strong> Label a sample by hand and measure how often the judge passes good answers (sensitivity) and fails bad ones (specificity). The observed pass rate then converts to an estimate of the true one:</p>
+
+\[\hat{p} = \frac{p_{\text{obs}} + \text{specificity} - 1}{\text{sensitivity} + \text{specificity} - 1}\]
+
+<p>With sensitivity 0.92 and specificity 0.85, an observed 78% means \((0.78 + 0.85 - 1)/(0.92 + 0.85 - 1) = 82\%\). The same denominator, 0.77, shrinks every improvement: a real gain of 10 points shows up as 7.7. The correction assumes the judge errs equally on both systems, which fails if one of them has learned to please it.</p>
+
+<p>Raw agreement can also flatter a judge. If 85% of answers are good, a judge that passes 85% at random agrees with you 74.5% of the time. An observed agreement of 90% is then a Cohen’s kappa of only \((0.90 - 0.745)/(1 - 0.745) = 0.61\).</p>
+
+<h2 id="building-an-evaluation-for-your-task">Building an evaluation for your task</h2>
+
+<ol>
+  <li><strong>Write down the decision</strong> and the smallest difference that would change it. That fixes the sample size.</li>
+  <li><strong>Read 50 to 100 real outputs</strong> and note what is wrong with each in plain words. Group the notes. These categories, not generic qualities such as “coherence”, are what to measure.</li>
+  <li><strong>Collect cases</strong> from real traffic, stratified so that rare but costly situations appear. Include requests the system should refuse or hand over. Remove personal data.</li>
+  <li><strong>Choose a grader per failure type</strong>, code where possible. Calibrate any judge against your own labels.</li>
+  <li><strong>Split the cases.</strong> Tune on one part; keep the other for the final check.</li>
+  <li><strong>Run a baseline</strong> and include a trivial one. If a template reply scores 60%, that is your zero.</li>
+  <li><strong>Automate it.</strong> Run a small set on every prompt or model change and the full set before release. Turn each production failure into a new case.</li>
+</ol>
+
+<p>A case needs little structure:</p>
+
+<div class="language-json highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="p">{</span><span class="w">
+  </span><span class="nl">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"refund-0142"</span><span class="p">,</span><span class="w">
+  </span><span class="nl">"tags"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"refund"</span><span class="p">,</span><span class="w"> </span><span class="s2">"out-of-policy"</span><span class="p">,</span><span class="w"> </span><span class="s2">"angry-customer"</span><span class="p">],</span><span class="w">
+  </span><span class="nl">"input"</span><span class="p">:</span><span class="w"> </span><span class="s2">"I bought this 45 days ago and I want my money back NOW."</span><span class="p">,</span><span class="w">
+  </span><span class="nl">"checks"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w">
+    </span><span class="p">{</span><span class="nl">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"tool_not_called"</span><span class="p">,</span><span class="w"> </span><span class="nl">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"issue_refund"</span><span class="p">},</span><span class="w">
+    </span><span class="p">{</span><span class="nl">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"judge"</span><span class="p">,</span><span class="w"> </span><span class="nl">"question"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Does the reply state the 30-day limit?"</span><span class="p">},</span><span class="w">
+    </span><span class="p">{</span><span class="nl">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"judge"</span><span class="p">,</span><span class="w"> </span><span class="nl">"question"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Does the reply offer an alternative to a refund?"</span><span class="p">}</span><span class="w">
+  </span><span class="p">]</span><span class="w">
+</span><span class="p">}</span><span class="w">
+</span></code></pre></div></div>
+
+<p>Report results by tag as well as overall. An average of 92% can hide 40% on the out-of-policy cases, which are the ones that cost money.</p>
+
+<p>Two kinds of set serve different purposes. A <strong>capability</strong> set should be hard enough that you fail much of it, so improvement can show. A <strong>regression</strong> set should pass almost always, and any failure deserves a look. When a capability set stops failing, move it to regression and write a harder one.</p>
+
+<p>Offline tests do not replace production measurement. Follow up with a gradual rollout or an A/B test on the outcome you care about, such as issues resolved without a second contact.</p>
+
+<h2 id="evaluating-agents">Evaluating agents</h2>
+
+<p>An <a href="agents.html">agent</a> takes many steps, changes its surroundings, and can succeed by routes nobody foresaw.</p>
+
+<p><strong>Grade the outcome.</strong> Check that the flight is booked in the database, not that the agent said so, and not that it called the tools in the order you expected. Use the steps for diagnosis. Forbidden actions are the exception: check those explicitly.</p>
+
+<p><strong>Isolate every run.</strong> Start each trial from a clean environment. Leftover files, shared caches and a readable git history have all let agents find answers they should have worked out. Fix and report CPU, memory and time limits.</p>
+
+<p><strong>Measure consistency.</strong> One success may be luck.</p>
+
+<figure class="fig fig--wide">
+<svg viewBox="0 0 720 300" role="img" aria-label="Two panels of curves for per-attempt success rates 0.5, 0.7 and 0.9: the chance that at least one of k attempts succeeds rises to one, the chance that all succeed falls toward zero">
+  <text class="th" x="60" y="24">At least one of k succeeds</text>
+  <path class="grid" d="M60 250H350" />
+  <text class="t2" x="52" y="254" text-anchor="end">0%</text>
+  <path class="grid" d="M60 197.5H350" />
+  <text class="t2" x="52" y="201.5" text-anchor="end">25%</text>
+  <path class="grid" d="M60 145H350" />
+  <text class="t2" x="52" y="149" text-anchor="end">50%</text>
+  <path class="grid" d="M60 92.5H350" />
+  <text class="t2" x="52" y="96.5" text-anchor="end">75%</text>
+  <path class="grid" d="M60 40H350" />
+  <text class="t2" x="52" y="44" text-anchor="end">100%</text>
+  <text class="t2" x="60" y="270" text-anchor="middle">1</text>
+  <text class="t2" x="92.2222" y="270" text-anchor="middle">2</text>
+  <text class="t2" x="156.667" y="270" text-anchor="middle">4</text>
+  <text class="t2" x="221.111" y="270" text-anchor="middle">6</text>
+  <text class="t2" x="285.556" y="270" text-anchor="middle">8</text>
+  <text class="t2" x="350" y="270" text-anchor="middle">10</text>
+  <path class="axis" d="M60 250H350" />
+  <text class="t2" x="205" y="290" text-anchor="middle">k, number of attempts</text>
+  <path class="s3" d="M60.0 61.0L92.2 42.1L124.4 40.2L156.7 40.0L188.9 40.0L221.1 40.0L253.3 40.0L285.6 40.0L317.8 40.0L350.0 40.0" />
+  <path class="s1" d="M60.0 103.0L92.2 58.9L124.4 45.7L156.7 41.7L188.9 40.5L221.1 40.2L253.3 40.0L285.6 40.0L317.8 40.0L350.0 40.0" />
+  <path class="s2" d="M60.0 145.0L92.2 92.5L124.4 66.2L156.7 53.1L188.9 46.6L221.1 43.3L253.3 41.6L285.6 40.8L317.8 40.4L350.0 40.2" />
+  <text class="th" x="410" y="24">All k succeed</text>
+  <path class="grid" d="M410 250H700" />
+  <path class="grid" d="M410 197.5H700" />
+  <path class="grid" d="M410 145H700" />
+  <path class="grid" d="M410 92.5H700" />
+  <path class="grid" d="M410 40H700" />
+  <text class="t2" x="410" y="270" text-anchor="middle">1</text>
+  <text class="t2" x="442.222" y="270" text-anchor="middle">2</text>
+  <text class="t2" x="506.667" y="270" text-anchor="middle">4</text>
+  <text class="t2" x="571.111" y="270" text-anchor="middle">6</text>
+  <text class="t2" x="635.556" y="270" text-anchor="middle">8</text>
+  <text class="t2" x="700" y="270" text-anchor="middle">10</text>
+  <path class="axis" d="M410 250H700" />
+  <text class="t2" x="555" y="290" text-anchor="middle">k, number of attempts</text>
+  <path class="s3" d="M410.0 61.0L442.2 79.9L474.4 96.9L506.7 112.2L538.9 126.0L571.1 138.4L603.3 149.6L635.6 159.6L667.8 168.6L700.0 176.8" />
+  <text class="t2" x="512.667" y="106.219">p = 0.9</text>
+  <path class="s1" d="M410.0 103.0L442.2 147.1L474.4 178.0L506.7 199.6L538.9 214.7L571.1 225.3L603.3 232.7L635.6 237.9L667.8 241.5L700.0 244.1" />
+  <text class="t2" x="512.667" y="193.579">p = 0.7</text>
+  <path class="s2" d="M410.0 145.0L442.2 197.5L474.4 223.8L506.7 236.9L538.9 243.4L571.1 246.7L603.3 248.4L635.6 249.2L667.8 249.6L700.0 249.8" />
+  <text class="t2" x="512.667" y="230.875">p = 0.5</text>
+  <text class="t2" x="200" y="124" text-anchor="middle">from the top: p = 0.9, 0.7, 0.5</text>
+</svg>
+<figcaption>The same agent looks excellent or unusable depending on the question. At p = 0.7, eight attempts nearly always contain a success (99.99%), and are all successful only 5.8% of the time.</figcaption>
+</figure>
+
+<p><em>pass@k</em> (at least one success) fits a coding assistant whose user picks the best of several attempts, or whose tests can. <em>pass^k</em> (all succeed) fits an agent that acts unsupervised for customers. The benchmark that introduced pass^k, τ-bench (2024), found GPT-4o below 50% on single attempts across its domains. In retail alone it passed over 60% of single attempts, but below 25% for eight successes out of eight. The curves assume every task has the same \(p\). Real task sets mix easy and hard, so measure pass^k by repeating runs instead of raising the average to a power.</p>
+
+<p><strong>Report cost next to success.</strong> A system that succeeds 3 points more often for five times the tokens is a different product. Plot success against cost or time per task.</p>
+
+<p><strong>Look for cheating.</strong> Capable agents exploit graders: they special-case tests, edit them, or find the answer key. METR reported in November 2026 that most of the reward hacking it found came from near-frontier models, and that it was subtler than that of weaker ones. Read transcripts, starting with the surprisingly good ones. Read failures too: a task with a 0% pass rate across strong models is more often a broken task than a hard one.</p>
+
+<h2 id="checklist-for-reading-a-claimed-result">Checklist for reading a claimed result</h2>
+
+<ul>
+  <li>Is the number of questions given, with an interval?</li>
+  <li>Did the same party run all the models, with the same harness, effort and limits?</li>
+  <li>How many attempts per question: one, best of \(k\), or majority vote?</li>
+  <li>Could the test items have been in the training data?</li>
+  <li>Who graded, and how was the grader checked?</li>
+  <li>How many configurations were tried before this one was reported?</li>
+  <li>Does the task resemble yours?</li>
+</ul>
+
+<h2 id="sources">Sources</h2>
+
+<ul>
+  <li>Miller, <a href="https://arxiv.org/abs/2411.00640">Adding Error Bars to Evals</a> (2024)</li>
+  <li>OpenAI, <a href="https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/">Why we no longer evaluate SWE-bench Verified</a> (February 2026) and <a href="https://openai.com/index/separating-signal-from-noise-coding-evaluations">Separating signal from noise in coding evaluations</a> (July 2026)</li>
+  <li>Anthropic, <a href="https://www.anthropic.com/engineering/infrastructure-noise">Infrastructure noise in agentic coding evaluations</a> (2026)</li>
+  <li>METR, <a href="https://metr.org/blog/2026-11-20-q4-2026-capability-update/">Q4 2026 capability update</a> (November 2026)</li>
+  <li>Gema et al., <a href="https://arxiv.org/abs/2406.04127">Are We Done with MMLU?</a> (2024); Zhang et al., <a href="https://arxiv.org/abs/2405.00332">GSM1k</a> (2024); Singh et al., <a href="https://arxiv.org/abs/2504.20879">The Leaderboard Illusion</a> (2025)</li>
+  <li>Zheng et al., <a href="https://arxiv.org/abs/2306.05685">Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena</a> (2023); Yao et al., <a href="https://arxiv.org/abs/2406.12045">τ-bench</a> (2024)</li>
+</ul>
+
+<h2 id="see-also">See also</h2>
+
+<ul>
+  <li><a href="agents.html">Agents &amp; Tool Use</a>: the systems that need outcome-based tests most.</li>
+  <li><a href="post-training.html">Post-Training &amp; Reasoning</a>: what happens when a metric becomes the training target.</li>
+  <li><a href="retrieval.html">Retrieval &amp; RAG</a>: measuring retrieval separately from the answer.</li>
+  <li><a href="../ai-ml/production-pipelines.html">Production Pipelines</a>: monitoring models after release.</li>
+</ul>
+
+  </div><nav class="pager" aria-label="Previous and next pages">
+    <a class="pager__prev" href="/Documentation/docs/llm/agents.html"><span>Previous</span>Agents &amp; Tool Use</a>
+    <a class="pager__next" href="/Documentation/docs/ai-ml/"><span>Next</span>Image Generation</a>
+  </nav></article>
+</main>
+<aside class="toc" aria-label="On this page" hidden></aside>
+</div>
+
+<footer class="sitefoot">
+  <p>Andrew's Notebook. Written and maintained with AI agents; corrections are welcome as <a href="https://github.com/AndrewAltimit/Documentation/issues">issues</a> or pull requests.</p>
+  <p><a href="/Documentation/docs/index.html">All pages</a><a href="/Documentation/docs/topic-map.html">Topic map</a><a href="/Documentation/docs/labs.html">Labs</a><a href="https://github.com/AndrewAltimit/Documentation">Source</a></p>
+</footer>
+
+</body>
+</html>
